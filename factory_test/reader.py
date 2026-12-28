@@ -13,6 +13,7 @@ import secrets
 from pathlib import Path
 
 import requests
+from littlefs import LittleFS, LittleFSError, UserContext
 from loguru import logger
 
 FLASH_SIZE = 0x400000
@@ -22,9 +23,10 @@ SECTOR_SIZE = 0x1000
 STORE = slice(0x100000, 0x3FB000)
 TRIES = 5
 KEY_FILE = Path(__file__).with_name("ReaderKey.h")
-# The factory firmware keeps the Wi-Fi in /config.json as
-# {"a":"<name>","p":"<password>"}.
-WIFI_RE = re.compile(rb'\{"a":("(?:[^"\\]|\\.)*"),"p":("(?:[^"\\]|\\.)*")\}')
+# The files in that storage: a LittleFS with blocks of 8192 bytes. The last
+# sector of the storage does not belong to it.
+FILES = slice(STORE.start, 0x3FA000)
+BLOCK_SIZE = 0x2000
 
 
 def problem_text(error):
@@ -62,13 +64,32 @@ def write_private(path, data):
         out.write(data)
 
 
+def read_config(copy):
+    """Return /config.json of the factory firmware from a copy of the flash.
+
+    The file is opened as the panel does it. A search in the raw bytes would
+    also find older networks: changed files stay in the flash for a while.
+    """
+    files = bytearray(copy[FILES])
+    storage = LittleFS(
+        UserContext(buffer=files), mount=False, read_size=64, prog_size=64,
+        cache_size=64, block_size=BLOCK_SIZE,
+        block_count=len(files) // BLOCK_SIZE,
+    )
+    try:
+        storage.mount()
+        with storage.open("/config.json", "rb") as file:
+            return json.loads(file.read())
+    except (LittleFSError, OSError, ValueError):
+        # The cause is left out: it could show a part of the file.
+        raise RuntimeError("No readable /config.json in the copy") from None
+
+
 def find_wifi(copy):
     """Return name and password of the Wi-Fi in a copy of the flash."""
-    found = {match.groups() for match in WIFI_RE.finditer(copy[STORE])}
-    if len(found) != 1:
-        raise RuntimeError(f"{len(found)} Wi-Fi networks in the copy, not 1")
-    name, password = (json.loads(text) for text in found.pop())
-    if not name or not (name + password).isprintable():
+    config = read_config(copy)
+    name, password = config.get("a"), config.get("p")
+    if not name or not f"{name}{password}".isprintable():
         raise RuntimeError("The Wi-Fi in the copy cannot be used")
     return name, password
 

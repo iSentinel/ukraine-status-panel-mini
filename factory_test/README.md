@@ -25,7 +25,7 @@ Ultra with the factory firmware **V9.0.50** is supported.
   Never publish or commit them. Git ignores them in this folder and in the
   project folder.
 
-You need Python 3.8+, PlatformIO and `pip install requests loguru`.
+You need Python 3.8+, PlatformIO and `pip install requests loguru littlefs-python`.
 
 ## Files, prepared once
 

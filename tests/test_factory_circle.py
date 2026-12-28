@@ -8,6 +8,7 @@ program, factory firmware. It holds a storage with an invented Wi-Fi.
 Run: python3 tests/test_factory_circle.py
 """
 import contextlib
+import functools
 import hashlib
 import io
 import json
@@ -24,11 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "factory_test"))
 import circle  # noqa: E402
 import reader  # noqa: E402
+from littlefs import LittleFS, UserContext  # noqa: E402
 from loguru import logger  # noqa: E402
 
 NAME, PASSWORD = 'Дім "2.4"', "back\\slash 1"
-WIFI = json.dumps({"a": NAME, "p": PASSWORD}, ensure_ascii=False,
-                  separators=(",", ":")).encode()
 KEY = "0123"
 LOADER = b"\xe9loader USP-mini-Loader latest.json"
 READER = "\0".join(("reader factory-reader", KEY, NAME, PASSWORD))
@@ -36,10 +36,31 @@ READER = b"\xe9" + READER.encode()
 FACTORY = b"\xe9factory"
 
 
+def write_config(flash, text):
+    """Save /config.json as the factory firmware does."""
+    files = bytearray(flash[reader.FILES])
+    storage = LittleFS(
+        UserContext(buffer=files), read_size=64, prog_size=64, cache_size=64,
+        block_size=reader.BLOCK_SIZE,
+        block_count=len(files) // reader.BLOCK_SIZE,
+    )
+    with storage.open("/config.json", "w", encoding="utf-8") as file:
+        file.write(text)
+    storage.unmount()
+    flash[reader.FILES] = files
+
+
+@functools.cache
 def make_copy():
-    """A flash with the storage of the factory firmware."""
+    """A flash with the storage of the factory firmware.
+
+    The panel was in another Wi-Fi before: its name and password are still
+    among the raw bytes, as on a real panel.
+    """
     flash = bytearray(b"\xff" * reader.FLASH_SIZE)
-    flash[0x100000:0x100000 + len(WIFI)] = WIFI
+    write_config(flash, '{"a":"Old network","p":"old password"}')
+    wifi = {"a": NAME, "p": PASSWORD}
+    write_config(flash, json.dumps(wifi, ensure_ascii=False))
     flash[0x2FFF00:0x300100] = bytes(range(256)) * 2
     return bytes(flash)
 
@@ -320,11 +341,19 @@ class KeyFileTest(unittest.TestCase):
         reader.write_key_file(make_copy())
         self.assertNotEqual(reader.read_key(), key)
 
-    def test_unclear(self):
-        """No network or two different ones: nothing is guessed."""
-        two = bytearray(make_copy())
-        two[0x110000:0x110010] = b'{"a":"x","p":""}'
-        for copy in (b"\xff" * reader.FLASH_SIZE, bytes(two)):
+    def test_old_network(self):
+        """The network of now is taken, not one from before."""
+        self.assertIn(b"Old network", make_copy())
+        self.assertEqual(reader.find_wifi(make_copy()), (NAME, PASSWORD))
+
+    def test_no_network(self):
+        """No storage, no JSON or no name: nothing is guessed."""
+        copies = [b"\xff" * reader.FLASH_SIZE]
+        for text in ("{", "{}", '{"a":"","p":""}'):
+            flash = bytearray(make_copy())
+            write_config(flash, text)
+            copies.append(bytes(flash))
+        for copy in copies:
             with self.assertRaises(RuntimeError):
                 reader.write_key_file(copy)
         self.assertFalse(self.path.exists())
