@@ -153,6 +153,27 @@ def read_kyiv(text, places):
     return places.areas("м. Київ", None) if state.group(1) == "1" else {}
 
 
+def kyiv_causes(text):
+    """Return the causes of the alert that Kyiv Digital names now."""
+    causes = re.search(r"<causes>(.*?)</causes>", text, re.DOTALL)
+    names = re.findall(r"<item>([^<]+)</item>", causes.group(1)) if causes else []
+    return {name: name for name in names}
+
+
+def ballistic_messages(text):
+    """Return the messages about ballistic missiles in the alerts.in.ua report.
+
+    The key is the link to the message, so an edited text is not a new message.
+    """
+    section = text.partition("LAST THREAT MESSAGES")[2].partition("\n## ")[0]
+    found = {}
+    for line in section.splitlines():
+        if line.startswith("- ") and "ballistic" in line.lower():
+            link = re.search(r"\]\((https?://[^)]+)\)", line)
+            found[link.group(1) if link else line] = line[2:]
+    return found
+
+
 @dataclass(frozen=True)
 class Feed:
     """One service: its page, the seconds between reads, and its reader."""
@@ -162,6 +183,7 @@ class Feed:
     read: Callable
     covers: str = ""   # areas it can show start with this text ("": all)
     shift: int = 0     # start this many seconds later than the others
+    notes: Callable | None = None   # finds words about the kind of threat
 
     def counts(self, area):
         """True when a change in this area belongs to the numbers of the service.
@@ -181,7 +203,8 @@ UBILLING = "https://ubilling.net.ua/aerialalerts/?source="
 FEEDS = {
     "NEPTUN": Feed("https://neptun.in.ua/api/v1/alerts", 10, read_neptun),
     "siren.pp.ua": Feed("https://siren.pp.ua/api/v3/alerts", 10, read_official),
-    "alerts.in.ua": Feed("https://api.alerts.in.ua/v3/alerts/active.md", 10, read_report),
+    "alerts.in.ua": Feed("https://api.alerts.in.ua/v3/alerts/active.md", 10, read_report,
+                         notes=ballistic_messages),
     "dan.org.ua": Feed("https://alerts-api.dan.org.ua/alerts/active", 20, read_official),
     "JAAM": Feed("https://jaam.net.ua/alerts_statuses_v2.json", 40, read_states, "область:"),
     "Ubilling Klymenko": Feed(UBILLING + "klimenko", 20, read_states, "область:"),
@@ -189,5 +212,5 @@ FEEDS = {
     # Its answers are kept for 30 seconds, so reading more often gives nothing.
     "tryvoha.online": Feed("https://tryvoha.online/api/v1/alerts", 30, read_tryvoha),
     "Kyiv Digital": Feed("https://kyiv.digital/open-api/air-alert/state", 30, read_kyiv,
-                         "область: м. Київ"),
+                         "область: м. Київ", notes=kyiv_causes),
 }

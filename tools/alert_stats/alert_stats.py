@@ -22,6 +22,7 @@ from loguru import logger
 
 from feeds import FEEDS, REGIONS_URL, Places
 from report import print_report
+from threats import print_threats
 
 MAX_BYTES = 1_000_000       # a longer answer is not read
 REFUSED_PAUSE_S = 600       # pause after "too many requests" or "forbidden"
@@ -73,21 +74,40 @@ class Watcher:
         self.name, self.feed = name, FEEDS[name]
         self.places, self.folder = places, folder
         self.known = None       # areas with an alert; None before the first read
+        self.notes = None       # words about the threat; None before the first read
         self.last_ok = 0.0      # when the last good answer came
         self.failed = False
 
     def read_once(self):
         """Read the page once. Return the pause before the next read."""
         try:
-            now = self.feed.read(download(self.feed.url), self.places)
+            text = download(self.feed.url)
+            now = self.feed.read(text, self.places)
         except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
             if not self.failed:
                 logger.warning("{}: {!r}", self.name, error)
             self.failed = True
             refused = getattr(error, "code", 0) in (403, 429)
             return REFUSED_PAUSE_S if refused else self.feed.every
-        self.compare(now, time.time())
+        seen = time.time()
+        self.compare(now, seen)
+        if self.feed.notes:
+            self.save_notes(self.feed.notes(text), seen)
         return self.feed.every
+
+    def save_notes(self, notes, seen):
+        """Save the words about the threat that were not there before.
+
+        What the first read finds may be old, so it is not saved. The "notes"
+        record only marks the moment when the service began to be watched.
+        """
+        if self.notes is None:
+            save(self.folder, {"at": utc(seen), "feed": self.name, "kind": "notes"})
+        else:
+            for key in notes.keys() - self.notes.keys():
+                save(self.folder, {"at": utc(seen), "feed": self.name,
+                                   "kind": "note", "text": notes[key]})
+        self.notes = notes
 
     def compare(self, now, seen):
         """Save what changed since the last good answer."""
@@ -155,6 +175,7 @@ def main():
         record(args.data)
     else:
         print_report(args.data, args.days, args.list)
+        print_threats(args.data, args.days)
 
 
 if __name__ == "__main__":
