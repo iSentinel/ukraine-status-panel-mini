@@ -2,8 +2,9 @@
 """Checks of the exception check (tools/check_no_exceptions.py).
 
 No compiler is run: the output of objdump is written here, in the shape
-the ESP32-C2 tools print (copied from CI run 51429896111). The check on
-the real build runs in CI (.github/workflows/ci.yml).
+the tools of the ESP32-C2 (copied from CI run 51429896111) and of the
+ESP32 of the NM-TV-154 (CI run 52363843513) print. The check on the real
+build runs in CI (.github/workflows/ci.yml).
 Run: python3 tests/test_check_no_exceptions.py (needs loguru).
 """
 import sys
@@ -37,6 +38,36 @@ GOOD = """
 40386120 <__assert_func>:
 40386140:\t3f65                \tjal\t40386100 <esp_system_abort>
 """
+# The same functions of an ESP32: a far call loads the address first, and
+# free() is shown with its second name.
+ESP32 = """
+4008e6ec g     F .iram0.text\t0000000c malloc
+4008e70c g     F .iram0.text\t0000000a cfree
+4008e70c g     F .iram0.text\t0000000a free
+
+40088d00 <xQueueGenericSend>:
+40088d75:\t059125        \tcall8\t4008e688 <__assert_func>
+
+4008e688 <__assert_func>:
+4008e68b:\tc8b881        \tl32r\ta8, 4008096c <_iram_text_start+0x568> (3ffb7450 <__stack_chk_guard>)
+4008e6df:\tfa13a5        \tcall8\t40088818 <esp_system_abort>
+
+40104810 <_ZnwjRKSt9nothrow_t>:
+40104810:\t004136        \tentry\ta1, 32
+40104818:\t363081        \tl32r\ta8, 400d20d8 <_stext+0x20b8> (4008e6ec <malloc>)
+4010481b:\t0008e0        \tcallx8\ta8
+
+40104824 <_ZnajRKSt9nothrow_t>:
+4010482c:\t362b81        \tl32r\ta8, 400d20d8 <_stext+0x20b8> (4008e6ec <malloc>)
+4010482f:\t0008e0        \tcallx8\ta8
+
+401b34dc <_ZdlPv>:
+401b34e2:\tec0681        \tl32r\ta8, 401ae4fc <hal_crypto_clr_key_entry+0xa0> (4008e70c <cfree>)
+401b34e5:\t0008e0        \tcallx8\ta8
+
+401b303c <_ZdaPv>:
+401b3041:\t0049a5        \tcall8\t401b34dc <_ZdlPv>
+"""
 # The C++ library's own version: it goes through the ordinary new.
 LIBRARY = GOOD.replace(
     "-368(t1) # 40389676 <malloc>", "-368(t1) # 420ec3ae <_Znwj>")
@@ -54,6 +85,14 @@ class ProgramTests(unittest.TestCase):
 
     def test_good_program_passes(self):
         self.assertEqual(self.problems(GOOD), [])
+
+    def test_esp32_program(self):
+        self.assertEqual(self.problems(ESP32), [])
+        # The version of the library goes through the ordinary new.
+        library = ESP32.replace("(4008e6ec <malloc>)", "(401b3064 <_Znwj>)")
+        self.assertEqual(self.problems(library), [
+            f"{name} goes to ['_Znwj'], expected only malloc"
+            for name in cne.MEMORY_FUNCTIONS])
 
     def test_version_of_the_library_fails(self):
         problems = self.problems(LIBRARY)

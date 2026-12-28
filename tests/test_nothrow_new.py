@@ -9,8 +9,8 @@ panel: its ordinary new stops the program when there is no memory.
 1. With src/NothrowNew.cpp a request that is too large gives nullptr, and
    ordinary requests work, also one for 0 bytes.
 2. Without it the same program is stopped: the test really sees the fault.
-3. The SDC2 and C2 builds turn exceptions off, and no source file of the panel
-   uses try, catch or throw.
+3. The SDC2, C2 and NM-TV-154 builds turn exceptions off, and no source
+   file of the panel uses try, catch or throw.
 
 Run: python3 tests/test_nothrow_new.py (no device, no network).
 Needs: g++ with C++17, loguru (pip install loguru).
@@ -26,8 +26,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import page_builds  # noqa: E402
 
-SMALL_BUILDS = tuple(f"usp_mini_{board}{kind}" for board in ("sdc2", "c2")
-                     for kind in ("", "_noshelly", "_nopower"))
+SMALL_BUILDS = ("usp_mini_nmtv_noshelly", "usp_mini_nmtv_nopower",
+                "usp_mini_nmtv_nopower_touch",
+                *(f"usp_mini_{board}{kind}" for board in ("sdc2", "c2")
+                  for kind in ("", "_noshelly", "_nopower")))
 PROGRAM = r"""
 #include <cstdint>
 #include <cstdlib>
