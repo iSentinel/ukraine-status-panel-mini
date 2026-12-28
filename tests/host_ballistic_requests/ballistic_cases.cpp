@@ -130,7 +130,7 @@ void MiniClient::finishAlert(int, bool) {
 #include "client_code.inc"
 
 namespace {
-const std::string kHead = "# SITREP\n\n## 4. THREAT ACTIVITY\n\n";
+const std::string kHead = "(Europe/Kyiv, 2026-12-28T21:34:10+02:00)\n\n## 4. THREAT ACTIVITY\n\n";
 const std::string kLine = "- **21:22 — ballistic missiles** over m. Kyiv (м. Київ) — text\n";
 const std::string kEnd = "\n## 5. INCIDENT REPORTS\n";
 

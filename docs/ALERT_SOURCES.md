@@ -43,9 +43,13 @@ turns purple and names ballistic missiles besides the causes of Kyiv Digital.
 - It names the time of the report it already has (`If-Modified-Since`); an
   unchanged report comes back as an empty answer 304. It stops reading after
   section 4.
-- A line counts when it is at most 10 minutes older than the alert. The lines
-  have a time without a date, so the time is counted around midnight. Kyiv
-  Digital gives the beginning of the alert.
+- A line counts when it is at most 10 minutes older than the alert. Kyiv
+  Digital gives the date and time when the alert began, the report gives its
+  own. A line without a date is of the day of the report; a line of an earlier
+  day has a date.
+- Only a line of the known form counts: the time, "ballistic missiles" (also
+  "in flight" or with the number tracked), "over", and the city of Kyiv as one
+  of the places. Any other line is left out.
 - **The mark stays until the alert ends.** A line that disappears from the
   report is not an all-clear: old lines are left out after some time.
 - When the report does not come, is cut off or has another form, the screen
