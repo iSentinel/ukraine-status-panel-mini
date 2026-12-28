@@ -1,5 +1,5 @@
 // Host test of the requests to the two alert servers: the check of Kyiv
-// (Kyiv Digital), the check of a region (siren.pp.ua, and NEPTUN when that
+// (Kyiv Digital), the check of a region (NEPTUN, and siren.pp.ua when that
 // fails), the target list and the request of the alert map (both NEPTUN).
 // tests/test_alert_requests.py cuts the real functions out of
 // src/MiniClient.cpp into alert_code.inc and builds them together with the
@@ -160,6 +160,13 @@ void chooseNeptun(MiniClient& client, uint16_t place) {
   client.source_.reset(false);
 }
 
+// Choose a place while NEPTUN does not answer: siren.pp.ua is asked.
+void chooseSiren(MiniClient& client, uint16_t place) {
+  client.setAlertRegion(place);
+  check(client, kLost);
+  assert(client.alertServer() == AlertServer::Siren);
+}
+
 // One failed check at most, then the full list for good.
 void testFullListStays(uint16_t place) {
   MiniClient client;
@@ -235,18 +242,18 @@ void testAsksForItsRoom(uint16_t place) {
 }
 
 // The memory is that of the server which the check goes to, also when this
-// check is the one that returns to siren.pp.ua.
+// check is the one that returns to NEPTUN.
 void testRoomFollowsTheServer() {
   MiniClient client;
   client.setAlertRegion(kRegion);
-  check(client, kUntrusted);   // siren.pp.ua needs its full list from here on
-  assert(usedUrl == kSirenUrl && askedRoom.free == kShortNeed);
-  check(client, kGood);
+  check(client, kUntrusted);   // NEPTUN needs its full list from here on
   assert(usedUrl == kRegionalUrl && askedRoom.free == kShortNeed);
-  client.source_.since_ -= AlertSource::kSirenRetryMs;
-  client.alertRx_ = 8192;      // for a long record of NEPTUN
   check(client, kGood);
-  assert(usedUrl == kSirenUrl && askedRoom.free == kFullNeed && client.alertRx_ == 4096);
+  assert(usedUrl == kSirenUrl && askedRoom.free == kShortNeed);
+  client.source_.since_ -= AlertSource::kReturnMs;
+  client.alertRx_ = 8192;      // for a long record of siren.pp.ua
+  check(client, kGood);
+  assert(usedUrl == kRegionalUrl && askedRoom.free == kFullNeed && client.alertRx_ == 4096);
 }
 
 // A map request that fails or breaks off leaves the last good map and
@@ -302,23 +309,49 @@ void testSavingKeepsAlertPauses(uint16_t place) {
   }
 }
 
-// siren.pp.ua first; after a failed check NEPTUN, soon and without its mark.
-void testSirenThenNeptun() {
+// NEPTUN first; after a failed check siren.pp.ua, soon, with the mark of its
+// last list; two minutes later NEPTUN again.
+void testNeptunThenSiren() {
   MiniClient client;
   client.setAlertRegion(kRegion);
+  for (int i = 0; i < 20; ++i) {   // siren.pp.ua gets no request without need
+    check(client, kGood);
+    assert(usedUrl == kRegionalUrl && usedPoll && sentTag.empty());
+    assert(client.alertServer() == AlertServer::Neptun && client.alertDelay_ == 10000);
+  }
+  const auto neptunFails = [&client] {
+    check(client, Answer{200, 0, "regional body incomplete or invalid"});
+    assert(usedUrl == kRegionalUrl);
+    assert(client.alertServer() == AlertServer::Siren && client.alertDelay_ == kFirstAlertErrorMs);
+    check(client, kGood);   // the first list of siren.pp.ua is read whole
+    assert(usedUrl == kSirenUrl && usedPoll && sentTag.empty() && client.alertDelay_ == 10000);
+  };
+  neptunFails();
   check(client, kGood);
-  assert(usedUrl == kSirenUrl && usedPoll && sentTag.empty());
-  assert(client.alertServer() == AlertServer::Siren && client.alertDelay_ == 10000);
-  check(client, Answer{429, 0, "rate limited"});
   assert(usedUrl == kSirenUrl && sentTag == "\"mark\"");
-  assert(client.alertServer() == AlertServer::Neptun && client.alertDelay_ == kFirstAlertErrorMs);
+  client.source_.since_ -= AlertSource::kReturnMs;   // two minutes later
   check(client, kGood);
-  assert(usedUrl == kRegionalUrl && sentTag.empty() && client.alertDelay_ == 10000);
-  client.source_.since_ -= AlertSource::kSirenRetryMs;   // five minutes later
-  client.source_.siren_.at -= AlertSource::kSirenRetryMs;
-  assert(client.source_.ready(millis()));
-  check(client, kGood);   // a list of NEPTUN came in between: read all of it again
-  assert(usedUrl == kSirenUrl && sentTag.empty());
+  assert(usedUrl == kRegionalUrl && sentTag.empty());
+  neptunFails();   // a list of NEPTUN came in between: no old mark is sent
+}
+
+// The connection loses most lists of NEPTUN: the changes between the servers
+// never end an alert that both still have.
+void testChangesKeepTheAlert() {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  ownAlert = true;
+  check(client, kGood);
+  const Answer kCut{200, 0, "regional body incomplete or invalid"};
+  for (const Answer& next : {kCut, kGood, kCut, kLost, kCut, kLost, kCut, kGood, kLost, kGood}) {
+    ownAlert = textEmpty(next.error);   // a failed list says nothing
+    client.source_.since_ -= AlertSource::kReturnMs / 2;
+    check(client, next);
+    const auto shown = client.regional_.state(millis());
+    assert(shown == RegionalDisplay::ReportedActive || shown == RegionalDisplay::StaleActive);
+    assert(client.regional_.misses_ == 0);
+  }
+  ownAlert = false;
 }
 
 // "Not changed" keeps the alert and the levels of the map; without a list
@@ -326,7 +359,7 @@ void testSirenThenNeptun() {
 void testNotChanged() {
   const Answer kSame{304, 0, ""};
   MiniClient client;
-  client.setAlertRegion(kRegion);
+  chooseSiren(client, kRegion);
   client.setAlertMap(true);
   ownAlert = true;
   redRegion = kRegion;
@@ -344,10 +377,10 @@ void testNotChanged() {
 }
 
 // A list that was refused has the code 200. It ends nothing, its mark is
-// forgotten and NEPTUN is asked soon.
+// forgotten and NEPTUN is asked again.
 void testRefusedList() {
   MiniClient client;
-  client.setAlertRegion(kRegion);
+  chooseSiren(client, kRegion);
   ownAlert = true;
   check(client, kGood);
   assert(client.sirenTag_[0]);
@@ -356,7 +389,7 @@ void testRefusedList() {
   assert(client.regionalDisplay() == RegionalDisplay::ReportedActive && !client.sirenTag_[0]);
   assert(client.alertServer() == AlertServer::Neptun && client.alertDelay_ == kFirstAlertErrorMs);
   check(client, kGood);
-  assert(usedUrl == kRegionalUrl);
+  assert(usedUrl == kRegionalUrl && sentTag.empty());
 }
 
 // Both servers ask for a pause: the next check waits for the first of them,
@@ -378,7 +411,7 @@ void testBothServersRefuse() {
 // again although it has not changed.
 void testDayOverReadsAgain() {
   MiniClient client;
-  client.setAlertRegion(kRegion);
+  chooseSiren(client, kRegion);
   check(client, kGood);
   strcpy(client.sirenOldest_, "2999-01-01T00:00:00");
   check(client, Answer{304, 0, ""});
@@ -393,7 +426,7 @@ void testDayOverReadsAgain() {
 // A new place, a district that siren.pp.ua does not know, the map.
 void testPlaceDecides() {
   MiniClient client;
-  client.setAlertRegion(kRegion);
+  chooseSiren(client, kRegion);
   check(client, kGood);
   assert(client.sirenTag_[0]);
   client.setAlertMap(true);
@@ -402,9 +435,11 @@ void testPlaceDecides() {
   client.setAlertRegion(16);
   assert(!client.sirenTag_[0]);
   client.setAlertDistrict("алчевський", "Алчевський");
+  check(client, kLost);
   check(client, kGood);
   assert(usedUrl == kRegionalUrl);
   client.setAlertDistrict("сватівський", "Сватівський");
+  check(client, kLost);
   check(client, kGood);
   assert(usedUrl == kSirenUrl);
 }
@@ -423,7 +458,8 @@ int main() {
   testAsksForItsRoom(kRegion);
   testRoomFollowsTheServer();
   testFailedMapChangesNothing();
-  testSirenThenNeptun();
+  testNeptunThenSiren();
+  testChangesKeepTheAlert();
   testNotChanged();
   testRefusedList();
   testBothServersRefuse();
@@ -432,6 +468,6 @@ int main() {
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
   std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
-            "energy saving keeps the pauses, siren.pp.ua and then NEPTUN, asks the web page "
+            "energy saving keeps the pauses, NEPTUN and then siren.pp.ua, asks the web page "
             "for its memory");
 }

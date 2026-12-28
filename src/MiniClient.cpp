@@ -2604,7 +2604,7 @@ void writeDayAgo(char (&out)[20]) {
 }
 }  // namespace
 
-/** One check of the chosen region: siren.pp.ua or, when it fails, NEPTUN
+/** One check of the chosen region: NEPTUN or, when it fails, siren.pp.ua
  *  (MiniAlertSource.h). */
 USP_STEP void MiniClient::serviceRegionalAlert() {
   const AlertServer server=source_.server();
