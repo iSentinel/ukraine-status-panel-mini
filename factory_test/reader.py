@@ -27,11 +27,31 @@ KEY_FILE = Path(__file__).with_name("ReaderKey.h")
 WIFI_RE = re.compile(rb'\{"a":("(?:[^"\\]|\\.)*"),"p":("(?:[^"\\]|\\.)*")\}')
 
 
+def problem_text(error):
+    """Name a failed request in the log.
+
+    The text of the error itself is never shown: it holds the address, and
+    the key is a part of that.
+    """
+    if error.response is None:
+        return type(error).__name__
+    return f"HTTP {error.response.status_code}"
+
+
+def digest_path(path):
+    """The file next to a copy that holds its SHA-256."""
+    return path.with_name(path.name + ".sha256")
+
+
 def read_copy(path):
-    """Return a copy of the whole flash, made by copy_flash()."""
-    data = Path(path).expanduser().read_bytes()
+    """Return a copy of the whole flash that is still as it was saved."""
+    path = Path(path).expanduser()
+    data = path.read_bytes()
     if len(data) != FLASH_SIZE:
         raise RuntimeError(f"{path} is not a copy of the whole flash")
+    saved = digest_path(path).read_text(encoding="utf-8").split()
+    if saved[:1] != [hashlib.sha256(data).hexdigest()]:
+        raise RuntimeError(f"{path} has changed since it was saved")
     return data
 
 
@@ -42,18 +62,24 @@ def write_private(path, data):
         out.write(data)
 
 
-def write_key_file(copy):
-    """Make ReaderKey.h: a new key, and the Wi-Fi found in the copy.
-
-    The panel needs the Wi-Fi inside the program on the way back: USP Mini
-    has overwritten the factory storage and cleared the chip by then.
-    """
+def find_wifi(copy):
+    """Return name and password of the Wi-Fi in a copy of the flash."""
     found = {match.groups() for match in WIFI_RE.finditer(copy[STORE])}
     if len(found) != 1:
         raise RuntimeError(f"{len(found)} Wi-Fi networks in the copy, not 1")
     name, password = (json.loads(text) for text in found.pop())
     if not name or not (name + password).isprintable():
         raise RuntimeError("The Wi-Fi in the copy cannot be used")
+    return name, password
+
+
+def write_key_file(copy):
+    """Make ReaderKey.h: a new key, and the Wi-Fi found in the copy.
+
+    The panel needs the Wi-Fi inside the program on the way back: USP Mini
+    has overwritten the factory storage and cleared the chip by then.
+    """
+    name, password = find_wifi(copy)
     lines = ["// Made by circle.py. Holds a password: never publish it."]
     values = {
         "KEY": secrets.token_hex(16), "NAME": name, "PASSWORD": password,
@@ -69,16 +95,35 @@ def write_key_file(copy):
 def read_key():
     """Return the key that was built into the program."""
     text = KEY_FILE.read_text(encoding="utf-8")
-    return re.search(r'READER_KEY "([^"]+)"', text)[1]
+    found = re.search(r'READER_KEY "([^"]+)"', text)
+    if not found:
+        raise RuntimeError(f"No key in {KEY_FILE.name}")
+    return found[1]
+
+
+def check_program(image, copy):
+    """Check that this is the test program, built for this copy and key."""
+    texts = ("factory-reader", read_key(), *find_wifi(copy))
+    if not all(text.encode() in image for text in texts):
+        raise RuntimeError(
+            "--reader is not the test program built with this ReaderKey.h "
+            "and this copy"
+        )
 
 
 def get_report(host):
     """Return what the panel found; it holds no name and no password."""
-    answer = requests.get(
-        f"http://{host}/reader", params={"key": read_key()}, timeout=120
-    )
-    answer.raise_for_status()
-    return answer.json()
+    params = {"key": read_key()}
+    try:
+        answer = requests.get(
+            f"http://{host}/reader", params=params, timeout=120
+        )
+        answer.raise_for_status()
+        return answer.json()
+    except requests.RequestException as error:
+        raise RuntimeError(
+            f"No report from the test program: {problem_text(error)}"
+        ) from None
 
 
 def read_part(host, start):
@@ -95,7 +140,7 @@ def read_part(host, start):
                 return answer.content
             problem = "short answer"
         except requests.RequestException as error:
-            problem = type(error).__name__
+            problem = problem_text(error)
         logger.warning("Part {:#x}, try {}: {}", start, attempt, problem)
     raise RuntimeError(f"Part {start:#x} cannot be read")
 
@@ -110,8 +155,10 @@ def copy_flash(host, target):
         parts.append(first)
     data = b"".join(parts)
     check_store(host, data)
-    write_private(Path(target).expanduser(), data)
+    target = Path(target).expanduser()
+    write_private(target, data)
     digest = hashlib.sha256(data).hexdigest()
+    digest_path(target).write_text(f"{digest}  {target.name}\n")
     logger.info("Saved the flash, SHA-256 {}", digest)
 
 
@@ -136,7 +183,7 @@ def write_sector(host, start, data):
                 return
             problem = answer.text
         except requests.RequestException as error:
-            problem = type(error).__name__
+            problem = problem_text(error)
         logger.warning("Sector {:#x}, try {}: {}", start, attempt, problem)
     raise RuntimeError(f"Sector {start:#x} cannot be written")
 

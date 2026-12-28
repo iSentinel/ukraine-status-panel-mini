@@ -21,8 +21,9 @@ Ultra with the factory firmware **V9.0.50** is supported.
   goes off while one is copied, only a USB‑UART adapter helps.
 - The panel must always get the same address: reserve it in the router.
 - The factory firmware must be joined to the Wi‑Fi of your computer.
-- `flash.bin` and `ReaderKey.h` hold your Wi‑Fi password. Never publish or
-  commit them. The tools make them readable only for you.
+- `flash.bin`, `ReaderKey.h` and `reader.bin` hold your Wi‑Fi password.
+  Never publish or commit them. Git ignores them in this folder and in the
+  project folder.
 
 You need Python 3.8+, PlatformIO and `pip install requests loguru`.
 
@@ -32,7 +33,7 @@ You need Python 3.8+, PlatformIO and `pip install requests loguru`.
 |---|---|
 | `loader.bin` | the loader under test: `pio run -e usp_mini_loader` |
 | `Ultra-V9.0.50.bin` | the maker's folder [Ultra-V9.0.50](https://github.com/GeekMagicClock/smalltv-ultra/tree/main/Ultra-V9.0.50); its MD5 is checked |
-| `flash.bin` | a full copy of the flash of **this** panel, see below |
+| `flash.bin`, `flash.bin.sha256` | a full copy of the flash of **this** panel and its SHA‑256, see below. A copy that has changed since is refused |
 | `reader.bin` | the test program, built after `flash.bin` exists |
 
 **The copy, on a panel that still has its factory firmware.** The copy is
@@ -61,7 +62,7 @@ back, when neither the storage nor the chip holds the Wi‑Fi any more:
 ```
 python3 factory_test/circle.py prepare --copy flash.bin
 pio run -c factory_test/platformio.ini -e factory_reader
-cp .pio/build_factory_test/factory_reader/firmware.bin reader.bin
+install -m 600 .pio/build_factory_test/factory_reader/firmware.bin reader.bin
 ```
 
 Keep `ReaderKey.h` together with `reader.bin`: the key must be the same.
@@ -78,7 +79,9 @@ It takes about ten minutes, prints every step with its time and ends with
 
 - The panel runs USP Mini now? Start with `back`, then run `circle`.
 - To keep USP Mini on the panel at the end, run `forward` instead.
-- All files are checked before anything is sent.
+- All files are checked before anything is sent: the copy against its
+  SHA‑256, the factory file by its MD5, and that the loader and the test
+  program are not mixed up and fit the copy and the key.
 
 **A firmware that is not released yet.** The loader installs the version of
 `firmware/latest.json` in the branch `main`, and only 0.6.2 and later take

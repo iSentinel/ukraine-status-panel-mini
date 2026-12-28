@@ -28,5 +28,10 @@ dependencies.lock
 !installer_sdc2/sdkconfig.defaults
 # Browser test tools (npm ci), not part of the firmware
 node_modules/
-# The home Wi-Fi and the key of the round trip test (factory_test/README.md)
+# Files of the round trip test (factory_test/README.md). The copy of the
+# flash, the key file and the test program hold the Wi-Fi password.
 /factory_test/ReaderKey.h
+/factory_test/*.bin
+/factory_test/*.sha256
+/*.bin
+/*.bin.sha256

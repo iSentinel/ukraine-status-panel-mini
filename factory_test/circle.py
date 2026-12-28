@@ -40,6 +40,8 @@ FACTORY_MD5 = "a5fe50093ada3c2637225bbf306a62c3"
 INSTALL_SECONDS = 600  # the loader joins, downloads and installs
 RESTART_SECONDS = 180
 PAUSE_SECONDS = 3
+# Only our loader holds both: its network name and the list of releases.
+LOADER_TEXTS = (b"USP-mini-Loader", b"latest.json")
 # The files that each command needs.
 FILES = {
     "copy": ("copy",),
@@ -102,7 +104,8 @@ def send_file(host, data, params=None):
             f"http://{host}/update", params=params, files=files, timeout=180
         )
     except requests.RequestException as error:
-        logger.warning("No answer to the file: {}", type(error).__name__)
+        logger.warning("No answer to the file: {}",
+                       reader.problem_text(error))
         return
     if not answer.ok:
         raise RuntimeError(f"File refused: {answer.status_code} {answer.text}")
@@ -147,6 +150,18 @@ def back(host, files):
         raise RuntimeError("USP Mini left a network in the chip")
 
 
+def check_files(files):
+    """Check that every file is what its option says."""
+    loader = files.get("loader")
+    if loader and not all(text in loader for text in LOADER_TEXTS):
+        raise RuntimeError("--loader is not our loader")
+    factory = files.get("factory")
+    if factory and hashlib.md5(factory).hexdigest() != FACTORY_MD5:
+        raise RuntimeError(f"--factory is not {FACTORY_VERSION}")
+    if "reader" in files:
+        reader.check_program(files["reader"], files["copy"])
+
+
 def load_files(args):
     """Read and check every file before anything is sent to the panel."""
     files = {}
@@ -158,9 +173,7 @@ def load_files(args):
         files[name] = path.expanduser().read_bytes()
         if files[name][:1] != b"\xe9":
             raise RuntimeError(f"{path} is not a firmware file")
-    factory = files.get("factory")
-    if factory and hashlib.md5(factory).hexdigest() != FACTORY_MD5:
-        raise RuntimeError(f"--factory is not {FACTORY_VERSION}")
+    check_files(files)
     return files
 
 
@@ -206,6 +219,9 @@ def main(argv=None):
     args = parse_args(argv)
     try:
         run(args)
+    except requests.RequestException as error:
+        logger.error("FAILED: the panel, {}", reader.problem_text(error))
+        return 1
     except (OSError, RuntimeError) as error:
         logger.error("FAILED: {}", error)
         return 1

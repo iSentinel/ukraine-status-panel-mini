@@ -29,8 +29,11 @@ from loguru import logger  # noqa: E402
 NAME, PASSWORD = 'Дім "2.4"', "back\\slash 1"
 WIFI = json.dumps({"a": NAME, "p": PASSWORD}, ensure_ascii=False,
                   separators=(",", ":")).encode()
-LOADER, READER, FACTORY = b"\xe9loader", b"\xe9reader", b"\xe9factory"
 KEY = "0123"
+LOADER = b"\xe9loader USP-mini-Loader latest.json"
+READER = "\0".join(("reader factory-reader", KEY, NAME, PASSWORD))
+READER = b"\xe9" + READER.encode()
+FACTORY = b"\xe9factory"
 
 
 def make_copy():
@@ -154,7 +157,9 @@ class CircleTest(unittest.TestCase):
         for name, data in (("copy", make_copy()), ("loader", LOADER),
                            ("reader", READER), ("factory", FACTORY)):
             (self.folder / name).write_bytes(data)
-        key_file = self.folder / "ReaderKey.h"
+        digest = hashlib.sha256(make_copy()).hexdigest()
+        (self.folder / "copy.sha256").write_text(f"{digest}  copy\n")
+        self.key_file = key_file = self.folder / "ReaderKey.h"
         key_file.write_text(f'#define READER_KEY "{KEY}"\n')
         md5 = hashlib.md5(FACTORY).hexdigest()
         for place, name, value in (
@@ -224,14 +229,55 @@ class CircleTest(unittest.TestCase):
 
     def test_files_checked_first(self):
         """A wrong file stops the test before the panel gets anything."""
-        for name, data in (("copy", b"short"), ("factory", b"\xe9other"),
-                           ("loader", b"text"), ("reader", b"")):
+        changed = bytearray(make_copy())
+        changed[0x180000] ^= 1
+        for name, data in (("copy", b"short"), ("copy", bytes(changed)),
+                           ("copy.sha256", b""), ("factory", b"\xe9other"),
+                           ("loader", b"text"), ("loader", READER),
+                           ("reader", b""), ("reader", LOADER),
+                           ("reader", READER.replace(KEY.encode(), b"4")),
+                           ("ReaderKey.h", b"#define READER_KEY\n")):
             with self.subTest(name):
                 good = (self.folder / name).read_bytes()
                 (self.folder / name).write_bytes(data)
                 self.assertEqual(self.run_command("circle")[0], 1)
                 (self.folder / name).write_bytes(good)
+        self.key_file.unlink()
+        self.assertEqual(self.run_command("circle")[0], 1)
         self.assertEqual(self.panel.sent, [])
+
+    def test_changed_copy_after_broken_run(self):
+        """The way back never writes a copy that has changed."""
+        self.panel.program = "reader"
+        self.panel.flash[0x300000] ^= 1
+        before = bytes(self.panel.flash)
+        changed = bytearray(make_copy())
+        changed[0x180000] ^= 1
+        (self.folder / "copy").write_bytes(changed)
+        code, log = self.run_command("back")
+        self.assertEqual(code, 1)
+        self.assertIn("has changed", log)
+        self.assertEqual(bytes(self.panel.flash), before)
+        self.assertEqual(self.panel.sent, [])
+
+    def test_key_not_in_log(self):
+        """Another key on the panel, or no panel at all: the log names the
+        problem, not the key."""
+        key = "secret77"
+        self.key_file.write_text(f'#define READER_KEY "{key}"\n')
+        reader_file = self.folder / "reader"
+        reader_file.write_bytes(READER.replace(KEY.encode(), key.encode()))
+        self.panel.program = "reader"
+        code, log = self.run_command("back")
+        self.assertEqual(code, 1)
+        self.assertIn("HTTP 403", log)
+        self.assertNotIn(key, log)
+        self.host = "127.0.0.1:1"
+        with patch.object(circle, "reader_runs", return_value=True):
+            code, log = self.run_command("back")
+        self.assertEqual(code, 1)
+        self.assertIn("ConnectionError", log)
+        self.assertNotIn(key, log)
 
     def test_wrong_start(self):
         """Another program than expected on the panel gets no file."""
@@ -249,6 +295,7 @@ class CircleTest(unittest.TestCase):
         self.assertEqual(self.run_command("copy")[0], 0)
         self.assertEqual(target.read_bytes(), make_copy())
         self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(reader.read_copy(target), make_copy())
 
 
 class KeyFileTest(unittest.TestCase):
