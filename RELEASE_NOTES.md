@@ -82,6 +82,16 @@
   older main file did not store them. The notes "Not on NM-TV-154" further
   down describe version 0.6.1.
 
+- **Alerts of a region or district from siren.pp.ua, with NEPTUN as the second
+  source.** The panel asks siren.pp.ua first. After a failed check it asks
+  NEPTUN about 5 seconds later, and returns after 5 minutes. When neither
+  answers, the alert is shown as old, never as ended. The settings do not
+  change. The city of Kyiv still uses Kyiv Digital, the kinds of targets still
+  come from NEPTUN, and so do the alerts of a chosen district of Crimea and of
+  four districts of Luhansk region ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)). Checked on
+  the SmallTV Ultra, with two server faults made on purpose; the start and the
+  end of a real alert have not been seen with it yet.
+
 **Fixes and smaller changes**
 
 - **A backup source for the outage schedule.** When SvitloPulse does
