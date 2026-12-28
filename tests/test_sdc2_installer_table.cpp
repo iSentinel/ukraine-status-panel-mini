@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "../installer_sdc2/src/relay_table.h"
+#include "../installer_sdc2/src/start_check.h"
 
 static int failed = 0;
 static void check(const char* what, bool ok) {
@@ -121,6 +122,8 @@ static void checkNewLayout(const std::vector<Part>& factory, const std::vector<P
           why == nullptr);
     check("the new layout is the USP Mini layout, byte for byte",
           std::memcmp(made, expected, RELAY_TABLE_BYTES) == 0);
+    check("the start check knows both layouts (start_check.h)",
+          layoutOf(old, sizeof(old)) == Layout::Factory && layoutOf(made, sizeof(made)) == Layout::Installed);
     if (withChecksum)
       check("the checksum covers exactly the partition lines",
             gCovered == made && gCoveredBytes == wanted.size() * kEntry);

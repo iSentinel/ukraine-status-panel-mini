@@ -1,19 +1,81 @@
 # Next version (not released yet)
 
+**What is new**
+
+- **Rotation as you like it.** Each screen can have its own time, one screen
+  can be pinned so that it stays, and a screen can appear by itself 30 and
+  10 minutes before an outage or when the power goes or comes back. An alert
+  always comes first ([docs/SCREEN_ORDER.md](docs/SCREEN_ORDER.md)). Checked
+  on the SmallTV Ultra.
+- **Build your own screens.** Two screens made of rows: the clock, the date,
+  the temperature outside, a text, the days to a date or a value from a home
+  server. The page shows a preview while you build
+  ([docs/OWN_SCREENS.md](docs/OWN_SCREENS.md)). Works on the SmallTV Ultra;
+  its look was checked on a computer only.
+- **Colour themes.** The Screens tab has five themes for the panel: the usual
+  one, high contrast, blue and yellow, forest and warm. Alerts, warnings and
+  the outage plan keep their colours ([docs/THEMES.md](docs/THEMES.md)).
+  Works on the SmallTV Ultra; its look was checked on a computer only.
+- **Two views of the alert map.** The map can show signs of the reported
+  threats (drones, missiles and others), and it can show one region large,
+  with the signs where the targets are. The page sets which views take turns
+  ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)). Works on the SmallTV Ultra; its
+  look was checked on a computer only.
+- **A timer on the panel.** Start it in the Screens tab: 1 to 180 minutes, up
+  to 8 rounds with breaks. An alert always comes first, and a restart of the
+  panel ends the timer ([docs/TIMER.md](docs/TIMER.md)). Works on the
+  SmallTV Ultra; its look was checked on a computer only.
 - **Event history.** The panel can keep a history of power cuts, alerts and
   its own restarts, 40 days or more. The Status tab shows the newest events
   and saves all of them as a CSV file. It is off until you switch it on
   there, because it writes to the panel's memory
-  ([docs/EVENT_HISTORY.md](docs/EVENT_HISTORY.md)). Checked by tests on a
-  computer, not yet on a real panel.
+  ([docs/EVENT_HISTORY.md](docs/EVENT_HISTORY.md)). Checked on the SmallTV
+  Ultra.
 - **Power statistics.** The Power tab shows for each day, week or month how
   long there was no power and how many outages there were, counted from the
   event history. Time in which the panel saw nothing is shown as unknown,
   never as an outage. The Power screen has a new layout with the same for
   the last 7 and 30 days. Both need the event history and a Shelly meter or
   the SvitloBot monitoring.
+- **A battery layout for a UPS or a power station.** The Home server screen
+  can show the charge in large digits with a battery, whether it runs on the
+  mains or on the battery, the time left and the load. The data comes from
+  Home Assistant or, for a UPS connected to a computer with NUT, from the
+  script `tools/ups_to_panel.py`
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#a-ups-or-a-power-station)). Checked
+  by tests on a computer, not yet on a real panel.
+- **Cards with large values on the Home server screen.** Two to four values
+  from Home Assistant or a script, each on its own card with large digits,
+  and a bar under a percentage: add `"layout":"cards"` to the text
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#cards-with-large-values)). Checked
+  on the SmallTV Ultra.
+- **PC sensors without AIDA64, and Proxmox and GitHub on the panel.** Two
+  scripts for a computer at home, the firmware itself does not change.
+  `tools/pc_sensors.py` shows the readings of LibreHardwareMonitor or HWiNFO
+  on the PC sensors screen. `tools/server_to_panel.py` shows the load of a
+  Proxmox server or the state of a GitHub repository on the Home server
+  screen; their keys stay on that computer
+  ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)). The Proxmox values were
+  compared with a real server; nothing was tried on a real panel yet.
+- **Energy saving at night or on a low UPS battery.** Off until switched on
+  (Brightness tab). The clock then has no seconds, and the weather and
+  crypto prices are updated half as often; a low battery also limits the
+  brightness. The charge comes from the Home server screen. Alerts are
+  checked and shown as always
+  ([docs/ENERGY_SAVING.md](docs/ENERGY_SAVING.md)). Checked on the SmallTV
+  Ultra; how much power it saves is not measured.
+- **Messages of the smart home wait for their turn.** A message over MQTT that
+  came during an alert, or less than 10 seconds after another one, was lost.
+  Now up to four wait, for 5 minutes unless the sender says otherwise. New
+  fields: `priority` (`low`, `normal`, `high`), the most important one is
+  shown first, and `ttl`, how many seconds the message may wait. An alert
+  removes a message at once, and the others wait until it is over. The same
+  works for `/api/notify` with `priority`, `ttl` or `id`; without them it
+  shows the message at once, as before
+  ([docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
+  Checked on the SmallTV Ultra.
 - **NM-TV-154: the functions of the other panels, not tested on a real
-  board** (issue 385, for 0.7.0). Both files (main and `-nopower`) now have
+  board** (issue 385). Both files (main and `-nopower`) now have
   the fuel prices with the generator cost, the "Home server" screen, the
   MQTT report with its topic, messages and commands, the PC sensors screen
   from AIDA64, the alert map and the diagnostics screen; the main file also
@@ -24,16 +86,19 @@
   functions. Enter the MQTT settings on the MQTT tab after the update: the
   older main file did not store them. The notes "Not on NM-TV-154" further
   down describe version 0.6.1.
-- **Messages of the smart home wait for their turn.** A message over MQTT
-  that came during an alert, or less than 10 seconds after another one, was
-  lost. Now up to four wait, for 5 minutes unless the sender says otherwise.
-  New fields: `priority` (`low`, `normal`, `high`), the most important one is
-  shown first, and `ttl`, how many seconds the message may wait. An alert
-  removes a message at once, and the others wait until it is over. The same
-  works for `/api/notify` with `priority`, `ttl` or `id`; without them it
-  shows the message at once, as before
-  ([docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
-  Checked by tests on a computer, not yet on a real panel.
+
+- **A second source for the alerts of a region or district.** NEPTUN stays the
+  first one. When it does not answer, the panel asks
+  [siren.pp.ua](https://github.com/PaulAnnekov/uasiren) about 5 seconds later
+  and tries NEPTUN again after 2 minutes. When neither answers, the alert is
+  shown as old, never as ended. The settings do not change. The city of Kyiv
+  still uses Kyiv Digital only; the districts of Crimea and four districts of
+  Luhansk region have no second source
+  ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)). The start and the end of a
+  real alert have not been seen with siren.pp.ua yet.
+
+**Fixes and smaller changes**
+
 - **A backup source for the outage schedule.** When SvitloPulse does
   not answer or its data is old, the panel takes the schedule from
   outage-data-ua, for 20 operators, Kyiv among them. The title of the Power
@@ -42,24 +107,85 @@
   changed.
   SvitloPulse comes back by itself with its next good answer
   ([docs/POWER_BACKUP.md](docs/POWER_BACKUP.md)).
+- **SmallTV Ultra: about 1 KB more free memory** (issue 307). Tables of the
+  C library that the panel does not need no longer take memory for good. The
+  new functions use some of this room; the rest helps the alert checks while
+  the settings page is under heavy use. On the ESP8266, the alert check itself
+  now needs 512 fewer free bytes after loading its certificates than another
+  request with the short certificate list and an equal receive buffer. In an
+  earlier test build (#427; one Ultra run per build, 10 minutes of load and
+  3 minutes of recovery) the panel missed 0 of 69 alert checks, before it
+  5 of 73.
+- **SmallTV Ultra: fewer waiting connections to the settings page** (issue
+  307). One waits for its turn, before it was five: four unfinished requests
+  took so much memory that no alert check could start. When a check that is
+  due still has too little memory, the panel closes unfinished requests
+  first. In normal use the page opens and saves as before (checked on the
+  SmallTV Ultra). A check can still be put off for lack of memory.
+- **SmallTV Ultra: fewer broken firmware uploads on a weak Wi-Fi** (issue
+  330). When the first packets of an upload got lost, the panel closed the
+  connection after 5 seconds without an answer, or almost at once when
+  another client waited. It now waits up to 15 seconds and serves the others
+  meanwhile. Checked on the SmallTV Ultra with uploads that started 6 seconds
+  late: before 10 of 10 broke off, now 0 of 10.
+- **MQTT is back sooner when the memory was short more than once** (issue
+  423). The panel closes the MQTT connection when an alert check lacks
+  memory. After the second time within half an hour it always stayed away
+  for 10 minutes, then 20 and 40. These pauses now end after 2, 8 and 32
+  minutes when all alert checks in that time were good and enough memory is
+  free. Checked on the SmallTV Ultra.
+- **The panel asks a silent source less and less often, and says why it
+  restarted.** A server that does not answer could stop the screen for up to
+  10 seconds, every few minutes. Now each pause is twice the one before, up
+  to 10 to 60 minutes; alert checks are not affected. The Status tab names
+  the sources that do not answer and says in words why the panel started the
+  last time ([docs/SELF_RECOVERY.md](docs/SELF_RECOVERY.md)). Checked on the
+  SmallTV Ultra.
 - **A slow browser holds the panel for a limited time only.** While the panel
   sends an answer of its web page, no alert check can start, and a client
   that took a little every few seconds could hold it for minutes. Now one
   whole answer has a limit: 20 seconds on the ESP8266, 12 seconds on the
   ESP32 boards. Checked by tests on a computer, not yet on a real panel.
+- **Bank rates and the outage schedule load faster on the ESP8266.**
+  The panel took these answers from the secure connection one byte at a
+  time. The 8.5 KB of monobank needed 1 to 2 seconds, close to the limit.
+  Now they come in blocks: the rates took 0.4 seconds on the Ultra
+  (checked with 0.6.1-dev4; the schedule part only by tests on a computer).
+- **"Save & connect" always tries the network again in setup mode**
+  (issue 398). When the network and its password were already saved, the
+  button did nothing, and only a power cut helped. Now the panel restarts and
+  tries the saved networks at once. A connected panel still restarts only
+  when something about the network changed. Checked by tests on a computer,
+  not yet on a real panel.
+- **The alert frame is whole on the PC sensors screen.** Its left and right
+  edge were wiped at the height of the lower lines.
 - **The status names sources that fail now and then.** The Status tab has a
   new line, "Failed requests since the start", with a number for each
   source. The uptime no longer starts again from 0 after 49.7 days.
 - **Place search: a place abroad keeps its own name.** The Ukrainian name as
   typed is used only for places in Ukraine. The limit of 100 places is for
   each spelling and language.
-- **The panel asks a silent source less and less often, and says why
-  it restarted.** A server that does not answer could stop the screen for up
-  to 10 seconds, every few minutes. Now each pause is twice the one before, up
-  to 10 to 60 minutes; alert checks are not affected. The Status tab names the
-  sources that do not answer and says in words why the panel started the last
-  time ([docs/SELF_RECOVERY.md](docs/SELF_RECOVERY.md)). Checked by tests on a
-  computer, not yet on a real panel.
+- **ESP8266: memory of vanished connections comes back sooner** (issue 389).
+  When a phone left the Wi-Fi or a server disappeared, the connection the
+  panel had already closed could hold up to about 1 KB of memory for more
+  than half an hour. Now it is usually freed after 10 seconds without
+  progress. Open connections are not touched. Checked on the SmallTV Ultra.
+- **Wi-Fi: a slow router gets time to answer** (issues 42 and 436). After a
+  drop the panel started a new join every 10 seconds, also when the router
+  had accepted it and only the address was still missing. It now waits up to
+  30 seconds for the address, and the pauses between joins grow from 10 to
+  30 seconds. The next saved network still gets its turn. A normal join on
+  the SmallTV Ultra is as fast as before; a slow router was not at hand.
+- **Wi-Fi is connected, but answers stay away** (issues 431 and 436). For
+  some minutes longer messages to the panel can be lost, and alert checks
+  end without an answer. The SmallTV Ultra now joins the network again after
+  two such checks in a row, which takes a few seconds, and at most every
+  5 minutes when the trouble comes back. All boards count these
+  times: `miniLink` in `/api/status` ([docs/LOCAL_API.md](docs/LOCAL_API.md)).
+- **The end of an answer is no longer lost** (issue 445). When a server
+  closed the connection right after its last bytes, the panel could miss
+  them. The answer then counted as incomplete, for example an alert check,
+  and was asked for again. Also for the Shelly.
 - **Wi-Fi journal for slow joins** (issue 42). The SmallTV Ultra now
   keeps its last 31 Wi-Fi events in memory that survives a restart, but not a
   power cut. They cover the boot scan, each join try, the disconnect reasons,
@@ -67,37 +193,20 @@
   answer (`/api/status`) shows them as `wifiLog`, one short line each, for
   example `b3 +12s disc 4`. No network names or passwords are kept. Only the
   ESP8266 builds have it ([docs/WIFI_LOG.md](docs/WIFI_LOG.md)).
-- **Bank rates and the outage schedule load faster on the ESP8266.**
-  The panel took these answers from the secure connection one byte at a
-  time. The 8.5 KB of monobank needed 1 to 2 seconds, close to the limit.
-  Now they come in blocks: the rates took 0.4 seconds on the Ultra
-  (checked with 0.6.1-dev4; the schedule part only by tests on a computer).
 - **The Ultra's loader downloads the panel firmware itself.** Its page has a
   new part, "From the Internet": choose the home Wi-Fi in a list, and the loader takes
   the latest release from GitHub, checks it and installs it. Sending a file
   from the phone works as before
   ([src/loader/README.md](src/loader/README.md)).
-- **"Save & connect" always tries the network again in setup mode**
-  (issue 398). When the network and its password were already saved, the
-  button did nothing, and only a power cut helped. Now the panel restarts and
-  tries the saved networks at once. A connected panel still restarts only
-  when something about the network changed. Checked by tests on a computer,
-  not yet on a real panel.
-- **A battery layout for a UPS or a power station.** The Home server screen
-  can show the charge in large digits with a battery, whether it runs on the
-  mains or on the battery, the time left and the load. The data comes from
-  Home Assistant or, for a UPS connected to a computer with NUT, from the
-  script `tools/ups_to_panel.py`
-  ([docs/LOCAL_API.md](docs/LOCAL_API.md#a-ups-or-a-power-station)). Checked
-  by tests on a computer, not yet on a real panel.
-- **PC sensors without AIDA64, and Proxmox and GitHub on the panel.** Two
-  scripts for a computer at home, the firmware itself does not change.
-  `tools/pc_sensors.py` shows the readings of LibreHardwareMonitor or HWiNFO
-  on the PC sensors screen. `tools/server_to_panel.py` shows the load of a
-  Proxmox server or the state of a GitHub repository on the Home server
-  screen; their keys stay on that computer
-  ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)). The Proxmox values were
-  compared with a real server; nothing was tried on a real panel yet.
+- **The Ultra keeps its home Wi-Fi when you change from the factory firmware**
+  (issue 430). The loader finds the network that the factory firmware saved,
+  downloads and installs the latest release at once, without a phone, and hands
+  the network to the panel firmware, which joins it at its first start. If
+  something fails, the loader's page or **USP-mini-Setup** opens as before.
+- **SDC2 and SmallTV ESP32-C2: about 66 KB more room for functions.** After a
+  fault inside an Espressif library the serial port now shows an address
+  instead of a file and a line. Not yet tried on a real board, so 0.6.2 comes
+  to the SDC2 first as a test version only.
 
 # 0.6.1
 

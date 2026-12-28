@@ -90,7 +90,7 @@ jobs:
 
       - name: Run the host tests
         run: |
-          pip install --quiet loguru zopfli==0.4.3 jinja2==3.1.6
+          pip install --quiet -r tests/requirements.txt
           # For the record: test_world_clock_sets.cpp compares the panel's
           # time zone rules with this computer's zone database
           head -n 1 /usr/share/zoneinfo/tzdata.zi || echo "zone database version unknown"
@@ -183,6 +183,15 @@ jobs:
         run: |
           pip install --quiet platformio zopfli==0.4.3
           pio run -e "${{ matrix.variant }}" | tee build.log
+
+      # The test program that brings an Ultra back to its factory firmware
+      # (factory_test/README.md) shares files with the loader. It is never
+      # released; here it only has to compile. The Wi-Fi is invented.
+      - name: Build the program of the round trip test
+        if: matrix.variant == 'usp_mini_loader'
+        run: |
+          printf '#define READER_%s "test"\n' KEY NAME PASSWORD > factory_test/ReaderKey.h
+          pio run -c factory_test/platformio.ini -e factory_reader
 
       # The program must leave at least 8 KB of its flash slot free (the
       # build fails otherwise); below 32 KB free a warning is shown.

@@ -45,7 +45,7 @@ The row **Last reset** says why the panel started the last time:
 | The panel froze and restarted itself | the panel stopped working for some seconds and its watchdog restarted it |
 | Restart from this page | the button "Reboot" |
 | New network settings, Settings restored from a file, Firmware update, Factory reset | you did this in the settings page |
-| The saved Wi-Fi network is back | the panel was in setup mode and found your Wi-Fi again |
+| The saved Wi-Fi network is back | the panel was in setup mode and found your Wi-Fi again. If it had frozen or had a program error before that, the row shows that reason instead |
 | Back to normal work after a program error | the pause of 3 to 15 minutes after a crash is over |
 | Rescue mode ended | nobody used the rescue hotspot for 10 minutes |
 | Restart | the reason is not known, for example right after an update from an older version |

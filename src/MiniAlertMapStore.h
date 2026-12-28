@@ -32,6 +32,8 @@ class AlertMapStore {
     known_=haveVersion_=true;
     return true;
   }
+  /** The server says that the list of these levels has not changed. */
+  void repeat(uint32_t now) { if(known_)at_=now; }
   /** Forget everything: the screen was switched on or off. */
   void clear() { drop(); haveVersion_=false; }
   /** Call often: the age of old levels never starts again from zero. */
@@ -81,8 +83,9 @@ class MapKindsStore {
   /** Grows each time the kinds change, so the screen redraws. */
   uint32_t revision() const { return revision_; }
  private:
+  uint32_t at_=0;
   AreaKinds kinds_;
-  uint32_t at_=0,revision_=0;
+  uint8_t revision_=0;   // starts again after 255 changes: only "other" counts
   bool known_=false;
 };
 }  // namespace uspmini

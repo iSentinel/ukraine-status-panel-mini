@@ -117,6 +117,16 @@ inline uint32_t weatherRetryDelay(int status, const char* error, uint8_t& errors
   const uint32_t grown = errors == 1 ? 60000UL : errors == 2 ? 120000UL : 300000UL;
   return grown > usual ? grown : usual;   // 403 and 429: at least 2 minutes
 }
+/**
+ * The pause before the next request of the weather or the crypto prices
+ * while the panel saves energy (MiniSaving.h): twice as long after a good
+ * answer. The data is still young enough then: weather is shown for 45
+ * minutes, prices for 15. The pause after an error stays as it is.
+ * Never used for alerts, their targets, the alert map or the schedule.
+ */
+constexpr uint32_t savingDelay(uint32_t usual, bool ok, bool saving) {
+  return ok && saving ? 2 * usual : usual;
+}
 // How much later than planned an alert check starts. `lastAt` is when the
 // last check ended and `delay` the pause planned after it. Other requests,
 // the web page and a lost Wi-Fi connection all make a check late; 0 when it
@@ -223,15 +233,21 @@ inline uint16_t nextRx(uint16_t current, bool recordTooLarge) {
   if (!recordTooLarge) return current;
   return current<=4096 ? 8192 : 16384;
 }
-inline bool ageAcceptable(const char* value, uint32_t maxAge) {
+// True when `value`, an age in whole seconds ("12"), is at most `maxAge`.
+// `fraction`: "12.7" is an age too; the digits after the dot do not count.
+inline bool ageAcceptable(const char* value, uint32_t maxAge, bool fraction=false) {
   if (!value || !*value) return false;
   uint32_t age=0;
-  for (; *value; ++value) {
+  if (*value=='.') return false;
+  for (; *value && *value!='.'; ++value) {
     if (*value<'0' || *value>'9') return false;
     if (age>maxAge/10) return false;
     age=age*10+uint32_t(*value-'0');
     if (age>maxAge) return false;
   }
-  return true;
+  if (!*value) return true;
+  if (!fraction || !*++value) return false;
+  while (*value>='0' && *value<='9') ++value;
+  return !*value;
 }
 }

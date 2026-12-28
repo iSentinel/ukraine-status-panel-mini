@@ -84,7 +84,8 @@ The bottom line of every screen shows the alert state for your city or region.
 
 - **Kyiv city**: Kyiv Digital, with the threat type (missiles, ballistic
   missiles, drones and others).
-- **Other regions**: NEPTUN. The builds without Shelly also show what is
+- **Other regions**: NEPTUN, and siren.pp.ua when it does not answer
+  ([more](docs/ALERT_SOURCES.md)). The builds without Shelly also show what is
   flying in the region (for example "DRONES" or "BALLISTIC, MISSILES +
   DRONES"), from the NEPTUN target list, updated about every 90 seconds.
   When NEPTUN knows where a target is, the panel also names the nearest
@@ -241,7 +242,8 @@ the reasons of a restart mean: [How the panel recovers by itself](docs/SELF_RECO
 
 ## 🌐 Data sources
 
-Kyiv Digital and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
+Kyiv Digital, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren)
+and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
 (weather and, when switched on, the air quality: forecast data of the
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power

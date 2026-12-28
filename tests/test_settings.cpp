@@ -101,12 +101,15 @@ const char* const kFull = R"({
     "weatherLocation": {"id": 5128581, "label": "New York", "lat": 40.71, "lon": -74.01},
     "weather2Location": {"id": 1850147, "label": "Tokyo", "lat": 35.69, "lon": 139.69},
     "miniWeatherLayout": 1, "miniScreens": 2051, "miniRotateSec": 30,
+    "miniRotation": {"sec": [0, 40, 0, 20], "pin": 1, "events": 3},
+    "miniOwn": [{"on": true, "at": 1, "layout": "Дім|c30|120|n1420270101Новий рік"},
+                {"on": false, "at": 17, "layout": ""}],
     "miniAlertPriority": false, "miniAlertInRotation": true, "miniAlerts": false,
     "miniOffAbroad": 3, "miniAlertRegion": 14,
     "miniDistrict": {"key": "district-1", "name": "Район"},
     "miniMap": {"views": 3, "kinds": true, "region": 9999},
     "miniTimeFormat": 1, "miniDateFormat": 0, "miniAlertDuration": false,
-    "miniAlertFrame": true, "miniDotsHidden": 32769, "miniBackground": "#102030", "miniSecondsPosition": 1,
+    "miniAlertFrame": true, "miniTheme": 2, "miniDotsHidden": 163841, "miniBackground": "#102030", "miniSecondsPosition": 1,
     "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
     "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
     "miniWeatherLines": 5, "miniPowerLayout": 2, "miniPowerLargeCells": true,
@@ -117,6 +120,7 @@ const char* const kFull = R"({
     "worldClocks": [{"tz": "Europe/London", "tzPosix": "GMT0BST,M3.5.0/1,M10.5.0", "label": "ЛОНДОН"},
                     {"tz": "Asia/Kolkata", "tzPosix": "IST-5:30", "label": "ДЕЛІ"}],
     "nightEnabled": true, "nightStart": "23:15", "nightEnd": "06:45", "nightLevel": 10,
+    "miniSaveNight": true, "miniSaveBattery": 25, "miniSaveLevel": 15,
     "miniCurfewOn": true, "miniCurfewStart": "00:30", "miniCurfewEnd": "04:30",
     "sunEnabled": true, "sunLow": 15, "sunRise": 30, "sunSet": 90, "sunOverlap": 2,
     "miniBetaUpdates": true, "miniHistory": true
@@ -162,22 +166,64 @@ void roundTrip() {
   expect("it differs from a new panel", file != text(fresh(), true));
 }
 
+// Own times, the pinned screen and the events ("miniRotation"). A build
+// without them (-D USP_MINI_SMART_ROTATION=0) leaves them at "none".
+void rotationWishes() {
+  Settings s = fresh();
+  const uspmini::ScreenPlan& plan = s.clock.miniScreenPlan;
+  expect("a new panel: nothing pinned, no events, one time",
+         plan.pinned == uspmini::kNoPin && !plan.events && !plan.seconds[0]);
+  expect("wishes are taken", apply(s, R"({"clock":{"miniRotation":{"sec":[60],"pin":0,"events":1}}})"));
+  const bool built = USP_MINI_SMART_ROTATION;
+  expect("each wish has its place", plan.seconds[0] == (built ? 60 : 0) && plan.events == built &&
+                                        plan.pinned == (built ? 0 : uspmini::kNoPin));
+  apply(s, R"({"clock":{"miniRotateSec":20,"miniRotation":{"sec":[9],"pin":7}}})");
+  expect("a wrong wish keeps them all, the rest is taken",
+         plan.seconds[0] == (built ? 60 : 0) && s.clock.miniRotateSec == 20);
+}
+
+// The screens the owner builds ("miniOwn"). A build without them
+// (-D USP_MINI_OWN_SCREENS=0) never has one in the rotation.
+void ownScreens() {
+  Settings s = fresh();
+  expect("a new panel: no own screens", !s.clock.ownSlots().on && !s.clock.wantsHomeValues());
+  expect("own screens are taken", apply(s, R"({"clock":{"miniOwn":[
+      {"on":true,"at":3,"layout":"A|c30|w20"},{"on":true,"at":0,"layout":""}]}})"));
+  const bool built = USP_MINI_OWN_SCREENS;
+  expect("in the rotation: on and built", s.clock.ownSlots().on == built &&
+                                              s.clock.ownSlots().at[0] == (built ? 3 : 16));
+  expect("what they need", s.clock.ownNeeds('w', 'w') == built && !s.clock.wantsHomeValues());
+  apply(s, R"({"clock":{"miniOwn":[{"on":true,"at":5,"layout":"B|c90"},{"on":false,"at":0,"layout":""}]}})");
+  expect("a wrong list keeps the old one", s.clock.ownNeeds('w', 'w') == built);
+  apply(s, R"({"clock":{"miniOwn":[{"on":true,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");
+  expect("values of the home server are wanted", s.clock.wantsHomeValues() == built);
+  apply(s, R"({"clock":{"miniOwn":[{"on":false,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");
+  expect("not for a screen that is off", !s.clock.wantsHomeValues() && !s.clock.ownSlots().on);
+#if USP_MINI_OWN_SCREENS
+  // A copy of the settings that lost a text for lack of memory is noticed.
+  Settings copy = s;
+  expect("a copy has the same texts", uspmini::sameSettingsStrings(s, copy));
+  copy.clock.miniOwn[0].layout = "";
+  expect("a lost own screen is noticed", !uspmini::sameSettingsStrings(s, copy));
+#endif
+}
+
 // Screens without status dots: none on a new panel or after an update from
 // a version without this setting; a wrong value changes nothing.
 void hiddenDots() {
   Settings a = fresh();
   expect("every screen has its dots by default", a.clock.miniDotsHidden == 0);
   expect("the last screen can hide its dots",
-         apply(a, R"({"clock":{"miniDotsHidden":32768}})") && a.clock.miniDotsHidden == 32768);
-  apply(a, R"({"clock":{"miniDotsHidden":65536}})");
+         apply(a, R"({"clock":{"miniDotsHidden":131072}})") && a.clock.miniDotsHidden == 131072);
+  apply(a, R"({"clock":{"miniDotsHidden":262144}})");
   apply(a, R"({"clock":{"miniDotsHidden":-1}})");
   apply(a, R"({"clock":{"miniDotsHidden":true}})");
-  expect("a wrong value keeps the choice", a.clock.miniDotsHidden == 32768);
+  expect("a wrong value keeps the choice", a.clock.miniDotsHidden == 131072);
   const std::string file = text(a, true);
   Settings b;
   expect("the choice is kept after a restart",
-         boot(b, file.c_str()) && b.clock.miniDotsHidden == 32768);
-  expect("the page gets the choice back", has(text(b, false), "\"miniDotsHidden\":32768"));
+         boot(b, file.c_str()) && b.clock.miniDotsHidden == 131072);
+  expect("the page gets the choice back", has(text(b, false), "\"miniDotsHidden\":131072"));
 }
 
 // The row "Average" of the fuel screen (bit 64 of "miniFuel") is kept by
@@ -340,6 +386,42 @@ void colours() {
   expect("an empty colour gives the usual one back",
          s.clock.miniBackground == kDefaultBackground &&
              s.clock.miniClockColors[0] == uspmini::kNoOwnColor);
+}
+
+// The colour theme. A build without the themes (-D USP_MINI_THEMES=0)
+// always has the usual one.
+void themes() {
+  Settings s = fresh();
+  expect("a new panel has the usual theme", s.clock.miniTheme == 0);
+  apply(s, R"({"clock":{"miniTheme":3}})");
+  const uint8_t chosen = USP_MINI_THEMES ? 3 : 0;
+  expect("a theme is taken", s.clock.miniTheme == chosen);
+  for (const char* json : {R"({"clock":{"miniTheme":5}})", R"({"clock":{"miniTheme":-1}})",
+                           R"({"clock":{"miniTheme":"1"}})", R"({"clock":{"miniTheme":null}})"})
+    apply(s, json);
+  expect("an unknown theme keeps the old one", s.clock.miniTheme == chosen);
+}
+
+// Energy saving is off in a new panel. A wrong value keeps the old one. A
+// build without it (-D USP_MINI_SAVING=0) keeps the defaults.
+void energySaving() {
+  Settings s = fresh();
+  const ClockSettings& c = s.clock;
+  expect("a new panel does not save energy",
+         !c.miniSaveNight && !c.miniSaveBattery && c.miniSaveLevel == uspmini::kSavingLevelDefault);
+  apply(s, R"({"clock":{"miniSaveNight":true,"miniSaveBattery":40,"miniSaveLevel":0}})");
+  const bool built = USP_MINI_SAVING;
+  const auto kept = [&] {
+    return c.miniSaveNight == built && c.miniSaveBattery == (built ? 40 : 0) &&
+           c.miniSaveLevel == (built ? 0 : uspmini::kSavingLevelDefault);
+  };
+  expect("energy saving is taken", kept());
+  apply(s, R"({"clock":{"miniSaveNight":1,"miniSaveBattery":4,"miniSaveLevel":101}})");
+  apply(s, R"({"clock":{"miniSaveNight":null,"miniSaveBattery":"30","miniSaveLevel":-1}})");
+  apply(s, R"({"clock":{"miniSaveBattery":91}})");
+  expect("wrong energy saving values keep the old ones", kept());
+  apply(s, R"({"clock":{"miniSaveBattery":0}})");
+  expect("the battery can be left out again", c.miniSaveBattery == 0);
 }
 
 // A value of a wrong kind in a text or a group: the settings are not trusted.
@@ -678,6 +760,48 @@ void firstInstall() {
              !LittleFS.exists("/config.json"));
 }
 
+// Put a network into the chip's own memory, as our loader does.
+void leaveInChip(const std::string& name, const std::string& password) {
+  hostChipWifi = {};
+  memcpy(hostChipWifi.ssid, name.data(), name.size());
+  memcpy(hostChipWifi.password, password.data(), password.size());
+}
+
+// The home Wi-Fi that a loader left in the chip (ChipWifi.h).
+void wifiFromChip() {
+  Settings s;
+  bool mounted = false;
+  const auto taken = [&](const std::string& name, const std::string& password) {
+    leaveInChip(name, password);
+    return start(s, mounted, [] {}) && s.wifiCount == 1 && s.wifi[0].ssid == name.c_str() &&
+           s.wifi[0].pass == password.c_str() && !hostChipWifi.ssid[0] && !hostChipWifi.password[0];
+  };
+  expect("the first start takes the network and clears the chip", taken("Home", "home-pass-1"));
+  expect("it is saved: the next start has it",
+         settingsBegin() && loadSettings(s) && s.wifiCount == 1 && s.wifi[0].pass == "home-pass-1");
+  expect("an open network", taken("Cafe", ""));
+  expect("the longest name and password", taken(std::string(32, 'n'), std::string(64, 'p')));
+
+  leaveInChip("Other", "other-pass");
+  expect("a panel with settings keeps its own networks and clears the chip",
+         boot(s, kFull) && s.wifiCount == 2 && s.wifi[0].ssid == "Home" && !hostChipWifi.ssid[0]);
+  expect("after a reset no network comes back",
+         factoryReset(s) && loadSettings(s) && s.wifiCount == 0);
+
+  leaveInChip("Home", "home-pass-1");
+  hostChipWifiFails = true;
+  expect("the chip cannot be cleared: the panel starts all the same",
+         start(s, mounted, [] {}) && s.wifiCount == 1 && hostChipWifi.ssid[0] == 'H');
+  hostChipWifiFails = false;
+  expect("the next start clears it", settingsBegin() && loadSettings(s) && !hostChipWifi.ssid[0]);
+
+  leaveInChip("Home", "home-pass-1");
+  expect("settings that cannot be saved leave the chip as it was",
+         !start(s, mounted, [] { LittleFS.writeLimit = 100; }) && s.apBlocked &&
+             hostChipWifi.ssid[0] == 'H');
+  leaveInChip("", "");
+}
+
 }  // namespace
 
 // Screens that a build can leave out: the home server screen (bit 32768,
@@ -879,6 +1003,8 @@ int main(int argc, char** argv) {
   defaults();
   remoteSensor();
   roundTrip();
+  rotationWishes();
+  ownScreens();
   optionalScreensKept();
   optionalScreensOnly();
   olderOrder();
@@ -890,6 +1016,8 @@ int main(int argc, char** argv) {
   ownFile();
   wrongNumbers();
   colours();
+  themes();
+  energySaving();
   wrongKinds();
   places();
   mapViews();
@@ -904,6 +1032,7 @@ int main(int argc, char** argv) {
   saving();
   brokenFile();
   firstInstall();
+  wifiFromChip();
   if (failed) {
     std::printf("%d check(s) failed\n", failed);
     return 1;

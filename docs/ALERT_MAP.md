@@ -20,7 +20,7 @@ off in a new panel. Pictures of the screen: `tests/screens/map-*.png`.
 
 | On the map | Meaning |
 | --- | --- |
-| Red region | red level of NEPTUN in the whole region |
+| Red region | red level in the whole region |
 | Yellow region | yellow level in the whole region |
 | Red or yellow stripes | this level is only in some districts of the region |
 | Dark green-blue region | no record in the list |
@@ -43,8 +43,10 @@ Under the screen order, "Views of the alert map" has two check boxes:
   does not change your own alert.
 
 With both on, they take turns: each time the map comes up in the rotation
-the other view is shown, and a map that stays on changes its view after the
-"Seconds per screen". After an update the panel shows Ukraine alone, as
+the other view is shown. A map that stays on, for example a pinned one,
+changes its view after its own time from the rotation settings
+([SCREEN_ORDER.md](SCREEN_ORDER.md)), or after the "Seconds per screen" when
+it has none. After an update the panel shows Ukraine alone, as
 before.
 
 On the enlarged region stripes and the words "in districts" mean that the
@@ -100,14 +102,14 @@ drawn in its true size, so it is very small.
 
 ## Where the levels come from
 
-The levels come from the list of regional alerts of
-[NEPTUN](https://neptun.in.ua/), the same one that a panel outside Kyiv
-checks for its own region.
+The levels come from a list with the alerts of all regions.
 
 - **The panel watches a region and alerts are on:** the map takes all levels
-  from the answer of the usual alert check. There is no extra request.
-- **The panel watches Kyiv, or alerts are off:** the map asks for the list
-  itself, once a minute. The list is read as it comes and not kept: at most
+  from the answer of the usual alert check: NEPTUN, or siren.pp.ua when that
+  does not answer ([ALERT_SOURCES.md](ALERT_SOURCES.md)). There is no extra
+  request.
+- **The panel watches Kyiv, or alerts are off:** the map asks
+  [NEPTUN](https://neptun.in.ua/) for the list itself, once a minute. The list is read as it comes and not kept: at most
   65,535 bytes and 512 records.
 
 With the threat signs on, the panel also needs the list of targets of NEPTUN:
@@ -127,7 +129,7 @@ The map's own request gives way to everything about the owner's alert:
 - a request that failed only leaves the map as it was, until it turns grey.
 
 A list that is cut off, too long or not in the expected form is not used at
-all. Every list has a version number. Two lists with the same version that
+all. Every list of NEPTUN has a version number. Two lists with the same version that
 do not say the same cannot be trusted, so the map turns grey until the next
 version comes. This does not touch the panel's own alert.
 

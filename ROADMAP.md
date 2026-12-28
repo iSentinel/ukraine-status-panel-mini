@@ -178,13 +178,41 @@ Open faults with an unknown cause:
 - #42: the slow return to Wi-Fi after an update.
 - #330: a firmware upload that sometimes breaks off at the start.
 
+The [Ultra Wi-Fi investigation](docs/ULTRA_WIFI_RECOVERY.md)
+([#436](https://github.com/iSentinel/ukraine-status-panel-mini/issues/436)) starts with the web connection
+limit (#307), delayed DHCP (#42) and observation of intermittent packet
+loss (#431). Test changes to the radio or automatic recovery separately.
+The plan sets no release date.
+
 C2, NM-TV-154 and Pro keep 0.6.0 in their release lists and get 0.6.1 only
 through their test lists (docs/BUILD.md, "Boards not tested on hardware").
 
-## 0.6.2: fixes
+## Wi-Fi and first installation follow-up
 
-Decided with the owner on 2026-12-24: 0.6.2 has fixes only, new functions
-come in 0.7.0. Already in `main`:
+The [28 December review](docs/WIFI_LOADER_REVIEW_20261228.md) compares the Ultra
+loader and the SDC2 installer with the earlier CAW Clock route. The work
+below is proposed. Hardware qualification is separate from code review.
+
+- [ ] Add five host regressions. Check a final byte after disconnect (#445),
+  an oversized UTF-8 network name, a failed Wi-Fi save, a corrupt OTA
+  record read back from flash and a transient read error on first boot.
+- [ ] Test the loader with the image it actually downloads (#430). Verify
+  network import on first start, reconnect on second start, manual setup
+  after an interrupted download and no handover to a manual upload.
+- [ ] On SDC2, preserve factory settings on storage errors and verify both
+  boot slots before changing the partition table. Check recovery and the
+  next normal update on a backed-up board (#370).
+- [ ] On Ultra, measure memory refusals under web load (#307) separately
+  from packet loss while connected (#431).
+- [x] Compare alert gaps with and without a guarded reconnect before
+  enabling it by default (#436). Done on 28 December, on by default since
+  PR #451.
+
+## 0.6.2: fixes and the functions that are ready
+
+Decided with the owner on 2026-12-26: besides the fixes, 0.6.2 takes the
+new functions that are ready, approved and need little memory. (The plan of
+2026-12-24 was fixes only.) Fixes already in `main`:
 
 - a time limit for a whole answer of the web page (A04, PR #336);
 - uptime that never starts again and the failed requests of each source
@@ -206,6 +234,30 @@ come in 0.7.0. Already in `main`:
 
 Still to merge, after a check on the Ultra: closed connections give their
 memory back sooner (PR #391).
+
+New functions, all in `main`:
+
+- NM-TV-154: the functions of the other panels, not tested on a real board
+  (issue #385, PR #386);
+- UPS and power station on the Home server screen (F14, PR #343), saving
+  energy at night and on a low UPS battery (F24, PR #353), PC sensors
+  without AIDA64, Proxmox and GitHub (F21, PR #357);
+- history of events (F13, PR #347) and power statistics (F23, PR #349,
+  #351);
+- own time of each screen and screens on an event (F12, PR #345), screens
+  the owner builds (F11, PR #352), colour themes (F20, PR #348), a timer
+  (F19, PR #350);
+- smart home messages that wait in line (F15, PR #356) and cards with large
+  values on the Home server screen (PR #418);
+- about 66 KB more room on SDC2 and C2 (PR #364). Without it the functions
+  above do not fit into the SDC2 build with Shelly.
+
+With all of this the full Ultra build takes 981,392 of 1,044,464 bytes of the
+program slot and 41,800 of 42,700 bytes of static memory. The SDC2 build with
+Shelly has 62,272 bytes left in its slot. SDC2 gets 0.6.2 first as a test
+version only: PR #364 changes the system libraries and nobody has run it on a
+real board yet. A function that disturbs the alert checks on the Ultra is
+switched off with its build flag and comes later.
 
 Then a joined build, a check on the Ultra and a new 24-hour run.
 
@@ -230,15 +282,6 @@ without flash and runtime memory evidence.
 
 After 0.6.2. The code is in open pull requests; none of it is in `main`:
 
-- UPS and power station on the Home server screen (F14, PR #343), saving
-  energy at night and on a low UPS battery (F24, PR #353), PC sensors
-  without AIDA64, Proxmox and GitHub (F21, PR #357);
-- own time of each screen and screens on an event (F12, PR #345), screens
-  the owner builds (F11, PR #352);
-- history of events (F13, PR #347) and power statistics (F23, PR #349,
-  #351);
-- colour themes (F20, PR #348), a timer (F19, PR #350), smart home messages
-  that wait in line (F15, PR #356);
 - sport (PR #360), events and reminders (PR #362);
 - two views of the alert map (issue #409, PR #415): threat signs in the
   regions of Ukraine, and one enlarged region. Neither changes the region of
@@ -247,16 +290,15 @@ After 0.6.2. The code is in open pull requests; none of it is in `main`:
 - currency rates and crypto prices as two separate build flags (PR #337).
 
 Proposed, no version yet: an own alert server as an optional additional
-source (PR #376).
+source (PR #376). It changes how an alert is shown, so it needs a day of
+checks on the Ultra.
 
 Conditions:
 
 - Static memory of the Ultra: the limit in `tools/ram_budget.json` is not
   raised. After each group the alert checks are repeated under load.
-- Room on SDC2 and C2: about 47 KB are free in the Shelly build, less than
-  0.6.2 and 0.7.0 need together. PR #364 gives about 68 KB more and goes
-  first. PR #312 (about 175 KB on the SDC2) stays in reserve and needs a
-  test on a real board.
+- Room on SDC2 and C2: measured again after 0.6.2. PR #312 (about 175 KB on
+  the SDC2) stays in reserve and needs a test on a real board.
 - A joined build and a new 24-hour run before the release.
 
 ## Later: fresh components on the ESP32 boards
@@ -300,7 +342,7 @@ its own pull request, resource check and test on hardware. Details are in
    default (PR #75, [docs/SPORTS.md](docs/SPORTS.md)). The next steps are
    part of 0.7.0, see above; SPT-05 stays postponed.
 6. **More sources for the PC and server monitor**: LibreHardwareMonitor,
-   HWiNFO, Proxmox and GitHub are part of 0.7.0 (PR #357). Left: ServerLab.
+   HWiNFO, Proxmox and GitHub are part of 0.6.2 (PR #357). Left: ServerLab.
    Keep the panel independent of a mandatory agent on the PC, keep messages
    and memory bounded, off by default, and show missing or old values as
    such.

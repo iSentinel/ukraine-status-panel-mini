@@ -74,6 +74,10 @@ static uint8_t appEffectiveBrightness() {
     in.ldrPct = g_ldrCache;
   }
 #endif
+#if USP_MINI_SAVING
+  in.saving = g_miniMode.saving().state() == uspmini::Saving::Battery;
+  in.savingPct = g_settings.clock.miniSaveLevel;
+#endif
   if (!g_safeMode && g_miniMode.alertAttention()) {
     in.wake = true;
     in.sliderPct = max<uint8_t>(in.sliderPct, 35);
@@ -308,6 +312,7 @@ void loop() {
   ++loopdiag::totals().passes;
 #endif
   { loopdiag::Scope timed(loopdiag::Net); netLoop(); }
+  platformDropClosedConnections();   // before the alert check, which needs the memory
   { loopdiag::Scope timed(loopdiag::Web); webPortalLoop(); }
 
   if (webPortalRebootDue()) {

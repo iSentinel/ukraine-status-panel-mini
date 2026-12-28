@@ -4,6 +4,7 @@
 // turns (docs/ALERT_MAP.md). No drawing: tests/test_map_views.cpp.
 #include <stdint.h>
 #include "MiniAlertMap.h"
+#include "MiniRotation.h"
 
 namespace uspmini {
 // Bits of the setting "miniMap.views".
@@ -13,6 +14,13 @@ constexpr bool validMapViews(int views) { return views>=1&&views<=3; }
 /** The region to enlarge: the chosen one, or, with 0, the watched one. */
 constexpr uint16_t mapRegion(uint16_t chosen,uint16_t watched) {
   return chosen?chosen:watched;
+}
+
+/** Seconds until the other view comes on a map that stays on: the map's own
+ *  time from the rotation settings, or `common`, the time of all screens. */
+inline uint16_t mapViewSec(const ScreenPlan& plan,uint16_t common) {
+  const uint16_t own=USP_MINI_SMART_ROTATION?plan.seconds[uint8_t(Page::AlertMap)]:0;
+  return own?screenInterval(own):common;
 }
 
 /** Decides which view the screen shows now. */

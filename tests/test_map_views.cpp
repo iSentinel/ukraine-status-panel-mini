@@ -7,7 +7,8 @@
 // tests/test_screens.py.
 //
 // Build and run from the repository folder:
-//   g++ -std=c++17 -Wall -Wextra -I src tests/test_map_views.cpp -o /tmp/test_views
+//   g++ -std=c++17 -Wall -Wextra -I src -I tests/host_include \
+//       tests/test_map_views.cpp -o /tmp/test_views
 //   /tmp/test_views
 #define USP_MINI_ALERT_MAP 1
 #define USP_MINI_NEAREST 1
@@ -55,6 +56,45 @@ static void testTurns() {
         mapRegion(22, 31) == 22 && mapRegion(0, 31) == 31);
 }
 
+// The map in the rotation (src/MiniRotation.h), as MiniMode.cpp joins the two.
+static void testTurnsInRotation() {
+  constexpr uint8_t both = kMapViewUkraine | kMapViewOblast;
+  constexpr uint16_t common = 15, screens = 1 | kAlertMapPageMask;
+  constexpr uint8_t map = uint8_t(Page::AlertMap);
+  ScreenPlan plan;
+  check("without its own time the map takes the common one", mapViewSec(plan, common) == common);
+  plan.seconds[uint8_t(Page::Time)] = 90;
+  check("the time of another screen changes nothing", mapViewSec(plan, common) == common);
+  plan.seconds[map] = 40;
+  check("the map's own time comes first", mapViewSec(plan, common) == 40);
+
+  // Counts the turns of the map, and the views that changed within a turn.
+  const auto watch = [&](uint32_t seconds, int& turns, int& changes) {
+    Rotation rotation;
+    MapViewTurn view;
+    bool before = false;
+    uint8_t last = 0;
+    turns = changes = 0;
+    for (uint32_t now = 0; now < seconds * 1000; now += 100) {
+      const bool shown =
+          rotation.update(now, screens, common, false, ScreenAction::None, kDefaultScreenOrder, 0,
+                          &plan) == Page::AlertMap;
+      const uint8_t seen = view.update(now, shown, both, mapViewSec(plan, common));
+      if (shown && !before) ++turns;
+      if (shown && before && seen != last) ++changes;
+      before = shown;
+      last = seen;
+    }
+  };
+  int turns, changes;
+  watch(600, turns, changes);
+  check("a longer time of its own does not change the view within a turn",
+        turns >= 4 && changes == 0);
+  plan.pinned = map;
+  watch(600, turns, changes);
+  check("a pinned map goes on changing its views", turns == 1 && changes >= 13);
+}
+
 // ---- kinds of threats -------------------------------------------------------
 struct TextReader {
   const std::string& text;
@@ -97,9 +137,9 @@ static void testKinds() {
   for (uint8_t area = 1; area <= kMapAreas; ++area) marked += kinds.of(area) != 0;
   check("a target without a region, or at sea, marks no region", marked == 5);
   check("ballistic missiles come first, unknown kinds last",
-        kThreatOrder[0] == Ballistic && kThreatOrder[kThreatKinds - 1] == Other);
+        threatAt(0) == Ballistic && threatAt(kThreatKinds - 1) == Other);
   uint8_t all = 0;
-  for (uint8_t kind : kThreatOrder) all |= kind;
+  for (int rank = 0; rank < kThreatKinds; ++rank) all |= threatAt(rank);
   check("every kind has a sign", all == (Drone | Missile | Ballistic | Mig | Other | Bomb));
 
   bool refused = true;
@@ -222,9 +262,9 @@ static void testKindsStore() {
   store.accept(AreaKinds{}, 5);
   check("a list without targets is known, not missing", store.fresh(5) && !store.fresh(5)->of(1));
   check("the kinds outlive one failed request",
-        mapKindsDelay(200) + mapKindsDelay(-1) < kMapKindsFreshMs);
+        2 * mapKindsDelay(false) < kMapKindsFreshMs);
   check("ten minutes when the server asks to slow down",
-        mapKindsDelay(429) == 600000 && mapKindsDelay(403) == 600000);
+        mapKindsDelay(true) == 600000);
 }
 
 // ---- outlines and names -----------------------------------------------------
@@ -299,6 +339,7 @@ static void testNames() {
 
 int main() {
   testTurns();
+  testTurnsInRotation();
   testKinds();
   testOwnTargetsUntouched();
   testPlaces();

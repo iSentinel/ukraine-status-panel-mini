@@ -144,12 +144,9 @@ class AreaKinds {
 // Kinds older than this are no longer shown: targets move on. The levels of
 // the areas have a limit of their own and stay.
 constexpr uint32_t kMapKindsFreshMs=300000;
-/** Wait after a request with the HTTP code `status` for the kinds: two
- *  minutes, so that the other sources keep their pace, or ten when the
- *  server asks to slow down. */
-constexpr uint32_t mapKindsDelay(int status) {
-  return status==403||status==429?600000UL:120000UL;
-}
+/** Wait after a request for the kinds: two minutes, so that the other
+ *  sources keep their pace, or ten when the server asked to slow down. */
+constexpr uint32_t mapKindsDelay(bool refused) { return refused?600000UL:120000UL; }
 
 // A map older than this is shown in grey: the levels change within minutes.
 constexpr uint32_t kMapFreshMs=180000;

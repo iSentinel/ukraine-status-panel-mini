@@ -343,7 +343,7 @@ static void setPauses(Panel& p) {
   p.targets.period = kTargetsPollMs;
   p.targets.retry = kTargetsRetryMs;
   p.map.period = p.map.retry = mapDelay(200);
-  p.kinds.period = p.kinds.retry = mapKindsDelay(200);
+  p.kinds.period = p.kinds.retry = mapKindsDelay(false);
   Feed* b = p.background;
   b[kCity2].period = 15 * kMinuteMs;   b[kCity2].retry = kMinuteMs;
   b[kUpdate].period = 12 * kHourMs;    b[kUpdate].retry = kHourMs;

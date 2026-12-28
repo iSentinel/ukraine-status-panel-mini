@@ -13,6 +13,7 @@
 #include "MiniWeatherCodes.h"
 #include "MiniFont.h"
 #include "MiniSetup.h"
+#include "MiniTheme.h"
 #include "MiniTimeHeaderLayout.h"
 #include "MiniNewYearDraw.h"
 #include "MiniClockDigits.h"
@@ -50,16 +51,23 @@ namespace {
 // never clear it (only a full repaint does), so the optional alert frame
 // drawn there stays whole and does not flicker.
 constexpr int kScreenEdge=4;
-uint16_t ink() { return gfxTint(0xEF7D); }
-uint16_t base() { return gfxTint(0x0842); }
-uint16_t tile() { return gfxTint(0x1925); }
-uint16_t accent() { return gfxTint(0x4DFF); }
-uint16_t muted() { return gfxTint(0x9D36); }
+// The colour theme of the screen drawn now (MiniTheme.h), set in read().
+uint8_t s_theme=0;
+uint16_t themed(uspmini::ThemeColor color) { return gfxTint(uspmini::themeColor(s_theme,color)); }
+uint16_t ink() { return themed(uspmini::ThemeColor::Ink); }
+uint16_t base() { return themed(uspmini::ThemeColor::Base); }
+uint16_t tile() { return themed(uspmini::ThemeColor::Tile); }
+uint16_t accent() { return themed(uspmini::ThemeColor::Accent); }
+uint16_t muted() { return themed(uspmini::ThemeColor::Muted); }
 struct AlarmPalette { uint16_t bg,card,fg; };
 // True while the whole background has an alert colour (set in read()).
 // Some texts are drawn lighter then; on any other background they keep
 // their usual colours.
 bool s_alarmScreen=false;
+// True while energy saving takes the seconds off the clock (set in read()).
+bool s_noSeconds=false;
+// The time format to draw: the owner's, or the one without seconds.
+uint8_t timeFormat(const ClockSettings& clock) { return s_noSeconds?0:clock.miniTimeFormat; }
 // Scale r, g and b by the same part so that `value` becomes at most `limit`.
 void dimTo(uint32_t& r,uint32_t& g,uint32_t& b,uint32_t value,uint32_t limit) {
   if(value<=limit)return;
@@ -692,7 +700,7 @@ void timeFace(const tm& now,bool valid,uint16_t bg,bool minuteChanged,const Cloc
     uspmini::writeClockParts(hm,ss,now);
   }
   const ClockInks k=clockInks(clock,bg);
-  const uint8_t format=clock.miniTimeFormat;
+  const uint8_t format=timeFormat(clock);
   if(format==1) {
     // All ten digits have the same advance, so :SS stays in its cells.
     const int width=smoothWidth(kSmoothBig,hm);
@@ -2779,7 +2787,8 @@ void oblastKinds(Language lang,const uspmini::AreaKinds* kinds,uint8_t area,uint
         kOblastTextX,y+kOblastRow,muted(),bg);
     return;
   }
-  for(uint8_t kind:kThreatOrder) {
+  for(int rank=0;rank<kThreatKinds;++rank) {
+    const uint8_t kind=threatAt(rank);
     if(!(seen&kind))continue;
     drawThreatSign(kind,kOblastTextX,y+1);
     oblastLine(kind==Other?pick(lang,MINI_LABEL_LITERAL("ІНШЕ"),MINI_LABEL_LITERAL("ДРУГОЕ"),
@@ -3244,6 +3253,17 @@ void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits,
 }
 #endif
 
+#if USP_MINI_WIDGETS || USP_MINI_OWN_SCREENS
+// True when `value` has only characters of the 38 px digits
+// ("0".."9", "+", "-", ":", "." and space).
+bool digitsOnly(const char* value) {
+  for(;*value;++value) {
+    const char c=*value;
+    if(!(c>='0'&&c<='9')&&c!='+'&&c!='-'&&c!=':'&&c!='.'&&c!=' ')return false;
+  }
+  return true;
+}
+#endif
 #if USP_MINI_WIDGETS
 // ---------------------------------------------------------------------------
 // Home server page, 240 x 240 (values sent to /api/widgets or MQTT,
@@ -3265,6 +3285,11 @@ void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits,
 //   y  56..98   a battery filled up to the charge, the charge beside it
 //   y 104..120  the status text, or for old values "Застаріло: 7 хв"
 //   y 125..188  the other values, one row each (up to three)
+//   "cards" (two to four values):
+//   y  52..118 and 123..189  two cards side by side, a third value on a card
+//               of the full width; two values only: one line of cards in the
+//               middle. On a card: the name, the value, large, and a bar
+//               under a percentage. Old values are shown as "rows"
 // A yellow or red value also gets a "!" before it, so its meaning does not
 // rest on the colour alone. Old values are all grey.
 // ---------------------------------------------------------------------------
@@ -3276,6 +3301,8 @@ constexpr int kWidgetBigName=80,kWidgetBigValue=104,kWidgetBigUnit=146,kWidgetBi
 constexpr int kBatteryX=12,kBatteryTop=56,kBatteryW=76,kBatteryH=42;   // without the tip
 constexpr int kBatteryValueX=104,kBatteryLine=104;
 constexpr int kBatteryRowTop=125,kBatteryRowStep=21;
+constexpr int kCardLeft=8,kCardW=108,kCardH=67,kCardStepX=116,kCardStepY=71;
+constexpr int kCardEdge=7,kCardBarTop=58,kCardBarH=4;   // inside a card
 
 // Colour of a value. On an alert background, and for old values, only the
 // usual colours: another colour would be hard to read there.
@@ -3309,15 +3336,6 @@ void widgetRow(const uspmini::WidgetItem& item,int top,bool old,uint16_t bg) {
   fitText(kSmoothSmall,item.name,name,valueX-kWidgetNameX-6);
   smoothText(kSmoothSmall,name,kWidgetNameX,top+3,old?muted():accent(),bg);
 }
-// True when `value` has only characters of the 38 px digits
-// ("0".."9", "+", "-", ":", "." and space).
-bool widgetDigitsOnly(const char* value) {
-  for(;*value;++value) {
-    const char c=*value;
-    if(!(c>='0'&&c<='9')&&c!='+'&&c!='-'&&c!=':'&&c!='.'&&c!=' ')return false;
-  }
-  return true;
-}
 // How a large value is drawn: its font, and whether its unit fits on the
 // same line or goes on its own line under it.
 struct WidgetBigLook { const SmoothFont* font; bool unitBeside; };
@@ -3348,7 +3366,7 @@ WidgetBigLook widgetBigLook(const uspmini::WidgetItem& item,const char* value,bo
   for(int beside=1;beside>=0;--beside)
     for(int size=0;size<4;++size) {
       const SmoothFont& font=size==0?kSmoothBig:size==1?kSmoothCity:size==2?kSmoothText:kSmoothSmall;
-      if(size==0&&!widgetDigitsOnly(value))continue;
+      if(size==0&&!digitsOnly(value))continue;
       if(widgetBigWidth(item,value,font,mark,beside)<=room)return {&font,beside==1};
     }
   return {&kSmoothSmall,false};
@@ -3438,6 +3456,49 @@ void widgetBattery(Language lang,const uspmini::WidgetSnapshot& w,bool old,uint3
   for(int i=1;i<w.count;i++)
     widgetRow(w.items[i],kBatteryRowTop+(i-1)*kBatteryRowStep,old,bg);
 }
+// The bar of a percentage at the bottom of a card, green unless the sender
+// asked for yellow or red ("lo", "hi", "st").
+void widgetCardBar(const uspmini::WidgetItem& item,int x,int y,int width) {
+  using namespace uspmini;
+  const int percent=batteryCharge(item);
+  const WidgetTone tone=item.tone==WidgetTone::Plain?WidgetTone::Ok:item.tone;
+  gfxDev()->fillRect(x,y,width,kCardBarH,base());
+  if(percent>0)gfxDev()->fillRect(x,y,width*percent/100,kCardBarH,widgetInk(tone,true,false));
+}
+// One card: the name in the corner, the value large in the middle. A unit
+// that does not fit beside the value goes to the right corner.
+void widgetCard(const uspmini::WidgetItem& item,int x,int y,int width) {
+  using namespace uspmini;
+  const uint16_t card=tile();
+  const int room=width-2*kCardEdge;
+  const bool known=item.value[0]!=0;
+  const char* value=known?item.value:"-";
+  const bool mark=known&&widgetAlarming(item.tone);
+  const WidgetBigLook look=widgetBigLook(item,value,mark,room);
+  gfxDev()->fillRoundRect(x,y,width,kCardH,6,card);
+  int nameRoom=room;
+  if(item.unit[0]&&!look.unitBeside) {
+    const int unitW=smoothWidth(kSmoothSmall,item.unit);
+    smoothText(kSmoothSmall,item.unit,x+width-kCardEdge-unitW,y+3,muted(),card);
+    nameRoom-=unitW+4;
+  }
+  char name[sizeof(item.name)];
+  fitText(kSmoothSmall,item.name,name,nameRoom);
+  smoothText(kSmoothSmall,name,x+kCardEdge,y+3,muted(),card);
+  widgetBigLine(item,value,mark,look,widgetInk(item.tone,known,false),
+                x+(width-widgetBigWidth(item,value,*look.font,mark,look.unitBeside))/2,
+                y+15+kSmoothBig.inkBottom,card);
+  if(widgetHasBar(item))widgetCardBar(item,x+kCardEdge,y+kCardBarTop,room);
+}
+// The "cards" layout: two cards in a line, an odd last one across the screen.
+void widgetCards(const uspmini::WidgetSnapshot& w) {
+  const int top=w.count>2?kWidgetTop:kWidgetTop+kCardStepY/2;
+  for(int i=0;i<w.count;i++) {
+    const bool wide=i%2==0&&i==w.count-1;
+    widgetCard(w.items[i],kCardLeft+i%2*kCardStepX,top+i/2*kCardStepY,
+               wide?kCardStepX+kCardW:kCardW);
+  }
+}
 // Changes whenever the screen must be drawn again: new values, and old
 // values every minute (WidgetStore::drawKey).
 uint32_t widgetsKey() { return g_miniMode.widgets().drawKey(millis()); }
@@ -3461,11 +3522,201 @@ void drawWidgets(Language lang,uint16_t bg) {
   const bool old=store.stale(now);
   screenTitle(w->title,old?muted():ink(),bg);
   if(w->layout==WidgetLayout::Battery){widgetBattery(lang,*w,old,store.ageSec(now),bg);return;}
+  if(w->layout==WidgetLayout::Cards&&!old){widgetCards(*w);return;}
   if(old)widgetOldLine(lang,store.ageSec(now),kWidgetOldTop,bg);
-  if(w->layout!=WidgetLayout::Rows){widgetSingle(*w,old,bg);return;}
+  if(w->layout!=WidgetLayout::Rows&&w->layout!=WidgetLayout::Cards){widgetSingle(*w,old,bg);return;}
   for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,old,bg);
 }
 #endif  // USP_MINI_WIDGETS
+#if USP_MINI_OWN_SCREENS
+// ---- Screens the owner builds (MiniOwnScreen.h) ---------------------------
+// What a row shows: the text before the value, the value and its unit.
+struct OwnTexts {
+  const char* label;
+  char value[48];
+  char unit[24];
+  uint16_t color;
+};
+uint16_t ownInk(uint8_t color) {
+  if(s_alarmScreen)return ink();   // another colour would be hard to read there
+  switch(color) {
+    case 1:return accent();
+    case 2:return muted();
+    case 3:return C_GREEN;
+    case 4:return gfxTint(0xFE40);
+    case 5:return C_RED;
+    default:return ink();
+  }
+}
+// Changes when the rows have to be drawn again: every minute, with new or
+// old values of the home server and with another weather.
+uint32_t ownDrawKey(int second) {
+  uint32_t key=uint32_t(second/60+1)*2u+miniClient.weatherFresh();
+  key=key*31u+miniClient.weatherViewRevision(false,false);
+#if USP_MINI_WIDGETS
+  key=key*8191u+widgetsKey();
+#endif
+  return key;
+}
+// A value from the home server. Without one, or while it is not known, a
+// grey dash. Its own name stands before it when the owner wrote no text.
+void ownHomeValue(unsigned index,OwnTexts& out) {
+  strlcpy(out.value,"-",sizeof(out.value));
+  const uint16_t color=out.color;
+  out.color=muted();
+#if USP_MINI_WIDGETS
+  uspmini::WidgetStore& store=g_miniMode.widgets();
+  const uspmini::WidgetSnapshot* w=store.shown(millis());
+  if(!w||index>=w->count)return;
+  const uspmini::WidgetItem& item=w->items[index];
+  if(!out.label[0])out.label=item.name;
+  if(!item.value[0])return;
+  const bool old=store.stale(millis());
+  strlcpy(out.value,item.value,sizeof(out.value));
+  strlcpy(out.unit,item.unit,sizeof(out.unit));
+  if(!old)out.color=item.tone==uspmini::WidgetTone::Plain?color:widgetInk(item.tone,true,false);
+#else
+  (void)index;(void)color;
+#endif
+}
+// Days to the date of the row: "7" "дн.", "сьогодні", or how many ago.
+void ownCountdown(Language lang,const uspmini::OwnRow& row,const tm& now,OwnTexts& out) {
+  using namespace uspmini;
+  const long left=ownDaysLeft(row,now);
+  if(!left) {
+    copyFlashLabel(out.unit,pick(lang,MINI_LABEL_LITERAL("сьогодні"),
+        MINI_LABEL_LITERAL("сегодня"),MINI_LABEL_LITERAL("today")));
+    strlcpy(out.value,out.unit,sizeof(out.value));
+    out.unit[0]=0;
+    return;
+  }
+  USP_SNPRINTF(out.value,sizeof(out.value),"%ld",left<0?-left:left);
+  copyFlashLabel(out.unit,left>0?pick(lang,MINI_LABEL_LITERAL("дн."),
+      MINI_LABEL_LITERAL("дн."),MINI_LABEL_LITERAL("days")):
+      pick(lang,MINI_LABEL_LITERAL("дн. тому"),MINI_LABEL_LITERAL("дн. назад"),
+      MINI_LABEL_LITERAL("days ago")));
+}
+void ownTexts(Language lang,const ClockSettings& c,const uspmini::OwnRow& row,const tm& now,
+              bool valid,OwnTexts& out) {
+  using namespace uspmini;
+  out.label=row.text;
+  out.value[0]=out.unit[0]=0;
+  out.color=ownInk(row.color);
+  if(row.kind=='t')return;
+  if(row.kind>='1'&&row.kind<='4'){ownHomeValue(unsigned(row.kind-'1'),out);return;}
+  const bool known=row.kind=='w'?miniClient.weatherFresh():valid;
+  if(!known) {
+    strlcpy(out.value,row.kind=='c'?"--:--":"-",sizeof(out.value));
+    out.color=muted();
+  }else if(row.kind=='c') {
+    char hm[6];
+    writeClockHM(hm,now);
+    strlcpy(out.value,hm,sizeof(out.value));
+  }else if(row.kind=='d')dayAndDate(lang,now,c.miniDateFormat,true,out.value);
+  else if(row.kind=='n')ownCountdown(lang,row,now,out);
+  else {
+    USP_SNPRINTF(out.value,sizeof(out.value),"%+.0f",shownDegrees(miniClient.weather().temp));
+    strlcpy(out.unit,"\xC2\xB0" "C",sizeof(out.unit));
+  }
+}
+// The font of the value, or of the text and the unit beside it, for a size
+// of 0 (the smallest) to 3. The large digits have no letters.
+const SmoothFont& ownFont(int size,bool value,const char* text) {
+  if(size==3&&value)return digitsOnly(text)?kSmoothBig:kSmoothCity;
+  return size==0?kSmoothSmall:size==2?kSmoothCity:kSmoothText;
+}
+// One row, centred between `top` and `top`+`height`: text, value and unit
+// on one line. A row that is too wide gets smaller letters; at the end the
+// text is cut, never the value.
+void drawOwnRow(const uspmini::OwnRow& row,const OwnTexts& t,int top,int height,uint16_t bg) {
+  using namespace uspmini;
+  constexpr int kRoom=240-2*kScreenEdge-4,kGap=6;
+  const int mid=top+height/2;
+  if(row.kind=='c'&&row.size==3&&!t.label[0]) {
+    smoothCentered(kSmoothHuge,t.value,topFor(kSmoothHuge,mid),t.color,bg);
+    return;
+  }
+  int size=row.size,labelW,valueW,unitW;
+  for(;;--size) {
+    const SmoothFont& side=ownFont(size,false,t.label);
+    labelW=t.label[0]?smoothWidth(side,t.label)+(t.value[0]?kGap:0):0;
+    valueW=smoothWidth(ownFont(size,true,t.value),t.value);
+    unitW=t.unit[0]?smoothWidth(side,t.unit)+kGap:0;
+    if(!size||labelW+valueW+unitW<=kRoom)break;
+  }
+  const SmoothFont& side=ownFont(size,false,t.label);
+  const SmoothFont& big=ownFont(size,true,t.value);
+  char label[sizeof(row.text)];
+  if(labelW+valueW+unitW>kRoom)labelW=fitText(side,t.label,label,kRoom-valueW-unitW-kGap)+kGap;
+  else strlcpy(label,t.label,sizeof(label));
+  const SmoothFont& main=t.value[0]?big:side;
+  const int bottom=topFor(main,mid)+main.inkBottom;   // all fonts end on this line
+  int x=(240-labelW-valueW-unitW)/2;
+  // Beside a value the text is grey, so that the value stands out.
+  smoothText(side,label,x,bottom-side.inkBottom,t.value[0]?muted():t.color,bg);
+  x=smoothText(big,t.value,x+labelW,bottom-big.inkBottom,t.color,bg);
+  if(t.unit[0])smoothText(side,t.unit,x+kGap,bottom-side.inkBottom,muted(),bg);
+}
+// The rows, in the middle between the title and the footer.
+void drawOwnRows(Language lang,const ClockSettings& c,Page page,const tm& now,bool valid,uint16_t bg) {
+  using namespace uspmini;
+  const char* at=c.miniOwn[page==Page::Own2].layout.c_str();
+  int top=(kOwnTop+kOwnBottom-ownHeight(at))/2;
+  OwnRow row;
+  OwnTexts texts;
+  while(nextOwnRow(at,row)) {
+    const int height=ownRowHeight(row);
+    ownTexts(lang,c,row,now,valid,texts);
+    gfxDev()->fillRect(kScreenEdge,top,240-2*kScreenEdge,height,bg);
+    drawOwnRow(row,texts,top,height,bg);
+    top+=height;
+  }
+}
+void drawOwnScreen(Language lang,const ClockSettings& c,Page page,const tm& now,bool valid,uint16_t bg) {
+  const char* layout=c.miniOwn[page==Page::Own2].layout.c_str();
+  char title[uspmini::kOwnTextBytes];
+  const size_t length=uspmini::ownTitleLength(layout);   // checked: it fits
+  memcpy(title,layout,length);
+  title[length]=0;
+  screenTitle(title,ink(),bg);
+  drawOwnRows(lang,c,page,now,valid,bg);
+}
+#endif  // USP_MINI_OWN_SCREENS
+#if USP_MINI_TIMER
+// Fixed parts of the timer screen (MiniTimer.h): the title "Таймер",
+// "Робота 2/4" or "Перерва 2/4", and "time is up" at the end.
+void drawTimerFrame(Language lang,const uspmini::TimerView& t,uint16_t bg) {
+  using namespace uspmini;
+  char name[24],line[32];
+  copyFlashLabel(name,t.rounds==1?pick(lang,MINI_LABEL_LITERAL("Таймер"),
+      MINI_LABEL_LITERAL("Таймер"),MINI_LABEL_LITERAL("Timer")):
+      t.phase==TimerPhase::Rest?pick(lang,MINI_LABEL_LITERAL("Перерва"),
+      MINI_LABEL_LITERAL("Перерыв"),MINI_LABEL_LITERAL("Break")):
+      pick(lang,MINI_LABEL_LITERAL("Робота"),MINI_LABEL_LITERAL("Работа"),MINI_LABEL_LITERAL("Work")));
+  if(t.rounds==1)strlcpy(line,name,sizeof(line));
+  else snprintf_P(line,sizeof(line),PSTR("%s %u/%u"),name,unsigned(t.round),unsigned(t.rounds));
+  screenTitle(line,ink(),bg);
+  if(t.phase!=TimerPhase::Done)return;
+  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Час вийшов"),
+      MINI_LABEL_LITERAL("Время вышло"),MINI_LABEL_LITERAL("Time is up")));
+  smoothCentered(kSmoothCity,line,topFor(kSmoothCity,114),C_GREEN,bg);
+}
+// The time left and the bar that fills up, once a second. A break is green.
+void drawTimerParts(const uspmini::TimerView& t,uint16_t bg) {
+  using namespace uspmini;
+  constexpr int kX=20,kWidth=200,kY=166,kHeight=8;   // the bar
+  const uint16_t color=t.phase==TimerPhase::Work?ink():C_GREEN;
+  if(t.phase!=TimerPhase::Done) {
+    char text[8];
+    timerText(text,t.left);
+    const SmoothFont& font=t.left>=3600?kSmoothBig:kSmoothHuge;
+    smoothCentered(font,text,topFor(font,114),color,bg);
+  }
+  const int filled=int(uint32_t(t.total-t.left)*kWidth/t.total);
+  gfxDev()->fillRect(kX,kY,filled,kHeight,t.phase==TimerPhase::Work?accent():C_GREEN);
+  gfxDev()->fillRect(kX+filled,kY,kWidth-filled,kHeight,tile());
+}
+#endif  // USP_MINI_TIMER
 #if USP_MINI_DIAG_SCREEN
 // ---------------------------------------------------------------------------
 // Diagnostics page, 240 x 240 (MiniDiagScreen.h):
@@ -3660,6 +3911,11 @@ void drawDuration(uint32_t seconds,uint8_t threats) {
   textAt(value,(240-int(strlen(value))*12)/2+10,81,2,p.fg,p.card);
 }
 
+// True when the main weather place is chosen: a city or a custom place.
+bool weatherPlaceSet(const ClockSettings& clock) {
+  return uspmini::validCity(clock.weatherCity)||clock.weatherName[0];
+}
+
 /**
  * Screens to rotate through: the ones switched on in the web page that are
  * also set up. Weather needs a city or a custom place, the second weather
@@ -3668,7 +3924,7 @@ void drawDuration(uint32_t seconds,uint8_t threats) {
  */
 uint16_t activeScreens(const ClockSettings& clock) {
   uint16_t mask=clock.miniScreens;
-  const bool weatherSet=uspmini::validCity(clock.weatherCity)||clock.weatherName[0];
+  const bool weatherSet=weatherPlaceSet(clock);
   const bool powerSet=clock.miniPowerOperator[0]&&clock.miniPowerGroup[0];
   if(!weatherSet)mask&=~uspmini::kWeatherPageMask;
 #if USP_MINI_WORLD_CLOCK
@@ -3683,8 +3939,8 @@ uint16_t activeScreens(const ClockSettings& clock) {
   // The home server screen only while its values may be shown: fresh, or
   // old but within the "keep" seconds sent with them.
 #if USP_MINI_WIDGETS
-  // A switched off screen keeps no values and no memory for them.
-  if(!(clock.miniScreens&uspmini::kWidgetsPageMask))g_miniMode.widgets().clear();
+  // Values that no screen shows are not kept and take no memory.
+  if(!clock.wantsHomeValues())g_miniMode.widgets().clear();
   // Alerts come first: when an alert check was not sent for lack of memory,
   // the values are dropped and their memory goes to the alert checks.
   if(miniClient.alertsEnabled()&&miniClient.alertStarved())g_miniMode.widgets().yieldToAlerts(millis());
@@ -3705,7 +3961,8 @@ static void configureFeeds(const Settings& settings) {
   miniClient.setWeatherLocation(settings.clock.lat,settings.clock.lon,settings.clock.weatherId,settings.clock.miniForecastDays);
   // Data is downloaded only for screens that are shown.
   const uint16_t screens=activeScreens(settings.clock);
-  miniClient.setWeatherEnabled(screens&uspmini::kWeatherPageMask);
+  miniClient.setWeatherEnabled((screens&uspmini::kWeatherPageMask)||
+      (weatherPlaceSet(settings.clock)&&settings.clock.ownNeeds('w','w')));
   miniClient.setWeather2(screens&uspmini::kWeather2PageMask,settings.clock.weather2Lat,
                          settings.clock.weather2Lon,settings.clock.weather2Id);
   miniClient.setAir(settings.clock.miniAirOn);
@@ -3747,7 +4004,26 @@ static void configureFeeds(const Settings& settings) {
 #endif
 }
 
+#if USP_MINI_SAVING
+// Look at the night mode and at the charge of the UPS, and tell the
+// downloads. The charge is the first value of a fresh "battery" layout of
+// the Home server screen; old values do not count.
+void MiniMode::updateSaving(const ClockSettings& clock) {
+  int charge=uspmini::kNoCharge;
+#if USP_MINI_WIDGETS
+  const uspmini::WidgetSnapshot* values=widgets_.fresh(millis());
+  if(values&&values->layout==uspmini::WidgetLayout::Battery)
+    charge=uspmini::batteryCharge(values->items[0]);
+#endif
+  saving_.update(clock.miniSaveNight&&clockNightActive(),clock.miniSaveBattery,charge,millis());
+  miniClient.setSaving(saving_.on());
+}
+#endif
+
 void MiniMode::service(const Settings& settings) {
+#if USP_MINI_SAVING
+  updateSaving(settings.clock);
+#endif
   const auto lang=settings.clock.lang=="ru"?Language::Ru:
       settings.clock.lang=="en"?Language::En:Language::Uk;
   // Both optional allocations retry on their own timers inside the setters.
@@ -3806,6 +4082,9 @@ struct MiniMode::View {
   bool asked=false;                    // a screen was asked just now (web page or touch)
   bool allClear=false;                 // an alert ended in the last ten minutes
   uspmini::NewYear newYear=uspmini::NewYear::Off;   // New Year look of the clock screen
+#if USP_MINI_TIMER
+  uspmini::TimerView timer;            // the running timer (MiniTimer.h)
+#endif
 };
 
 namespace {
@@ -3839,7 +4118,7 @@ void readPower(MiniMode::View& v) {
 }
 uint16_t readDots(const ClockSettings& clock,Page page,Alert alert,bool weatherFresh) {
   uspmini::StatusInputs in;
-  in.shown=!(clock.miniDotsHidden&uspmini::pageBit(page));
+  in.shown=!(clock.miniDotsHidden&uspmini::dotsBit(page));
   in.wifi=netConnected();
   in.alertsOn=clock.miniAlertsOn;
   in.alert=alert;
@@ -3920,6 +4199,58 @@ void MiniMode::applyWebRequests(View& v,uint16_t screens) {
   v.page=Page::Alert;
 }
 
+#if USP_MINI_SMART_ROTATION && USP_MINI_POWER
+namespace {
+// What is known about the mains: from the source of the SvitloBot reports
+// when it checks a Shelly or a home device, otherwise from the Shelly of
+// the voltage screen.
+uspmini::Mains mainsNow() {
+  const auto mode=miniClient.svitlobotMode();
+  if(mode==uspmini::SvitlobotMode::Shelly||mode==uspmini::SvitlobotMode::Host)
+    return miniClient.svitlobotMains();
+  return miniClient.mainsWatch().state(millis(),uspmini::kSvitlobotOffDefaultSec*1000u);
+}
+// Minutes until the next outage of the schedule, also a possible one, and
+// the minute it begins; -1 when none is known or one is on.
+int outageLeft(uint32_t& start) {
+  const auto* plan=miniClient.power();
+  if(!plan||miniClient.powerState()!=uspmini::PowerViewState::Reported)return -1;
+  const int64_t now=time(nullptr);
+  const auto next=uspmini::nextDisplayPowerBoundary(*plan,now,true);
+  if(!next.valid||next.active)return -1;
+  start=uint32_t(now/60)+next.left;
+  return next.left;
+}
+} // namespace
+
+// Look for the events the owner chose (ScreenPlan::events) and remember
+// the screen each one asks for. The sources are read in every mode, so a
+// change from before an event was switched on does not count later.
+void MiniMode::noteEvents(const ClockSettings& c,uint16_t screens) {
+  const uint32_t now=millis();
+  const uint8_t wanted=c.miniScreenPlan.events;
+  Page page=Page::Power;
+  if(events_.mainsChanged(mainsNow())&&(wanted&uspmini::kEventMains)&&
+     uspmini::mainsPage(screens,page))events_.ask(now,page,uspmini::kEventMains);
+  if(!(wanted&uspmini::kEventOutage)||!(screens&uspmini::kPowerPageMask))return;
+  uint32_t start=0;
+  const int left=outageLeft(start);   // sets `start`, so not inside the next call
+  if(events_.outageNear(left,start))events_.ask(now,Page::Power,uspmini::kEventOutage);
+}
+
+// Show the screen an event asks for, for one turn. A screen the owner has
+// just chosen stays for a while first.
+void MiniMode::applyEvents(View& v,uint16_t screens,bool busy) {
+  const uint32_t now=millis();
+  if(v.asked)events_.rest(now);
+  Page page;
+  if(!events_.due(now,busy||v.alarm||v.test||notice_,v.clock->miniScreenPlan.events,page))return;
+  if(!rotation_.show(now,screens,page))return;
+  v.page=page;
+  v.asked=true;
+}
+#endif
+
 // Which screen is shown now: the next one of the rotation, or the one the
 // web page asked for. The alert screen may join the rotation (see
 // rotationScreens()).
@@ -3939,7 +4270,7 @@ void MiniMode::readPage(View& v, const Settings& settings) {
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
-      widgetsSec);
+      widgetsSec,USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr,c.ownSlots());
   v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
   screenAction_=uspmini::ScreenAction::None;
 #if USP_MINI_AIDA64
@@ -3948,12 +4279,32 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   if(settings.aida64.priority && pcFresh)pageWanted_=false;
 #endif
   applyWebRequests(v,screens);
+#if USP_MINI_SMART_ROTATION && USP_MINI_POWER
+  if(v.second!=lastSecond_)noteEvents(c,screens);   // once a second is enough
+#if USP_MINI_AIDA64
+  applyEvents(v,screens,settings.aida64.priority && pcFresh);
+#else
+  applyEvents(v,screens,false);
+#endif
+#endif
   // The New Year fireworks take the place of any screen but an alert (then
   // they are off) and the priority PC screen.
   v.newYear=uspmini::newYearNow(v.now,v.valid,v.alarm||v.test);
   if(v.newYear==uspmini::NewYear::Fireworks)v.page=Page::Time;
 #if USP_MINI_AIDA64
   v.page=uspmini::pcScreenFirst(v.page,settings.aida64.priority,pcFresh);
+#endif
+  readTimer(v);
+}
+
+// A running timer takes the place of any screen but the alert screen. A
+// screen asked for from the web page or by touch stays for one turn first.
+void MiniMode::readTimer(View& v) {
+#if USP_MINI_TIMER
+  const uint32_t now=millis();
+  v.timer=timer_.view(now);
+  if(v.asked)timer_.giveWay(now,uspmini::screenInterval(v.clock->miniRotateSec));
+  if(timer_.shown(now,v.timer)&&v.page!=Page::Alert)v.page=Page::Timer;
 #endif
 }
 
@@ -3979,7 +4330,8 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   readPage(v,settings);
 #if USP_MINI_ALERT_MAP
   if(mapTurn_.update(millis(),v.page==Page::AlertMap,settings.clock.miniMapViews,
-                     settings.clock.miniRotateSec)==uspmini::kMapViewOblast)
+                     uspmini::mapViewSec(settings.clock.miniScreenPlan,
+                                         settings.clock.miniRotateSec))==uspmini::kMapViewOblast)
     v.oblast=uspmini::mapRegion(settings.clock.miniMapRegion,v.region);
 #endif
   v.weather=v.page==Page::Weather2?miniClient.weather2Fresh():miniClient.weatherFresh();
@@ -3997,12 +4349,20 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
 #if USP_MINI_ALERT_MAP
       v.page==Page::AlertMap?mapDrawKey():
 #endif
+#if USP_MINI_OWN_SCREENS
+      uspmini::ownPage(v.page)?ownDrawKey(v.second):
+#endif
       v.page==Page::Sports?sportsDrawKey():miniClient.currencyRevision();
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.page,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
   s_alarmScreen=(v.alarm&&!frame)||v.test;
+  // Under the colours of an alert every theme gives way to the usual one.
+  s_theme=s_alarmScreen?0:settings.clock.miniTheme;
+#if USP_MINI_SAVING
+  s_noSeconds=saving_.on()&&!alertAttention();   // an alert looks as always
+#endif
   // The owner's background (or the usual dark one) everywhere, except when
   // an alert colours the whole screen.
   v.bg=s_alarmScreen?alarmPalette(v.threats).bg:quietBackground(settings.clock);
@@ -4071,7 +4431,7 @@ void MiniMode::noteAlertEnd(View& v) {
 // True when the whole screen has to be drawn again.
 bool MiniMode::needsRepaint(const View& v) const {
   const auto& c=*v.clock;
-  if(!drawn_||v.lang!=lastLang_||v.page!=lastPage_||c.miniTimeFormat!=lastTimeFormat_||
+  if(!drawn_||v.lang!=lastLang_||v.page!=lastPage_||timeFormat(c)!=lastTimeFormat_||
      c.miniDateFormat!=lastDateFormat_||c.miniAlertDuration!=lastShowDuration_||
      c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_||
      uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors)!=lastClockLook_)return true;
@@ -4084,6 +4444,9 @@ bool MiniMode::needsRepaint(const View& v) const {
      (miniClient.regionalMode()&&v.regional!=lastRegional_))return true;
   if(v.valid!=(lastSecond_>=0)||(!uspmini::weatherPage(v.page)&&v.date!=lastDate_))return true;
   if(v.page==Page::AlertMap&&v.oblast!=lastOblast_)return true;
+#if USP_MINI_TIMER
+  if(v.page==Page::Timer&&v.timer.drawKey()!=lastTimerKey_)return true;
+#endif
   if(v.page==Page::Crypto&&c.miniCoinList!=lastCoinList_)return true;
   if(v.page==Page::Currency&&(c.miniCurrencySource!=lastCurrencySource_||
                                c.miniCurrencyList!=lastCurrencyList_))return true;
@@ -4117,11 +4480,17 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Aida64)screenTitle(pick(v.lang,"ПК","ПК","PC"),accent(),v.bg);
 #endif
   else if(v.page==Page::Diag)drawDiagFrame(v.lang,v.bg);
+#if USP_MINI_TIMER
+  else if(v.page==Page::Timer)drawTimerFrame(v.lang,v.timer,v.bg);
+#endif
 #if USP_MINI_WIDGETS
   else if(v.page==Page::Widgets)drawWidgets(v.lang,v.bg);
 #endif
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
+#endif
+#if USP_MINI_OWN_SCREENS
+  else if(uspmini::ownPage(v.page))drawOwnScreen(v.lang,c,v.page,v.now,v.valid,v.bg);
 #endif
   else if(v.page==Page::Weather2)drawWeather2(v.lang,c,v.weather,v.bg);
   else if(v.combined)drawCombinedWeather(v.lang,c,v.weather,v.weather2,v.bg);
@@ -4159,7 +4528,7 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
   const bool ownClock=v.newYear==uspmini::NewYear::Fireworks||v.newYear==uspmini::NewYear::Day;
   // needsRepaint covers clock sync and loss. Two unset times are unchanged.
   const bool minute=repaint||lastSecond_/60!=v.second/60;
-  if(!ownClock&&(minute||(c.miniTimeFormat!=0&&v.second!=lastSecond_)))
+  if(!ownClock&&(minute||(timeFormat(c)!=0&&v.second!=lastSecond_)))
     timeFace(v.now,v.valid,v.bg,minute,c,timeLayout(c,v.newYear));
   if(!ownClock&&c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);
 #if USP_MINI_CLOCK_WEATHER
@@ -4265,7 +4634,7 @@ void MiniMode::drawCommonParts(const View& v,bool repaint) {
 void MiniMode::remember(const View& v) {
   const auto& c=*v.clock;
   lastDuration_=duration_.seconds();
-  lastTimeFormat_=c.miniTimeFormat; lastDateFormat_=c.miniDateFormat;
+  lastTimeFormat_=timeFormat(c); lastDateFormat_=c.miniDateFormat;
   lastClockLook_=uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors);
   lastSecondClock_=c.clock2Posix[0]!=0;
   lastShowDuration_=c.miniAlertDuration;
@@ -4290,13 +4659,16 @@ void MiniMode::remember(const View& v) {
   lastPowerState_=v.powerState;lastPowerRevision_=v.powerRevision;lastPowerMinute_=v.powerMinute;
   lastPowerLayout_=c.miniPowerLayout;
   lastPowerCellH_=v.powerLook.cellH;
+#if USP_MINI_TIMER
+  lastTimerLeft_=v.timer.left;lastTimerKey_=v.timer.drawKey();
+#endif
 }
 
 namespace {
 // True when nothing more important than the update reminder wants the
-// screen (MiniUpdateReminder.h).
+// screen (MiniUpdateReminder.h). A running timer is more important.
 bool reminderQuiet(const MiniMode::View& v) {
-  return uspmini::reminderQuiet(v.alert,v.test,v.allClear,v.asked);
+  return v.page!=Page::Timer&&uspmini::reminderQuiet(v.alert,v.test,v.allClear,v.asked);
 }
 } // namespace
 
@@ -4367,9 +4739,10 @@ void MiniMode::render(const Settings& settings,Language lang) {
                  repaint||v.currencyRevision!=lastCurrencyRevision_,v.bg);
 #endif
   // The weather pages have no clock (owner's choice): the top row of the
-  // main one shows sunrise and sunset instead.
-  else if(!uspmini::weatherPage(v.page)&&(repaint||v.second!=lastSecond_))
-    clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
+  // main one shows sunrise and sunset instead. The owner's screens have a
+  // clock only when the owner puts one there.
+  else if(!uspmini::weatherPage(v.page)&&!uspmini::ownPage(v.page)&&(repaint||v.second!=lastSecond_))
+    clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,timeFormat(*v.clock));
 #if USP_MINI_AIDA64
   if(v.page==Page::Aida64)drawAidaValues(v.lang,v.pc->limits,v.pc->largeTemperature,v.bg,repaint);
 #endif
@@ -4396,11 +4769,18 @@ void MiniMode::render(const Settings& settings,Language lang) {
   const uint32_t tick=millis()/10000;
   if(v.page==Page::Diag&&(repaint||tick!=lastDiagTick_))drawDiagValues(v.lang,*v.clock,v.bg);
   lastDiagTick_=tick;
+#if USP_MINI_TIMER
+  if(v.page==Page::Timer&&(repaint||v.timer.left!=lastTimerLeft_))drawTimerParts(v.timer,v.bg);
+#endif
 #if USP_MINI_WIDGETS
   if(v.page==Page::Widgets&&!repaint&&v.currencyRevision!=lastCurrencyRevision_) {
     drawWidgets(v.lang,v.bg);
     if(v.frame)drawAlertFrame(v.frame);   // the title strip covers its top edge
   }
+#endif
+#if USP_MINI_OWN_SCREENS
+  if(uspmini::ownPage(v.page)&&!repaint&&v.currencyRevision!=lastCurrencyRevision_)
+    drawOwnRows(v.lang,*v.clock,v.page,v.now,v.valid,v.bg);
 #endif
   drawCommonParts(v,repaint);
   remember(v);

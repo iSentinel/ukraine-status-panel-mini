@@ -317,6 +317,7 @@ class NamesTest(unittest.TestCase):
         numbers = dict(re.findall(r"(\w+)=(\d+)", listing))
         self.assertIn("kAlertPageMask=128;", source)
         numbers["Alert"] = 7  # its own bit (128), not its number
+        del numbers["Timer"]  # it runs on its own, no setting names it
         names = dict(re.findall(r'case Page::(\w+):return "(\w+)"', source))
         names["Time"] = "time"  # the default of pageName()
         self.assertEqual(panel_settings.SCREENS,

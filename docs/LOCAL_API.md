@@ -18,12 +18,14 @@ Returns JSON. Useful fields:
 | Field | Meaning |
 |---|---|
 | `miniAlert` | alert state of the chosen region |
+| `miniSaving`, `miniSavingCharge` | energy saving (`docs/ENERGY_SAVING.md`): why it is on now (`off`, `night` or `battery`) and the charge of the UPS in percent, `-1` while it is not known. A build without it sends neither |
 | `miniAlertsToday`, `miniAlertsTodaySec` | how many alerts started today and how long they lasted in total, in seconds |
 | `uptime` | seconds since the panel started. It does not start again from 0 after 49.7 days (before 0.6.2 it did), so a smaller value than before always means a restart; `reset` says why the last one happened |
 | `miniFails` | how many requests to each source brought no valid answer since the start, a request refused for lack of memory included: `{"weather":3,"fuel":1}`. Only sources that failed are listed, `{}` when none did; a count stops at 65535. Names: `weather`, `weather2`, `air`, `power`, `targets`, `map`, `currency`, `crypto`, `fuel`, `sports`, `update`, `shelly`, `svitlobot`, `backup` (the backup source of the outage schedule). Failed alert checks are `miniAlertChecks` minus `miniAlertGoodChecks` |
 | `miniPauses` | the sources that do not answer now and the pause before their next request, in minutes: `{"fuel":40}`; `{}` when all of them answer. Only sources whose pause grows ([SELF_RECOVERY.md](SELF_RECOVERY.md)), with the names of `miniFails` |
-| `miniRestart` | why the panel started, for its owner: `power`, `low-power`, `crash`, `frozen`, `button`, `settings`, `backup`, `update`, `factory`, `wifi`, `rescue-end`, `after-crash`, `wifi-stuck` (the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes; ESP8266 only), or `restart` when it is not known. `reset` has the words of the chip |
+| `miniRestart` | why the panel started, for its owner: `power`, `low-power`, `crash`, `frozen`, `button`, `settings`, `backup`, `update`, `factory`, `wifi`, `rescue-end`, `after-crash`, `wifi-stuck` (the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes; ESP8266 only), or `restart` when it is not known. When the setup mode ends by itself after `crash`, `frozen` or `after-crash`, that reason stays instead of `wifi`. `reset` has the words of the chip |
 | `miniAlertSkip` | the last alert check that was not sent for lack of memory, absent when there was none since the start: `at` is the panel's uptime at that moment in seconds, `stage` the memory check that refused it (`pre-trust` before the certificates are loaded, `post-trust` after), `free` and `block` the free memory and its largest piece it saw in bytes, `goodAfterMs` the time until the next good check (absent until there is one, and when the alert region changed or alerts were switched off and on before it) |
+| `miniLink` | bad times: Wi-Fi was connected, but alert checks got no answer. Absent when there was none since the start. A bad time ends when no check went unanswered for 5 minutes. `state` now (`healthy`; `suspect` in a bad time; `degraded` when at least two checks went unanswered in it and the Shelly in the home network, which had answered before, failed too), `times` how many since the start and `degraded` how many of them got that far, `joins` how often the SmallTV Ultra asked for a new join because of that and the Wi-Fi library accepted it (whether the panel got its address back is in `wifiLog`): after two unanswered checks in a row, not sooner than 5 minutes after the last join of any kind, and again only when a check was answered since. For a region both alert servers have to stay silent; in the city of Kyiv, which has one server, an outage of that server costs one such join too. `joinsRefused` how often the Wi-Fi library refused, `longestMs` the longest one, and the `last` one: `at` the panel's uptime at its start in seconds, `ms` how long it took until the first answer after the last unanswered check (absent while the last check has no answer), and the unanswered requests in it: `checks` for alerts, `internet` to other servers, `home` to the Shelly. A check that was not sent for lack of memory does not count here. |
 | `miniNearestKind`, `miniNearestKm`, `miniNearestSide`, `miniNearestApproaching` | the nearest target NEPTUN tracks at a known point, during an alert of a chosen region: its kind (1 drone, 2 cruise missile, 4 ballistic missile, 8 MiG-31K, 32 guided bomb, 16 other), the distance from the weather place in km (about right, not exact), the side of the horizon it is on (0 north, then clockwise: 1 north-east ... 7 north-west) and `true` when its course leads towards the place. All four are left out while no target is known within 300 km |
 | `miniPowerState` | power by the outage schedule, as a number code |
 | `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
@@ -50,6 +52,7 @@ Returns JSON. Useful fields:
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
 | `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one was not taken (empty when it was). Only in builds with that topic (Ultra and Pro) |
 | `mqttCommands`, `mqttCommandsHeard`, `mqttCommandsAgeSec`, `mqttCommandsError` | the same for the MQTT command topic `<topic>/set` (`docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant`): `off` while commands are switched off, `same topic as the Home server screen` when that topic is `<topic>/set` (no commands are taken then); why the last command was not carried out. Only in Ultra and Pro builds |
+| `miniTimer`, `miniTimerLeft` | the timer (`docs/TIMER.md`): `off`, `work`, `rest` (a break) or `done` (the time is up), and the seconds left of this round or break. A build without the timer sends neither |
 | `noticesWaiting`, `noticesLost` | short messages that wait for their turn on the screen, and messages dropped since the start without being shown (`docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen`). Only in builds with the MQTT topic of the Home server screen |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 | `wifiKeepAliveSkips` | how many keep-alive messages to the router the panel left out since it started, because the Wi-Fi library had no free buffer for them (`src/KeepAliveGuard.h`); normally 0. ESP8266 builds only |
@@ -87,6 +90,29 @@ The same build also reports where the main loop spends its time (#307):
 Read the status at a fixed interval and take the differences of the sums:
 passes per second and the share of each part show what keeps the loop busy.
 More than one reader shares the `MaxMs` values.
+
+The same build lists the last connections that ended without a proper
+answer (issue #330, `src/ConnectionEnds.h`): `connEndCount` counts them since
+boot, `connEnds` has the last four, the newest first, each with these numbers:
+
+| Field | Meaning |
+|---|---|
+| `port` | the port of the client: tells which of its connections it was; 0 when the connection was already lost when the panel took it |
+| `why` | 1 nothing sent within 15 s; 2 it had sent nothing and was set aside, and another silent client or an alert check needed the room (`src/SilentClient.h`); 3 the client was gone before its request was complete; 4 the form of a firmware upload ended before its file started; 5 the connection ended in the middle of the firmware file; 6 refused with an answer (a client that is still sending may not get to see it); 7 the web server could not read the request |
+| `link` | the connection at that moment: 0 open (the panel closed it), 1 the client had closed its side, 2 lost (reset, or dropped by the network library) |
+| `code` | the status code of the refusal (`why` 6), else 0 |
+| `agoMs`, `openMs` | how long ago it ended, and how long after the panel first took it |
+| `awayMs`, `download` | the longest time the panel did not look at its web page, counted from just before it took this connection, and the last download in that time (character code as in `loopSlowDownload`) |
+| `bytes` | bytes of the firmware file that had arrived |
+| `heap`, `block` | free memory and its largest piece |
+
+`tools/probe_upload.py` sends the start of a firmware file many times, which
+the panel refuses with 422 and does not install, and matches every broken
+upload with its entry by the port:
+
+```
+python3 tools/probe_upload.py --host PANEL --image firmware.bin --tries 100
+```
 
 Read status before and after a single controlled probe, compare the sequence
 numbers, and correlate a changed record with the HTTP result. Ordinary short
@@ -140,8 +166,22 @@ curl -X POST http://PANEL/api/screen -d page=weather
 
 `page` is one of `time`, `world`, `weather`, `weather2`, `power`, `voltage`,
 `currency`, `crypto`, `svitlobot`, `fuel`, `sports`, `diag`, `widgets`,
-`map` (only the screens the build has). The screen is shown for one full turn, then the usual
+`map`, `own1`, `own2` (only the screens the build has). The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
+
+## Start a timer
+
+```
+curl -X POST http://PANEL/api/screen -d timer=10
+curl -X POST http://PANEL/api/screen -d timer=25 -d rounds=4 -d rest=5
+curl -X POST http://PANEL/api/screen -d timer=0
+```
+
+The first line starts a timer for 10 minutes, the second four rounds of 25
+minutes with breaks of 5 minutes, the third stops the timer. `timer` is 0
+to 180 minutes, `rounds` 1 to 8 (1 when left out), `rest` 1 to 60 minutes
+(5 when left out). Anything else gets the answer `400` and changes nothing.
+What the screen shows: [TIMER.md](TIMER.md).
 
 ## Test the alert screen
 
@@ -231,7 +271,7 @@ without them is shown as before):
 
 | Field | Meaning |
 |---|---|
-| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle), `status` (the first value large with the `status` text under it) or `battery` (a UPS or a power station, see below). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
+| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle), `status` (the first value large with the `status` text under it), `battery` (a UPS or a power station, see below) or `cards` (two to four large values, see below). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
 | `status` | the text under the value of the `status` and `battery` layouts, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
 | `keep` | seconds the values stay on the screen after `ttl` ran out, 0 to 3600; 0 when left out. Such old values are grey, with the line "Old: 7 min" (in the screen language) over them |
 | `sec` | seconds this screen is shown in each turn of the rotation, 5 to 300; left out, as long as the other screens |
@@ -245,6 +285,43 @@ On a screen coloured by an alert the values keep the usual colour (the
 ```
 {"title":"UPS","ttl":120,"keep":600,"layout":"status","status":"On battery",
  "items":[{"name":"Charge","v":38,"u":"%","lo":50}]}
+```
+
+### Cards with large values
+
+The layout `cards` gives every value a card of its own, with large digits,
+like the PC sensors screen:
+
+```
+{"title":"Proxmox","ttl":180,"layout":"cards",
+ "items":[{"name":"CPU","v":42,"u":"%","hi":90},
+          {"name":"Memory","v":64,"u":"%","hi":90},
+          {"name":"CPU temp","v":53,"u":"°C","hi":80},
+          {"name":"NVMe","v":61,"u":"°C","hi":75}]}
+```
+
+- The cards go from left to right, two in a line. A third value gets a card
+  as wide as the screen; a single value is shown as `single`.
+- A value from 0 to 100 with the unit `%` has a bar under it: green, or in
+  the colour of `lo`, `hi` or `st`. The bar is empty for `null`.
+- A long value is drawn in smaller letters, never cut; its unit then goes
+  to the corner of the card. A name longer than about 10 letters is cut.
+- Old values (`keep`) are shown as the grey `rows`. A panel without this
+  layout shows the same text as `rows`.
+
+A solar inverter (Deye and others that Home Assistant already reads): the
+battery, the sun, the house and the grid. Put your own sensor names in the
+`payload` ([where it goes](MQTT_HOME_ASSISTANT.md#values-on-the-home-server-screen)).
+The names here are made up: every integration has its own. The grid needs a
+sensor that says `on` or `off`. A sensor without an answer is a dash.
+
+```yaml
+{"title":"Inverter","ttl":180,"layout":"cards","items":[
+ {"name":"Battery","v":{{ states('sensor.inverter_battery') | float(none) | tojson }},"u":"%","d":0,"lo":30},
+ {"name":"Sun","v":{{ states('sensor.inverter_pv_power') | float(none) | tojson }},"u":"W","d":0},
+ {"name":"House","v":{{ states('sensor.inverter_load_power') | float(none) | tojson }},"u":"W","d":0},
+ {"name":"Grid","v":{{ {'on':'on','off':'off'}.get(states('binary_sensor.inverter_grid')) | tojson }},
+  "st":{{ {'on':'ok','off':'bad'}.get(states('binary_sensor.inverter_grid')) | tojson }}}]}
 ```
 
 ### A UPS or a power station
@@ -432,6 +509,14 @@ Alerts come first: when an alert check is due while a body of more than
 frees its memory for the check. Send the request again. On a home
 network a body arrives within a few milliseconds, so this is rare; a
 client that sends a large body slowly gets it at every alert check.
+
+The Ultra and the other ESP8266 boards answer one connection at a time and
+let one more wait. The next one gets no answer until the place is free; a
+browser tries again by itself after about a second. Before, five could
+wait, and four unfinished requests took so much memory that no alert check
+could start (issue #307). When there is too little memory for an alert
+check that is due, the panel closes the unfinished request and the waiting
+connection. They get no answer; send the request again.
 
 The limit is the one of the address, and it is checked from the headers
 alone: a request that announces a longer body gets `413` at once, the

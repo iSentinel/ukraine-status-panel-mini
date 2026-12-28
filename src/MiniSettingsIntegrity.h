@@ -13,8 +13,7 @@ template<class S> bool sameSettingsStrings(const S& a,const S& b){
        !sameNetworkText(a.wifi[i].pass,b.wifi[i].pass))return false;
   return sameNetworkText(a.hostname,b.hostname)&&
     sameNetworkText(a.apSsid,b.apSsid)&&sameNetworkText(a.apPass,b.apPass)&&
-    sameNetworkText(a.clock.tz,b.clock.tz)&&sameNetworkText(a.clock.tzPosix,b.clock.tzPosix)&&
-    sameNetworkText(a.clock.lang,b.clock.lang)&&
+    a.clock.sameTexts(b.clock)&&
     sameNetworkText(a.auth.user,b.auth.user)&&sameNetworkText(a.auth.pass,b.auth.pass);
 }
 // Compare the bytes actually retained by Arduino String after assignment.

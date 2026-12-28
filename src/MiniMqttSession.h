@@ -26,9 +26,10 @@
 //     lasts. After such a close the report waits 5, 10, 20, 40, then 60
 //     minutes (kMqttYieldMs) before it tries again, so a panel without
 //     enough memory for both loses at most one alert check per try. The
-//     first of these waits may end early (mayReturnEarly): the skipped
-//     check was a short moment when alert checks succeed again and there
-//     is free memory to spare. A second close soon after waits in full.
+//     first four waits may end early (mayReturnEarly): the memory was short
+//     for a moment only when alert checks succeed again and there is free
+//     memory to spare. Each close soon after the one before asks for four
+//     times the proof; the waits of 60 minutes always run in full.
 //
 // Listening (optional): online, the session subscribes to up to two exact
 // topics and gives each message that comes there to the port
@@ -76,9 +77,12 @@ constexpr uint32_t kMqttYieldMs = 300000;        // first wait after giving memo
 constexpr uint32_t kMqttYieldMaxMs = 3600000;    // longest such wait: one hour
 constexpr uint32_t kMqttYieldResetMs = 1800000;  // online this long: earlier yields are forgotten
 // The first wait after giving memory to alerts may end early: not before
-// this time, and only after this many good alert checks in a row.
+// this time, and only after this many good alert checks in a row. Each
+// later wait needs four times as much of both: 0.5, 2, 8, 32 minutes and
+// 3, 12, 48, 192 checks.
 constexpr uint32_t kMqttEarlyMinMs = 30000;
 constexpr uint8_t kMqttEarlyGoodChecks = 3;
+constexpr uint8_t kMqttEarlyWaits = 4;           // waits that may end early
 // Free memory needed to open a connection or build a message, and below
 // which an open connection is given up (the caller adds WifiReserve.h).
 constexpr uint32_t kMqttConnectHeap = 12000;
@@ -180,7 +184,7 @@ struct MqttInputs {
   uint32_t heap = 0;          // free memory, bytes
   uint32_t dropHeap = 0;      // give an open connection up below this
   uint32_t block = 0;         // largest free piece of memory, bytes
-  uint32_t returnHeap = 0;    // free memory needed to end the first alert wait early
+  uint32_t returnHeap = 0;    // free memory needed to end an alert wait early
   uint32_t returnBlock = 0;   // ... and the largest free piece needed for that
   bool wifi = false;          // the panel has its network
   bool connectFits = false;   // kMqttConnectWorstMs are free before the alert check
@@ -321,22 +325,26 @@ class MqttSession {
   // while that grows with every such close in a row (see the top).
   void yieldToAlerts(const MqttInputs& in, MqttPort& port) {
     if (link_ == MqttLink::Online && in.now - onlineAt_ >= kMqttYieldResetMs) yields_ = 0;
-    uint32_t wait = kMqttYieldMs;
-    for (uint8_t i = 0; i < yields_ && wait < kMqttYieldMaxMs; ++i) wait *= 2;
-    if (wait > kMqttYieldMaxMs) wait = kMqttYieldMaxMs;
     if (yields_ < 255) ++yields_;
-    fail(in, port, MqttProblem::AlertMemory, wait);
+    fail(in, port, MqttProblem::AlertMemory, yieldWaitMs());
+  }
+
+  // The full wait after close number `yields_` in a row (1 or more).
+  uint32_t yieldWaitMs() const {
+    if (yields_ > kMqttEarlyWaits) return kMqttYieldMaxMs;
+    return kMqttYieldMs << (yields_ - 1);   // 5, 10, 20, 40 minutes
   }
 
   // True when the wait after giving memory to the alert checks may end
-  // before its time. Only the first wait can: after another close within
-  // kMqttYieldResetMs of being online the full, longer waits apply, so the
-  // connection does not open and close again and again.
+  // before its time. Every close within kMqttYieldResetMs of being online
+  // makes the shortest wait and the number of good checks four times as
+  // large, so the connection does not open and close again and again.
   bool mayReturnEarly(const MqttInputs& in) const {
-    if (problem_ != MqttProblem::AlertMemory || yields_ != 1) return false;
+    if (problem_ != MqttProblem::AlertMemory || yields_ > kMqttEarlyWaits) return false;
+    const uint8_t shift = 2 * (yields_ - 1);   // two bits: times four
     const int32_t left = int32_t(retryAt_ - in.now);
-    return left <= int32_t(kMqttYieldMs - kMqttEarlyMinMs) &&
-           in.alertsGood >= kMqttEarlyGoodChecks && in.heap >= in.returnHeap &&
+    return left <= int32_t(yieldWaitMs() - (kMqttEarlyMinMs << shift)) &&
+           in.alertsGood >= (kMqttEarlyGoodChecks << shift) && in.heap >= in.returnHeap &&
            in.block >= in.returnBlock;
   }
 

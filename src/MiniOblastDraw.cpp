@@ -24,7 +24,7 @@ constexpr uint16_t kSignShapes[kThreatKinds][kSignRows] USP_FLASH={
   // anything else: a question mark
   {0x07C,0x0C6,0x006,0x00C,0x018,0x018,0x000,0x018,0x018},
 };
-constexpr uint16_t kSignInks[kThreatKinds]={0xE51F,0xFC0C,0xFFFF,0xFFFF,0xFFE0,0xFFFF};
+constexpr uint16_t kSignInks[kThreatKinds] USP_FLASH={0xE51F,0xFC0C,0xFFFF,0xFFFF,0xFFE0,0xFFFF};
 }  // namespace
 
 void drawOblast(const AlertMap& map,const MapInks& inks,uint8_t area,int left,int top) {
@@ -52,12 +52,13 @@ void drawOblast(const AlertMap& map,const MapInks& inks,uint8_t area,int left,in
 
 void drawThreatSign(uint8_t kind,int left,int top) {
   const int index=threatRank(kind);
+  const uint16_t ink=gfxTint(flashNumber(kSignInks[index]));
   uint16_t row[kSignSize];
   gfxWindowBegin(left,top,kSignSize,kSignSize);
   for(int y=0;y<kSignSize;++y) {
     const uint16_t bits=y>0&&y<=kSignRows?flashNumber(kSignShapes[index][y-1]):0;
     for(int x=0;x<kSignSize;++x)
-      row[x]=bits>>(kSignRows-x)&1?gfxTint(kSignInks[index]):C_BLACK;
+      row[x]=bits>>(kSignRows-x)&1?ink:C_BLACK;
     gfxWindowRow(row,kSignSize);
   }
   gfxWindowEnd();
@@ -75,7 +76,8 @@ void drawOblastMarks(const OblastMarks& marks,int left,int top) {
 void drawAreaSigns(uint8_t kinds,uint8_t area,int mapLeft,int mapTop) {
   uint8_t shown[2];
   int count=0,total=0;
-  for(uint8_t kind:kThreatOrder) {
+  for(int rank=0;rank<kThreatKinds;++rank) {
+    const uint8_t kind=threatAt(rank);
     if(!(kinds&kind))continue;
     if(count<2)shown[count++]=kind;
     ++total;

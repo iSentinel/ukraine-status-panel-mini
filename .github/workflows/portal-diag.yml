@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'src/RequestIntake.h'
+      - 'src/ConnectionEnds.h'
       - 'src/WebPortal.cpp'
       - 'platformio.ini'
       - '.github/workflows/portal-diag.yml'
