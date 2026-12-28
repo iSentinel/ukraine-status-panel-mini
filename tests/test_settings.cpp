@@ -739,6 +739,46 @@ void leaveInChip(const std::string& name, const std::string& password) {
   memcpy(hostChipWifi.password, password.data(), password.size());
 }
 
+// The chip cannot be read at the first start: its network must not be lost.
+void wifiFromChipReadError() {
+  Settings s;
+  bool mounted = false;
+  const auto firstStart = [&] {
+    leaveInChip("Home", "home-pass-1");
+    hostChipWifiBadReads = 1;
+    return start(s, mounted, [] {}) && s.wifiCount == 0 && !s.apBlocked && hostChipWifi.ssid[0] == 'H';
+  };
+  const auto nextStart = [&] { return settingsBegin() && loadSettings(s); };
+  const auto waits = [] { return has(LittleFS.files["/config.json"], "chipWifiWaits"); };
+
+  expect("a failed first read keeps the network in the chip", firstStart() && waits());
+  expect("the second start takes it and clears the chip",
+         nextStart() && s.wifiCount == 1 && s.wifi[0].pass == "home-pass-1" && !hostChipWifi.ssid[0] && !waits());
+  expect("the third start has it from the settings", nextStart() && s.wifiCount == 1);
+
+  firstStart();
+  hostChipWifiBadReads = 1;
+  expect("a second failed read keeps it as well", nextStart() && !s.wifiCount && hostChipWifi.ssid[0] == 'H' && waits());
+
+  firstStart();
+  LittleFS.writeLimit = 100;
+  expect("settings that cannot be saved: joined now, the chip keeps it",
+         nextStart() && s.wifiCount == 1 && hostChipWifi.ssid[0] == 'H' && waits());
+  LittleFS.writeLimit = SIZE_MAX;
+  expect("and the next start finishes it", nextStart() && s.wifiCount == 1 && !hostChipWifi.ssid[0] && !waits());
+
+  firstStart();
+  s.wifiCount = 1;
+  s.wifi[0].ssid = "Typed";
+  expect("a network entered by the owner wins",
+         saveSettings(s) && nextStart() && s.wifi[0].ssid == "Typed" && !hostChipWifi.ssid[0] && !waits());
+
+  firstStart();
+  expect("after a reset nothing is taken from the chip",
+         factoryReset(s) && nextStart() && s.wifiCount == 0 && !hostChipWifi.ssid[0] && !waits());
+  leaveInChip("", "");
+}
+
 // The home Wi-Fi that a loader left in the chip (ChipWifi.h).
 void wifiFromChip() {
   Settings s;
@@ -1004,6 +1044,7 @@ int main(int argc, char** argv) {
   brokenFile();
   firstInstall();
   wifiFromChip();
+  wifiFromChipReadError();
   if (failed) {
     std::printf("%d check(s) failed\n", failed);
     return 1;

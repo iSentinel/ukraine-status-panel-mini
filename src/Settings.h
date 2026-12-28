@@ -256,6 +256,7 @@ struct Settings {
   String apSsid;
   String apPass;        // empty => open network
   bool integrityFailed=false; // unverified persisted configuration
+  bool chipWifiWaits=false; // the Wi-Fi in the chip was not read yet (ChipWifi.h); kept in the file
   bool apBlocked=false; // volatile policy state, never serialized as a credential
   String hostname;      // mDNS name => http://<hostname>.local
 

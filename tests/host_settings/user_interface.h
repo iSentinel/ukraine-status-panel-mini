@@ -7,7 +7,12 @@ struct rst_info { unsigned reason, epc1, excvaddr; };
 #include <stdint.h>
 struct station_config { uint8_t ssid[32]; uint8_t password[64]; };
 inline station_config hostChipWifi{};
-inline bool wifi_station_get_config_default(station_config* to) { *to = hostChipWifi; return true; }
+inline int hostChipWifiBadReads = 0;       // so many of the next reads fail
+inline bool wifi_station_get_config_default(station_config* to) {
+  if (hostChipWifiBadReads > 0) return --hostChipWifiBadReads, false;
+  *to = hostChipWifi;
+  return true;
+}
 inline int hostChipWifiWrites = 0;         // how often a network was saved
 inline bool hostChipWifiFails = false;     // true: saving fails
 inline bool wifi_station_set_config(station_config* from) {

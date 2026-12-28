@@ -23,6 +23,9 @@ extern "C" {
 
 namespace chipwifi {
 
+// What read() found. An error is not "none": the network may still be there.
+enum class Found : uint8_t { None, Network, Error };
+
 #if defined(ARDUINO_ARCH_ESP8266) || defined(USP_BOARD_SDC2)
 
 // Copy a text field of the chip. It has no end mark when it is full.
@@ -33,15 +36,22 @@ bool copyField(String& to, const uint8_t (&field)[N]) {
   return uspmini::checkedText(to, text, strlen(text));
 }
 
+// Copy a network that was read from the chip into `net`.
+template <typename Name, typename Password>
+Found copyNetwork(WifiCred& net, const Name& name, const Password& password) {
+  if (!name[0]) return Found::None;
+  return copyField(net.ssid, name) && copyField(net.pass, password) ? Found::Network : Found::Error;
+}
+
 #endif
 
 #if defined(ARDUINO_ARCH_ESP8266)
 
-// Read the network into `net`. False when the chip has none.
-inline bool read(WifiCred& net) {
+// Read the network into `net`.
+inline Found read(WifiCred& net) {
   station_config saved{};
-  return wifi_station_get_config_default(&saved) && saved.ssid[0] &&
-         copyField(net.ssid, saved.ssid) && copyField(net.pass, saved.password);
+  if (!wifi_station_get_config_default(&saved)) return Found::Error;
+  return copyNetwork(net, saved.ssid, saved.password);
 }
 
 // Remove the network from the chip, if there is one: USP Mini does not use it
@@ -107,13 +117,13 @@ struct SavedNetwork {
   }
 };
 
-// Read the network into `net`. False when the chip has none.
-inline bool read(WifiCred& net) {
+// Read the network into `net`.
+inline Found read(WifiCred& net) {
   SavedStation station;
   wifi_config_t saved{};
-  if (!station.get(saved) || !saved.sta.ssid[0]) return false;
-  SavedNetwork().setMark(0);   // one from an earlier time would be wrong now
-  return copyField(net.ssid, saved.sta.ssid) && copyField(net.pass, saved.sta.password);
+  if (!station.get(saved)) return Found::Error;
+  if (saved.sta.ssid[0]) SavedNetwork().setMark(0);   // one from an earlier time would be wrong now
+  return copyNetwork(net, saved.sta.ssid, saved.sta.password);
 }
 
 // Remove the network from the chip, for the same reason as above.
@@ -127,7 +137,7 @@ inline void checkAgain() { SavedNetwork().setMark(0); }
 
 #else
 
-inline bool read(WifiCred&) { return false; }
+inline Found read(WifiCred&) { return Found::None; }
 inline void forget() {}
 inline void checkAgain() {}
 

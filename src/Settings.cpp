@@ -770,6 +770,7 @@ void DisplaySettings::fromJson(JsonObjectConst o) {
 // ===========================================================================
 void Settings::setDefaults() {
   wifiCount=0;
+  chipWifiWaits=false;
   integrityFailed=false;apBlocked=false;
   for(auto& w:wifi){
     if(!uspmini::checkedText(w.ssid,"",0)||!uspmini::checkedText(w.pass,"",0))
@@ -939,14 +940,25 @@ static void writeMarker() {
 
 static bool saveSettingsImpl(const Settings& s);
 
+// Take over the home Wi-Fi that a loader left in the chip, unless the owner
+// has entered one. When the chip cannot be read, the settings remember that
+// its network still waits: the next start asks again and nothing is removed.
+static void takeChipWifi(Settings& s) {
+  const chipwifi::Found found=s.wifiCount?chipwifi::Found::None:chipwifi::read(s.wifi[0]);
+  if(found==chipwifi::Found::Network)s.wifiCount=1;
+  s.chipWifiWaits=found==chipwifi::Found::Error;
+}
+
 // First install: save the factory defaults (open setup hotspot) so the next
-// boot finds a normal settings file. The home Wi-Fi is taken over when a
-// loader left it in the chip; without it, or when joining it fails, the setup
-// hotspot opens.
+// boot finds a normal settings file. Without a Wi-Fi in the chip, or when
+// joining it fails, the setup hotspot opens.
 static bool saveFirstInstallDefaults(Settings& s) {
   g_firstInstall=false;
-  if(chipwifi::read(s.wifi[0]))s.wifiCount=1;
-  if(saveSettingsImpl(s)){chipwifi::forget();return true;}
+  takeChipWifi(s);
+  if(saveSettingsImpl(s)){
+    if(!s.chipWifiWaits)chipwifi::forget();
+    return true;
+  }
   s.integrityFailed=s.apBlocked=true;
   return false;
 }
@@ -1009,10 +1021,16 @@ bool loadSettings(Settings& s) {
     }
     if(s.integrityFailed){s.apBlocked=true;return false;}
   }
+  const bool chipWifiWaits=doc[USP_KEY("chipWifiWaits")]|false;
   // No JSON views are used after this point. Release the parsed document
   // before LittleFS opens the initialization marker.
   doc.clear();
   writeMarker();   // protect this volume from the first-install format
+  if(chipWifiWaits){
+    takeChipWifi(s);
+    // The chip keeps its copy until the settings hold the network.
+    if(s.chipWifiWaits||!saveSettingsImpl(s))return true;
+  }
   // A loader used on a panel that is already set up leaves its copy as well.
   chipwifi::forget();
   return true;
@@ -1023,6 +1041,7 @@ static bool saveSettingsImpl(const Settings& s) {
   JsonDocument doc;
   JsonObject root = doc.to<JsonObject>();
   settingsToJson(s, root, /*includeSecrets=*/true);
+  if(s.chipWifiWaits)root[USP_KEY("chipWifiWaits")]=true;
 
   // Never truncate the working settings when a full disk or interrupted
   // save prevents writing the replacement.
