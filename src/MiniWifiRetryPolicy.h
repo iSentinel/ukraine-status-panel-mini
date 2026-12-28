@@ -146,4 +146,78 @@ class SetupRetry {
   bool active_ = false;
 };
 
+// What the caller has to do after LinkRetry::step().
+enum class LinkStep : uint8_t {
+  None,   // nothing
+  Again,  // join the same network again
+  Next,   // join the next saved network
+};
+
+// Normal operation: the connection dropped. The Wi-Fi library tries to come
+// back by itself; this class decides when the panel starts a new join.
+//
+// A new join breaks off the one that is running. So none starts while the
+// router has accepted the panel and only the address is missing, for at
+// most kDhcpGraceMs (issues 42 and 436). The pauses between joins grow, so
+// that a slow join has time to finish.
+class LinkRetry {
+ public:
+  // Call on every pass of the main loop. `connected`: the panel has an
+  // address. `associated`: the router accepted the panel (the address may
+  // still be missing); false again after the start of a new join.
+  // `networks`: how many networks are saved.
+  LinkStep step(uint32_t now, bool connected, bool associated, uint8_t networks) {
+    if (connected) {
+      down_ = false;
+      return LinkStep::None;
+    }
+    if (!down_) {
+      down_ = true;
+      newNetwork(now);
+    }
+    if (waitsForAddress(now, associated)) return LinkStep::None;
+    if (networks > 1 && now - since_ >= kNextNetworkMs) {
+      newNetwork(now);
+      return LinkStep::Next;
+    }
+    if (now - tried_ < kPausesMs[pause_]) return LinkStep::None;
+    if (pause_ < kLastPause) ++pause_;
+    newJoin(now);
+    return LinkStep::Again;
+  }
+
+ private:
+  static constexpr uint32_t kPausesMs[] = {10000, 20000, 30000};
+  static constexpr uint8_t kLastPause = 2;
+  // How long one network is tried before the next saved one.
+  static constexpr uint32_t kNextNetworkMs = 45000;
+
+  void newJoin(uint32_t now) {
+    tried_ = now;
+    accepted_ = false;
+  }
+  void newNetwork(uint32_t now) {
+    since_ = now;
+    pause_ = 0;
+    newJoin(now);
+  }
+  // Counted from the first time the router accepted the panel in this join:
+  // a connection that comes and goes does not make the wait longer.
+  bool waitsForAddress(uint32_t now, bool associated) {
+    if (!associated) return false;
+    if (!accepted_) {
+      accepted_ = true;
+      acceptedAt_ = now;
+    }
+    return now - acceptedAt_ < WifiRetryPolicy::kDhcpGraceMs;
+  }
+
+  uint32_t since_ = 0;        // when the tries of this network began
+  uint32_t tried_ = 0;        // when the last join began, or the drop
+  uint32_t acceptedAt_ = 0;   // when the router accepted the panel
+  uint8_t pause_ = 0;         // index of the pause before the next join
+  bool down_ = false;         // the panel has no address
+  bool accepted_ = false;     // acceptedAt_ is from this join
+};
+
 }  // namespace uspmini
