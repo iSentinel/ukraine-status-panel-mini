@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Check a built program that must not have C++ exceptions (SDC2, C2).
+"""Check a built program that must not have C++ exceptions (NM-TV-154).
 
-The SDC2 and C2 builds leave exceptions out to save room (docs/BUILD.md). The
+The NM-TV-154 builds leave exceptions out to save room (docs/BUILD.md). The
 settings alone do not prove it: the ESP-IDF libraries must really have been
 built again, and src/NothrowNew.cpp must really be in use. So this looks
 at the finished program, firmware.elf:
@@ -23,8 +23,8 @@ with.
 
 Usage:
     python3 tools/check_no_exceptions.py \\
-        --elf .pio/build/usp_mini_sdc2_noshelly/firmware.elf \\
-        --objdump <path of riscv32-esp-elf-objdump> \\
+        --elf .pio/build/usp_mini_nmtv_noshelly/firmware.elf \\
+        --objdump <path of xtensa-esp32-elf-objdump> \\
         --sdkconfig <path of sdkconfig.h of the libraries>
 
 Exit code: 0 when all is good, 1 when a check failed, 2 when the check
@@ -72,8 +72,9 @@ SYMBOL = re.compile(r"^([0-9a-f]{8}) .{7} \S+\t[0-9a-f]+ (\S+)$")
 # "42033770 <name>:" starts a function in the output of objdump -d.
 FUNCTION_START = re.compile(r"^[0-9a-f]+ <(.+)>:$")
 # "... <name>" at the end of a line is the place a jump or call goes to.
-# "<name+0x4>", a place inside a function, is not wanted.
-TARGET = re.compile(r"<([^<>+]+)>$")
+# "<name+0x4>", a place inside a function, is not wanted. For a far call the
+# ESP32 first loads the address: "l32r a8, 400d20d8 <...> (4008e6ec <malloc>)".
+TARGET = re.compile(r"<([^<>+]+)>\)?$")
 
 
 def other_names(listing):
