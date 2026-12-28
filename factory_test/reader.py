@@ -27,6 +27,8 @@ KEY_FILE = Path(__file__).with_name("ReaderKey.h")
 # sector of the storage does not belong to it.
 FILES = slice(STORE.start, 0x3FA000)
 BLOCK_SIZE = 0x2000
+# The room for the Wi-Fi in ReaderMain.cpp, without the end mark.
+NAME_BYTES, PASSWORD_BYTES = 32, 64
 
 
 def problem_text(error):
@@ -85,11 +87,20 @@ def read_config(copy):
         raise RuntimeError("No readable /config.json in the copy") from None
 
 
+def fits(value, size):
+    """Tell whether this is a plain text of at most so many bytes."""
+    return (isinstance(value, str) and value.isprintable()
+            and len(value.encode()) <= size)
+
+
 def find_wifi(copy):
     """Return name and password of the Wi-Fi in a copy of the flash."""
     config = read_config(copy)
-    name, password = config.get("a"), config.get("p")
-    if not name or not f"{name}{password}".isprintable():
+    fields = config if isinstance(config, dict) else {}
+    name, password = fields.get("a"), fields.get("p")
+    # An open network has an empty password, but it must be in the file.
+    if not name or not (fits(name, NAME_BYTES)
+                        and fits(password, PASSWORD_BYTES)):
         raise RuntimeError("The Wi-Fi in the copy cannot be used")
     return name, password
 

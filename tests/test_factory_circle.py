@@ -65,6 +65,13 @@ def make_copy():
     return bytes(flash)
 
 
+def copy_with(text):
+    """The same flash with another /config.json."""
+    flash = bytearray(make_copy())
+    write_config(flash, text)
+    return bytes(flash)
+
+
 class Panel(ThreadingHTTPServer):
     """The state of the made-up panel, and faults a test can switch on."""
 
@@ -346,17 +353,35 @@ class KeyFileTest(unittest.TestCase):
         self.assertIn(b"Old network", make_copy())
         self.assertEqual(reader.find_wifi(make_copy()), (NAME, PASSWORD))
 
+    def test_longest(self):
+        """The longest name and password, and an open network."""
+        for name, password in (("я" * 16, "p" * 64), ("Home", "")):
+            copy = copy_with(json.dumps({"a": name, "p": password}))
+            self.assertEqual(reader.find_wifi(copy), (name, password))
+
     def test_no_network(self):
-        """No storage, no JSON or no name: nothing is guessed."""
+        """A file that is not as expected: nothing is guessed, and the key
+        file from before stays as it was."""
+        self.path.write_bytes(b"from before")
         copies = [b"\xff" * reader.FLASH_SIZE]
-        for text in ("{", "{}", '{"a":"","p":""}'):
-            flash = bytearray(make_copy())
-            write_config(flash, text)
-            copies.append(bytes(flash))
-        for copy in copies:
-            with self.assertRaises(RuntimeError):
-                reader.write_key_file(copy)
-        self.assertFalse(self.path.exists())
+        copies += map(copy_with, (
+            "", "{", "[]", '"Home"', "null", "{}", '{"p":"1"}', '{"a":"Home"}',
+            '{"a":"","p":""}', '{"a":5,"p":"1"}', '{"a":"Home","p":12345678}',
+            '{"a":"Home","p":null}', '{"a":["Home"],"p":"1"}',
+            '{"a":"Ho\\nme","p":"1"}', '{"a":"\\ud800","p":"1"}',
+            json.dumps({"a": "я" * 16 + "n", "p": "1"}),
+            json.dumps({"a": "Home", "p": "p" * 65}),
+        ))
+        file = self.path.with_name("copy")
+        for number, copy in enumerate(copies):
+            with self.subTest(number):
+                file.write_bytes(copy)
+                digest = hashlib.sha256(copy).hexdigest()
+                reader.digest_path(file).write_text(digest)
+                logger.remove()
+                code = circle.main(["prepare", "--copy", str(file)])
+                self.assertEqual(code, 1)
+                self.assertEqual(self.path.read_bytes(), b"from before")
 
 
 class CommandLineTest(unittest.TestCase):
