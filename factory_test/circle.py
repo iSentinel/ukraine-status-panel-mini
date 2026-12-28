@@ -20,7 +20,8 @@ Example:
     python3 factory_test/circle.py circle 192.168.1.50 --copy flash.bin \\
         --factory Ultra-V9.0.50.bin --loader loader.bin --reader reader.bin
 
-Exit codes: 0 passed, 1 failed. Needs: Python 3.8+, requests, loguru.
+Exit codes: 0 passed, 1 failed. Needs: Python 3.8+, requests, loguru,
+littlefs-python.
 """
 
 import argparse
