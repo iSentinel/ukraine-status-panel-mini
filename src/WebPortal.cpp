@@ -864,6 +864,7 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   // Valid alert answers since boot, and seconds since the last one.
   smalltv::writeAlertSuccess(out, c.alertsEnabled(), c.alertSuccess(), millis());
   smalltv::writeAlertSkip(out, c.alertSkip(), platformUptimeSec(), millis());
+  smalltv::writeLinkWatch(out, c.linkWatch(), platformUptimeSec(), millis());
   smalltv::writeSourceFails(out, c.sourceFails());
 }
 

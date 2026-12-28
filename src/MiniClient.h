@@ -2,6 +2,7 @@
 #include <memory>
 #include "MiniAlertState.h"
 #include "MiniAlertSkip.h"
+#include "MiniLinkWatch.h"
 #include "WaitingClients.h"   // Room: free memory
 #include "MiniAlertSuccess.h"
 #include "MiniSourceFails.h"
@@ -130,6 +131,7 @@ class MiniClient {
   /** How often each other source failed since boot, and the pauses of the
    *  sources that do not answer now (MiniSourceFails.h). */
   const SourceFails& sourceFails() const { return sourceFails_; }
+  static const LinkWatch& linkWatch();   // connections that work only partly
   /** TLS receive buffer of the next alert check, bytes. */
   uint16_t alertRx() const { return alertRx_; }
   bool alertsEnabled() const { return alertsEnabled_; }

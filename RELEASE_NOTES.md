@@ -153,8 +153,12 @@
   drop the panel started a new join every 10 seconds, also when the router
   had accepted it and only the address was still missing. It now waits up to
   30 seconds for the address, and the pauses between joins grow from 10 to
-  30 seconds. The next saved network still gets its turn. Not tried on a
-  panel yet.
+  30 seconds. The next saved network still gets its turn. A normal join on
+  the SmallTV Ultra is as fast as before; a slow router was not at hand.
+- **The panel counts times without an answer although Wi-Fi is connected**
+  (issue 436). `miniLink` in `/api/status` tells how often the alert checks
+  got no answer, for how long, and whether the home network failed too. It
+  only counts and does not act on it ([docs/LOCAL_API.md](docs/LOCAL_API.md)).
 - **Wi-Fi journal for slow joins** (issue 42). The SmallTV Ultra now
   keeps its last 31 Wi-Fi events in memory that survives a restart, but not a
   power cut. They cover the boot scan, each join try, the disconnect reasons,

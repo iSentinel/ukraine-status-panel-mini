@@ -48,6 +48,7 @@ constexpr uint32_t kTargetsHttpMs = 4000;
 struct Session {
   void clear() {}
 } alertSession, mapSession;
+LinkWatch g_linkWatch;   // the record of the real one (tests/test_link_watch.cpp)
 
 // The parts of FetchRequest and FetchReport that these requests use.
 struct FetchRequest {
