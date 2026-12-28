@@ -149,6 +149,12 @@
   panel had already closed could hold up to about 1 KB of memory for more
   than half an hour. Now it is usually freed after 10 seconds without
   progress. Open connections are not touched. Checked on the SmallTV Ultra.
+- **Wi-Fi: a slow router gets time to answer** (issues 42 and 436). After a
+  drop the panel started a new join every 10 seconds, also when the router
+  had accepted it and only the address was still missing. It now waits up to
+  30 seconds for the address, and the pauses between joins grow from 10 to
+  30 seconds. The next saved network still gets its turn. Not tried on a
+  panel yet.
 - **Wi-Fi journal for slow joins** (issue 42). The SmallTV Ultra now
   keeps its last 31 Wi-Fi events in memory that survives a restart, but not a
   power cut. They cover the boot scan, each join try, the disconnect reasons,
