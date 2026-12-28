@@ -1,0 +1,47 @@
+# Temporary, only on this check branch: what the NM-TV-154 builds save
+# without C++ exceptions, and what the disassembler prints for them.
+name: NM-TV-154 without exceptions
+on:
+  push:
+    branches: ['claude/nmtv-size-probe']
+permissions:
+  contents: read
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [usp_mini_nmtv_noshelly, usp_mini_nmtv_nopower, usp_mini_nmtv_nopower_touch]
+    env:
+      V: ${{ matrix.variant }}
+      PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet platformio loguru zopfli==0.4.3
+      - shell: bash
+        run: |
+          set -uo pipefail
+          pio run -e "$V" > build.log 2>&1 || { tail -80 build.log; exit 1; }
+          elf=".pio/build/$V/firmware.elf"
+          echo "RESULT $V file=$(stat -c %s ".pio/build/$V/firmware.bin") $(grep -E '^(RAM|Flash):' build.log | tail -2 | tr '\n' ' ')"
+          od=$(find ~/.platformio/packages -name xtensa-esp32-elf-objdump -type f -print -quit)
+          "$od" -h "$elf"
+          "$od" -t -d "$elf" > p.txt
+          for f in _ZnwjRKSt9nothrow_t _ZnajRKSt9nothrow_t _ZdlPv _ZdlPvj _ZdaPv _ZdaPvj __assert_func; do echo "== $f"; sed -n "/<$f>:\$/,/^\$/p" p.txt; done
+          sed -n '/<xQueueGenericSend>:$/,/^$/p' p.txt | grep -E 'assert' | head
+          grep -E ' (free|cfree|malloc)$' p.txt
+          grep -E '<_Zn[wa].*>:$|<_Zd[la].*>:$|align_val' p.txt | head -30
+          libs=~/.platformio/packages/framework-arduinoespressif32-libs
+          python3 tools/check_no_exceptions.py --objdump "$od" --elf "$elf" \
+            --sdkconfig "$libs/esp32/dio_qspi/include/sdkconfig.h"
+          echo "check exit $?"
