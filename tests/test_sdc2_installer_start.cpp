@@ -38,9 +38,9 @@ static Layout layoutWith(const Parts& parts) {
 
 // Counts what the start would have written.
 static int gNvsOpened, gFailures, gCleared, gSelected;
-static bool gSelectWorks;
+static bool gSelectWorks, gNvsWorks = true;
 static const StartSteps kSpies = {
-    [] { ++gNvsOpened; },
+    [] { ++gNvsOpened; return gNvsWorks; },
     [] { return uint8_t(++gFailures); },
     [] { gFailures = 0; ++gCleared; },
     [] { ++gSelected; return gSelectWorks; },
@@ -113,11 +113,22 @@ static void installedClock() {
         startCheck(nullptr, Layout::Installed, true, kSpies) == Start::Go && gFailures == 5 && !gSelected);
 }
 
+static void unusableNvs() {
+  for (Layout layout : {Layout::Factory, Layout::Installed}) {
+    reset(2);
+    gNvsWorks = false;
+    check("an NVS that cannot be used: refused, nothing counted or chosen",
+          startCheck(nullptr, layout, true, kSpies) == Start::Refuse && gFailures == 2 && !gSelected && !gCleared);
+    gNvsWorks = true;
+  }
+}
+
 int main() {
   layouts();
   unsuitableClock();
   factoryClock();
   installedClock();
+  unusableNvs();
   std::puts(failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
   return failed ? 1 : 0;
 }
