@@ -92,7 +92,7 @@ English, backup and web update. Device diagnostics are optional and separate fro
 - **MQTT out** publishes panel state and Home Assistant discovery to a trusted LAN broker.
 - **Widgets** adds the Home server screen. Send a title and up to four values to [`POST /api/widgets`](LOCAL_API.md). Every profile supports it.
 - **MQTT in** feeds the same screen from [one MQTT topic](MQTT_HOME_ASSISTANT.md) in every profile. Leave the topic empty to disable input. Publish fresh values before they expire. The panel skips retained messages.
-- **NM-TV-154** has these functions since 0.7.0, except Shelly. Its main file also has no events and reminders ([EVENTS.md](EVENTS.md)): no room. Nobody has run them on a real NM-TV-154: they were checked by trial builds and tests on a computer only.
+- **NM-TV-154** has these functions since 0.7.0, except Shelly. Nobody has run them on a real NM-TV-154: they were checked by trial builds and tests on a computer only.
 - **F1** shows the next race weekend and session countdown. Every profile has it.
 
 ### What happens when RAM is low?

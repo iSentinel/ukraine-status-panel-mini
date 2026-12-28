@@ -34,7 +34,7 @@ EXPECTED = {
     "usp_mini_c2": set(),
     "usp_mini_c2_noshelly": {"SHELLY"},
     "usp_mini_c2_nopower": {"SHELLY", "POWER"},
-    "usp_mini_nmtv_noshelly": {"SHELLY", "EVENTS"},
+    "usp_mini_nmtv_noshelly": {"SHELLY"},
     "usp_mini_nmtv_nopower": {"SHELLY", "POWER"},
     "usp_mini_nmtv_nopower_touch": {"SHELLY", "POWER"},
     "usp_mini_pro": set(),
@@ -64,9 +64,6 @@ BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
 # The boards with the same features as the Ultra (owner's decision of
 # 24.12.2026, NM-TV-154 of 26.12.2026; NM-TV-154 has no Shelly build).
 EQUAL_BOARDS = ("sdc2", "c2", "nmtv", "pro")
-# Features that a build of such a board still lacks, for want of room in its
-# program slot (docs/EVENTS.md).
-NO_ROOM_FOR = {"usp_mini_nmtv_noshelly": {"USP_MINI_EVENTS=0"}}
 # Features that a build has only when it sets their flag to 1: on in every
 # build but the loader.
 SET_FLAGS = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP")
@@ -144,10 +141,8 @@ class BuildFlagTests(unittest.TestCase):
                 if board == "nmtv" and not kind:
                     continue   # no Shelly build for NM-TV-154 (PR 109)
                 with self.subTest(board=board, kind=kind):
-                    env = f"usp_mini_{board}{kind}"
-                    self.assertEqual(feature_flags(env),
-                                     feature_flags(f"usp_mini_release{kind}")
-                                     | NO_ROOM_FOR.get(env, set()))
+                    self.assertEqual(feature_flags(f"usp_mini_{board}{kind}"),
+                                     feature_flags(f"usp_mini_release{kind}"))
 
     def test_flags_that_must_be_set(self):
         # The loader has no such screens: it may not name the flags at all,
