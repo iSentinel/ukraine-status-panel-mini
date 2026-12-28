@@ -9,8 +9,10 @@
 // The SmallTV Ultra joins the network again in a bad time (wantsJoin()): in
 // the measured ones the loss ended with a new join, but could come back.
 // Only the alert checks decide this, because they are what the panel is for.
-// The panel cannot tell a bad connection from an alert server that is down,
-// so such a server costs one join, 2 seconds without Wi-Fi.
+// Two checks in a row must stay without an answer. For a region the second
+// one asks the other server (MiniAlertSource.h), so one server that is down
+// costs no join there. In the city of Kyiv, with its only server, it costs
+// one join, about 2 seconds without Wi-Fi.
 //
 // Three ways are told apart: the alert server, every other server on the
 // Internet, and the Shelly in the home network. A request counts as
@@ -79,13 +81,12 @@ class LinkWatch {
     }
   }
 
-  /** True when the panel should join the network again: the last alert check
-   *  had no answer, and it is at least the second one in this bad time and
-   *  since the last join. After a join a check has to be answered first: a
-   *  server that is down costs one join. netRejoin() in Net.h keeps the
-   *  pause between two joins. */
+  /** True when the panel should join the network again: the last two alert
+   *  checks or more had no answer. After a join a check has to be answered
+   *  first: a server that is down costs one join. netRejoin() in Net.h keeps
+   *  the pause between two joins. */
   bool wantsJoin(uint32_t now) const {
-    return state(now) != LinkState::Healthy && !bad_.ms && misses_ >= kChecks && answered_;
+    return state(now) != LinkState::Healthy && misses_ >= kChecks && answered_;
   }
 
   /** The panel tried to join again, and the Wi-Fi library said yes or no. */
@@ -130,6 +131,7 @@ class LinkWatch {
       return;
     }
     answered_ = true;
+    misses_ = 0;
     if (state_ != LinkState::Healthy && !bad_.ms) {
       bad_.ms = now - bad_.at;
       if (bad_.ms > longest_) longest_ = bad_.ms;
@@ -159,7 +161,7 @@ class LinkWatch {
   uint16_t joins_ = 0;
   uint16_t refused_ = 0;
   LinkState state_ = LinkState::Healthy;
-  uint8_t misses_ = 0;        // unanswered checks since the last join or the start
+  uint8_t misses_ = 0;        // unanswered checks in a row since the last join
   bool answered_ = true;      // a check was answered since the last join
   bool homeWorked_ = false;   // the Shelly answered the last time
 };

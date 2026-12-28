@@ -247,7 +247,7 @@ void testAsksForItsRoom(uint16_t place) {
   assert(asksFor(kGood, kFullNeed) && asksFor(kGood, kFullNeed));
 }
 
-// After the second unanswered check of a bad time the panel joins the network
+// After two unanswered checks in a row the panel joins the network
 // again, not at every next one, and not while the web page needs the
 // connection. When it was not the time for a join, the next check asks again (#436).
 void testJoinsAgainOnce() {
@@ -269,7 +269,7 @@ void testJoinsAgainOnce() {
   rejoin = Rejoin::Accepted;
   assert(lost() == 2);   // a check has to be answered first
   g_linkWatch.note(LinkWay::Alert, LinkAnswer::Good, millis());
-  assert(lost() == 3 && g_linkWatch.joins() == 1);
+  assert(lost() == 2 && lost() == 3 && g_linkWatch.joins() == 1);
   g_linkWatch = LinkWatch();
 }
 

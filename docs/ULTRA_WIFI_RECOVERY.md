@@ -110,8 +110,8 @@ Cover overlaps and timer wrap in [recovery tests](../tests/test_dead_link_recove
 
 **Built after the trial of 28 December.** In four bad times on one Ultra
 the loss ended at once after a new join (twice) and went on for 290 s and
-428 s without one (twice). The Ultra now joins again at the second
-unanswered alert check, in every build:
+428 s without one (twice). The Ultra now joins again after two unanswered
+alert checks in a row, in every build:
 
 - Not within 5 minutes of any other join, also after a change of the alert
   region, and not while the dead-link recovery runs. It never starts or
@@ -124,11 +124,13 @@ unanswered alert check, in every build:
 
 **The alert checks alone decide**, unlike planned above. Waiting for a
 second failing service would have been too late: in the bad times most of
-the unanswered requests were alert checks. The panel cannot tell a bad
-connection from an alert server that is down, so such a server costs one
-join, about 2 seconds without Wi-Fi, however long it is down. For a region
-the second check already asks the other server
-([ALERT_SOURCES.md](ALERT_SOURCES.md)), so there both have to fail.
+the unanswered requests were alert checks. For a region the second check
+asks the other server ([ALERT_SOURCES.md](ALERT_SOURCES.md)), and an answer
+from either one starts the count again. So both have to stay silent, and an
+outage of one costs no join. The city of Kyiv and the few districts without
+a second server have only one: there the panel cannot tell a bad connection
+from a server that is down, and such an outage costs one join, about
+2 seconds without Wi-Fi, however long it is.
 `miniLink` in [`/api/status`](LOCAL_API.md) counts the joins.
 
 ## P1 · Compare one change at a time
