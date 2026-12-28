@@ -21,7 +21,8 @@ namespace smalltv {
 // The values behind the first part of the reply. Strings are borrowed: they
 // must live until writeStatusHead() returns.
 struct StatusData {
-  const char *fw = "", *version = "", *variant = "", *repo = "";
+  const char *fw = "", *version = "", *variant = "";
+  const char* repo = "";        // may be kept in flash
   const char* build = "";       // source commit (BuildId.h)
   const char *mode = "", *ssid = "", *ip = "", *hostname = "";
   const char* wifiFail = "";    // left out when empty
@@ -100,11 +101,12 @@ template<class Out> void writeWeatherAdmission(Out& out,const uspmini::WeatherAd
 // 1 KB block of heap in one piece, which the ESP8266 may not have.
 template <class Out> void writeStatusHead(Out& out, const StatusData& d) {
   using statusout::member;
+  using statusout::memberReason;
   member(out, PSTR("{\"fw\":"), d.fw);
   member(out, PSTR(",\"version\":"), d.version);
   member(out, PSTR(",\"build\":"), d.build);
   member(out, PSTR(",\"variant\":"), d.variant);
-  member(out, PSTR(",\"repo\":"), d.repo);
+  memberReason(out, PSTR(",\"repo\":"), d.repo);
   member(out, PSTR(",\"mode\":"), d.mode);
   member(out, PSTR(",\"connected\":"), d.connected);
   member(out, PSTR(",\"ssid\":"), d.ssid);
