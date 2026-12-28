@@ -3,11 +3,13 @@
 The pages here are short hand-made pieces in the layout of the real sites;
 no site is read. Run: python3 tests/test_fuel_prices.py
 """
+import http.client
 import json
 import sys
 import tempfile
 import unittest
 import urllib.error
+from email.message import Message
 from pathlib import Path
 from unittest import mock
 
@@ -130,6 +132,13 @@ class ReaderTests(unittest.TestCase):
         self.assertNotIn("var a", summary)
         self.assertIn("title ''", fp.page_summary("no tags here"))
 
+    def test_page_summary_looks_only_at_the_start(self):
+        # The whole length is named, but the end of a long page is not read:
+        # reading a long page of "<" to its end would take many minutes.
+        page = " " * fp.SUMMARY_SCAN_CHARS + "<title>late</title>"
+        self.assertEqual(fp.page_summary(page),
+                         f"{len(page)} characters, title '', starts with ''")
+
 
 class CollectTests(unittest.TestCase):
     """The whole file: fresh chains, kept chains and forgotten chains."""
@@ -223,6 +232,22 @@ class MergeTests(unittest.TestCase):
         merged = fp.merge_chains(["wog"], {}, {"socar": {"t": 900, "a95": 8000}}, 1000, 3600)
         self.assertEqual(merged, {})
 
+    def test_log_says_why_previous_prices_are_not_kept(self):
+        now, keep = 1798072128, 86400   # 2026-12-24 00:28:48 UTC
+        not_valid = "the record is not valid"
+        for record, reason in (
+                # The average of 23 December, read again after midnight UTC.
+                ({"t": 1797984000, "a95": 7652},
+                 "they are 24.5 hours old, the limit is 24 hours"),
+                ({"t": now + 1, "a95": 7652}, not_valid),   # in the future
+                ({"t": now}, not_valid),                    # no price
+                ({"t": -10 ** 400}, not_valid),
+                ("ua", not_valid)):
+            with self.subTest(reason=reason, record=str(record)[:40]), \
+                    mock.patch.object(fp.logger, "warning") as warning:
+                self.assertEqual(fp.merge_chains(["ua"], {}, {"ua": record}, now, keep), {})
+                self.assertEqual(warning.call_args.args[1:], ("ua", reason))
+
     def test_file_time_is_never_older_than_a_chain(self):
         # A chain from a computer whose clock runs ahead is not dropped by
         # the panel, because the file is at least as new as that chain.
@@ -235,11 +260,15 @@ class MergeTests(unittest.TestCase):
 class FakeAnswer:
     """A stand-in for the answer of urlopen, with a body and headers."""
 
-    def __init__(self, body, length=None):
+    status = 200
+
+    def __init__(self, body, length=None, kind=None):
         self.body = body
-        self.headers = mock.Mock()
-        self.headers.get.return_value = "" if length is None else str(length)
-        self.headers.get_content_charset.return_value = "utf-8"
+        self.headers = Message()
+        if length is not None:
+            self.headers["Content-Length"] = str(length)
+        if kind is not None:
+            self.headers["Content-Type"] = kind
 
     def __enter__(self):
         return self
@@ -295,6 +324,48 @@ class NetworkTests(unittest.TestCase):
         with mock.patch.object(fp.urllib.request, "urlopen",
                                return_value=FakeAnswer(b"x" * 10, 10)):
             self.assertEqual(fp.download(self.URL, limit=10), "x" * 10)
+
+    def fetch(self, answer):
+        """What fetch returns when the site gives this answer."""
+        with mock.patch.object(fp.urllib.request, "urlopen", return_value=answer):
+            return fp.fetch(self.URL)
+
+    def test_facts_of_an_answer(self):
+        text, facts = self.fetch(FakeAnswer("ціна".encode(), 8, "text/csv"))
+        self.assertEqual(text, "ціна")
+        self.assertEqual(facts, "HTTP status 200, type 'text/csv', 8 bytes received, "
+                                "length announced: '8'")
+        self.assertEqual(self.fetch(FakeAnswer(b""))[1],
+                         "HTTP status 200, type 'none', 0 bytes received, "
+                         "length announced: 'not given'")
+
+    def test_facts_are_short_and_on_one_line(self):
+        facts = self.fetch(FakeAnswer(b"", None, "a\x1b[31m" + "b" * 5000))[1]
+        self.assertLess(len(facts), 250)
+        self.assertTrue(facts.isprintable())
+
+    def test_shorter_answer_than_announced_is_refused(self):
+        with self.assertRaisesRegex(fp.PageError, "cut short .*3 bytes.*'4'"):
+            self.fetch(FakeAnswer(b"abc", 4))
+        # A length beside an answer in chunks is not used, as HTTP asks.
+        answer = FakeAnswer(b"abc", 4)
+        answer.headers["Transfer-Encoding"] = "chunked"
+        self.assertEqual(self.fetch(answer)[0], "abc")
+
+    def test_unknown_encoding_is_refused(self):
+        with self.assertRaisesRegex(fp.PageError, "unknown text encoding .*no-such"):
+            self.fetch(FakeAnswer(b"abc", 3, "text/csv; charset=no-such"))
+
+    def test_broken_answer_is_a_page_error(self):
+        # Without this a site that breaks off stops the whole collection.
+        for error in (http.client.IncompleteRead(b"date,fuel"),
+                      http.client.BadStatusLine("x" * 5000)):
+            answer = FakeAnswer(b"")
+            answer.read = mock.Mock(side_effect=error)
+            with self.subTest(error=type(error).__name__), \
+                    self.assertRaisesRegex(fp.PageError, "broken answer") as caught:
+                self.fetch(answer)
+            self.assertLess(len(str(caught.exception)), 250)
 
 
 if __name__ == "__main__":

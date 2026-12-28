@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USP Mini · simulator</title>
+<!-- The screen simulator (docs/SCREEN_SIMULATOR.md): the panel's screen on
+     the left, its settings page on the right. Sent by tools/mock_panel.py. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101823;color:#f5f8ff;font:15px/1.45 system-ui,sans-serif;display:flex;height:100vh}
+main{flex:0 0 400px;overflow:auto;padding:0 18px 18px}
+main>header{padding-top:14px}
+main>fieldset{margin:14px 0 0}
+iframe{flex:1;border:0;border-left:1px solid #394c63}
+header{display:flex;justify-content:space-between;align-items:center}
+#shown{position:sticky;top:0;margin:0;padding:14px 0 6px;background:#101823;z-index:1}
+#screen{display:block;width:360px;height:360px;border:2px solid #394c63;border-radius:10px;image-rendering:pixelated;background:#000}
+#screen.large{position:fixed;inset:18px auto auto 18px;width:720px;height:720px;z-index:1}
+fieldset{border:1px solid #394c63;border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+legend{color:#bdcde0;padding:0 5px}
+select,input,button{font:inherit;color:inherit;background:#192638;border:1px solid #526b88;border-radius:8px;padding:6px 9px}
+input[type=text],#scene{width:100%}
+button{cursor:pointer}button:hover{background:#28405d}
+#threats{display:flex;flex-wrap:wrap;gap:4px 12px}
+label{display:flex;gap:6px;align-items:center}
+#state{color:#bdcde0;min-height:1.45em}#error{color:#ffb4a8}
+:focus-visible{outline:3px solid #a1cef7}
+@media(max-width:900px){body{flex-direction:column;height:auto}main{flex:none}#shown{position:static}iframe{flex:none;height:100vh;border-left:0;border-top:1px solid #394c63}}
+</style>
+<main>
+<header><strong>USP MINI</strong><select id="lang" aria-label="Language"><option value="0">RU</option><option value="1">UA</option><option value="2">EN</option></select></header>
+<div id="shown"><img id="screen" alt="">
+<div id="state"></div><div id="error" role="alert"></div></div>
+<fieldset><legend data-t="scene"></legend><select id="scene"></select><button id="again" data-t="again"></button><button id="save" data-t="save"></button></fieldset>
+<fieldset><legend data-t="time"></legend>
+<select id="speed"><option value="0" data-t="stop"></option><option value="1" selected>×1</option><option value="10">×10</option><option value="60">×60</option></select>
+<button data-run="60000" data-t="minute"></button>
+<input id="clock" type="datetime-local"><button id="setClock" data-t="set"></button></fieldset>
+<fieldset><legend data-t="alert"></legend>
+<select id="alert"><option value="clear" data-t="clear"></option><option value="active" data-t="active"></option><option value="warning" data-t="warning"></option><option value="old" data-t="oldAlert"></option><option value="unknown" data-t="unknown"></option></select>
+<span id="threats"></span></fieldset>
+<fieldset><legend data-t="around"></legend>
+<label><input id="wifi" type="checkbox"><span data-t="wifi"></span></label>
+<label><input id="data" type="checkbox"><span data-t="data"></span></label></fieldset>
+<fieldset><legend data-t="notice"></legend><input id="text" type="text" maxlength="96"><button id="send" data-t="send"></button></fieldset>
+</main>
+<iframe id="settings" src="/" title="Settings"></iframe>
+<script>
+'use strict';
+// Each text in Russian, Ukrainian and English.
+const TEXT={
+ scene:['Сцена','Сцена','Scene'],
+ again:['Начать заново','Почати знову','Start again'],
+ save:['Сохранить картинку','Зберегти картинку','Save the picture'],
+ time:['Время по Киеву','Час за Києвом','Time in Kyiv'],
+ stop:['Пауза','Пауза','Pause'],
+ minute:['+1 минута','+1 хвилина','+1 minute'],
+ set:['Поставить','Встановити','Set'],
+ alert:['Тревога','Тривога','Air alert'],
+ clear:['Нет','Немає','None'],
+ active:['Тревога','Тривога','Alert'],
+ warning:['Жёлтый уровень (только области)','Жовтий рівень (лише області)','Yellow level (regions only)'],
+ oldAlert:['Тревога, данные устарели','Тривога, дані застаріли','Alert, old data'],
+ unknown:['Неизвестно','Невідомо','Unknown'],
+ around:['Связь','Зв’язок','Connection'],
+ wifi:['Wi-Fi работает','Wi-Fi працює','Wi-Fi works'],
+ data:['Сервисы отвечают','Сервіси відповідають','Services answer'],
+ notice:['Сообщение на экран','Повідомлення на екран','Message'],
+ send:['Показать','Показати','Show'],
+ now:['На экране','На екрані','On the screen'],
+ threats:[['Дроны','Ракеты','Баллистика','МиГ','Другое','КАБ'],
+  ['Дрони','Ракети','Балістика','МіГ','Інше','КАБ'],
+  ['Drones','Missiles','Ballistic','MiG','Other','Bombs']]};
+const FRAME_MS=250;   // how often the screen is read
+const $=id=>document.getElementById(id);
+let lang=0,last=performance.now(),busy=false,stateNow={};
+
+/** Send one command to the panel; resolves to its JSON answer. */
+async function command(line){
+ const r=await fetch('/sim/command',{method:'POST',body:line});
+ const answer=await r.json();
+ $('error').textContent=r.ok?'':answer.error;
+ if(!r.ok)throw new Error(answer.error);
+ return answer;
+}
+/** Send a command of a control and show the result at once. */
+function act(line){return command(line).then(refresh).catch(()=>{})}
+
+/** Unix time as "2026-12-16T14:25" in Kyiv, for the time field. */
+function kyivText(seconds){
+ return new Date(seconds*1000).toLocaleString('sv-SE',{timeZone:'Europe/Kyiv'}).replace(' ','T').slice(0,16);
+}
+/** The Unix time of a Kyiv time "2026-12-16T14:25". */
+function kyivSeconds(text){
+ const wanted=Date.parse(text+'Z')/1000;
+ const shown=Date.parse(kyivText(wanted)+'Z')/1000;   // Kyiv is ahead by the difference
+ return wanted-(shown-wanted);
+}
+/** Sum of the ticked kinds of targets (uspmini::ThreatBits). */
+function threatBits(){
+ return [...$('threats').querySelectorAll('input:checked')].reduce((sum,box)=>sum+Number(box.value),0);
+}
+
+/** Read the screen and its state again. */
+async function refresh(){
+ const [state,picture]=await Promise.all([command('state'),fetch('/sim/screen.png').then(r=>r.blob())]);
+ const old=$('screen').src;
+ $('screen').src=URL.createObjectURL(picture);
+ if(old)URL.revokeObjectURL(old);
+ stateNow=state;
+ showState();
+}
+function showState(){
+ const s=stateNow;
+ $('state').textContent=TEXT.now[lang]+': '+s.page+' · '+kyivText(s.time).replace('T',' ');
+ $('screen').alt=$('state').textContent;
+ if(document.activeElement!==$('alert'))$('alert').value=s.alert;
+ $('wifi').checked=s.wifi;$('data').checked=s.dataFresh;
+ $('threats').querySelectorAll('input').forEach(box=>{box.checked=!!(s.threats&box.value)});
+}
+/** Let the panel work for the time that passed, then show its screen. */
+async function tick(){
+ const now=performance.now(),passed=Math.min(now-last,1000)*Number($('speed').value);
+ last=now;
+ if(busy||passed<1)return;
+ busy=true;
+ try{await command('run '+Math.round(passed));await refresh()}
+ catch(e){$('error').textContent=e.message}
+ busy=false;
+}
+
+function translate(){
+ document.querySelectorAll('[data-t]').forEach(e=>{e.textContent=TEXT[e.dataset.t][lang]});
+ $('threats').replaceChildren(...TEXT.threats[lang].map((name,i)=>{
+  const label=document.createElement('label'),box=document.createElement('input');
+  box.type='checkbox';box.value=1<<i;
+  box.onchange=()=>act('alert '+$('alert').value+' '+threatBits());
+  label.append(box,name);
+  return label;
+ }));
+ if(stateNow.page)showState();
+}
+/** Start a scene and read its settings into the settings page. */
+async function startScene(){
+ await act('scene '+$('scene').value);
+ $('clock').value=kyivText(stateNow.time);
+ $('settings').contentWindow.location.reload();
+}
+
+$('lang').onchange=()=>{lang=Number($('lang').value);translate()};
+$('scene').onchange=$('again').onclick=startScene;
+$('save').onclick=()=>{const a=document.createElement('a');a.href=$('screen').src;a.download=$('scene').value+'.png';a.click()};
+$('screen').onclick=()=>$('screen').classList.toggle('large');
+$('setClock').onclick=()=>{if($('clock').value)act('time '+kyivSeconds($('clock').value))};
+$('alert').onchange=()=>act('alert '+$('alert').value+' '+threatBits());
+$('wifi').onchange=()=>act('wifi '+($('wifi').checked?'on':'off'));
+$('data').onchange=()=>act('data '+($('data').checked?'fresh':'old'));
+$('send').onclick=()=>act('notice 15 '+$('text').value);
+document.querySelector('[data-run]').onclick=e=>act('run '+e.target.dataset.run);
+translate();
+command('scenes').then(names=>{
+ $('scene').replaceChildren(...names.map(name=>new Option(name)));
+ return refresh();
+}).then(()=>{$('clock').value=kyivText(stateNow.time);setInterval(tick,FRAME_MS)}).catch(()=>{});
+</script>

@@ -1,4 +1,5 @@
 #include "Settings.h"
+#include "ChipWifi.h"
 #include "MiniCryptoRates.h"
 #include "MiniApPolicy.h"
 #include "MiniSettingsIntegrity.h"
@@ -6,6 +7,8 @@
 #include "MiniWifiSettingsApply.h"
 #include "MiniCities.h"
 #include "MiniScreenOrder.h"
+#include "MiniScreenPlan.h"
+#include "MiniTheme.h"
 #include "MiniRegionalEvidence.h"
 #include "MiniPowerIds.h"
 #include "MiniPowerLayout.h"
@@ -99,6 +102,12 @@ static void defaultSources(ClockSettings& c) {
   c.weather2Name[0] = 0;     // no second weather place
   c.miniScreens   = uspmini::kDefaultScreens;
   c.miniScreenOrder = uspmini::kDefaultScreenOrder;
+#if USP_MINI_OWN_SCREENS
+  for (uspmini::OwnScreen& own : c.miniOwn) own = uspmini::OwnScreen();
+  c.miniOwnAt[0] = uspmini::kOrderSize;       // after all the others
+  c.miniOwnAt[1] = uspmini::kOrderSize + 1;
+#endif
+  c.miniScreenPlan = {};     // one time for all, nothing pinned, no events
   c.miniPowerOperator[0]=c.miniPowerGroup[0]=0;
   c.miniShellyHost[0]=0;
   c.miniShellyType=c.miniShellyPhase=0;
@@ -126,6 +135,8 @@ static void defaultLooks(ClockSettings& c) {
   c.miniDateFormat = 2;
   c.miniAlertDuration = true;
   c.miniAlertFrame = false;
+  c.miniTheme = 0;
+  c.miniDotsHidden = 0;    // the dots on every screen
   c.miniBackground = kDefaultBackground;
   c.miniSecondsPosition = 0;   // as before 0.5.3
   for (uint32_t& color : c.miniClockColors) color = uspmini::kNoOwnColor;
@@ -147,6 +158,9 @@ static void defaultLight(ClockSettings& c) {
   c.nightStartMin = DEFAULT_NIGHT_START_MIN;
   c.nightEndMin   = DEFAULT_NIGHT_END_MIN;
   c.nightLevel    = DEFAULT_NIGHT_LEVEL;
+  c.miniSaveNight = false;
+  c.miniSaveBattery = 0;
+  c.miniSaveLevel = uspmini::kSavingLevelDefault;
   c.miniCurfewOn = false;          // the owner types the local hours first
   c.miniCurfewStartMin = 0;        // 00:00
   c.miniCurfewEndMin = 5 * 60;     // 05:00
@@ -166,6 +180,7 @@ bool ClockSettings::setDefaults() {
   defaultLooks(*this);
   defaultLight(*this);
   miniBetaUpdates = false;   // update check: releases only
+  miniHistory = false;       // writes to flash: the owner switches it on
   return tzOk&&posixOk&&langOk;
 }
 
@@ -199,6 +214,12 @@ static void placeToJson(const ClockSettings& c, JsonObject o) {
 // Rotation, alerts and the look of the clock screen.
 static void alertsToJson(const ClockSettings& c, JsonObject o) {
   o[USP_KEY("miniRotateSec")] = c.miniRotateSec;
+#if USP_MINI_SMART_ROTATION
+  uspmini::writeScreenPlan(o[USP_KEY("miniRotation")].to<JsonObject>(), c.miniScreenPlan);
+#endif
+#if USP_MINI_OWN_SCREENS
+  uspmini::writeOwnScreens(o[USP_KEY("miniOwn")].to<JsonArray>(), c.miniOwn, c.miniOwnAt);
+#endif
   o[USP_KEY("miniAlertPriority")] = c.miniAlertPriority;
   o[USP_KEY("miniAlertInRotation")] = c.miniAlertInRotation;
   o[USP_KEY("miniAlerts")] = c.miniAlertsOn;
@@ -211,10 +232,14 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   o[USP_KEY("miniDateFormat")] = c.miniDateFormat;
   o[USP_KEY("miniAlertDuration")] = c.miniAlertDuration;
   o[USP_KEY("miniAlertFrame")] = c.miniAlertFrame;
+  o[USP_KEY("miniDotsHidden")] = c.miniDotsHidden;
 }
 // Colours, currency, forecast and the look of the Power screen.
 static void lookToJson(const ClockSettings& c, JsonObject o) {
   char color[12];
+#if USP_MINI_THEMES
+  o[USP_KEY("miniTheme")] = c.miniTheme;
+#endif
   o[USP_KEY("miniBackground")] = colorText(c.miniBackground, color);
   o[USP_KEY("miniSecondsPosition")] = c.miniSecondsPosition;
   auto colors = o[USP_KEY("miniClockColors")].to<JsonObject>();
@@ -273,6 +298,11 @@ static void lightToJson(const ClockSettings& c, JsonObject o) {
   minToHhmm(c.nightStartMin,hhmm);o[USP_KEY("nightStart")]=hhmm;
   minToHhmm(c.nightEndMin,hhmm);o[USP_KEY("nightEnd")]=hhmm;
   o[USP_KEY("nightLevel")]   = c.nightLevel;
+#if USP_MINI_SAVING
+  o[USP_KEY("miniSaveNight")] = c.miniSaveNight;
+  o[USP_KEY("miniSaveBattery")] = c.miniSaveBattery;
+  o[USP_KEY("miniSaveLevel")] = c.miniSaveLevel;
+#endif
   o[USP_KEY("miniCurfewOn")] = c.miniCurfewOn;
   minToHhmm(c.miniCurfewStartMin,hhmm);o[USP_KEY("miniCurfewStart")]=hhmm;
   minToHhmm(c.miniCurfewEndMin,hhmm);o[USP_KEY("miniCurfewEnd")]=hhmm;
@@ -294,6 +324,7 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   devicesToJson(*this, o, includeSecrets);
   lightToJson(*this, o);
   o[USP_KEY("miniBetaUpdates")] = miniBetaUpdates;   // update check: test versions too
+  o[USP_KEY("miniHistory")] = miniHistory;
 }
 
 // A colour from JSON: "" means "no own colour" (the usual one), "#rrggbb"
@@ -458,11 +489,51 @@ bool ClockSettings::textFromJson(JsonObjectConst o) {
 }
 
 // Night mode, clock look, colours and which screens rotate.
-void ClockSettings::screensFromJson(JsonObjectConst o) {
+uspmini::OwnSlots ClockSettings::ownSlots() const {
+  uspmini::OwnSlots slots;
+#if USP_MINI_OWN_SCREENS
+  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i) {
+    slots.at[i] = miniOwnAt[i];
+    if (miniOwn[i].on && miniOwn[i].layout.length()) slots.on |= uint8_t(1u << i);
+  }
+#endif
+  return slots;
+}
+
+bool ClockSettings::sameTexts(const ClockSettings& other) const {
+#if USP_MINI_OWN_SCREENS
+  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i)
+    if (!uspmini::sameNetworkText(miniOwn[i].layout, other.miniOwn[i].layout)) return false;
+#endif
+  return uspmini::sameNetworkText(tz, other.tz) &&
+         uspmini::sameNetworkText(tzPosix, other.tzPosix) &&
+         uspmini::sameNetworkText(lang, other.lang);
+}
+
+bool ClockSettings::ownNeeds(char first, char last) const {
+#if USP_MINI_OWN_SCREENS
+  for (const uspmini::OwnScreen& own : miniOwn)
+    if (own.on && uspmini::ownHasKind(own.layout.c_str(), first, last)) return true;
+#else
+  (void)first; (void)last;
+#endif
+  return false;
+}
+
+bool ClockSettings::wantsHomeValues() const {
+  return (miniScreens & uspmini::kWidgetsPageMask) || ownNeeds('1', '4');
+}
+
+bool ClockSettings::screensFromJson(JsonObjectConst o) {
   readBool(o[USP_KEY("nightEnabled")], nightEnabled);
   if (o[USP_KEY("nightStart")].is<const char*>()) nightStartMin = hhmmToMin(o[USP_KEY("nightStart")], nightStartMin);
   if (o[USP_KEY("nightEnd")].is<const char*>())   nightEndMin = hhmmToMin(o[USP_KEY("nightEnd")], nightEndMin);
   readClamped(o[USP_KEY("nightLevel")], nightLevel, 0, 100);
+#if USP_MINI_SAVING
+  readBool(o[USP_KEY("miniSaveNight")], miniSaveNight);
+  readValid(o[USP_KEY("miniSaveBattery")], miniSaveBattery, uspmini::validSavingCharge);
+  readValid(o[USP_KEY("miniSaveLevel")], miniSaveLevel, uspmini::validSavingLevel);
+#endif
   readBool(o[USP_KEY("miniCurfewOn")], miniCurfewOn);
   if (o[USP_KEY("miniCurfewStart")].is<const char*>())
     miniCurfewStartMin = hhmmToMin(o[USP_KEY("miniCurfewStart")], miniCurfewStartMin);
@@ -470,6 +541,9 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
     miniCurfewEndMin = hhmmToMin(o[USP_KEY("miniCurfewEnd")], miniCurfewEndMin);
   readRange(o[USP_KEY("miniTimeFormat")], miniTimeFormat, 0, 2);
   readRange(o[USP_KEY("miniDateFormat")], miniDateFormat, 0, 2);
+#if USP_MINI_THEMES
+  readValid(o[USP_KEY("miniTheme")], miniTheme, uspmini::validTheme);
+#endif
   colorFromJson(o[USP_KEY("miniBackground")], miniBackground);
   readValid(o[USP_KEY("miniSecondsPosition")], miniSecondsPosition, uspmini::validSecondsPosition);
   // Each part on its own: a missing or wrong value keeps that part's colour.
@@ -491,10 +565,20 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   if(!o[USP_KEY("miniScreenOrder")].isUnbound())
     uspmini::readScreenOrder(o[USP_KEY("miniScreenOrder")],miniScreenOrder);
   readRange(o[USP_KEY("miniRotateSec")], miniRotateSec, 5, 300);
+#if USP_MINI_SMART_ROTATION
+  if(!o[USP_KEY("miniRotation")].isUnbound())
+    uspmini::readScreenPlan(o[USP_KEY("miniRotation")],miniScreenPlan);
+#endif
+#if USP_MINI_OWN_SCREENS
+  if(uspmini::validOwnScreens(o[USP_KEY("miniOwn")])&&
+     !uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniOwnAt))return false;
+#endif
+  readRange(o[USP_KEY("miniDotsHidden")], miniDotsHidden, 0, uspmini::kDotsScreens);
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
   if(!o[USP_KEY("worldClocks")].isUnbound())worldClocksFromJson(o[USP_KEY("worldClocks")]);
 #endif
+  return true;
 }
 
 // Alert display and the alert region and district.
@@ -583,14 +667,14 @@ void ClockSettings::weather2FromJson(JsonVariantConst loc) {
 }
 
 bool ClockSettings::fromJson(JsonObjectConst o) {
-  if (!textFromJson(o)) return false;
-  screensFromJson(o);
+  if (!textFromJson(o) || !screensFromJson(o)) return false;
   alertFromJson(o);
   powerFromJson(o);
   weatherFromJson(o);
   readClamped(o[USP_KEY("miniWeatherLayout")], miniWeatherLayout, 0, 2);
   if (!o[USP_KEY("weather2Location")].isUnbound()) weather2FromJson(o[USP_KEY("weather2Location")]);
   readBool(o[USP_KEY("miniBetaUpdates")], miniBetaUpdates);
+  readBool(o[USP_KEY("miniHistory")], miniHistory);
   return true;
 }
 
@@ -855,11 +939,14 @@ static void writeMarker() {
 
 static bool saveSettingsImpl(const Settings& s);
 
-// First install: save the factory defaults (open setup hotspot, no Wi-Fi)
-// so the next boot finds a normal settings file.
+// First install: save the factory defaults (open setup hotspot) so the next
+// boot finds a normal settings file. The home Wi-Fi is taken over when a
+// loader left it in the chip; without it, or when joining it fails, the setup
+// hotspot opens.
 static bool saveFirstInstallDefaults(Settings& s) {
   g_firstInstall=false;
-  if(saveSettingsImpl(s))return true;
+  if(chipwifi::read(s.wifi[0]))s.wifiCount=1;
+  if(saveSettingsImpl(s)){chipwifi::forget();return true;}
   s.integrityFailed=s.apBlocked=true;
   return false;
 }
@@ -926,6 +1013,8 @@ bool loadSettings(Settings& s) {
   // before LittleFS opens the initialization marker.
   doc.clear();
   writeMarker();   // protect this volume from the first-install format
+  // A loader used on a panel that is already set up leaves its copy as well.
+  chipwifi::forget();
   return true;
 }
 
@@ -1001,6 +1090,7 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
   aida[USP_KEY("enabled")] = s.aida64.enabled;
   aida[USP_KEY("inRotation")] = s.aida64.inRotation;
   aida[USP_KEY("priority")] = s.aida64.priority;
+  aida[USP_KEY("largeTemperature")] = s.aida64.largeTemperature;
   aida[USP_KEY("host")] = s.aida64.host;
   aida[USP_KEY("port")] = s.aida64.port;
   auto limits = aida[USP_KEY("limits")].to<JsonObject>();
@@ -1046,6 +1136,11 @@ bool Aida64Settings::apply(JsonVariantConst value) {
   if (!stay.isUnbound()) {
     if (!stay.is<bool>()) return false;
     next.priority = stay.as<bool>();
+  }
+  const auto large = value[USP_KEY("largeTemperature")];
+  if (!large.isUnbound()) {
+    if (!large.is<bool>()) return false;
+    next.largeTemperature = large.as<bool>();
   }
   const auto on = value[USP_KEY("enabled")];
   const auto ip = value[USP_KEY("host")];

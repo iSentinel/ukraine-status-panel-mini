@@ -4,8 +4,11 @@
 // CAW Clock v1.2.0, https://github.com/caw7777/caw-clock; MIT licence, see
 // LICENSE-CAW-CLOCK next to this project). Changed here: it downloads USP
 // Mini (from the same place as the panel's own update), the names, texts
-// and colours, and the crow picture is left out. The steps and the flash
-// handling are the original ones.
+// and colours, the crow picture is left out, a wrong write of the partition
+// table is repaired (table_write.h), faults of the setup network are fixed
+// (gRejoin, wifi_form.h), the flash is checked before anything is written
+// (flashFault), and crashes in a row bring the factory firmware back
+// (start_check.h). The steps are the original ones.
 //
 // The clock's factory update page installs this image (a file named
 // "SDC2...", at most 768 KB). It then:
@@ -21,8 +24,9 @@
 //     (relay_table.h: two 1.5 MB slots and 960 KB of storage) and starts the
 //     downloaded firmware.
 //
-// Until step 3 nothing the factory firmware needs is touched: a failed
-// download leaves it in place, and the clock starts it again. USP Mini
+// The factory program stays in place until step 3: after a failed download the
+// clock starts it again. Its files are gone by then: step 2 writes over the
+// start of the factory storage. USP Mini
 // does not read the Wi-Fi saved here: it asks for it again on its first
 // start (its own setup network with a QR code).
 //
@@ -34,6 +38,7 @@
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_flash.h"
+#include "esp_flash_encrypt.h"
 #include "esp_http_client.h"
 #include "esp_http_server.h"
 #include "esp_image_format.h"
@@ -50,7 +55,10 @@
 
 
 #define RELAY_TABLE 0x8000u
-#include "relay_table.h"
+#include "download_start.h"
+#include "last_step.h"
+#include "start_check.h"
+#include "wifi_form.h"
 
 #ifndef USP_INSTALLER_VERSION
 #error "USP_INSTALLER_VERSION is required"
@@ -70,8 +78,13 @@ constexpr char kUrlOverride[] = USP_INSTALLER_URL;  // test builds only
 constexpr char kUrlOverride[] = "";
 #endif
 
+static_assert(sizeof(esp_image_header_t) == kHeadBytes && ESP_IMAGE_HEADER_MAGIC == kMagic &&
+                  ESP_CHIP_ID_ESP32C2 == kChipC2,
+              "download_start.h must fit ESP-IDF");
+
 constexpr uint32_t kNewSlot1 = 0x190000;   // the new layout's app1 = the factory storage area
 constexpr uint32_t kSlotBytes = 0x180000;  // 1.5 MB
+constexpr uint32_t kFlashBytes = 0x400000;  // 4 MB, both layouts end there
 constexpr uint32_t kJoinTimeoutMs = 30000;
 constexpr int kDownloadAttempts = 3;
 
@@ -147,13 +160,17 @@ void screenStart() {
 // -------------------------------------------------------------------- wifi
 esp_netif_t *gSta = nullptr;
 volatile bool gGotIp = false;
+// Join again after a lost connection. Off while the setup network is open:
+// each new try searches all channels, and the phone would lose the setup
+// network again and again.
+volatile bool gRejoin = false;
 volatile int gLastReason = 0;
 
 void onEvent(void *, esp_event_base_t base, int32_t id, void *data) {
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
     gGotIp = false;
     gLastReason = static_cast<wifi_event_sta_disconnected_t *>(data)->reason;
-    esp_wifi_connect();
+    if (gRejoin) esp_wifi_connect();
   } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
     gGotIp = true;
   }
@@ -176,9 +193,10 @@ void wifiStart() {
 bool join(char *ssid, size_t ssidSize) {
   wifi_config_t config = {};
   if (esp_wifi_get_config(WIFI_IF_STA, &config) != ESP_OK || !config.sta.ssid[0]) return false;
-  snprintf(ssid, ssidSize, "%s", reinterpret_cast<const char *>(config.sta.ssid));
+  snprintf(ssid, ssidSize, "%.32s", reinterpret_cast<const char *>(config.sta.ssid));  // a full name has no end mark
   screen("JOINING WI-FI", ssid);
   esp_wifi_set_mode(WIFI_MODE_STA);
+  gRejoin = true;
   esp_wifi_start();
   esp_wifi_connect();
   const uint32_t started = millis();
@@ -200,36 +218,13 @@ const char kSetupPage[] =
     "name=ssid maxlength=32 required autocapitalize=none><label>Wi-Fi password</label><input name=pass "
     "type=password maxlength=64><button>Install</button></form></main>";
 
-int hexValue(char c) {
-  return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-}
-
-// Value of `name` in a urlencoded body, decoded.
-bool formValue(const char *body, const char *name, char *out, size_t size) {
-  const size_t length = strlen(name);
-  for (const char *p = body; p && *p; p = strchr(p, '&') ? strchr(p, '&') + 1 : nullptr) {
-    if (strncmp(p, name, length) != 0 || p[length] != '=') continue;
-    size_t n = 0;
-    for (const char *q = p + length + 1; *q && *q != '&' && n + 1 < size; ++q) {
-      if (*q == '+') out[n++] = ' ';
-      else if (*q == '%' && hexValue(q[1]) >= 0 && hexValue(q[2]) >= 0) {
-        out[n++] = char(hexValue(q[1]) << 4 | hexValue(q[2]));
-        q += 2;
-      } else out[n++] = *q;
-    }
-    out[n] = '\0';
-    return true;
-  }
-  return false;
-}
-
 esp_err_t getPage(httpd_req_t *r) {
   httpd_resp_set_type(r, "text/html");
   return httpd_resp_send(r, kSetupPage, HTTPD_RESP_USE_STRLEN);
 }
 
 esp_err_t postWifi(httpd_req_t *r) {
-  char body[256] = {0};
+  char body[kFormBytes] = {0};
   if (r->content_len >= sizeof(body)) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Too long");
   int got = 0;
   while (got < int(r->content_len)) {
@@ -237,15 +232,15 @@ esp_err_t postWifi(httpd_req_t *r) {
     if (n <= 0) return ESP_FAIL;
     got += n;
   }
+  WifiForm form;
+  if (const char *why = readWifiForm(body, form)) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, why);
   wifi_config_t config = {};
-  char ssid[33] = "", pass[65] = "";
-  if (!formValue(body, "ssid", ssid, sizeof(ssid)) || !ssid[0])
-    return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Wi-Fi name missing");
-  formValue(body, "pass", pass, sizeof(pass));
-  memcpy(config.sta.ssid, ssid, strlen(ssid));
-  memcpy(config.sta.password, pass, strlen(pass));
-  esp_wifi_set_storage(WIFI_STORAGE_FLASH);  // kept for the next start of this installer
-  esp_wifi_set_config(WIFI_IF_STA, &config);
+  memcpy(config.sta.ssid, form.name, strlen(form.name));
+  memcpy(config.sta.password, form.password, strlen(form.password));
+  // Kept in the flash for the next start of this installer. When that fails,
+  // the page stays open.
+  if (esp_wifi_set_storage(WIFI_STORAGE_FLASH) != ESP_OK || esp_wifi_set_config(WIFI_IF_STA, &config) != ESP_OK)
+    return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "The clock could not save it. Go back and try again.");
   httpd_resp_set_type(r, "text/html");
   httpd_resp_send(r,
                   "<meta name=viewport content='width=device-width'><body style='background:#0a0d12;color:#eee;"
@@ -256,6 +251,8 @@ esp_err_t postWifi(httpd_req_t *r) {
   return ESP_OK;
 }
 
+void fail(const char *step, const char *why);
+
 void setupNetwork(const char *why) {
   for (size_t i = 0; i + 1 < sizeof(gSetupKey); ++i) gSetupKey[i] = char('0' + esp_random() % 10);
   gSetupKey[sizeof(gSetupKey) - 1] = '\0';
@@ -263,8 +260,9 @@ void setupNetwork(const char *why) {
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char name[24];
   snprintf(name, sizeof(name), "USP-Install-%02X%02X%02X", mac[3], mac[4], mac[5]);
+  gRejoin = false;
   esp_wifi_stop();
-  esp_wifi_set_mode(WIFI_MODE_APSTA);
+  bool open = esp_wifi_set_mode(WIFI_MODE_APSTA) == ESP_OK;
   wifi_config_t ap = {};
   memcpy(ap.ap.ssid, name, strlen(name));
   ap.ap.ssid_len = strlen(name);
@@ -272,23 +270,21 @@ void setupNetwork(const char *why) {
   ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
   ap.ap.channel = 1;
   ap.ap.max_connection = 2;
-  esp_wifi_set_config(WIFI_IF_AP, &ap);
-  esp_wifi_start();
+  open = open && esp_wifi_set_config(WIFI_IF_AP, &ap) == ESP_OK && esp_wifi_start() == ESP_OK;
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.max_uri_handlers = 3;
   httpd_handle_t server = nullptr;
-  if (httpd_start(&server, &config) == ESP_OK) {
-    static const httpd_uri_t kGet = {"/", HTTP_GET, getPage, nullptr};
-    static const httpd_uri_t kPost = {"/wifi", HTTP_POST, postWifi, nullptr};
-    httpd_register_uri_handler(server, &kGet);
-    httpd_register_uri_handler(server, &kPost);
-  }
+  static const httpd_uri_t kGet = {"/", HTTP_GET, getPage, nullptr};
+  static const httpd_uri_t kPost = {"/wifi", HTTP_POST, postWifi, nullptr};
+  open = open && httpd_start(&server, &config) == ESP_OK && httpd_register_uri_handler(server, &kGet) == ESP_OK &&
+         httpd_register_uri_handler(server, &kPost) == ESP_OK;
+  if (!open) fail("NOT INSTALLED", "NO SETUP PAGE");  // nobody could enter the Wi-Fi
   char key[24];
   snprintf(key, sizeof(key), "KEY %s", gSetupKey);
   screen(why, name, key, "OPEN 192.168.4.1", kOrange);
   while (!gSetupDone) delay(100);
   delay(1500);  // the reply reaches the phone first
-  if (server) httpd_stop(server);
+  httpd_stop(server);
   esp_wifi_stop();
 }
 
@@ -301,14 +297,11 @@ struct Target {
   bool newLayout = false;
 };
 
-bool newLayout() {
-  const esp_partition_t *app0 = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
-  return app0 && app0->size >= kSlotBytes;
-}
+Layout gLayout = Layout::Unknown;  // set once at the start by flashFault()
 
 bool findTarget(Target &target) {
   target = Target{};
-  target.newLayout = newLayout();
+  target.newLayout = gLayout == Layout::Installed;
   if (target.newLayout) {
     target.partition = esp_ota_get_next_update_partition(nullptr);
     return target.partition && target.partition->size >= kSlotBytes;
@@ -385,11 +378,18 @@ uint32_t download(const Target &target, const char **why) {
       static uint8_t buffer[4096];
       uint32_t done = 0, erased = 0;
       uint8_t shown = 255;
-      bool ok = true;
+      bool ok = true, wrongFile = false;
       while (ok && done < uint32_t(size)) {
-        const int got = esp_http_client_read(client, reinterpret_cast<char *>(buffer), sizeof(buffer));
+        const auto read = [client](uint8_t *out, int room) {
+          return esp_http_client_read(client, reinterpret_cast<char *>(out), room);
+        };
+        const int got = done ? read(buffer, sizeof(buffer)) : readHead(read, buffer, sizeof(buffer));
         if (got <= 0) {
           ok = false;
+          break;
+        }
+        if (!done && !forThisChip(buffer)) {
+          wrongFile = true;
           break;
         }
         // Erase ahead in 64 KB blocks, then write.
@@ -408,7 +408,8 @@ uint32_t download(const Target &target, const char **why) {
           screen("DOWNLOADING", line, "", "");
         }
       }
-      if (!ok || done != uint32_t(size)) *why = "DOWNLOAD STOPPED";
+      if (wrongFile) *why = "NOT AN SDC2 FIRMWARE";
+      else if (!ok || done != uint32_t(size)) *why = "DOWNLOAD STOPPED";
       else {
         length = done;
         *why = nullptr;
@@ -425,12 +426,6 @@ uint32_t download(const Target &target, const char **why) {
     *why = "CHECKSUM WRONG";
     return 0;
   }
-  esp_image_header_t header;
-  if (esp_partition_read(target.partition, target.offset, &header, sizeof(header)) != ESP_OK ||
-      header.magic != ESP_IMAGE_HEADER_MAGIC || header.chip_id != ESP_CHIP_ID_ESP32C2) {
-    *why = "NOT AN SDC2 FIRMWARE";
-    return 0;
-  }
   return length;
 }
 
@@ -442,91 +437,114 @@ void installedMd5(const uint8_t *data, size_t length, uint8_t digest[16]) {
   esp_rom_md5_final(digest, &context);
 }
 
-// The boot choice, written the way the bootloader reads it: OTA slot `slot`.
-bool selectSlot(uint32_t slot) {
-  const esp_partition_t *otadata =
-      esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_OTA, nullptr);
-  if (!otadata || otadata->size < 0x2000) return false;
-  esp_ota_select_entry_t entries[2];
-  uint32_t newest = 0;
-  int older = 0;
-  for (int i = 0; i < 2; ++i) {
-    esp_partition_read(otadata, i * 0x1000, &entries[i], sizeof(entries[i]));
-    const bool valid = entries[i].ota_seq != 0xFFFFFFFF &&
-                       entries[i].crc == esp_rom_crc32_le(UINT32_MAX, reinterpret_cast<const uint8_t *>(&entries[i].ota_seq), 4);
-    if (valid && entries[i].ota_seq >= newest) {
-      newest = entries[i].ota_seq;
-      older = 1 - i;
-    }
-  }
-  uint32_t seq = newest + 1;
-  while ((seq - 1) % 2 != slot) ++seq;  // both layouts have two OTA slots
-  esp_ota_select_entry_t entry;
-  memset(&entry, 0xFF, sizeof(entry));
-  entry.ota_seq = seq;
-  entry.ota_state = ESP_OTA_IMG_VALID;
-  entry.crc = esp_rom_crc32_le(UINT32_MAX, reinterpret_cast<const uint8_t *>(&entry.ota_seq), 4);
-  if (esp_partition_erase_range(otadata, older * 0x1000, 0x1000) != ESP_OK) return false;
-  if (esp_partition_write(otadata, older * 0x1000, &entry, sizeof(entry)) != ESP_OK) return false;
-  esp_ota_select_entry_t check;
-  return esp_partition_read(otadata, older * 0x1000, &check, sizeof(check)) == ESP_OK && check.ota_seq == seq;
+// The flash calls for boot_choice.h.
+static_assert(sizeof(BootEntry) == sizeof(esp_ota_select_entry_t) && kBootValid == ESP_OTA_IMG_VALID &&
+                  kBootInvalid == ESP_OTA_IMG_INVALID && kBootAborted == ESP_OTA_IMG_ABORTED,
+              "BootEntry must be what the bootloader reads");
+const esp_partition_t *bootChoice() {
+  return esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_OTA, nullptr);
+}
+bool readBoot(int which, BootEntry &entry) {
+  return esp_partition_read(bootChoice(), which * 0x1000, &entry, sizeof(entry)) == ESP_OK;
+}
+bool eraseBoot(int which) { return esp_partition_erase_range(bootChoice(), which * 0x1000, 0x1000) == ESP_OK; }
+bool writeBoot(int which, const BootEntry &entry) {
+  return esp_partition_write(bootChoice(), which * 0x1000, &entry, sizeof(entry)) == ESP_OK;
+}
+uint32_t bootCrc(uint32_t number) {
+  return esp_rom_crc32_le(UINT32_MAX, reinterpret_cast<const uint8_t *>(&number), sizeof(number));
+}
+constexpr BootFlash kBootFlash = {readBoot, eraseBoot, writeBoot, bootCrc};
+
+// The flash calls for table_write.h.
+bool eraseTable() { return esp_flash_erase_region(nullptr, RELAY_TABLE, 0x1000) == ESP_OK; }
+bool writeTable(const uint8_t *table, size_t size) {
+  return esp_flash_write(nullptr, table, RELAY_TABLE, size) == ESP_OK;
+}
+bool readTable(uint8_t *table, size_t size) { return esp_flash_read(nullptr, table, RELAY_TABLE, size) == ESP_OK; }
+constexpr TableFlash kTableFlash = {eraseTable, writeTable, readTable};
+
+// Checks, without writing, everything that the later writes rely on, and sets
+// gLayout. Returns nullptr, or why this clock is not suitable.
+const char *flashFault() {
+  uint32_t size = 0;
+  if (esp_flash_get_physical_size(nullptr, &size) != ESP_OK || size < kFlashBytes) return "FLASH TOO SMALL";
+  // The table is written as it is: an encrypted flash would not start again.
+  if (esp_flash_encryption_enabled()) return "FLASH IS ENCRYPTED";
+  static uint8_t table[RELAY_TABLE_BYTES];
+  if (!readTable(table, sizeof(table))) return "TABLE READ FAILED";
+  gLayout = layoutOf(table, sizeof(table));
+  return gLayout == Layout::Unknown ? "UNKNOWN LAYOUT" : nullptr;
 }
 
-// Factory layout -> the new layout, with the downloaded firmware (already
-// at 0x190000, its app1) started next. The boot choice first: under either
-// table, OTA slot 1 then holds a firmware that starts (under the factory
-// table the one in its app1), so a power cut between the two writes is safe.
-const char *relayAndStart() {
-  if (!selectSlot(1)) return "BOOT CHOICE FAILED";
-  static uint8_t old[RELAY_TABLE_BYTES], table[RELAY_TABLE_BYTES];
-  if (esp_flash_read(nullptr, old, RELAY_TABLE, RELAY_TABLE_BYTES) != ESP_OK) return "TABLE READ FAILED";
-  if (const char *why = relay_build_table_md5(old, table, installedMd5)) return why;
-  // The one write that must not be interrupted (a few milliseconds).
-  if (esp_flash_erase_region(nullptr, RELAY_TABLE, 0x1000) != ESP_OK ||
-      esp_flash_write(nullptr, table, RELAY_TABLE, RELAY_TABLE_BYTES) != ESP_OK)
-    return "TABLE WRITE FAILED";
-  if (esp_flash_read(nullptr, old, RELAY_TABLE, RELAY_TABLE_BYTES) != ESP_OK ||
-      memcmp(old, table, RELAY_TABLE_BYTES) != 0)
-    return "TABLE CHECK FAILED";
-  return nullptr;
+// Shown while the clock has no partition table (last_step.h).
+void repairing() {
+  screen("DO NOT UNPLUG", "FLASH WRITE ERROR", "TRYING TO REPAIR", "", kRed);
+  delay(10000);
 }
 
 // Failed runs in a row (NVS). The installer tries again after a restart; the
-// third failure in a row starts the factory firmware again instead (still in
-// the other slot: nothing was changed), so the clock is never stuck here.
-constexpr uint8_t kRunsBeforeFactory = 3;
-
+// third failure in a row starts the factory firmware again instead (its
+// program is still in the other slot), so the clock is never stuck here. A
+// count that cannot be kept would never reach three: then it is reported as
+// reached at once.
 uint8_t failedRuns(int change) {
+  constexpr uint8_t kNotKept = 255;
   nvs_handle_t handle;
+  if (nvs_open("uspinst", NVS_READWRITE, &handle) != ESP_OK) return kNotKept;
   uint8_t runs = 0;
-  if (nvs_open("uspinst", NVS_READWRITE, &handle) != ESP_OK) return 0;
-  nvs_get_u8(handle, "fails", &runs);
-  if (change > 0) runs = runs < 255 ? runs + 1 : runs;
-  if (change < 0) runs = 0;
-  if (change) {
-    nvs_set_u8(handle, "fails", runs);
-    nvs_commit(handle);
-  }
+  const esp_err_t err = nvs_get_u8(handle, "fails", &runs);
+  runs = change < 0 ? 0 : runs < kNotKept ? runs + 1 : runs;
+  const bool kept = (err == ESP_OK || err == ESP_ERR_NVS_NOT_FOUND) && nvs_set_u8(handle, "fails", runs) == ESP_OK &&
+                    nvs_commit(handle) == ESP_OK;
   nvs_close(handle);
-  return runs;
+  return kept ? runs : kNotKept;
+}
+
+// Choose the other program slot: the factory firmware on the factory layout,
+// otherwise whatever ran before this installer. ESP-IDF finds the slot through
+// the clock's own table and changes the choice only when the slot holds a
+// whole, valid program.
+bool selectPrevious() {
+  return selectOther(esp_ota_get_app_partition_count(), esp_ota_get_next_update_partition(nullptr),
+                     [](const esp_partition_t *other) { return esp_ota_set_boot_partition(other) == ESP_OK; });
+}
+
+// Never repaired by erasing it: it holds the Wi-Fi of the factory firmware.
+bool openNvs() { return nvs_flash_init() == ESP_OK; }
+
+constexpr StartSteps kStartSteps = {openNvs, [] { return failedRuns(1); }, [] { failedRuns(-1); }, selectPrevious};
+
+// The last run ended in a crash, not in fail() or with the power switched off.
+bool crashedBefore() {
+  const esp_reset_reason_t reason = esp_reset_reason();
+  return reason == ESP_RST_PANIC || reason == ESP_RST_INT_WDT || reason == ESP_RST_TASK_WDT ||
+         reason == ESP_RST_WDT || reason == ESP_RST_BROWNOUT || reason == ESP_RST_CPU_LOCKUP;
 }
 
 void fail(const char *step, const char *why) {
-  const bool toFactory = !newLayout() && failedRuns(1) >= kRunsBeforeFactory;
+  const bool toFactory = failureLeadsToFactory(gLayout, kStartSteps);
   screen(step, why, toFactory ? "BACK TO FACTORY" : "TRYING AGAIN IN", toFactory ? "FIRMWARE IN 30 S" : "30 SECONDS", kRed);
   delay(30000);
-  if (toFactory) {
-    failedRuns(-1);
-    const esp_partition_t *running = esp_ota_get_running_partition();
-    const esp_partition_t *factory = esp_ota_get_next_update_partition(nullptr);  // the other slot
-    if (running && factory && factory->subtype >= ESP_PARTITION_SUBTYPE_APP_OTA_MIN)
-      selectSlot(factory->subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN);
-  }
   esp_restart();
 }
 
+// An unsuitable clock: say why and go back to the firmware that installed this
+// one. If there is no such firmware, the message stays and nothing is written.
+void refuse(const char *why) {
+  screen("UNEXPECTED FLASH", why, "NOT INSTALLED", "", kRed);
+  delay(30000);
+  if (selectPrevious()) esp_restart();
+  screen("UNEXPECTED FLASH", why, "NOT INSTALLED", "PLEASE WRITE TO US", kRed);
+  for (;;) delay(1000);
+}
+
 void run() {
+  const char *fault = flashFault();
+  const Start start = startCheck(fault, gLayout, crashedBefore(), kStartSteps);
+  if (start == Start::Factory) esp_restart();
   screenStart();
+  if (start == Start::Refuse) refuse(fault ? fault : "SETTINGS MEMORY");
   wifiStart();
   char ssid[33] = "";
   if (!join(ssid, sizeof(ssid))) {
@@ -548,7 +566,7 @@ void run() {
   screen("INSTALLING", "", "", "", kGreen);
   if (target.newLayout) {
     if (esp_ota_set_boot_partition(target.partition) != ESP_OK) fail("NOT INSTALLED", "BOOT CHOICE FAILED");
-  } else if (const char *error = relayAndStart()) {
+  } else if (const char *error = switchLayout(kBootFlash, kTableFlash, installedMd5, repairing)) {
     fail("NOT INSTALLED", error);
   }
   failedRuns(-1);
@@ -559,11 +577,4 @@ void run() {
 
 }  // namespace
 
-extern "C" void app_main(void) {
-  esp_err_t err = nvs_flash_init();
-  if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-    nvs_flash_erase();
-    nvs_flash_init();
-  }
-  run();
-}
+extern "C" void app_main(void) { run(); }

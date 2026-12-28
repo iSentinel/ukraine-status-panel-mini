@@ -58,6 +58,25 @@ SAME_AS = {
     "aida64-priority-stale": "clock-uk",
     "aida64-priority-alert": "alert-kyiv-ballistic-uk",
     "aida64-priority-test-alert": "alert-test-uk",
+    "own-alert": "alert-kyiv-ballistic-uk",
+    # Under an alert every colour theme gives way to the usual one.
+    "theme-alert": "alert-kyiv-ballistic-uk",
+    "theme-test-alert": "alert-test-uk",
+    # The timer gives way to every alert and leaves nothing behind.
+    "timer-alert": "alert-kyiv-ballistic-uk",
+    "timer-then-alert": "alert-kyiv-ballistic-uk",
+    "timer-test-alert": "alert-test-uk",
+    "timer-over": "clock-uk",
+    # A timer started again looks like one started for the first time.
+    "timer-restart": "timer-uk",
+    # Energy saving: the same clock at night, the usual one without a reason
+    # to save, and alerts that look as always.
+    "saving-night-clock": "saving-battery-clock-uk",
+    "saving-battery-charged": "clock-uk",
+    "saving-not-asked": "clock-uk",
+    "saving-alert": "alert-kyiv-ballistic-uk",
+    "saving-alert-footer": "alert-footer-on-clock",
+    "saving-test-alert": "alert-test-uk",
     # The New Year look leaves no trace with the test alert or an unknown time.
     "new-year-test-alert": "alert-test-uk",
     "new-year-no-time": "clock-no-wifi-no-time",
@@ -68,6 +87,7 @@ SOURCES = [
     TESTS / "screen_cases.cpp",
     TESTS / "host_screen" / "fake_world.cpp",
     TESTS / "host_screen" / "fake_client.cpp",
+    TESTS / "host_screen" / "live_panel.cpp",
     ROOT / "src" / "MiniMode.cpp",
     ROOT / "src" / "MiniAlertMapDraw.cpp",
     ROOT / "src" / "MiniFont.cpp",
@@ -131,12 +151,16 @@ def draw(binary, folder, cases):
     return True
 
 
-def read_ppm(path):
-    """The RGB bytes of a picture that the screen program wrote."""
-    data = path.read_bytes()
+def ppm_rgb(data):
+    """The RGB bytes of a picture that the screen program made."""
     if not data.startswith(PPM_HEADER) or len(data) != PPM_SIZE:
-        raise ValueError(f"{path.name} is not a picture of the screen program")
+        raise ValueError("not a picture of the screen program")
     return data[len(PPM_HEADER):]
+
+
+def read_ppm(path):
+    """The RGB bytes of a picture file that the screen program wrote."""
+    return ppm_rgb(path.read_bytes())
 
 
 def png_chunk(kind, data):
@@ -148,19 +172,24 @@ def png_chunk(kind, data):
     )
 
 
-def write_png(path, rgb):
-    """Write the RGB bytes of a 240 x 240 picture as a PNG file."""
+def png_file(rgb):
+    """The bytes of a PNG file with the RGB bytes of a 240 x 240 picture."""
     stride = WIDTH * 3
     # Each row starts with 0: its points are stored as they are.
     rows = b"".join(
         b"\0" + rgb[y * stride:(y + 1) * stride] for y in range(HEIGHT)
     )
-    path.write_bytes(
+    return (
         PNG_SIGNATURE
         + png_chunk(b"IHDR", PNG_HEADER)
         + png_chunk(b"IDAT", zlib.compress(rows, 9))
         + png_chunk(b"IEND", b"")
     )
+
+
+def write_png(path, rgb):
+    """Write the RGB bytes of a 240 x 240 picture as a PNG file."""
+    path.write_bytes(png_file(rgb))
 
 
 def png_chunks(data):
