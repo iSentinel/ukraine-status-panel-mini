@@ -547,7 +547,7 @@ class BodyReader {
   int next() {
     while (!client_.expired()) {
       if (client_.available()>0) return client_.read();
-      if (!client_.connected()) return -1;
+      if (!client_.connected()&&client_.available()<=0) return -1;   // see MiniBlockReader.h
       delay(1);
     }
     return -1;

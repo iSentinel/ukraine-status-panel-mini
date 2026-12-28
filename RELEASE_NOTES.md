@@ -175,6 +175,10 @@
   (issue 436). `miniLink` in `/api/status` tells how often the alert checks
   got no answer, for how long, and whether the home network failed too. It
   only counts and does not act on it ([docs/LOCAL_API.md](docs/LOCAL_API.md)).
+- **The end of an answer is no longer lost** (issue 445). When a server
+  closed the connection right after its last bytes, the panel could miss
+  them. The answer then counted as incomplete, for example an alert check,
+  and was asked for again. Also for the Shelly.
 - **Wi-Fi journal for slow joins** (issue 42). The SmallTV Ultra now
   keeps its last 31 Wi-Fi events in memory that survives a restart, but not a
   power cut. They cover the boot scan, each join try, the disconnect reasons,
