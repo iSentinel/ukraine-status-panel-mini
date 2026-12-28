@@ -57,6 +57,7 @@ HOST_INCLUDE_TESTS = (
     "test_status_lows",
     "test_alert_success",
     "test_alert_skip",
+    "test_link_watch",
     "test_source_fails",
     "test_place_sun",
     "test_brightness",

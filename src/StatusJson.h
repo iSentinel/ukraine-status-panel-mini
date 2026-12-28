@@ -13,6 +13,7 @@
 
 #include "MiniTlsAdmission.h"
 #include "MiniAlertSkip.h"
+#include "MiniLinkWatch.h"
 #include "MiniAlertSuccess.h"
 #include "MiniSourceFails.h"
 
@@ -223,6 +224,28 @@ void writeAlertSkip(Out& out, const uspmini::AlertSkip& s, uint32_t uptime, uint
   member(out, PSTR(",\"block\":"), s.block);
   if (s.goodAfterMs) member(out, PSTR(",\"goodAfterMs\":"), s.goodAfterMs);
   jsonout::raw(out, PSTR("}"));
+}
+
+// Times in which the connection worked only partly (MiniLinkWatch.h, issue
+// #436). Nothing before the first one; "ms" is missing while the last
+// check has no answer. `uptime` and `now` as for writeAlertSkip().
+template <class Out>
+void writeLinkWatch(Out& out, const uspmini::LinkWatch& link, uint32_t uptime, uint32_t now) {
+  if (!link.times()) return;
+  using statusout::member;
+  using statusout::memberReason;
+  const auto& last = link.last();
+  memberReason(out, PSTR(",\"miniLink\":{\"state\":"),
+               uspmini::kLinkStateNames[uint8_t(link.state(now))]);
+  member(out, PSTR(",\"times\":"), link.times());
+  member(out, PSTR(",\"degraded\":"), link.degraded());
+  member(out, PSTR(",\"longestMs\":"), link.longestMs());
+  member(out, PSTR(",\"last\":{\"at\":"), uptime - (now - last.at) / 1000);
+  if (last.ms) member(out, PSTR(",\"ms\":"), last.ms);
+  member(out, PSTR(",\"checks\":"), last.checks);
+  member(out, PSTR(",\"internet\":"), last.internet);
+  member(out, PSTR(",\"home\":"), last.home);
+  jsonout::raw(out, PSTR("}}"));
 }
 
 // One number for each source by its name, without the zeros:

@@ -1038,6 +1038,39 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
   return ok;
 }
 
+// All requests of the panel report here (MiniLinkWatch.h).
+LinkWatch g_linkWatch;
+
+/** Note what a request that was sent says about the connection. The other
+ *  requests to NEPTUN are left out: they are no second way. */
+void noteLink(const FetchRequest& rq,const FetchDiag& diag,bool expired) {
+#if USP_MINI_TARGETS
+  if(!rq.alertPoll&&(rq.url==kRegionalUrl||rq.url==kTargetsUrl))return;
+#endif
+  g_linkWatch.note(rq.alertPoll?LinkWay::Alert:LinkWay::Internet,
+                   linkAnswer(diag.status,diag.tls,expired),millis());
+}
+
+/** What follows a good GET: the body, or for 304 ("not changed") only the
+ *  age of the list that the panel already has. */
+bool readAnswer(FetchHttp& http,const FetchRequest& rq,BodySink& sink,
+                DeadlineClient& client,const FetchReport& out) {
+  if(out.diag.status==HTTP_CODE_NOT_MODIFIED) {
+    const bool recent=http.ageOk(rq.maxAgeSec);
+    out.error=recent?"":PSTR("stale or oversized");
+    out.diag.bodyBytes=0;
+    http.end();
+    return recent;
+  }
+  int expected=0;
+  bool chunked=false;
+  if(!checkHeaders(http,rq,sink.limit(),expected,chunked,out.error))return false;
+  http.releaseFields();
+  const bool ok=readBody(sink,client,expected,chunked,out);
+  http.end();
+  return ok;
+}
+
 /**
  * Fetch one HTTPS answer and hand its body to `sink`.
  *
@@ -1062,20 +1095,8 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   DeadlineClient client(deadline);
   setupClient(client,rq,roots);
   FetchHttp http;
-  if(!sendGet(http,client,rq,out))return false;
-  if(out.diag.status==HTTP_CODE_NOT_MODIFIED) {
-    const bool recent=http.ageOk(rq.maxAgeSec);
-    out.error=recent?"":PSTR("stale or oversized");
-    out.diag.bodyBytes=0;
-    http.end();
-    return recent;
-  }
-  int expected=0;
-  bool chunked=false;
-  if(!checkHeaders(http,rq,sink.limit(),expected,chunked,out.error))return false;
-  http.releaseFields();
-  const bool ok=readBody(sink,client,expected,chunked,out);
-  http.end();
+  const bool ok=sendGet(http,client,rq,out)&&readAnswer(http,rq,sink,client,out);
+  noteLink(rq,out.diag,client.expired());
   return ok;
 }
 
@@ -1353,10 +1374,12 @@ void MiniClient::resetAlerts(const char* reason) {
   alertError_=reason;
   alertSuccess_.forget();   // an answer about the old place no longer counts
   alertSkip_.placeChanged();
+  g_linkWatch.forget();
 #if USP_MINI_TARGETS
   forgetTargets();
 #endif
 }
+const LinkWatch& MiniClient::linkWatch() { return g_linkWatch; }
 RegionalDisplay MiniClient::regionalDisplay() const {
   return regional_.state(millis(),netConnected() && clockSynced());
 }
@@ -1532,6 +1555,9 @@ void MiniClient::serviceShelly() {
     ++shellyRevision_;  // Refresh comparison even when the last good reading is cached.
   }
   sourceFails_.note(Source::Shelly,ok);
+  g_linkWatch.note(LinkWay::Home,ok?LinkAnswer::Good:
+      textStartsWith(shellyError_,"Shelly not reachable")?LinkAnswer::Failed:LinkAnswer::None,
+      millis());
   // No network gap after a Shelly request: it is short and in the home
   // network, so the alert, weather and power requests are not held back.
   shellyAt_=millis();
