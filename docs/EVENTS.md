@@ -158,8 +158,10 @@ Your own list, written on the settings page, is the text `miniEvents` of
 ## Build without events
 
 A build without the sports screen (`-D USP_MINI_SPORTS=0`) has no events
-and no reminders either; the page hides the card. Every published build has
-them. `-D USP_MINI_EVENTS=0` leaves out only the events.
+and no reminders either; the page hides the card. `-D USP_MINI_EVENTS=0`
+leaves out only the events. The main file of the NM-TV-154 is built so: its
+program slot has no room for them. The file without the outage schedule
+(`-nmtv-nopower`) and every other published build have them.
 
 The checks: `tests/test_events.cpp` (the format, repeats, which reminder is
 due), `tests/test_calendar_push.py` (the script, with a stand-in panel),
