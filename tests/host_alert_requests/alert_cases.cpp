@@ -103,6 +103,8 @@ std::string usedUrl;     // the address of the last request
 std::string sentTag;     // the mark of the list that it named
 std::string usedTrust;   // the certificate list of the last request
 bool usedPoll = false;   // the last request may start with less memory
+waitingclients::Room askedRoom;   // what the last check asked the web page for
+void webPortalMakeRoom(const waitingclients::Room& need) { askedRoom = need; }
 uint16_t redRegion = 0;  // the list has this region in red (0: none)
 
 // As in the firmware, a request refused before it starts sets only the
@@ -142,8 +144,7 @@ constexpr uint16_t kKyiv = 31, kRegion = 22;
 // certificate list that the request used.
 std::string check(MiniClient& client, const Answer& next) {
   answer = next;
-  if (client.regionalMode()) client.serviceRegionalAlert();
-  else client.serviceKyivAlert();
+  client.serviceAlertCheck(millis());
   return usedTrust;
 }
 std::string targets(MiniClient& client, const Answer& next) {
@@ -213,6 +214,38 @@ void testTargetsRecoverAlone() {
   assert(check(client, kNoMemory) == kFull);
   assert(check(client, kGood) == kFull);
   assert(targets(client, kGood) == kFull);
+}
+
+// Before every check the web page is asked for exactly the memory that this
+// check needs. The figures are the limits of admitTls()
+// (tests/host_tls_room/room_cases.cpp).
+constexpr uint32_t kShortNeed = 27092, kFullNeed = 29012;
+void testAsksForItsRoom(uint16_t place) {
+  MiniClient client;
+  chooseNeptun(client, place);   // for Kyiv nothing changes by that
+  const auto asksFor = [&client](const Answer& next, uint32_t free) {
+    answer = next;
+    client.serviceAlertCheck(millis());
+    return askedRoom.free == free && askedRoom.block == 6400;
+  };
+  assert(asksFor(kGood, kShortNeed) && asksFor(kNoMemory, kShortNeed));
+  assert(asksFor(kUntrusted, kShortNeed));   // the full list from here on
+  assert(asksFor(kGood, kFullNeed) && asksFor(kGood, kFullNeed));
+}
+
+// The memory is that of the server which the check goes to, also when this
+// check is the one that returns to siren.pp.ua.
+void testRoomFollowsTheServer() {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  check(client, kUntrusted);   // siren.pp.ua needs its full list from here on
+  assert(usedUrl == kSirenUrl && askedRoom.free == kShortNeed);
+  check(client, kGood);
+  assert(usedUrl == kRegionalUrl && askedRoom.free == kShortNeed);
+  client.source_.since_ -= AlertSource::kSirenRetryMs;
+  client.alertRx_ = 8192;      // for a long record of NEPTUN
+  check(client, kGood);
+  assert(usedUrl == kSirenUrl && askedRoom.free == kFullNeed && client.alertRx_ == 4096);
 }
 
 // A map request that fails or breaks off leaves the last good map and
@@ -385,6 +418,9 @@ int main() {
   testServersAreIndependent();
   testOnlyTheCheckGoesFirst();
   testTargetsRecoverAlone();
+  testAsksForItsRoom(kKyiv);
+  testAsksForItsRoom(kRegion);
+  testRoomFollowsTheServer();
   testFailedMapChangesNothing();
   testSirenThenNeptun();
   testNotChanged();
@@ -395,5 +431,6 @@ int main() {
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
   std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
-            "energy saving keeps the pauses, siren.pp.ua and then NEPTUN");
+            "energy saving keeps the pauses, siren.pp.ua and then NEPTUN, asks the web page "
+            "for its memory");
 }

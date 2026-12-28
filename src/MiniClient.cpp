@@ -822,18 +822,17 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
   }
 #endif
   const uint32_t blockNeed=tlsBlockNeed(rx);
-  uint32_t trustHeap=kTlsTrustHeap;
 #if defined(ARDUINO_ARCH_ESP8266)
   // The short lists of the alert servers (one certificate for siren.pp.ua,
   // two for the others) need less room before they are loaded. The alert
   // check itself needs less after that too; the target list and the alert
   // map use the same list and wait for more memory (TlsGate.h).
-  uint32_t margin=kTlsTrustMargin;
-  if(rq.trust==kAlertGoogleRoots||(rq.alertPoll&&rq.trust==kWeatherX1)){
-    trustHeap=rq.alertPoll?kTlsPollTrustHeap:kTlsShortTrustHeap;
-    if(rq.alertPoll)margin=kTlsPollTrustMargin;
-  }
+  const bool shortList=rq.trust==kAlertGoogleRoots||(rq.alertPoll&&rq.trust==kWeatherX1);
+  const uint32_t margin=shortList&&rq.alertPoll?kTlsPollTrustMargin:kTlsTrustMargin;
+#else
+  const bool shortList=false;
 #endif
+  const uint32_t trustHeap=tlsTrustHeap(shortList,rq.alertPoll);
   const bool preReady=tlsHeapReady(rx+trustHeap,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
@@ -2582,9 +2581,7 @@ void writeDayAgo(char (&out)[20]) {
 /** One check of the chosen region: siren.pp.ua or, when it fails, NEPTUN
  *  (MiniAlertSource.h). */
 USP_STEP void MiniClient::serviceRegionalAlert() {
-  const AlertServer before=source_.server();
-  const AlertServer server=source_.choose(millis());
-  if(server!=before)alertRx_=4096;
+  const AlertServer server=source_.server();
   const bool siren=server==AlertServer::Siren;
   RegionalFrame frame;
   bool tooLarge=false;
@@ -2824,6 +2821,17 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
   return turn!=0;
 }
 
+/** The free memory that the next alert check asks for before it starts
+ *  (admitTls()). */
+waitingclients::Room MiniClient::alertRoom() const {
+#if defined(ARDUINO_ARCH_ESP8266)
+  const bool shortList=!alertTrust_[uint8_t(alertServer())].full();
+#else
+  const bool shortList=false;
+#endif
+  return {tlsFreeNeed(alertRx_,tlsTrustHeap(shortList,true)),tlsBlockNeed(alertRx_)};
+}
+
 /** One alert check (Kyiv or the region) that is due now. */
 void MiniClient::serviceAlertCheck(uint32_t now) {
   // Remember the longest delay of an alert check (for /api/status).
@@ -2833,7 +2841,14 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
   }
   ++alertChecks_;
   alertTried_=true;
-  webPortalMakeRoom();   // alerts first: a large web request gives way
+  // The server first: the memory to ask for depends on it.
+  if(regionalMode()) {
+    const AlertServer before=source_.server();
+    if(source_.choose(now)!=before)alertRx_=4096;
+  }
+  // Alerts first: a large web request gives way, and every other one when
+  // the check would not start for lack of memory (issue #307).
+  webPortalMakeRoom(alertRoom());
   if(regionalMode())serviceRegionalAlert();
   else serviceKyivAlert();
 }
