@@ -28,3 +28,5 @@ dependencies.lock
 !installer_sdc2/sdkconfig.defaults
 # Browser test tools (npm ci), not part of the firmware
 node_modules/
+# The home Wi-Fi and the key of the round trip test (factory_test/README.md)
+/factory_test/ReaderKey.h
