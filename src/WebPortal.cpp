@@ -68,6 +68,7 @@
 #include "LineReadWatch.h"
 #include "RequestIntake.h"
 #endif
+#include "ConnectionEnds.h"
 #include "Net.h"
 #include "KeepAliveGuard.h"
 #include "WifiLog.h"
@@ -99,6 +100,14 @@ class PortalServer : public WebServerClass {
   // Whether a multipart upload is being parsed, so that server.upload() points
   // at one. A request without an upload object must never reach upload code.
   bool uploadInProgress() const { return _currentUpload != nullptr; }
+  // Notes that the connection in hand ends without a proper answer, and the
+  // status code of a refusal (ConnectionEnds.h, issue #330). Only a test
+  // build with USP_MINI_PORTAL_DIAG=1 keeps such notes.
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+  void noteEnd(connends::Why why, uint16_t code = 0);
+#else
+  void noteEnd(connends::Why, uint16_t = 0) {}
+#endif
 #if defined(ARDUINO_ARCH_ESP32) && USP_MINI_BODY_LIMIT
   // The Content-Length of the request in hand, as the core has read it:
   // the number of bytes it is about to read (receive limits, BodyGate).
@@ -171,6 +180,28 @@ struct PortalDiag {
 };
 static PortalDiag g_portalDiag;
 static uint32_t g_portalBodyBytes = 0;
+static connends::Log g_connectionEnds;
+
+void PortalServer::noteEnd(connends::Why why, uint16_t code) {
+  // The web server says only that it could not read a request. For the
+  // firmware upload it is worth knowing whether the file had started.
+  if (why == connends::Why::RequestBroken) {
+    if (_currentUpload) why = connends::Why::FileCut;
+    else if (_currentUri == F("/update")) why = connends::Why::FormStart;
+  }
+  connends::End end;
+  end.why = why;
+  end.code = code;
+  // A connection that is gone has no port any more; one whose client has
+  // closed its side still has it, and the core reports it as CLOSED.
+  end.link = !_currentClient.remotePort()          ? connends::Link::Lost
+             : _currentClient.status() == CLOSED ? connends::Link::Closed
+                                                 : connends::Link::Open;
+  if (_currentUpload) end.bytes = _currentUpload->totalSize + _currentUpload->currentSize;
+  end.heap = platformFreeHeap();
+  end.block = platformMaxFreeBlock();
+  g_connectionEnds.note(millis(), end);
+}
 
 static void recordPortalMemory(PortalMemReason reason, uint32_t bytes) {
   // Capture before sending the error or releasing the body.
@@ -586,6 +617,30 @@ __attribute__((noinline)) static void statusLoopDiag(StatusOut& out) {
   t.slowDownload = '-';   // it belongs to the longest run just reported
 }
 
+// The connections that ended without a proper answer (ConnectionEnds.h),
+// the newest first.
+__attribute__((noinline)) static void statusConnectionEnds(StatusOut& out) {
+  member(out, PSTR(",\"connEndCount\":"), g_connectionEnds.count());
+  smalltv::jsonout::raw(out, PSTR(",\"connEnds\":["));
+  const uint32_t now = millis();
+  for (uint8_t back = 0; back < g_connectionEnds.size(); ++back) {
+    const connends::End& end = g_connectionEnds.newest(back);
+    member(out, back ? PSTR(",{\"port\":") : PSTR("{\"port\":"), unsigned(end.port));
+    member(out, PSTR(",\"why\":"), unsigned(end.why));
+    member(out, PSTR(",\"link\":"), unsigned(end.link));
+    member(out, PSTR(",\"code\":"), unsigned(end.code));
+    member(out, PSTR(",\"agoMs\":"), now - end.atMs);
+    member(out, PSTR(",\"openMs\":"), end.openMs);
+    member(out, PSTR(",\"awayMs\":"), end.awayMs);
+    member(out, PSTR(",\"download\":"), unsigned(end.download));
+    member(out, PSTR(",\"bytes\":"), end.bytes);
+    member(out, PSTR(",\"heap\":"), end.heap);
+    member(out, PSTR(",\"block\":"), end.block);
+    smalltv::jsonout::raw(out, PSTR("}"));
+  }
+  smalltv::jsonout::raw(out, PSTR("]"));
+}
+
 __attribute__((noinline)) static void statusPortalDiag(StatusOut& out) {
   member(out, PSTR(",\"portalDiagHeaderSeq\":"), g_portalDiag.headSeq);
   member(out, PSTR(",\"portalDiagHeaderMs\":"), g_portalDiag.head.elapsedMs);
@@ -596,6 +651,7 @@ __attribute__((noinline)) static void statusPortalDiag(StatusOut& out) {
   member(out, PSTR(",\"portalDiagMemoryHeap\":"), g_portalDiag.heap);
   member(out, PSTR(",\"portalDiagMemoryBlock\":"), g_portalDiag.block);
   statusLoopDiag(out);
+  statusConnectionEnds(out);
 }
 #endif
 
@@ -2252,6 +2308,7 @@ static portalbody::Verdict bodyVerdict(int64_t contentLength, bool inMemory = fa
 // client first. g_bodyRefused keeps the page from answering it again.
 static void refuseBody(Client& client, portalbody::Verdict verdict) {
   g_bodyRefused = true;
+  server.noteEnd(connends::Why::Refused, portalbody::statusCode(verdict));
   server.setContentLength(CONTENT_LENGTH_NOT_SET);   // left over from the last answer
   server.send_P(portalbody::statusCode(verdict), "application/json",
                 PSTR("{\"ok\":false,\"error\":\"request body refused\"}"));
@@ -2441,6 +2498,7 @@ bool PortalServer::takeNextClient() {
   if (!client) return false;
 #if USP_MINI_PORTAL_DIAG
   ++g_portalDiag.taken;
+  g_connectionEnds.take(millis(), client.remotePort());
 #endif
   _currentClient = client;
   _currentStatus = HC_WAIT_READ;
@@ -2460,6 +2518,9 @@ void PortalServer::refuseRequest(portalbody::Verdict verdict) {
 
 // Lets go of the connection and of the memory of its request.
 void PortalServer::dropClient() {
+#if USP_MINI_PORTAL_DIAG
+  g_connectionEnds.drop();
+#endif
   _request.release();
   _currentClient = WiFiClient();
   _currentStatus = HC_NONE;
@@ -2521,6 +2582,7 @@ bool PortalServer::answerRequest() {
       }
       break;
     case CLIENT_MUST_STOP:
+      noteEnd(connends::Why::RequestBroken);
       _currentClient.stop();
       break;
     case CLIENT_IS_GIVEN:
@@ -2546,13 +2608,20 @@ bool PortalServer::readRound() {
   } else if (step == intake::Step::Refused) {
     refuseRequest(_request.refusal());
   } else if (_request.started()) {
-    return _currentClient.connected();   // the rest is on its way
+    const bool here = _currentClient.connected();   // the rest is on its way
+    if (!here) noteEnd(connends::Why::ClientLeft);
+    return here;
   } else {
     // Nothing has arrived yet: wait as long as the core does, and less
     // when another connection is waiting.
     const bool othersWait = _server.hasClientData() || _server.hasMaxPendingClients();
     const uint32_t limit = othersWait ? HTTP_MAX_DATA_AVAILABLE_WAIT : HTTP_MAX_DATA_WAIT;
-    return _currentClient.connected() && millis() - _statusChange <= limit;
+    const bool here = _currentClient.connected();
+    if (here && millis() - _statusChange <= limit) return true;
+    noteEnd(!here       ? connends::Why::ClientLeft
+            : othersWait ? connends::Why::MadeWay
+                         : connends::Why::NothingSent);
+    return false;
   }
   _request.release();
   return keep;
@@ -2571,6 +2640,9 @@ bool PortalServer::closeRound() {
 }
 
 void PortalServer::serve() {
+#if USP_MINI_PORTAL_DIAG
+  g_connectionEnds.look(millis(), loopdiag::totals().download);
+#endif
   if (_currentStatus == HC_NONE && !takeNextClient()) return;
   const bool keep = _currentStatus == HC_WAIT_READ ? readRound() : closeRound();
   if (!keep) dropClient();
