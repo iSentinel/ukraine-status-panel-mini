@@ -67,6 +67,9 @@ What to know:
 * If the factory page says "Failed" after about a minute, switch the clock
   to a screen without GIF animation and upload the file again.
 
+See the [comparison with CAW Clock](../docs/WIFI_LOADER_REVIEW_20261228.md)
+for factory Wi-Fi import, boot selection and recovery checks.
+
 ## Build
 
 The installer is tied to one firmware file: the version and the SHA-256 of
