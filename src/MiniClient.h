@@ -2,6 +2,7 @@
 #include <memory>
 #include "MiniAlertState.h"
 #include "MiniAlertSkip.h"
+#include "WaitingClients.h"   // Room: free memory
 #include "MiniAlertSuccess.h"
 #include "MiniSourceFails.h"
 #include "MiniData.h"
@@ -377,6 +378,7 @@ class MiniClient {
   void serviceShelly();
 #endif
   bool fitsBeforeAlert(uint32_t now,uint32_t worstMs) const;
+  waitingclients::Room alertRoom() const;
   void serviceAlertCheck(uint32_t now);
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
   void serviceSvitlobot(SvitlobotSend what);

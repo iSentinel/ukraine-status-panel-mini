@@ -96,10 +96,17 @@
   C library that the panel does not need no longer take memory for good. The
   new functions use some of this room; the rest helps the alert checks while
   the settings page is under heavy use. On the ESP8266, the alert check itself
-  now needs 512 fewer free bytes after loading its certificates than any other
-  request. In one Ultra run per build, counting 10 minutes of load and
-  3 minutes of recovery, the panel missed 5 of 73 alert checks before the
-  change and 0 of 69 after it.
+  now needs 512 fewer free bytes after loading its certificates than another
+  request with the short certificate list and an equal receive buffer. In an
+  earlier test build (#427; one Ultra run per build, 10 minutes of load and
+  3 minutes of recovery) the panel missed 0 of 69 alert checks, before it
+  5 of 73.
+- **SmallTV Ultra: fewer waiting connections to the settings page** (issue
+  307). One waits for its turn, before it was five: four unfinished requests
+  took so much memory that no alert check could start. When a check that is
+  due still has too little memory, the panel closes unfinished requests
+  first. In normal use the page opens and saves as before (checked on the
+  SmallTV Ultra). A check can still be put off for lack of memory.
 - **MQTT is back sooner when the memory was short more than once** (issue
   423). The panel closes the MQTT connection when an alert check lacks
   memory. After the second time within half an hour it always stayed away

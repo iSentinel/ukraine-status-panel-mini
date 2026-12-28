@@ -83,6 +83,8 @@ const Answer kLost{-1, 0, "HTTP transport"};
 Answer answer;
 std::string usedTrust;   // the certificate list of the last request
 bool usedPoll = false;   // the last request may start with less memory
+waitingclients::Room askedRoom;   // what the last check asked the web page for
+void webPortalMakeRoom(const waitingclients::Room& need) { askedRoom = need; }
 uint16_t redRegion = 0;  // the list has this region in red (0: none)
 
 // As in the firmware, a request refused before it starts sets only the
@@ -184,6 +186,23 @@ void testTargetsRecoverAlone() {
   assert(targets(client, kGood) == kFull);
 }
 
+// Before every check the web page is asked for exactly the memory that this
+// check needs. The figures are the limits of admitTls()
+// (tests/host_tls_room/room_cases.cpp).
+void testAsksForItsRoom(uint16_t place) {
+  MiniClient client;
+  client.setAlertRegion(place);
+  const auto asksFor = [&client](const Answer& next, uint32_t free) {
+    answer = next;
+    client.serviceAlertCheck(0);
+    return askedRoom.free == free && askedRoom.block == 6400;
+  };
+  constexpr uint32_t kShortNeed = 27092, kFullNeed = 29012;
+  assert(asksFor(kGood, kShortNeed) && asksFor(kNoMemory, kShortNeed));
+  assert(asksFor(kUntrusted, kShortNeed));   // the full list from here on
+  assert(asksFor(kGood, kFullNeed) && asksFor(kGood, kFullNeed));
+}
+
 // A map request that fails or breaks off leaves the last good map and
 // everything about the owner's alert as they were; the next good one counts.
 void testFailedMapChangesNothing() {
@@ -247,9 +266,11 @@ int main() {
   testServersAreIndependent();
   testOnlyTheCheckGoesFirst();
   testTargetsRecoverAlone();
+  testAsksForItsRoom(kKyiv);
+  testAsksForItsRoom(kRegion);
   testFailedMapChangesNothing();
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
   std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
-            "energy saving keeps the pauses");
+            "energy saving keeps the pauses, asks the web page for its memory");
 }
