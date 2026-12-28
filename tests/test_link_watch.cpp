@@ -18,6 +18,7 @@ static size_t hostStrlcpy(char* dst, const char* src, size_t cap) {
 #include "StatusJson.h"
 #undef strlcpy
 #include "DeadLinkRecovery.h"
+#include "MiniAlertSource.h"
 #include "MiniLinkWatch.h"
 
 using uspmini::DeadLinkRecovery;
@@ -158,9 +159,11 @@ struct Panel {
   bool accept = true;
 
   // One alert check at `now`. True when the panel joined again after it.
-  bool check(LinkAnswer answer, uint32_t now) {
+  // `servers`: all of the place, `asked`: the one of this check.
+  bool check(LinkAnswer answer, uint32_t now, uint8_t servers = 1, uint8_t asked = 1) {
+    link.asks(asked);
     link.note(kAlert, answer, now);
-    if (!link.wantsJoin(now) || !recovery.mayRejoin(now)) return false;
+    if (!link.wantsJoin(now, servers) || !recovery.mayRejoin(now)) return false;
     recovery.joining(now);
     link.joined(accept);
     return true;
@@ -169,14 +172,15 @@ struct Panel {
   void good(uint32_t now) { assert(!check(kGood, now)); }
 };
 
-// The first join comes at the second unanswered check, not after an answer.
+// The first join comes at the second unanswered check in a row.
 // A server that is down for an hour costs one join.
 void testOneJoin() {
   Panel panel;
   assert(!panel.miss(1000));
   panel.good(11000);
-  assert(panel.miss(21000) && panel.link.joins() == 1);
-  for (uint32_t now = 31000; now < 3600000; now += 10000) assert(!panel.miss(now));
+  assert(!panel.miss(21000));   // one was answered in between
+  assert(panel.miss(31000) && panel.link.joins() == 1);
+  for (uint32_t now = 41000; now < 3600000; now += 10000) assert(!panel.miss(now));
   panel.good(3600000);
   assert(!panel.miss(4000000));   // a new bad time counts from its start
   assert(panel.miss(4010000) && panel.link.joins() == 2 && panel.link.times() == 2);
@@ -193,7 +197,9 @@ void testJoinWhenItComesBack(uint32_t start) {
   assert(!miss(200) && !miss(210) && !miss(329));   // too early
   assert(miss(330));                                // 5 minutes after the first
   panel.good(start + 340000);
-  assert(!miss(500) && miss(630));                  // needs two again
+  assert(!miss(500));
+  panel.good(start + 510000);
+  assert(!miss(640) && miss(650));                  // needs two in a row again
   assert(panel.link.joins() == 3 && panel.link.times() == 1);
 }
 
@@ -232,6 +238,50 @@ void testRefusedJoin() {
   assert(!panel.miss(31000) && !panel.miss(41000));
 }
 
+// A region with its two servers, checked for an hour as the panel does it.
+// Each check takes 10 s without an answer and 100 ms with one. After every
+// other failure of NEPTUN `unsent` checks of siren.pp.ua are not sent for
+// lack of memory.
+void checkRegion(Panel& panel, uint32_t now, bool neptunWorks, bool sirenWorks,
+                 unsigned unsent = 0) {
+  using uspmini::AlertServer;
+  uspmini::AlertSource source;
+  source.reset(true);
+  unsigned failures = 0, left = 0;
+  for (const uint32_t start = now; now - start < 3600000;) {
+    if (!source.ready(now)) { now += 1000; continue; }
+    const AlertServer server = source.choose(now);
+    const bool neptun = server == AlertServer::Neptun;
+    if (!neptun && left) {
+      --left;
+      panel.check(LinkAnswer::None, now, source.servers(), serverBit(server));
+      now += source.finish({false, 0, true}, now, 3000);
+      continue;
+    }
+    const bool ok = neptun ? neptunWorks : sirenWorks;
+    now += ok ? 100 : 10000;
+    panel.check(ok ? kGood : kFailed, now, source.servers(), serverBit(server));
+    now += source.finish({ok, ok ? 200 : -1}, now, 10000);
+    if (neptun && !ok && ++failures % 2) left = unsent;
+  }
+}
+
+// One server of a region is down: its checks go unanswered every 2 minutes,
+// the other server answers, and the panel stays on the network. When both
+// are silent, it joins again, once.
+void testOneServerOfTwo(uint32_t start) {
+  Panel panel;
+  panel.recovery.online(start - 600000);
+  checkRegion(panel, start, false, true);
+  assert(panel.link.last().checks > 10 && panel.link.joins() == 0);
+  checkRegion(panel, start + 3600000, true, false);
+  // Also when no check of the other server was sent between two of NEPTUN.
+  checkRegion(panel, start + 7200000, false, true, 2);
+  assert(panel.link.last().checks > 10 && panel.link.joins() == 0);
+  checkRegion(panel, start + 10800000, false, false);
+  assert(panel.link.joins() == 1);
+}
+
 // millis() starts again from 0 in the middle of a bad time.
 void testWrap() {
   LinkWatch link;
@@ -255,6 +305,7 @@ int main() {
     testJoinWhenItComesBack(start);
     testPauseOutlivesTheBadTime(start);
     testPauseAfterOtherJoins(start);
+    testOneServerOfTwo(start);
   }
   testRefusedJoin();
   testWrap();
