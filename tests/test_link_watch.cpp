@@ -1,0 +1,171 @@
+// Host test of src/MiniLinkWatch.h: times in which the connection works only
+// partly are counted, and nothing else is (issues #431 and #436).
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+static size_t hostStrlcpy(char* dst, const char* src, size_t cap) {
+  const size_t len = std::strlen(src);
+  if (cap) {
+    const size_t n = len < cap - 1 ? len : cap - 1;
+    std::memcpy(dst, src, n);
+    dst[n] = 0;
+  }
+  return len;
+}
+#define strlcpy hostStrlcpy
+#include "StatusJson.h"
+#undef strlcpy
+#include "MiniLinkWatch.h"
+
+using uspmini::linkAnswer;
+using uspmini::LinkAnswer;
+using uspmini::LinkState;
+using uspmini::LinkWatch;
+using uspmini::LinkWay;
+
+namespace {
+constexpr LinkAnswer kGood = LinkAnswer::Good, kFailed = LinkAnswer::Failed;
+constexpr LinkWay kAlert = LinkWay::Alert, kNet = LinkWay::Internet, kHome = LinkWay::Home;
+
+// Collects what the status writer sends.
+class Capture : public smalltv::Sink {
+ public:
+  bool write(const char* data, size_t n) override {
+    body.append(data, n);
+    return true;
+  }
+  std::string body;
+};
+std::string statusOf(const LinkWatch& link, uint32_t uptime, uint32_t now) {
+  Capture sink;
+  smalltv::PieceWriter<17> out(sink);
+  smalltv::writeLinkWatch(out, link, uptime, now);
+  out.flush();
+  return sink.body;
+}
+
+// What the end of a request says.
+void testAnswers() {
+  assert(linkAnswer(200, 0, false) == kGood);
+  assert(linkAnswer(503, 0, false) == kGood);    // the server did answer
+  assert(linkAnswer(-1, 0, false) == kFailed);   // no connection
+  assert(linkAnswer(200, 0, true) == kFailed);   // broke off in the middle
+  assert(linkAnswer(-1, 62, false) == LinkAnswer::None);   // its certificate was refused
+  assert(linkAnswer(0, 0, false) == LinkAnswer::None);     // not sent
+}
+
+// The measured burst of 28 December, 10:07 to 10:17: 6 of 44 checks went
+// unanswered, hardly two in a row, other servers did answer, and the Shelly
+// failed now and then. Times in seconds.
+void testBurst() {
+  LinkWatch link;
+  link.note(kHome, kGood, 0);
+  const uint32_t missed[] = {50, 240, 280, 550, 580, 620};
+  const uint32_t homeFailed[] = {260, 440, 560, 610};
+  for (uint32_t at = 10; at <= 700; at += 10) {
+    bool lost = false, home = true;
+    for (uint32_t t : missed) lost |= t == at;
+    for (uint32_t t : homeFailed) home &= t != at;
+    link.note(kAlert, lost ? kFailed : kGood, at * 1000);
+    link.note(kNet, kGood, at * 1000 + 1);
+    link.note(kHome, home ? kGood : kFailed, at * 1000 + 2);
+    assert(at >= 50 || link.state(at * 1000) == LinkState::Healthy);
+    if (at == 250) assert(link.state(250000) == LinkState::Suspect);
+    if (at == 260) assert(link.state(260000) == LinkState::Degraded);
+  }
+  assert(link.times() == 1 && link.degraded() == 1 && link.longestMs() == 580000);
+  assert(statusOf(link, 700, 700000) ==
+         ",\"miniLink\":{\"state\":\"degraded\",\"times\":1,\"degraded\":1,"
+         "\"longestMs\":580000,\"last\":{\"at\":50,\"ms\":580000,\"checks\":6,"
+         "\"internet\":0,\"home\":4}}");
+  assert(link.state(919999) == LinkState::Degraded);
+  assert(link.state(920000) == LinkState::Healthy);   // 5 minutes after the last one
+  assert(link.last().ms == 580000);
+}
+
+// Nothing is answered for 10 minutes. The home network works (no Internet),
+// or the Shelly has no power (the alert server is down). Never Degraded.
+void testOtherReasons() {
+  LinkWatch wan;
+  LinkWatch server;
+  assert(statusOf(wan, 0, 0).empty());
+  for (uint32_t now = 1000; now < 600000; now += 10000) {
+    wan.note(kAlert, kFailed, now);
+    wan.note(kNet, kFailed, now + 1000);
+    wan.note(kHome, kGood, now + 2000);
+    server.note(kHome, kFailed, now);
+    server.note(kAlert, kFailed, now + 1000);
+    server.note(kNet, kGood, now + 2000);
+  }
+  assert(wan.state(600000) == LinkState::Suspect && wan.degraded() == 0);
+  assert(server.state(600000) == LinkState::Suspect && server.degraded() == 0);
+  assert(wan.times() == 1 && wan.last().checks == 60 && wan.last().internet == 60);
+  // No answer yet: no length.
+  assert(statusOf(wan, 600, 600000).find("\"at\":1,\"checks\":60") != std::string::npos);
+}
+
+// Single lost checks far apart are bad times of their own. Requests that say
+// nothing change nothing. A new alert place ends a bad time without a length.
+void testSingleLosses() {
+  LinkWatch link;
+  link.note(kHome, kGood, 0);
+  for (uint32_t start = 1000; start < 5000000; start += 1000000) {
+    link.note(kAlert, kFailed, start);
+    link.note(kAlert, LinkAnswer::None, start + 3000);
+    link.note(kHome, kFailed, start + 4000);
+    link.note(kHome, kGood, start + 4500);
+    link.note(kAlert, kGood, start + 5000);
+    assert(link.state(start + 5000) == LinkState::Suspect && link.last().home == 1);
+    link.note(kAlert, kGood, start + 400000);
+    assert(link.state(start + 400000) == LinkState::Healthy);
+  }
+  assert(link.times() == 5 && link.degraded() == 0 && link.longestMs() == 5000);
+  link.note(kAlert, kFailed, 6000000);
+  link.forget();
+  link.note(kAlert, kGood, 6500000);
+  assert(link.times() == 6 && link.longestMs() == 5000 && link.last().ms == 0);
+}
+
+// No alert check runs for a while, for example without memory: what the
+// Shelly does more than 5 minutes after the last unanswered check does not
+// belong to that bad time. The length waits for the next answer.
+void testQuietTimeWithoutChecks() {
+  LinkWatch link;
+  link.note(kAlert, kFailed, 1000);
+  link.note(kAlert, kGood, 11000);
+  assert(link.last().ms == 10000);
+  link.note(kAlert, kFailed, 21000);
+  assert(link.last().ms == 0 && link.longestMs() == 10000);
+  link.note(kAlert, kGood, 31000);
+  assert(link.last().ms == 30000 && link.longestMs() == 30000);
+  link.note(kHome, kGood, 310000);
+  link.note(kHome, kFailed, 331000);
+  assert(link.state(331000) == LinkState::Healthy);
+  assert(link.degraded() == 0 && link.last().home == 0);
+  link.note(kAlert, kFailed, 340000);
+  assert(link.times() == 2 && link.last().checks == 1);
+}
+
+// millis() starts again from 0 in the middle of a bad time.
+void testWrap() {
+  LinkWatch link;
+  link.note(kAlert, kFailed, 0xffffffffu - 999);
+  link.note(kAlert, kGood, 4000);
+  assert(link.last().ms == 5000 && link.longestMs() == 5000);
+  assert(statusOf(link, 4294973, 6000).find("\"at\":4294966,\"ms\":5000") != std::string::npos);
+  link.note(kAlert, kFailed, 100000);
+  assert(link.times() == 1 && link.last().checks == 2);
+}
+}  // namespace
+
+int main() {
+  testAnswers();
+  testBurst();
+  testOtherReasons();
+  testSingleLosses();
+  testQuietTimeWithoutChecks();
+  testWrap();
+  std::puts("link watch: ok");
+}

@@ -82,6 +82,16 @@
   older main file did not store them. The notes "Not on NM-TV-154" further
   down describe version 0.6.1.
 
+- **Alerts of a region or district from siren.pp.ua, with NEPTUN as the second
+  source.** The panel asks siren.pp.ua first. After a failed check it asks
+  NEPTUN about 5 seconds later, and returns after 5 minutes. When neither
+  answers, the alert is shown as old, never as ended. The settings do not
+  change. The city of Kyiv still uses Kyiv Digital, the kinds of targets still
+  come from NEPTUN, and so do the alerts of a chosen district of Crimea and of
+  four districts of Luhansk region ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)). Checked on
+  the SmallTV Ultra, with two server faults made on purpose; the start and the
+  end of a real alert have not been seen with it yet.
+
 **Fixes and smaller changes**
 
 - **A backup source for the outage schedule.** When SvitloPulse does
@@ -96,10 +106,23 @@
   C library that the panel does not need no longer take memory for good. The
   new functions use some of this room; the rest helps the alert checks while
   the settings page is under heavy use. On the ESP8266, the alert check itself
-  now needs 512 fewer free bytes after loading its certificates than any other
-  request. In one Ultra run per build, counting 10 minutes of load and
-  3 minutes of recovery, the panel missed 5 of 73 alert checks before the
-  change and 0 of 69 after it.
+  now needs 512 fewer free bytes after loading its certificates than another
+  request with the short certificate list and an equal receive buffer. In an
+  earlier test build (#427; one Ultra run per build, 10 minutes of load and
+  3 minutes of recovery) the panel missed 0 of 69 alert checks, before it
+  5 of 73.
+- **SmallTV Ultra: fewer waiting connections to the settings page** (issue
+  307). One waits for its turn, before it was five: four unfinished requests
+  took so much memory that no alert check could start. When a check that is
+  due still has too little memory, the panel closes unfinished requests
+  first. In normal use the page opens and saves as before (checked on the
+  SmallTV Ultra). A check can still be put off for lack of memory.
+- **SmallTV Ultra: fewer broken firmware uploads on a weak Wi-Fi** (issue
+  330). When the first packets of an upload got lost, the panel closed the
+  connection after 5 seconds without an answer, or almost at once when
+  another client waited. It now waits up to 15 seconds and serves the others
+  meanwhile. Checked on the SmallTV Ultra with uploads that started 6 seconds
+  late: before 10 of 10 broke off, now 0 of 10.
 - **MQTT is back sooner when the memory was short more than once** (issue
   423). The panel closes the MQTT connection when an alert check lacks
   memory. After the second time within half an hour it always stayed away
@@ -142,6 +165,16 @@
   panel had already closed could hold up to about 1 KB of memory for more
   than half an hour. Now it is usually freed after 10 seconds without
   progress. Open connections are not touched. Checked on the SmallTV Ultra.
+- **Wi-Fi: a slow router gets time to answer** (issues 42 and 436). After a
+  drop the panel started a new join every 10 seconds, also when the router
+  had accepted it and only the address was still missing. It now waits up to
+  30 seconds for the address, and the pauses between joins grow from 10 to
+  30 seconds. The next saved network still gets its turn. A normal join on
+  the SmallTV Ultra is as fast as before; a slow router was not at hand.
+- **The panel counts times without an answer although Wi-Fi is connected**
+  (issue 436). `miniLink` in `/api/status` tells how often the alert checks
+  got no answer, for how long, and whether the home network failed too. It
+  only counts and does not act on it ([docs/LOCAL_API.md](docs/LOCAL_API.md)).
 - **Wi-Fi journal for slow joins** (issue 42). The SmallTV Ultra now
   keeps its last 31 Wi-Fi events in memory that survives a restart, but not a
   power cut. They cover the boot scan, each join try, the disconnect reasons,

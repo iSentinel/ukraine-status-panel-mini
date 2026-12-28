@@ -51,6 +51,11 @@ constexpr uint32_t kTlsShortTrustHeap = kTlsTrustMargin + 768;
 // same.
 constexpr uint32_t kTlsPollTrustMargin = kTlsTrustMargin - 512;
 constexpr uint32_t kTlsPollTrustHeap = kTlsPollTrustMargin + 640;
+// Which of the three a request sets aside. `shortList`: it loads the short
+// alert list. `alertPoll`: it is the alert check itself.
+constexpr uint32_t tlsTrustHeap(bool shortList, bool alertPoll) {
+  return !shortList ? kTlsTrustHeap : alertPoll ? kTlsPollTrustHeap : kTlsShortTrustHeap;
+}
 // What a download with an `rx`-byte receive buffer asks for before it
 // loads the trusted certificates (admitTls(), MiniClient.cpp): free memory
 // in all, and in one piece.
