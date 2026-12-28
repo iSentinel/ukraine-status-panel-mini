@@ -61,12 +61,17 @@ int main(){
   check(json,int(json.size()),true,2,false,0xfffffff0);
   check(json+std::string(2048-json.size(),' '),2048,true);
   check(R"({"voltage":401})",15,false);
-  // The last bytes come together with the end of the connection.
-  for(size_t at=0;at<json.size();++at)
-    for(int size:{int(json.size()),-1}){
-      Timing::ticks=0;
-      Client client{json};
-      client.closeAt=at;
-      assert(parse(client,size,1500));
-    }
+  // The last bytes come together with the end of the connection, wherever
+  // that happens. Spaces after the JSON are fine then too, other text is not.
+  const std::string tails[]={""," \r\n","junk"," junk"};
+  for(const std::string& tail:tails){
+    const std::string body=json+tail;
+    for(size_t at=0;at<body.size();++at)
+      for(int size:{int(body.size()),-1}){
+        Timing::ticks=0;
+        Client client{body};
+        client.closeAt=at;
+        assert(parse(client,size,1500)==(tail.find("junk")==std::string::npos));
+      }
+  }
 }
