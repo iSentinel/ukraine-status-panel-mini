@@ -89,6 +89,29 @@ Read the status at a fixed interval and take the differences of the sums:
 passes per second and the share of each part show what keeps the loop busy.
 More than one reader shares the `MaxMs` values.
 
+The same build lists the last connections that ended without a proper
+answer (issue #330, `src/ConnectionEnds.h`): `connEndCount` counts them since
+boot, `connEnds` has the last four, the newest first, each with these numbers:
+
+| Field | Meaning |
+|---|---|
+| `port` | the port of the client: tells which of its connections it was; 0 when the connection was already lost when the panel took it |
+| `why` | 1 nothing sent within 5 s; 2 nothing sent within 30 ms while another client waited; 3 the client was gone before its request was complete; 4 the form of a firmware upload ended before its file started; 5 the connection ended in the middle of the firmware file; 6 refused with an answer (a client that is still sending may not get to see it); 7 the web server could not read the request |
+| `link` | the connection at that moment: 0 open (the panel closed it), 1 the client had closed its side, 2 lost (reset, or dropped by the network library) |
+| `code` | the status code of the refusal (`why` 6), else 0 |
+| `agoMs`, `openMs` | how long ago it ended, and how long after the panel took it |
+| `awayMs`, `download` | the longest time the panel did not look at its web page, counted from just before it took this connection, and the last download in that time (character code as in `loopSlowDownload`) |
+| `bytes` | bytes of the firmware file that had arrived |
+| `heap`, `block` | free memory and its largest piece |
+
+`tools/probe_upload.py` sends the start of a firmware file many times, which
+the panel refuses with 422 and does not install, and matches every broken
+upload with its entry by the port:
+
+```
+python3 tools/probe_upload.py --host PANEL --image firmware.bin --tries 100
+```
+
 Read status before and after a single controlled probe, compare the sequence
 numbers, and correlate a changed record with the HTTP result. Ordinary short
 status reads do not replace a slow-header record. An intervening qualifying
