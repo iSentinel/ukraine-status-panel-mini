@@ -1,11 +1,12 @@
 #pragma once
 // Which server the panel asks for the alerts of a chosen region.
 //
-// siren.pp.ua is asked first. When it does not answer, or its answer cannot
-// be used, the next check goes to NEPTUN, and siren.pp.ua gets another try
-// five minutes later, or sooner when NEPTUN fails as well. A failed check is
-// never taken as an all-clear: only the rules of MiniRegionalState.h end an
-// alert, whichever server the lists came from.
+// NEPTUN is asked first. When it does not answer, or its answer cannot be
+// used, the next check goes to siren.pp.ua, and NEPTUN gets another try two
+// minutes later, or sooner when siren.pp.ua fails as well. The author of
+// siren.pp.ua asks for as few requests as possible, so it only stands in.
+// A failed check is never taken as an all-clear: only the rules of
+// MiniRegionalState.h end an alert, whichever server the lists came from.
 //
 // Only plain C++ here: tests/test_alert_source.cpp.
 #include <stdint.h>
@@ -24,7 +25,7 @@ struct AlertCheckEnd {
 
 class AlertSource {
  public:
-  static constexpr uint32_t kSirenRetryMs=300000;   // on NEPTUN before siren.pp.ua is tried
+  static constexpr uint32_t kReturnMs=120000;       // on siren.pp.ua before NEPTUN is tried
   static constexpr uint32_t kRestMs=120000;         // no check after an answer 403 or 429
   static constexpr uint32_t kSoonMs=5000;           // the pause before the other server
   static constexpr uint8_t kMemorySkips=2;          // checks without memory before the change
@@ -34,7 +35,7 @@ class AlertSource {
    *  our places. */
   void reset(bool sirenKnowsPlace) {
     sirenKnows_=sirenKnowsPlace;
-    server_=sirenKnows_?AlertServer::Siren:AlertServer::Neptun;
+    server_=AlertServer::Neptun;
     failing_=false;
     skips_=0;
   }
@@ -51,8 +52,8 @@ class AlertSource {
 
   /** The server for a check that starts now. Only after ready(). */
   AlertServer choose(uint32_t now) {
-    const bool sirenAgain=server_==AlertServer::Neptun&&uint32_t(now-since_)>=kSirenRetryMs;
-    if((sirenAgain||!usable(server_))&&usable(other()))server_=other();
+    const bool neptunAgain=server_==AlertServer::Siren&&uint32_t(now-since_)>=kReturnMs;
+    if((neptunAgain||!usable(server_))&&usable(other()))server_=other();
     return server_;
   }
 
@@ -104,7 +105,7 @@ class AlertSource {
   bool usable(AlertServer server) {
     return !restOf(server).on&&(server!=AlertServer::Siren||sirenKnows_);
   }
-  AlertServer server_=AlertServer::Siren;
+  AlertServer server_=AlertServer::Neptun;
   bool sirenKnows_=true;
   bool failing_=false;    // the last check failed
   uint8_t skips_=0;       // checks in a row without memory

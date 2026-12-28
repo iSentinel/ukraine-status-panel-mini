@@ -40,7 +40,7 @@ drawn in its true size, so it is very small.
 The levels come from a list with the alerts of all regions.
 
 - **The panel watches a region and alerts are on:** the map takes all levels
-  from the answer of the usual alert check: siren.pp.ua, or NEPTUN when that
+  from the answer of the usual alert check: NEPTUN, or siren.pp.ua when that
   does not answer ([ALERT_SOURCES.md](ALERT_SOURCES.md)). There is no extra
   request.
 - **The panel watches Kyiv, or alerts are off:** the map asks

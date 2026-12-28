@@ -1,6 +1,6 @@
 #pragma once
-// Reads the alert list of siren.pp.ua, the first source of the alerts of a
-// chosen region (docs/ALERT_SOURCES.md). NEPTUN, the second one, is read by
+// Reads the alert list of siren.pp.ua, the second source of the alerts of a
+// chosen region (docs/ALERT_SOURCES.md). NEPTUN, the first one, is read by
 // RegionalParser (MiniRegionalEvidence.h).
 //
 // The list has one record for each place with an alert: a region ("State"),
@@ -8,7 +8,7 @@
 // Only air alerts ("AIR") count here, as in the list of NEPTUN.
 //
 // Fails closed: a list that is cut off, empty or not in the expected form
-// gives nothing, and the panel then asks NEPTUN. No network code here, so
+// gives nothing, and the panel then asks NEPTUN again. No network code here, so
 // tests/test_siren_alerts.cpp builds this file on a computer.
 #include <stdint.h>
 #include <string.h>

@@ -7,12 +7,20 @@ warning system: always check the official notifications too.
 | Place chosen in the settings | Alerts | When that service fails | Kinds of targets |
 | --- | --- | --- | --- |
 | Kyiv city | Kyiv Digital | no second service | Kyiv Digital |
-| Any other region or district | [siren.pp.ua](https://github.com/PaulAnnekov/uasiren) | [NEPTUN](https://neptun.in.ua/) | NEPTUN |
+| Any other region or district | [NEPTUN](https://neptun.in.ua/) | [siren.pp.ua](https://github.com/PaulAnnekov/uasiren) | NEPTUN |
 
 siren.pp.ua passes on the data of the official UkraineAlarm service. It does
 not know the districts of Crimea and four districts of Luhansk region
-(Alchevsk, Dovzhansk, Luhansk and Rovenky). When one of these is chosen, the
-panel always asks NEPTUN.
+(Alchevsk, Dovzhansk, Luhansk and Rovenky). When one of these is chosen,
+there is no second service.
+
+**Why siren.pp.ua only stands in.** One person runs it and pays for its
+traffic. The author allows the panel to use it and asks for as little data as
+possible ([the answer](https://github.com/PaulAnnekov/uasiren/issues/25)). The
+panel needs the whole list, because the short request for one region leaves
+out the alerts of its districts, and the one for a district leaves out its
+communities. So the panel asks siren.pp.ua only while NEPTUN fails. The list
+comes without compression: the ESP8266 has no room to unpack it.
 
 `miniAlertSource` in `/api/status`, and "Alert source" on the settings page,
 name the service that is in use now.
@@ -21,20 +29,21 @@ name the service that is in use now.
 
 - The panel asks once in 10 seconds, so 6 times a minute. siren.pp.ua allows
   50 requests a minute from one Internet address.
-- With each request the panel sends the mark (`ETag`) of the list it already
-  has. While nothing has changed in the whole country, the service answers
-  "not changed" (code 304) without the list. The list is about 10 to 14 KB
-  long, and longer when many districts have an alert.
-- At most 98,304 bytes are read, as they come, without keeping them. The time
-  limits are the same as for every alert check.
+- While siren.pp.ua is in use, the panel sends with each request the mark
+  (`ETag`) of the list it already has. While nothing has changed in the whole
+  country, the service answers "not changed" (code 304) without the list. The
+  list is about 10 to 22 KB long, and longer when many districts have an alert.
+- At most 65,535 bytes are read from NEPTUN and 98,304 from siren.pp.ua, as
+  they come, without keeping them. The time limits are the same as for every
+  alert check.
 
 ## When the first service fails
 
-- After a failed check the next one goes to NEPTUN, about 5 seconds later.
-  Failed means: no answer, an error code, a list that is damaged, cut off or
-  empty, a list with an unknown place or a damaged date, or a copy that the
+- After a failed check the next one goes to siren.pp.ua, about 5 seconds
+  later. Failed means: no answer, an error code, a list that is damaged, cut
+  off or empty, a list with an unknown place or a damaged date, or a copy that the
   service itself calls older than a minute.
-- siren.pp.ua is tried again after 5 minutes, or sooner when NEPTUN fails as
+- NEPTUN is tried again after 2 minutes, or sooner when siren.pp.ua fails as
   well. After the answer "too many requests" or "forbidden" a service gets no
   alert check for 2 minutes, also when the region is changed in the settings.
   When both services asked for this pause, no check starts until the first

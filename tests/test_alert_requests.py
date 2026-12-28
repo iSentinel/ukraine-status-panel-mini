@@ -16,7 +16,7 @@ Kyiv, the check of a region and the target list that:
 5. a request of the alert map that fails leaves the last good map and the
    owner's alert as they were (#341);
 6. energy saving does not change the pause before the next request;
-7. a region is asked from siren.pp.ua, and from NEPTUN after a failed
+7. a region is asked from NEPTUN, and from siren.pp.ua after a failed
    check; the answer "not changed" keeps what the list before it said;
 8. each check asks the web page for as much memory as it needs (#307).
 
