@@ -91,6 +91,13 @@
   Luhansk region have no second source
   ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)). The start and the end of a
   real alert have not been seen with siren.pp.ua yet.
+- **Ballistic missiles in Kyiv.** Kyiv Digital often names only "missile"
+  when the Air Force warns of ballistic missiles. During an alert in Kyiv the
+  panel now also reads the public report of alerts.in.ua about every 30
+  seconds, and the alert screen turns purple when it names ballistic missiles
+  over Kyiv. Only Kyiv Digital starts and ends an alert, as before
+  ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)). Checked by tests with real
+  reports on a computer, not yet on a real panel.
 
 **Fixes and smaller changes**
 

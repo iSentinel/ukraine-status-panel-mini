@@ -84,6 +84,8 @@
 ## 🚨 Тревоги
 
 - **Киев**: Киев Цифровой, с типом угрозы (ракеты, баллистика, БПЛА и др.).
+  Баллистику панель узнаёт ещё и из открытой сводки alerts.in.ua
+  ([подробнее, на английском](docs/ALERT_SOURCES.md)).
 - **Другие области**: NEPTUN, а если он не отвечает, siren.pp.ua
   ([подробнее, на английском](docs/ALERT_SOURCES.md)). Сборки без Shelly также показывают, что летит
   в области (например, «БПЛА» или «БАЛЛИСТИКА, РАКЕТЫ И БПЛА»), по списку
@@ -246,8 +248,8 @@
 
 ## 🌐 Источники данных
 
-Киев Цифровой, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren)
-и [NEPTUN](https://neptun.in.ua/) (тревоги), Open-Meteo
+Киев Цифровой, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren),
+[NEPTUN](https://neptun.in.ua/) и [alerts.in.ua](https://alerts.in.ua/) (тревоги), Open-Meteo
 (погода и, если включено, качество воздуха: данные прогноза службы
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (график

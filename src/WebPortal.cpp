@@ -855,6 +855,8 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
 #if USP_MINI_TARGETS
   // NEPTUN target list (regional alerts): last error, "" after a good read.
   memberReason(out, PSTR(",\"miniAlertTargetsError\":"), c.targetsError());
+  // The report of alerts.in.ua (alert in Kyiv): the same.
+  memberReason(out, PSTR(",\"miniAlertBallisticError\":"), c.ballistic().error());
 #endif
 #if USP_MINI_NEAREST
   // The nearest target NEPTUN tracks at a known point (MiniNearest.h), sent

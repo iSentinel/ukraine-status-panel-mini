@@ -6,7 +6,7 @@ warning system: always check the official notifications too.
 
 | Place chosen in the settings | Alerts | When that service fails | Kinds of targets |
 | --- | --- | --- | --- |
-| Kyiv city | Kyiv Digital | no second service | Kyiv Digital |
+| Kyiv city | Kyiv Digital | no second service | Kyiv Digital; ballistic missiles also from [alerts.in.ua](https://alerts.in.ua/) |
 | Any other region or district | [NEPTUN](https://neptun.in.ua/) | [siren.pp.ua](https://github.com/PaulAnnekov/uasiren) | NEPTUN |
 
 siren.pp.ua passes on the data of the official UkraineAlarm service. It does
@@ -24,6 +24,51 @@ comes without compression: the ESP8266 has no room to unpack it.
 
 `miniAlertSource` in `/api/status`, and "Alert source" on the settings page,
 name the service that is in use now.
+
+## Ballistic missiles in Kyiv
+
+Kyiv Digital often names only "missile" while the Air Force warns of
+ballistic missiles. So during an alert in Kyiv the panel also reads the public
+report of alerts.in.ua (`https://api.alerts.in.ua/v3/alerts/active.md`, no key
+is needed). It uses one thing from it: a line about ballistic missiles that
+names the city of Kyiv, in section 4, "Threat activity". The alert screen then
+turns purple and names ballistic missiles besides the causes of Kyiv Digital.
+
+- **The report never starts, ends or delays an alert.** Only Kyiv Digital does
+  that. A request starts only when it fits before the next alert check.
+- The panel asks about once in 30 seconds, a minute after a failed request and
+  two minutes after the answer "too many requests" or "forbidden". It stops
+  asking as soon as ballistic missiles are named, by either service. Without
+  an alert in Kyiv it never asks.
+- It names the time of the report it already has (`If-Modified-Since`); an
+  unchanged report comes back as an empty answer 304. It stops reading after
+  section 4.
+- A line counts when it is at most 10 minutes older than the alert. The lines
+  have a time without a date, so the time is counted around midnight. Kyiv
+  Digital gives the beginning of the alert.
+- **The mark stays until the alert ends.** A line that disappears from the
+  report is not an all-clear: old lines are left out after some time.
+- When the report does not come, is cut off or has another form, the screen
+  keeps the colour given by Kyiv Digital. `miniAlertBallisticError` in
+  `/api/status` says why.
+
+Known limits:
+
+- A red screen does not mean that there are no ballistic missiles. In the
+  alert of 28 December 2026, 19:40, only an unofficial channel wrote about
+  them, without naming Kyiv, and the panel would have stayed red.
+- The report is a text for people. Its form may change without notice.
+- alerts.in.ua allows its API 8 to 10 requests a minute from one Internet
+  address, 12 at most. All panels at one address share this. One panel makes
+  about two requests a minute, only during an alert.
+
+**The terms of alerts.in.ua**, read on 28 December 2026. The service calls the
+report open and safe to read without a key
+([llms.txt](https://alerts.in.ua/llms.txt)). The
+[rules of its API](https://devs.alerts.in.ua/) ask public services to go
+through a server of their own and make an exception for physical devices that
+cannot do that. They forbid use in critical infrastructure. No separate
+rules for the report were found, and the authors were not asked.
 
 ## The usual check
 

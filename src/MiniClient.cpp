@@ -215,6 +215,16 @@ constexpr uint32_t kTargetsWorstMs=7500;     // both, plus closing the link
 static_assert(kTargetsConnectMs+kTargetsHttpMs+500<=kTargetsWorstMs,
               "a request must end within the time kept free for it");
 constexpr uint32_t kTargetsMinBlock=12288;   // largest free block needed first
+// The report of alerts.in.ua, read during an alert in Kyiv
+// (MiniBallisticReport.h). It has the same place in the free time between two
+// alert checks as the target list. Its server has slower certificates (P-384),
+// so more of that time is kept for the connection.
+constexpr char kBallisticUrl[] USP_FLASH="https://api.alerts.in.ua/v3/alerts/active.md";
+constexpr uint32_t kBallisticConnectMs=4500;
+constexpr uint32_t kBallisticHttpMs=2500;
+constexpr uint32_t kBallisticMaxAgeSec=60;   // an older copy of the report is refused
+static_assert(kBallisticConnectMs+kBallisticHttpMs+500<=kTargetsWorstMs,
+              "a request must end within the time kept free for it");
 #endif  // USP_MINI_TARGETS
 #if USP_MINI_SHELLY
 // Shelly in the home network (plain HTTP, MiniShelly.h).
@@ -718,16 +728,14 @@ class CurrencySink final : public BodySink {
   std::unique_ptr<CurrencyScan>& scan_;
 };
 
-#if USP_MINI_POWER
 /**
- * Read a part of a file of the backup schedule source with `Scan`
- * (BackupNoteScan or BackupPlanScan). The download stops as soon as the
- * scan has all it needs.
+ * Read a text with `Scan`: a part of the backup schedule (BackupNoteScan or
+ * BackupPlanScan) or the report of alerts.in.ua (BallisticScan). The
+ * download stops as soon as the scan has all it needs.
  */
-template<class Scan> class BackupSink final : public BodySink {
+template<class Scan> class ScanSink final : public BodySink {
  public:
-  explicit BackupSink(Scan& scan)
-      : BodySink(PSTR("backup incomplete or invalid")),scan_(scan) {}
+  ScanSink(Scan& scan,const char* failure) : BodySink(failure),scan_(scan) {}
   size_t limit() const override { return Scan::kBytes; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     Blocks blocks(client,[]() { delay(1); });
@@ -744,7 +752,6 @@ template<class Scan> class BackupSink final : public BodySink {
  private:
   Scan& scan_;
 };
-#endif
 
 /**
  * Keep a small JSON body (at most kBodyMax bytes) in a buffer of its own
@@ -792,6 +799,9 @@ struct FetchRequest {
                                 // list the panel already has, "" for none. The
                                 // answer may then be 304, "not changed", without
                                 // a body. After 200 it is the mark of the new list.
+  bool dated=false;             // the mark is the time of the last change
+                                // ("Last-Modified") instead of an "ETag", in
+                                // kDateMarkSize characters
 };
 
 /** Where one HTTPS request reports its outcome (fetchBody()). */
@@ -884,13 +894,16 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
 
 class FetchHttp final : public HTTPClient {
  public:
-  bool prepareHeaders(const char* range,const char* tag) {
-    if(tag) { ageKey_="X-Snapshot-Age"; ageFraction_=true; }
+  bool prepareHeaders(const FetchRequest& rq) {
+    const char* const range=rq.range;
+    const char* const tag=rq.tag;
+    if(tag&&!rq.dated) { ageKey_="X-Snapshot-Age"; ageFraction_=true; }
+    markKey_=rq.dated?"Last-Modified":"ETag";
     // The last two are needed for a part of a file (partError()) and for a
     // list with a mark (FetchRequest::tag).
-    const char* keys[]={ageKey_,"Transfer-Encoding","Content-Encoding","Content-Range","ETag"};
+    const char* keys[]={ageKey_,"Transfer-Encoding","Content-Encoding","Content-Range",markKey_};
     collectHeaders(keys,range||tag?5:3);
-    if(tag&&tag[0])addHeader("If-None-Match",tag);
+    if(tag&&tag[0])addHeader(rq.dated?F("If-Modified-Since"):F("If-None-Match"),tag);
 #if defined(ARDUINO_ARCH_ESP8266)
     // One GET per client. Core 3.1.2 appends _headers verbatim and adds
     // the final blank line. Avoid temporary Strings for both fixed fields.
@@ -934,12 +947,13 @@ class FetchHttp final : public HTTPClient {
   String transfer() { return header("Transfer-Encoding"); }
   String encoding() { return header("Content-Encoding"); }
   String contentRange() { return header("Content-Range"); }
-  String etag() { return header("ETag"); }
+  String etag() { return header(markKey_); }
   void releaseFields() {}
 #endif
  private:
   const char* ageKey_="Age";   // the header with the age of the answer
   bool ageFraction_=false;     // that age may have a fraction: "12.7"
+  const char* markKey_="ETag"; // the header with the mark of the list
 };
 
 /**
@@ -982,7 +996,10 @@ bool checkHeaders(FetchHttp& http,const FetchRequest& rq,size_t limit,
      unsupportedTransfer||(chunked?expected>=0:expected<=0)){
     error=PSTR("unsupported body framing");return false;
   }
-  if(rq.tag)strlcpy(rq.tag,http.etag().length()<kListTagSize?http.etag().c_str():"",kListTagSize);
+  if(rq.tag) {
+    const size_t room=rq.dated?kDateMarkSize:kListTagSize;
+    strlcpy(rq.tag,http.etag().length()<room?http.etag().c_str():"",room);
+  }
   if(!rq.range)return true;
   error=partError(http,rq,expected);
   return textEmpty(error);
@@ -1011,7 +1028,7 @@ bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
   // begin() copies the host and URI. Free the source before GET starts TLS.
   if(rq.ownedUrl)rq.ownedUrl->reset();
   if(!ready){out.error=PSTR("HTTP begin");return false;}
-  if(!http.prepareHeaders(rq.range,rq.tag)){out.error=PSTR("HTTP headers");return false;}
+  if(!http.prepareHeaders(rq)){out.error=PSTR("HTTP headers");return false;}
   out.diag.status=http.GET();
   out.diag.handshakeMs=client.handshakeMs();
   out.diag.tls=client.lastTlsError();
@@ -1377,6 +1394,7 @@ void MiniClient::resetAlerts(const char* reason) {
   g_linkWatch.forget();
 #if USP_MINI_TARGETS
   forgetTargets();
+  ballistic_.forget();
 #endif
 }
 const LinkWatch& MiniClient::linkWatch() { return g_linkWatch; }
@@ -1385,7 +1403,12 @@ RegionalDisplay MiniClient::regionalDisplay() const {
 }
 uint8_t MiniClient::threats() const {
   if(!alertsEnabled_)return 0;
-  if(!regionalMode())return alerts_.threats();
+  if(!regionalMode()) {
+#if USP_MINI_TARGETS
+    if(ballistic_.found())return alerts_.threats()|Ballistic;
+#endif
+    return alerts_.threats();
+  }
 #if USP_MINI_TARGETS
   // Kinds of targets inside the region, while its alert is reported and
   // the target list is recent. 0: the cause is not known.
@@ -1721,7 +1744,7 @@ USP_STEP static bool fetchBackupPart(PowerBackup& b,BodySink& sink,const char* r
 /** First part: is the file up to date, and are there emergency outages? */
 USP_STEP static bool fetchBackupNote(PowerBackup& b) {
   BackupNoteScan scan;
-  BackupSink<BackupNoteScan> sink(scan);
+  ScanSink<BackupNoteScan> sink(scan,PSTR("backup incomplete or invalid"));
   b.version.forget();   // the parts after this one must be of its version
   if(!fetchBackupPart(b,sink,kBackupNoteRange))return false;
   if(!scan.good()){b.error=PSTR("backup file is not updated");return false;}
@@ -1741,7 +1764,7 @@ USP_STEP static bool fetchBackupPlan(PowerRuntime& p,bool tomorrow,bool& more) {
   // On the heap: the main stack is small.
   std::unique_ptr<BackupPlanScan> scan(new(std::nothrow) BackupPlanScan(p.group,now));
   if(!scan){b.error=PSTR("allocation");return false;}
-  BackupSink<BackupPlanScan> sink(*scan);
+  ScanSink<BackupPlanScan> sink(*scan,PSTR("backup incomplete or invalid"));
   if(!fetchBackupPart(b,sink,tomorrow?kBackupTomorrowRange:kBackupPlanRange))return false;
   if(tomorrow){
     if(p.snapshot.backup&&scan->tomorrow().count)p.snapshot.tomorrow=scan->tomorrow();
@@ -2463,6 +2486,38 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
   if(newUnplaced(found,unplaced_))unplacedSince_=targetsGood_;
   unplaced_=found;
 }
+// True when the report of alerts.in.ua should be read now: an alert in Kyiv
+// without a word of ballistic missiles so far. The request has to end before
+// the next alert check, and there has to be enough free memory.
+bool MiniClient::ballisticDue(uint32_t now) const {
+  if(!alertsEnabled_||regionalMode()||!ballistic_.due(now))return false;
+  if(alerts_.state(now)!=Alert::Active||(alerts_.threats()&Ballistic))return false;
+  return fitsBeforeAlert(now,kTargetsWorstMs)&&
+         platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
+}
+/** One request for the report of alerts.in.ua. A failed one changes nothing
+ *  of what the panel knows about the alert. */
+USP_STEP void MiniClient::serviceBallistic() {
+  BallisticScan scan(ballistic_.start());
+  ScanSink<BallisticScan> sink(scan,PSTR("report incomplete"));
+  FetchDiag diag;
+  const char* error="";
+  bool tooLarge=false;
+  // The certificates are those of the Kyiv alerts, but a failure here never
+  // changes which of them the alert check loads. The saved session is the one
+  // of the alert map: during an alert in Kyiv it is seldom needed there.
+  FetchRequest rq{kBallisticUrl,alertRoots(AlertServer::Kyiv),kTargetsRx,&neptunSession};
+  rq.handshakeMs=uint16_t{kBallisticConnectMs};
+  rq.httpMs=uint16_t{kBallisticHttpMs};
+  rq.maxAgeSec=uint32_t{kBallisticMaxAgeSec};
+  rq.tag=ballistic_.mark();
+  rq.dated=true;
+  if(!fetchBody(rq,sink,FetchReport{diag,error,tooLarge}))neptunSession.clear();
+  else if(diag.status!=HTTP_CODE_NOT_MODIFIED&&!scan.done())error=PSTR("report has another form");
+  networkDone_=millis();
+  networkTried_=true;
+  ballistic_.finish(scan.found(),diag.status,error,networkDone_);
+}
 #endif  // USP_MINI_TARGETS
 #if USP_MINI_ALERT_MAP
 // ---- Alert map (MiniAlertMap.h) --------------------------------------------
@@ -2653,6 +2708,9 @@ USP_STEP void MiniClient::serviceKyivAlert() {
     uint8_t threats=0;
     if (parseAlert(doc.as<JsonVariantConst>(),active,threats)) {
       alerts_.accept(active,millis(),threats);
+#if USP_MINI_TARGETS
+      ballistic_.follow(active,doc[USP_KEY("current")][USP_KEY("created_at")].as<const char*>());
+#endif
     } else alertError_=PSTR("invalid alert");
   }
   finishAlert(alertDiag_.status,tooLarge);
@@ -2933,6 +2991,7 @@ void MiniClient::service() {
   }
 #if USP_MINI_TARGETS
   if (targetsDue(now)) { loopdiag::mark('T'); serviceTargets(); return; }
+  if (ballisticDue(now)) { loopdiag::mark('B'); serviceBallistic(); return; }
 #endif
   // The weather waits when its download could make the alert check late.
   if (weatherEnabled_ && (!weatherTried_ || uint32_t(now-weatherAt_)>=weatherDelay_) &&

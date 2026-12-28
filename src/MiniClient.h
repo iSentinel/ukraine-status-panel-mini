@@ -14,6 +14,7 @@
 #include "MiniAlertMapStore.h"
 #include "MiniRegionalState.h"
 #include "MiniAlertSource.h"
+#include "MiniBallisticReport.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
 #include "MiniPowerPoll.h"
@@ -273,6 +274,8 @@ class MiniClient {
 #endif
 #if USP_MINI_TARGETS
   const char* targetsError() const { return targetsError_; }
+  /** The search for ballistic missiles during an alert in Kyiv. */
+  const BallisticWatch& ballistic() const { return ballistic_; }
 #endif
 #if USP_MINI_NEAREST
   /** The target closest to the weather place among those NEPTUN tracks at
@@ -424,6 +427,8 @@ class MiniClient {
   bool targetsDue(uint32_t now);
   void serviceTargets();
   void noteUnplaced(const RegionalTargets& found);
+  bool ballisticDue(uint32_t now) const;
+  void serviceBallistic();
 #endif
   bool targetsRecent() const;   // the last good target list is recent
   bool targetsUsable() const;
@@ -563,6 +568,7 @@ class MiniClient {
   bool targetsTried_ = false, targetsKnown_ = false;
   uint32_t targetsAt_ = 0, targetsGood_ = 0, targetsDelay_ = 0;
   const char* targetsError_ = "not checked";
+  BallisticWatch ballistic_;              // Kyiv: the report of alerts.in.ua
 #endif
 #if USP_MINI_NEAREST
   NearestTarget nearest_;                 // of the last good list, see nearestTarget()
