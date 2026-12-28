@@ -106,10 +106,12 @@ std::string usedTrust;   // the certificate list of the last request
 bool usedPoll = false;   // the last request may start with less memory
 waitingclients::Room askedRoom;   // what the last check asked the web page for
 void webPortalMakeRoom(const waitingclients::Room& need) { askedRoom = need; }
-bool largeBody = false;  // a person sends a file to the web page
-bool webPortalTakingLargeBody() { return largeBody; }
-unsigned rejoins = 0;    // how often the panel joined the network again
-void netRejoin() { ++rejoins; }
+bool pageBusy = false;   // the web page needs the connection now
+bool webPortalNeedsNetwork() { return pageBusy; }
+enum class Rejoin : uint8_t { NotNow, Refused, Accepted };   // as in Net.h
+Rejoin rejoin = Rejoin::Accepted;
+unsigned rejoins = 0;    // how often the panel was asked to join again
+Rejoin netRejoin() { ++rejoins; return rejoin; }
 uint16_t redRegion = 0;  // the list has this region in red (0: none)
 
 // As in the firmware, a request refused before it starts sets only the
@@ -246,7 +248,8 @@ void testAsksForItsRoom(uint16_t place) {
 }
 
 // After the second unanswered check of a bad time the panel joins the network
-// again, not at every next one, and not while a person sends a file (#436).
+// again, not at every next one, and not while the web page needs the
+// connection. When it was not the time for a join, the next check asks again (#436).
 void testJoinsAgainOnce() {
   MiniClient client;
   g_linkWatch = LinkWatch();
@@ -256,10 +259,17 @@ void testJoinsAgainOnce() {
     return rejoins;
   };
   assert(lost() == 0);
-  largeBody = true;
+  pageBusy = true;
   assert(lost() == 0);
-  largeBody = false;
-  assert(lost() == 1 && lost() == 1);
+  pageBusy = false;
+  rejoin = Rejoin::NotNow;
+  assert(lost() == 1 && !g_linkWatch.joins() && !g_linkWatch.refusedJoins());
+  rejoin = Rejoin::Refused;
+  assert(lost() == 2 && !g_linkWatch.joins() && g_linkWatch.refusedJoins() == 1);
+  rejoin = Rejoin::Accepted;
+  assert(lost() == 2);   // a check has to be answered first
+  g_linkWatch.note(LinkWay::Alert, LinkAnswer::Good, millis());
+  assert(lost() == 3 && g_linkWatch.joins() == 1);
   g_linkWatch = LinkWatch();
 }
 

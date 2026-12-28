@@ -25,3 +25,6 @@ void webPortalMakeRoom(const waitingclients::Room& need);
 // read the body (seen on an Ultra: 3 of 20 settings saves got 503). The
 // wait is short: a body has at most 3 s to arrive.
 bool webPortalTakingLargeBody();
+// True while the connection must stay: a large body is arriving, new firmware
+// is being written, or a restart is on its way.
+bool webPortalNeedsNetwork();

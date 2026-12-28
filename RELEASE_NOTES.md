@@ -175,8 +175,8 @@
   some minutes longer messages to the panel can be lost, and alert checks
   end without an answer. The SmallTV Ultra now joins the network again at
   the second check without an answer, which takes a few seconds, and at
-  most every 5 minutes when the trouble comes back. All boards count these times: `miniLink` in `/api/status`
-  ([docs/LOCAL_API.md](docs/LOCAL_API.md)).
+  most every 5 minutes when the trouble comes back. All boards count these
+  times: `miniLink` in `/api/status` ([docs/LOCAL_API.md](docs/LOCAL_API.md)).
 - **The end of an answer is no longer lost** (issue 445). When a server
   closed the connection right after its last bytes, the panel could miss
   them. The answer then counted as incomplete, for example an alert check,

@@ -14,7 +14,11 @@ void netBegin(const Settings& s, void (*onProgress)(const char*) = nullptr);
 void netLoop();           // pump DNS (AP) / mDNS (STA) / reconnect
 
 #if defined(ARDUINO_ARCH_ESP8266)
-void netRejoin();         // drop the connection and join the same network again
+// Drop the connection and join the same network again, for the alert checks.
+// NotNow: nothing was done. There is no connection, or the last join was less
+// than 5 minutes ago (DeadLinkRecovery.h).
+enum class Rejoin : uint8_t { NotNow, Refused, Accepted };
+Rejoin netRejoin();
 #endif
 
 NetMode  netMode();

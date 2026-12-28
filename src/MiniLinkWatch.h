@@ -6,8 +6,11 @@
 // succeed. This record counts bad times, so that /api/status can tell how
 // often they come and whether the home network was affected too.
 //
-// The SmallTV Ultra joins the network again in a bad time (takeJoin()): in
+// The SmallTV Ultra joins the network again in a bad time (wantsJoin()): in
 // the measured ones the loss ended with a new join, but could come back.
+// Only the alert checks decide this, because they are what the panel is for.
+// The panel cannot tell a bad connection from an alert server that is down,
+// so such a server costs one join, 2 seconds without Wi-Fi.
 //
 // Three ways are told apart: the alert server, every other server on the
 // Internet, and the Shelly in the home network. A request counts as
@@ -76,19 +79,21 @@ class LinkWatch {
     }
   }
 
-  /** True when the panel should join the network again now: the last alert
-   *  check had no answer and is at least the second one in this bad time.
-   *  Another join in it needs two more of them, kQuietMs since the last join
-   *  and an answered check in between: a server that is down costs one join. */
-  bool takeJoin(uint32_t now) {
-    if (state_ == LinkState::Healthy || bad_.ms || misses_ < kChecks) return false;
-    if (joined_ && (!answeredSince_ || now - joinAt_ < kQuietMs)) return false;
-    joined_ = true;
-    answeredSince_ = false;
-    joinAt_ = now;
+  /** True when the panel should join the network again: the last alert check
+   *  had no answer, and it is at least the second one in this bad time and
+   *  since the last join. After a join a check has to be answered first: a
+   *  server that is down costs one join. netRejoin() in Net.h keeps the
+   *  pause between two joins. */
+  bool wantsJoin(uint32_t now) const {
+    return state(now) != LinkState::Healthy && !bad_.ms && misses_ >= kChecks && answered_;
+  }
+
+  /** The panel tried to join again, and the Wi-Fi library said yes or no. */
+  void joined(bool accepted) {
+    uint16_t& count = accepted ? joins_ : refused_;
+    if (count < UINT16_MAX) ++count;
+    answered_ = false;
     misses_ = 0;
-    if (joins_ < UINT16_MAX) ++joins_;
-    return true;
   }
 
   /** The alert place changed or alerts were switched: the bad time ends. */
@@ -103,6 +108,7 @@ class LinkWatch {
   const BadTime& last() const { return bad_; }      // the last one or the one now
   uint32_t longestMs() const { return longest_; }
   uint16_t joins() const { return joins_; }         // new joins since the start
+  uint16_t refusedJoins() const { return refused_; }   // those the library refused
 
  private:
   static constexpr uint8_t kChecks = 2;   // unanswered checks before Degraded or a join
@@ -123,7 +129,7 @@ class LinkWatch {
       lastMiss_ = now;
       return;
     }
-    answeredSince_ = true;
+    answered_ = true;
     if (state_ != LinkState::Healthy && !bad_.ms) {
       bad_.ms = now - bad_.at;
       if (bad_.ms > longest_) longest_ = bad_.ms;
@@ -134,7 +140,6 @@ class LinkWatch {
     state_ = LinkState::Suspect;
     bad_ = BadTime{};
     bad_.at = now;
-    joined_ = false;
     misses_ = 0;
     if (times_ < UINT16_MAX) ++times_;
   }
@@ -149,14 +154,13 @@ class LinkWatch {
   BadTime bad_;
   uint32_t longest_ = 0;
   uint32_t lastMiss_ = 0;     // millis() of the last unanswered check
-  uint32_t joinAt_ = 0;       // millis() of the last join
   uint16_t times_ = 0;
   uint16_t degraded_ = 0;
   uint16_t joins_ = 0;
+  uint16_t refused_ = 0;
   LinkState state_ = LinkState::Healthy;
   uint8_t misses_ = 0;        // unanswered checks since the last join or the start
-  bool joined_ = false;       // this bad time had a join
-  bool answeredSince_ = false;   // a check was answered after that join
+  bool answered_ = true;      // a check was answered since the last join
   bool homeWorked_ = false;   // the Shelly answered the last time
 };
 

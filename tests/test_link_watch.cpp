@@ -17,8 +17,10 @@ static size_t hostStrlcpy(char* dst, const char* src, size_t cap) {
 #define strlcpy hostStrlcpy
 #include "StatusJson.h"
 #undef strlcpy
+#include "DeadLinkRecovery.h"
 #include "MiniLinkWatch.h"
 
+using uspmini::DeadLinkRecovery;
 using uspmini::linkAnswer;
 using uspmini::LinkAnswer;
 using uspmini::LinkState;
@@ -78,7 +80,7 @@ void testBurst() {
   assert(link.times() == 1 && link.degraded() == 1 && link.longestMs() == 580000);
   assert(statusOf(link, 700, 700000) ==
          ",\"miniLink\":{\"state\":\"degraded\",\"times\":1,\"degraded\":1,"
-         "\"joins\":0,\"longestMs\":580000,\"last\":{\"at\":50,\"ms\":580000,\"checks\":6,"
+         "\"joins\":0,\"joinsRefused\":0,\"longestMs\":580000,\"last\":{\"at\":50,\"ms\":580000,\"checks\":6,"
          "\"internet\":0,\"home\":4}}");
   assert(link.state(919999) == LinkState::Degraded);
   assert(link.state(920000) == LinkState::Healthy);   // 5 minutes after the last one
@@ -148,46 +150,86 @@ void testQuietTimeWithoutChecks() {
   assert(link.times() == 2 && link.last().checks == 1);
 }
 
+// A panel with the record and the recovery together, as Net.cpp uses them.
+// Its Wi-Fi library says `accept` to a new join.
+struct Panel {
+  LinkWatch link;
+  DeadLinkRecovery recovery;
+  bool accept = true;
+
+  // One alert check at `now`. True when the panel joined again after it.
+  bool check(LinkAnswer answer, uint32_t now) {
+    link.note(kAlert, answer, now);
+    if (!link.wantsJoin(now) || !recovery.mayRejoin(now)) return false;
+    recovery.joining(now);
+    link.joined(accept);
+    return true;
+  }
+  bool miss(uint32_t now) { return check(kFailed, now); }
+  void good(uint32_t now) { assert(!check(kGood, now)); }
+};
+
 // The first join comes at the second unanswered check, not after an answer.
 // A server that is down for an hour costs one join.
 void testOneJoin() {
-  LinkWatch link;
-  assert(!link.takeJoin(0));
-  link.note(kAlert, kFailed, 1000);
-  assert(!link.takeJoin(1000));
-  link.note(kAlert, kGood, 11000);
-  link.note(kAlert, kFailed, 21000);
-  link.note(kAlert, kGood, 31000);
-  assert(!link.takeJoin(31000));   // the connection works right now
-  link.note(kAlert, kFailed, 41000);
-  assert(link.takeJoin(41000) && !link.takeJoin(41000) && link.joins() == 1);
-  for (uint32_t now = 51000; now < 3600000; now += 10000) {
-    link.note(kAlert, kFailed, now);
-    assert(!link.takeJoin(now));
-  }
-  link.note(kAlert, kGood, 3600000);
-  link.note(kAlert, kFailed, 4000000);
-  assert(!link.takeJoin(4000000));   // a new bad time counts from its start
-  link.note(kAlert, kFailed, 4010000);
-  assert(link.takeJoin(4010000) && link.joins() == 2 && link.times() == 2);
+  Panel panel;
+  assert(!panel.miss(1000));
+  panel.good(11000);
+  assert(panel.miss(21000) && panel.link.joins() == 1);
+  for (uint32_t now = 31000; now < 3600000; now += 10000) assert(!panel.miss(now));
+  panel.good(3600000);
+  assert(!panel.miss(4000000));   // a new bad time counts from its start
+  assert(panel.miss(4010000) && panel.link.joins() == 2 && panel.link.times() == 2);
 }
 
 // The trouble comes back after a join that helped, as measured on 28
 // December: another join, but not within 5 minutes and not at the first
-// unanswered check. `start` is near the wrap of millis() in one run.
+// unanswered check.
 void testJoinWhenItComesBack(uint32_t start) {
-  LinkWatch link;
-  const auto miss = [&](uint32_t seconds) {
-    link.note(kAlert, kFailed, start + seconds * 1000);
-    return link.takeJoin(start + seconds * 1000);
-  };
+  Panel panel;
+  const auto miss = [&](uint32_t seconds) { return panel.miss(start + seconds * 1000); };
   assert(!miss(0) && miss(30));
-  link.note(kAlert, kGood, start + 40000);
+  panel.good(start + 40000);
   assert(!miss(200) && !miss(210) && !miss(329));   // too early
   assert(miss(330));                                // 5 minutes after the first
-  link.note(kAlert, kGood, start + 340000);
+  panel.good(start + 340000);
   assert(!miss(500) && miss(630));                  // needs two again
-  assert(link.joins() == 3 && link.times() == 1);
+  assert(panel.link.joins() == 3 && panel.link.times() == 1);
+}
+
+// Another alert place starts a new bad time, but not a new pause.
+void testPauseOutlivesTheBadTime(uint32_t start) {
+  Panel panel;
+  assert(!panel.miss(start) && panel.miss(start + 10000));
+  panel.link.forget();
+  panel.good(start + 15000);
+  assert(!panel.miss(start + 20000) && !panel.miss(start + 30000));
+  assert(panel.link.times() == 2 && panel.link.joins() == 1);
+  assert(!panel.miss(start + 309999) && panel.miss(start + 310000));
+}
+
+// The same pause follows a join by the recovery of a dead connection, and
+// none is asked for while that recovery runs.
+void testPauseAfterOtherJoins(uint32_t start) {
+  Panel panel;
+  assert(!panel.miss(start));
+  assert(panel.recovery.step(start + 5000, true, true) == uspmini::DeadLinkStep::Rejoin);
+  panel.recovery.joining(start + 5000);
+  panel.recovery.rejoined(true);
+  assert(!panel.miss(start + 10000) && panel.link.joins() == 0);
+  panel.recovery.online(start + 12000);
+  assert(!panel.miss(start + 20000) && !panel.miss(start + 311999));
+  assert(panel.miss(start + 312000));   // not lost, only later
+}
+
+// The Wi-Fi library refuses: counted apart, and the same pause.
+void testRefusedJoin() {
+  Panel panel;
+  panel.accept = false;
+  assert(!panel.miss(1000) && panel.miss(11000));
+  assert(panel.link.joins() == 0 && panel.link.refusedJoins() == 1);
+  panel.good(21000);
+  assert(!panel.miss(31000) && !panel.miss(41000));
 }
 
 // millis() starts again from 0 in the middle of a bad time.
@@ -209,8 +251,12 @@ int main() {
   testSingleLosses();
   testQuietTimeWithoutChecks();
   testOneJoin();
-  testJoinWhenItComesBack(0);
-  testJoinWhenItComesBack(UINT32_MAX - 100000);
+  for (uint32_t start : {0u, UINT32_MAX - 15000, UINT32_MAX - 100000}) {
+    testJoinWhenItComesBack(start);
+    testPauseOutlivesTheBadTime(start);
+    testPauseAfterOtherJoins(start);
+  }
+  testRefusedJoin();
   testWrap();
   std::puts("link watch: ok");
 }

@@ -93,7 +93,7 @@ static void onStaConnected(uint8_t channel) {
 
 static void onStaGotIp() {
 #if defined(ARDUINO_ARCH_ESP8266)
-  g_deadLink.online();
+  g_deadLink.online(millis());
 #endif
   if (!USP_WIFI_LOG) return;
   logEvent(wifilog::kGotIp, logChannel());
@@ -363,14 +363,16 @@ static void restartOnPurpose(RestartWhy why) {
 // Drop the connection and join the same network again. False when the Wi-Fi
 // library refuses.
 static bool joinAgain() {
+  g_deadLink.joining(millis());
   keepalive::connectionLost();
   const bool accepted = WiFi.reconnect();
   if (accepted) logEvent(wifilog::kJoin, uint8_t(g_curNet));
   return accepted;
 }
 
-void netRejoin() {
-  if (netConnected()) joinAgain();
+Rejoin netRejoin() {
+  if (!netConnected() || !g_deadLink.mayRejoin(millis())) return Rejoin::NotNow;
+  return joinAgain() ? Rejoin::Accepted : Rejoin::Refused;
 }
 
 // Wi-Fi still says "connected", but the router confirms nothing: drop the
