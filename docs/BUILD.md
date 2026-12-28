@@ -333,6 +333,7 @@ add `-I <its folder>`.
 All of them at once (the release job does the same before it publishes):
 
 ```
+pip install -r tests/requirements.txt
 python3 tools/run_host_tests.py --arduinojson <ArduinoJson folder> --images firmware/<version>
 ```
 
