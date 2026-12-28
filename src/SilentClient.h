@@ -11,7 +11,9 @@
 // wait, the silent one is put aside here after a short time (patience()) and
 // served later. One place only: a connection takes memory. A second silent
 // connection takes the place of the first, which is then closed (often one
-// that a browser opened in advance and never used).
+// that a browser opened in advance and never used). expired() is asked in
+// every round, whoever is served, so the wait also ends while other clients
+// keep the page busy.
 //
 // No Arduino types, so that tests/test_silent_client.cpp builds it on a
 // computer.
@@ -54,8 +56,21 @@ class Aside {
     used_ = false;
   }
 
+  // The connection that is aside: true when there is one, and itself.
+  bool used() const { return used_; }
+  Client& client() { return client_; }
+
   // True when the connection that is aside has something to read.
   bool hasData() { return used_ && client_.available() > 0; }
+
+  // True when the connection that is aside must be closed now: it is still
+  // silent, and its time is over or its client has left. One that has data
+  // is served, also when the panel was busy and sees the data only after
+  // kFirstByteMs: it cannot tell when they came.
+  bool expired(uint32_t now) {
+    if (!used_ || client_.available() > 0) return false;
+    return !client_.connected() || now - takenAt_ > kFirstByteMs;
+  }
 
   // Gives the connection back. False when none is aside.
   bool take(Client& client, uint32_t& takenAt) {

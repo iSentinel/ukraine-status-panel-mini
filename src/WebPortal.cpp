@@ -155,6 +155,7 @@ class PortalServer : public WebServerClass {
   bool answerRequest();
   void refuseRequest(portalbody::Verdict verdict);
   void dropClient();
+  void closeAside(connends::Why why);
   intake::Intake _request;
   silentclient::Aside<WiFiClient> _aside;   // sent nothing yet, served later
 #endif
@@ -185,6 +186,20 @@ static PortalDiag g_portalDiag;
 static uint32_t g_portalBodyBytes = 0;
 static connends::Log g_connectionEnds;
 
+// What is the same for every entry: the state of `client` and the memory.
+static connends::End endOf(WiFiClient& client, connends::Why why) {
+  connends::End end;
+  end.why = why;
+  // A connection that is gone has no port any more; one whose client has
+  // closed its side still has it, and the core reports it as CLOSED.
+  end.link = !client.remotePort()          ? connends::Link::Lost
+             : client.status() == CLOSED ? connends::Link::Closed
+                                         : connends::Link::Open;
+  end.heap = platformFreeHeap();
+  end.block = platformMaxFreeBlock();
+  return end;
+}
+
 void PortalServer::noteEnd(connends::Why why, uint16_t code) {
   // The web server says only that it could not read a request. For the
   // firmware upload it is worth knowing whether the file had started.
@@ -192,17 +207,9 @@ void PortalServer::noteEnd(connends::Why why, uint16_t code) {
     if (_currentUpload) why = connends::Why::FileCut;
     else if (_currentUri == F("/update")) why = connends::Why::FormStart;
   }
-  connends::End end;
-  end.why = why;
+  connends::End end = endOf(_currentClient, why);
   end.code = code;
-  // A connection that is gone has no port any more; one whose client has
-  // closed its side still has it, and the core reports it as CLOSED.
-  end.link = !_currentClient.remotePort()          ? connends::Link::Lost
-             : _currentClient.status() == CLOSED ? connends::Link::Closed
-                                                 : connends::Link::Open;
   if (_currentUpload) end.bytes = _currentUpload->totalSize + _currentUpload->currentSize;
-  end.heap = platformFreeHeap();
-  end.block = platformMaxFreeBlock();
   g_connectionEnds.note(millis(), end);
 }
 
@@ -2502,11 +2509,17 @@ bool PortalServer::takeNextClient() {
   WiFiClient client;
   uint32_t takenAt = millis();
   if (!_aside.hasData()) client = _server.accept();
-  if (!client && !_aside.take(client, takenAt)) return false;
-  if (!client) return false;   // closed by the client meanwhile
+  const bool back = !client && _aside.take(client, takenAt);
+  if (!client) return false;
 #if USP_MINI_PORTAL_DIAG
-  ++g_portalDiag.taken;
-  g_connectionEnds.take(millis(), client.remotePort());
+  if (back) {
+    g_connectionEnds.takeBack();
+  } else {
+    ++g_portalDiag.taken;
+    g_connectionEnds.take(takenAt, client.remotePort());
+  }
+#else
+  (void)back;
 #endif
   _currentClient = client;
   _currentStatus = HC_WAIT_READ;
@@ -2533,6 +2546,17 @@ void PortalServer::dropClient() {
   _currentClient = WiFiClient();
   _currentStatus = HC_NONE;
   _currentUpload.reset();
+}
+
+// Closes the connection that was put aside, if there is one, without an
+// answer: it has not asked for anything yet.
+void PortalServer::closeAside(connends::Why why) {
+#if USP_MINI_PORTAL_DIAG
+  if (_aside.used()) g_connectionEnds.noteAside(millis(), endOf(_aside.client(), why));
+#else
+  (void)why;
+#endif
+  _aside.close();
 }
 
 // A body this small may stay in memory while an alert check runs.
@@ -2564,7 +2588,7 @@ void PortalServer::makeRoom(const waitingclients::Room& need) {
     dropClient();
   }
   waitingclients::closeWaiting(_server, need, MAX_PENDING_CLIENTS_PER_PORT, roomNow);
-  if (!roomNow().covers(need)) _aside.close();
+  if (!roomNow().covers(need)) closeAside(connends::Why::MadeWay);
 }
 
 // Lets the core read the request, which is complete, and answer it, as
@@ -2643,7 +2667,11 @@ bool PortalServer::readRound() {
                                          _server.hasMaxPendingClients())) {
       return true;
     }
+    closeAside(connends::Why::MadeWay);   // one place only
     _aside.put(_currentClient, _statusChange);
+#if USP_MINI_PORTAL_DIAG
+    g_connectionEnds.putAside();
+#endif
     return false;
   }
   _request.release();
@@ -2666,6 +2694,10 @@ void PortalServer::serve() {
 #if USP_MINI_PORTAL_DIAG
   g_connectionEnds.look(millis(), loopdiag::totals().download);
 #endif
+  if (_aside.expired(millis())) {
+    closeAside(_aside.client().connected() ? connends::Why::NothingSent
+                                           : connends::Why::ClientLeft);
+  }
   if (_currentStatus == HC_NONE && !takeNextClient()) return;
   const bool keep = _currentStatus == HC_WAIT_READ ? readRound() : closeRound();
   if (!keep) dropClient();

@@ -17,6 +17,7 @@ struct Client {
   Client() = default;
   explicit Client(int ready) : bytes(std::make_shared<int>(ready)) {}
   int available() { return bytes ? *bytes : 0; }
+  bool connected() { return bool(bytes); }
 };
 
 // The repeats of a lost first packet all fall into the wait, and a client
