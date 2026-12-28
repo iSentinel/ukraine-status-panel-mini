@@ -96,10 +96,10 @@ boot, `connEnds` has the last four, the newest first, each with these numbers:
 | Field | Meaning |
 |---|---|
 | `port` | the port of the client: tells which of its connections it was; 0 when the connection was already lost when the panel took it |
-| `why` | 1 nothing sent within 5 s; 2 nothing sent within 30 ms while another client waited; 3 the client was gone before its request was complete; 4 the form of a firmware upload ended before its file started; 5 the connection ended in the middle of the firmware file; 6 refused with an answer (a client that is still sending may not get to see it); 7 the web server could not read the request |
+| `why` | 1 nothing sent within 15 s; 2 it had sent nothing and was set aside, and another silent client or an alert check needed the room (`src/SilentClient.h`); 3 the client was gone before its request was complete; 4 the form of a firmware upload ended before its file started; 5 the connection ended in the middle of the firmware file; 6 refused with an answer (a client that is still sending may not get to see it); 7 the web server could not read the request |
 | `link` | the connection at that moment: 0 open (the panel closed it), 1 the client had closed its side, 2 lost (reset, or dropped by the network library) |
 | `code` | the status code of the refusal (`why` 6), else 0 |
-| `agoMs`, `openMs` | how long ago it ended, and how long after the panel took it |
+| `agoMs`, `openMs` | how long ago it ended, and how long after the panel first took it |
 | `awayMs`, `download` | the longest time the panel did not look at its web page, counted from just before it took this connection, and the last download in that time (character code as in `loopSlowDownload`) |
 | `bytes` | bytes of the firmware file that had arrived |
 | `heap`, `block` | free memory and its largest piece |

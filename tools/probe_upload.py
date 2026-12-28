@@ -71,7 +71,7 @@ STATUS_FIELDS = ("build", "uptime", "heap", "maxblk", "rssi", "miniAlertLateMaxM
 # (its clock is not exactly as fast as the one of this computer).
 START_SLACK = 2
 # The numbers of src/ConnectionEnds.h in words.
-REASONS = {1: "nothing sent in time", 2: "made way for another client",
+REASONS = {1: "nothing sent in time", 2: "made way while it was silent",
            3: "client gone before the request was complete",
            4: "form ended before the file", 5: "gone in the middle of the file",
            6: "refused with an answer", 7: "request could not be read"}

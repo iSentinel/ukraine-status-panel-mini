@@ -48,7 +48,7 @@ void testLongerPauseLater() {
   log.take(100, 1);
   log.look(110, '-');
   log.look(900, 'T');
-  log.note(900, because(Why::MadeWay));
+  log.note(900, because(Why::ClientLeft));
   assert(log.newest(0).awayMs == 790 && log.newest(0).download == 'T');
 }
 
@@ -70,6 +70,39 @@ void testOneEntryForOneConnection() {
   assert(log.count() == 2 && log.newest(0).port == 8);
   assert(log.newest(0).awayMs == 20 && log.newest(0).download == '-');
   assert(log.newest(1).port == 7);
+}
+
+// A connection that was put aside keeps its own story, whether it comes back
+// or ends there.
+void testAside() {
+  Log log;
+  log.look(100, '-');
+  log.take(100, 7);
+  log.putAside();
+  log.drop();
+  log.look(110, '-');
+  log.take(110, 8);
+  log.look(2110, 'A');                      // counts for both
+  log.note(2111, because(Why::Refused));
+  assert(log.newest(0).port == 8 && log.newest(0).awayMs == 2000);
+  log.drop();
+  log.look(2120, '-');
+  log.takeBack();
+  log.note(2130, because(Why::NothingSent));
+  assert(log.newest(0).port == 7 && log.newest(0).openMs == 2030);
+  assert(log.newest(0).awayMs == 2000 && log.newest(0).download == 'A');
+  log.noteAside(2131, because(Why::MadeWay));   // nothing is aside any more
+  assert(log.count() == 2);
+  log.drop();
+  log.take(3000, 9);
+  log.putAside();
+  log.drop();
+  log.take(4000, 10);
+  log.swapAside();
+  log.noteAside(18001, because(Why::NothingSent));
+  assert(log.count() == 3 && log.newest(0).port == 10 && log.newest(0).openMs == 14001);
+  log.note(18002, because(Why::Refused));
+  assert(log.newest(0).port == 9 && log.newest(0).openMs == 15002);
 }
 
 // Only the last ones are kept; the count goes on.
@@ -103,6 +136,7 @@ int main() {
   testEntry();
   testLongerPauseLater();
   testOneEntryForOneConnection();
+  testAside();
   testOldOnesGo();
   testClockWraps();
   std::puts("test_connection_ends: OK");

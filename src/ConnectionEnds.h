@@ -21,8 +21,10 @@ namespace connends {
 // Why the panel let go of a connection.
 enum class Why : uint8_t {
   None = 0,
-  NothingSent = 1,    // no byte of a request came in time (5 s)
-  MadeWay = 2,        // no byte came within 30 ms and another client waited
+  NothingSent = 1,    // no byte of a request came in time (15 s)
+  MadeWay = 2,        // it had sent nothing and was aside (SilentClient.h):
+                      // another silent client or an alert check needed the
+                      // room
   ClientLeft = 3,     // it was gone before its request was complete
   FormStart = 4,      // the form ended before its file started
   FileCut = 5,        // it was gone in the middle of the firmware file
@@ -41,7 +43,7 @@ enum class Link : uint8_t {
 // One connection that ended badly.
 struct End {
   uint32_t atMs = 0;     // when it ended (millis())
-  uint32_t openMs = 0;   // how long the panel had been busy with it
+  uint32_t openMs = 0;   // how long ago the panel had first taken it
   uint32_t awayMs = 0;   // the longest pause between two looks at it, with
                          // the pause just before the panel took it
   uint32_t bytes = 0;    // bytes of the firmware file that had arrived
@@ -54,7 +56,7 @@ struct End {
   char download = '-';   // what ran in that pause (LoopDiag.h)
 };
 
-// What is known about the connection in hand, and the last bad ends.
+// What is known about the connections the panel holds, and the last bad ends.
 class Log {
  public:
   static constexpr uint8_t kKept = 4;
@@ -64,38 +66,49 @@ class Log {
   void look(uint32_t now, char download) {
     const uint32_t away = now - lastLook_;
     lastLook_ = now;
-    if (inHand_ && away <= current_.awayMs) return;
-    current_.awayMs = away;
-    current_.download = download;
+    notePause(hand_, away, download);
+    if (aside_.held) notePause(aside_, away, download);
   }
 
   // The panel takes the next connection, from port `port` of the client.
   void take(uint32_t now, uint16_t port) {
-    inHand_ = true;
-    current_.port = port;
-    takenAt_ = now;
+    hand_.held = true;
+    hand_.port = port;
+    hand_.takenAt = now;
   }
 
-  // The panel is done with the connection, whichever way it ended.
-  void drop() {
-    inHand_ = false;
-    current_ = End();
+  // The connection in hand is put aside (SilentClient.h). drop() follows.
+  void putAside() { aside_ = hand_; }
+
+  // The panel takes the connection that is aside in hand again.
+  void takeBack() {
+    hand_ = aside_;
+    aside_ = Held();
   }
 
-  // The connection ended badly. Only the first reason of a connection
-  // counts: the ones after it are its consequences. `at` carries what the
-  // caller knows: why, link, code, bytes, heap and block.
+  // The connection in hand and the one aside change places.
+  void swapAside() {
+    const Held hand = hand_;
+    hand_ = aside_;
+    aside_ = hand;
+  }
+
+  // The panel is done with the connection in hand, whichever way it ended.
+  void drop() { hand_ = Held(); }
+
+  // The connection in hand ended badly. Only its first reason counts: the
+  // ones after it are its consequences. `at` carries what the caller knows:
+  // why, link, code, bytes, heap and block.
   void note(uint32_t now, const End& at) {
-    if (!inHand_ || current_.why != Why::None) return;
-    const End known = current_;
-    current_ = at;
-    current_.port = known.port;
-    current_.awayMs = known.awayMs;
-    current_.download = known.download;
-    current_.atMs = now;
-    current_.openMs = now - takenAt_;
-    kept_[count_ % kKept] = current_;
-    ++count_;
+    if (!hand_.held || hand_.noted) return;
+    hand_.noted = true;
+    keep(now, at, hand_);
+  }
+
+  // The same for the connection that is aside; it is closed with this.
+  void noteAside(uint32_t now, const End& at) {
+    if (aside_.held) keep(now, at, aside_);
+    aside_ = Held();
   }
 
   // Bad ends since the panel started.
@@ -106,12 +119,39 @@ class Log {
   const End& newest(uint8_t back) const { return kept_[(count_ - 1 - back) % kKept]; }
 
  private:
+  // A connection the panel holds.
+  struct Held {
+    uint32_t takenAt = 0;
+    uint32_t awayMs = 0;
+    uint16_t port = 0;
+    char download = '-';
+    bool held = false;
+    bool noted = false;
+  };
+
+  static void notePause(Held& one, uint32_t away, char download) {
+    if (one.held && away <= one.awayMs) return;
+    one.awayMs = away;
+    one.download = download;
+  }
+
+  // Adds an entry: what the caller knows and what is known about `one`.
+  void keep(uint32_t now, const End& at, const Held& one) {
+    End& end = kept_[count_ % kKept];
+    end = at;
+    end.port = one.port;
+    end.awayMs = one.awayMs;
+    end.download = one.download;
+    end.atMs = now;
+    end.openMs = now - one.takenAt;
+    ++count_;
+  }
+
   End kept_[kKept];
-  End current_;             // the connection in hand
+  Held hand_;
+  Held aside_;
   uint32_t count_ = 0;
-  uint32_t takenAt_ = 0;
   uint32_t lastLook_ = 0;
-  bool inHand_ = false;
 };
 
 }  // namespace connends

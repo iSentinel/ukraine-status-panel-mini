@@ -117,6 +117,12 @@
   due still has too little memory, the panel closes unfinished requests
   first. In normal use the page opens and saves as before (checked on the
   SmallTV Ultra). A check can still be put off for lack of memory.
+- **SmallTV Ultra: fewer broken firmware uploads on a weak Wi-Fi** (issue
+  330). When the first packets of an upload got lost, the panel closed the
+  connection after 5 seconds without an answer, or almost at once when
+  another client waited. It now waits up to 15 seconds and serves the others
+  meanwhile. Checked on the SmallTV Ultra with uploads that started 6 seconds
+  late: before 10 of 10 broke off, now 0 of 10.
 - **MQTT is back sooner when the memory was short more than once** (issue
   423). The panel closes the MQTT connection when an alert check lacks
   memory. After the second time within half an hour it always stayed away
