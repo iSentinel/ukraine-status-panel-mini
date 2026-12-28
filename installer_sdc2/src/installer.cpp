@@ -55,6 +55,7 @@
 
 
 #define RELAY_TABLE 0x8000u
+#include "download_start.h"
 #include "last_step.h"
 #include "start_check.h"
 #include "wifi_form.h"
@@ -76,6 +77,10 @@ constexpr char kUrlOverride[] = USP_INSTALLER_URL;  // test builds only
 #else
 constexpr char kUrlOverride[] = "";
 #endif
+
+static_assert(sizeof(esp_image_header_t) == kHeadBytes && ESP_IMAGE_HEADER_MAGIC == kMagic &&
+                  ESP_CHIP_ID_ESP32C2 == kChipC2,
+              "download_start.h must fit ESP-IDF");
 
 constexpr uint32_t kNewSlot1 = 0x190000;   // the new layout's app1 = the factory storage area
 constexpr uint32_t kSlotBytes = 0x180000;  // 1.5 MB
@@ -326,14 +331,6 @@ bool sha256Of(const esp_partition_t *partition, uint32_t offset, uint32_t length
   return ok;
 }
 
-// True when a file with this start is a program for the ESP32-C2.
-bool forThisChip(const uint8_t *data, int length) {
-  esp_image_header_t header;
-  if (length < int(sizeof(header))) return false;
-  memcpy(&header, data, sizeof(header));
-  return header.magic == ESP_IMAGE_HEADER_MAGIC && header.chip_id == ESP_CHIP_ID_ESP32C2;
-}
-
 // Downloads into the target and checks it; the length on success, 0 on failure
 // (`why` says what failed).
 uint32_t download(const Target &target, const char **why) {
@@ -383,14 +380,15 @@ uint32_t download(const Target &target, const char **why) {
       uint8_t shown = 255;
       bool ok = true, wrongFile = false;
       while (ok && done < uint32_t(size)) {
-        const int got = esp_http_client_read(client, reinterpret_cast<char *>(buffer), sizeof(buffer));
+        const auto read = [client](uint8_t *out, int room) {
+          return esp_http_client_read(client, reinterpret_cast<char *>(out), room);
+        };
+        const int got = done ? read(buffer, sizeof(buffer)) : readHead(read, buffer, sizeof(buffer));
         if (got <= 0) {
           ok = false;
           break;
         }
-        // Another file must not cost the factory files: checked before the
-        // first erase.
-        if (!done && !forThisChip(buffer, got)) {
+        if (!done && !forThisChip(buffer)) {
           wrongFile = true;
           break;
         }
@@ -440,7 +438,8 @@ void installedMd5(const uint8_t *data, size_t length, uint8_t digest[16]) {
 }
 
 // The flash calls for boot_choice.h.
-static_assert(sizeof(BootEntry) == sizeof(esp_ota_select_entry_t) && kBootValid == ESP_OTA_IMG_VALID,
+static_assert(sizeof(BootEntry) == sizeof(esp_ota_select_entry_t) && kBootValid == ESP_OTA_IMG_VALID &&
+                  kBootInvalid == ESP_OTA_IMG_INVALID && kBootAborted == ESP_OTA_IMG_ABORTED,
               "BootEntry must be what the bootloader reads");
 const esp_partition_t *bootChoice() {
   return esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_OTA, nullptr);

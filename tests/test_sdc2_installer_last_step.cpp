@@ -85,11 +85,11 @@ static void factoryTable() {
   }
 }
 
-static BootEntry entryOf(uint32_t number) {
+static BootEntry entryOf(uint32_t number, uint32_t state = kBootValid) {
   BootEntry entry;
   std::memset(&entry, 0xFF, sizeof(entry));
   entry.number = number;
-  entry.state = kBootValid;
+  entry.state = state;
   entry.crc = crcOf(number);
   return entry;
 }
@@ -108,7 +108,7 @@ static void begin(uint32_t slot) {
 static int chosenSlot() {
   uint32_t newest = 0;
   for (const BootEntry& entry : gBoot)
-    if (entry.number != kBootNone && entry.crc == crcOf(entry.number) && entry.state == kBootValid &&
+    if (entry.number != kBootNone && entry.crc == crcOf(entry.number) && entry.state != 3 && entry.state != 4 &&
         entry.number > newest)
       newest = entry.number;
   return newest ? int((newest - 1) % 2) : -1;
@@ -186,6 +186,36 @@ static void doubtfulChoice() {
   check("an unsuitable table changes nothing, not even the boot choice", run() && gSteps == 0);
 }
 
+// The bootloader passes over an entry marked invalid (3) or aborted (4),
+// however high its number is. The only usable one must survive a failed write.
+static void unusableEntries() {
+  for (uint32_t state : {3u, 4u})
+    for (int bad : {0, 1})
+      for (uint32_t usableState : {kBootValid, 0xFFFFFFFFu})   // the second: never marked, the usual one
+        for (int failFrom : {0, 1, 100}) {
+          begin(0);
+          gBoot[1 - bad] = entryOf(3, usableState);
+          gBoot[bad] = entryOf(4, state);
+          gFailFrom = failFrom;
+          gFailCount = 1;
+          const bool works = failFrom == 100;
+          const char* why = run();
+          check("an unusable entry is the one that is replaced",
+                works ? !why && programStarts() : why && chosenSlot() == 0 && programStarts());
+        }
+}
+
+static void highestNumber() {
+  for (uint32_t number : {0xFFFFFFFDu, 0xFFFFFFFEu}) {
+    begin(0);
+    gBoot[0] = entryOf(number);
+    check("no higher number left: nothing is erased", run() && gSteps == 0 && chosenSlot() == int((number - 1) % 2));
+  }
+  begin(0);
+  gBoot[0] = entryOf(0xFFFFFFFCu);
+  check("the last numbers still work", !run() && programStarts());
+}
+
 // The way back to the program that was there before (refuse(), three failures).
 static void wayBack() {
   static int asked;
@@ -205,6 +235,8 @@ int main() {
   failures();
   powerCuts();
   doubtfulChoice();
+  unusableEntries();
+  highestNumber();
   wayBack();
   std::puts(failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
   return failed ? 1 : 0;

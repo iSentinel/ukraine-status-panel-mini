@@ -126,6 +126,7 @@ clock without a flash layout, and then only the serial adapter helps.
 | `src/installer.cpp` | The installer itself. |
 | `src/relay_table.h` | Builds the new flash layout from the factory one. Checked on a computer by `tests/test_sdc2_installer_table.cpp`. |
 | `src/start_check.h` | Decides at the start whether the clock is suitable, before anything is written. Checked on a computer by `tests/test_sdc2_installer_start.cpp`. |
+| `src/download_start.h` | Judges the start of the download before the first erase. Checked on a computer by `tests/test_sdc2_installer_download.cpp`. |
 | `src/wifi_form.h` | Reads the Wi-Fi form of the setup page and refuses what does not fit. Checked on a computer by `tests/test_sdc2_installer_form.cpp`. |
 | `src/last_step.h`, `src/boot_choice.h` | The last step: chooses the program that starts next and changes the layout. Checked on a computer, with every write failing in turn, by `tests/test_sdc2_installer_last_step.cpp`. |
 | `src/table_write.h` | Writes the new layout, checks it and puts the old one back if needed. Checked on a computer by `tests/test_sdc2_installer_table_write.cpp`. |
