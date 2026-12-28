@@ -122,11 +122,21 @@ TEAM_NAMES = {**UKRAINIAN, **OTHER_TEAMS}
 
 def text_of(value, limit):
     """`value` as the panel can show it: plain Latin letters, at most
-    `limit` characters. Raises ScheduleError when nothing is left."""
-    text = short_name(str(value or "").translate(PLAIN_LETTERS))[:limit].rstrip()
+    `limit` characters. Raises ScheduleError when it is not a text or
+    nothing is left."""
+    known = value if isinstance(value, str) else ""
+    text = short_name(known.translate(PLAIN_LETTERS))[:limit].rstrip()
     if not text:
         raise ScheduleError(f"no text to show in {value!r}")
     return text
+
+
+def object_of(value, what):
+    """`value` when it is an object of the answer, as `what` has to be.
+    Raises ScheduleError for anything else: a missing part, a number."""
+    if not isinstance(value, dict):
+        raise ScheduleError(f"{what} is not an object: {value!r}")
+    return value
 
 
 # ---- Formula 1 -------------------------------------------------------------
@@ -175,9 +185,10 @@ def standings_table(year, what, pages):
     if not lists:
         raise ScheduleError(f"no {what} of {year}")
     rows = []
-    for item in (lists[0].get("DriverStandings") or lists[0]["ConstructorStandings"])[:ROWS]:
+    table = object_of(lists[0], what)
+    for item in (table.get("DriverStandings") or table["ConstructorStandings"])[:ROWS]:
         name = (item["Driver"]["familyName"] if "Driver" in item
-                else item["Constructor"]["name"].replace(" F1 Team", ""))
+                else str(item["Constructor"]["name"] or "").replace(" F1 Team", ""))
         rows.append([text_of(name, NAME_CHARS), text_of(item["points"], VALUE_CHARS)])
     return {"n": str(year), "rows": rows}
 
@@ -201,6 +212,7 @@ def f1_file(now, pages):
 
 def team_name(team):
     """The name of a team on the panel (TEAM_NAMES, else its short name)."""
+    team = object_of(team, "a team")
     full = str(team.get("teamName") or "").lower()
     for part, name in TEAM_NAMES.items():
         if part in full:
@@ -215,7 +227,7 @@ def final_goals(match):
         return None
     found = None
     for result in match.get("matchResults") or []:
-        name = str(result.get("resultName", ""))
+        name = str(object_of(result, "a match result").get("resultName", ""))
         if name == "Endergebnis" and found is None or "Verl\u00e4ngerung" in name:
             found = [result["pointsTeam1"], result["pointsTeam2"]]
     if found and all(isinstance(g, int) and 0 <= g <= MAX_GOALS for g in found):

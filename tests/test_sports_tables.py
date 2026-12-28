@@ -111,6 +111,16 @@ class F1Tests(unittest.TestCase):
                                       "--only", "f1"]), 1)
             self.assertFalse((Path(folder) / "f1-tables.json").exists())
 
+    def test_malformed_standings(self):
+        """A part of the standings that is not what it should be."""
+        for lists in ([None], [{"ConstructorStandings": [{**TEAM, "Constructor": None}]}],
+                      [{"ConstructorStandings": [{**TEAM, "Constructor": {"name": None}}]}]):
+            with self.subTest(lists=lists), tempfile.TemporaryDirectory() as folder:
+                f1_pages(folder)
+                (Path(folder) / "f1-2026-constructorstandings.json").write_text(
+                    answer(StandingsTable={"StandingsLists": lists}), encoding="utf-8")
+                self.assertFalse(st.write_one("f1", folder, NOW, folder))
+
 
 class FootballTests(unittest.TestCase):
     def setUp(self):
@@ -180,6 +190,37 @@ class FootballTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual((out / "football-bl1.json").read_text(encoding="utf-8"), "old")
         self.assertTrue((out / "football-pl.json").exists())
+
+    def run_all(self, broken):
+        """A run for every file, with files from before; `broken` is the
+        answer about the Champions League. Returns the exit code and the
+        names of the files that stayed as they were."""
+        f1_pages(self.pages)
+        for key in st.LEAGUES:
+            self.save(key, SEASON)
+        self.save("ucl", broken)
+        out = self.pages / "out"
+        out.mkdir(exist_ok=True)
+        files = [name for name, _ in st.makers().values()]
+        for name in files:
+            (out / name).write_text("old", encoding="utf-8")
+        code = st.main(["--out", str(out), "--pages", str(self.pages), "--now", str(NOW)])
+        return code, {name for name in files
+                      if (out / name).read_text(encoding="utf-8") == "old"}
+
+    def test_malformed_match(self):
+        """Parts of a match that are not what they should be stop only the
+        two files made from that competition, in the usual order of a run."""
+        self.assertEqual(self.run_all(SEASON), (0, set()))
+        good = match(-5, "A", "B", (1, 0))
+        for part in ({"team1": None}, {"team2": 7}, {"team1": {"teamName": None}},
+                     {"team1": {"teamName": "A", "shortName": ["A"]}}, {"matchResults": [None]},
+                     {"matchResults": 7}, {"matchResults": {"a": 1}}, {"group": None},
+                     {"matchDateTimeUTC": None}):
+            with self.subTest(part=part):
+                self.assertEqual(self.run_all([{**good, **part}]),
+                                 (1, {"football-ua.json", "football-ucl.json"}))
+        self.assertEqual(self.run_all([None]), (1, {"football-ua.json", "football-ucl.json"}))
 
 
 class SampleTests(unittest.TestCase):
