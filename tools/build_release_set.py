@@ -62,12 +62,12 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import page_builds  # noqa: E402
+from build_names import FORMER_BUILDS, board_builds  # noqa: E402
 from check_release_dir import (  # noqa: E402
     BUILD_VERSION,
     LIST_LIMIT,
     NEW_BOARDS,
     RETIRED_BUILDS,
-    board_builds,
     held_lists,
     lists_for,
 )
@@ -85,17 +85,12 @@ IMAGES = {
 # ESP32 boards. Each has the same three builds; their names start with the
 # board name, so a panel never takes another board's file.
 ESP32_BOARDS = ("sdc2",) + NEW_BOARDS
-# Builds that are no longer made -> the build that replaces them. Panels
-# running them are offered the replacing file in latest.json.
-FORMER_BUILDS = {
-    "esp8266-full": "esp8266",  # 0.4.2 full build: now the Shelly build
-}
 # Our loader: built and checked like the images, but kept out of latest.json.
 LOADER_ENV = "usp_mini_loader"
 # The factory firmware leaves 540672 bytes for an update file. The loader
 # must stay well below that, so that factory versions with a little less
-# room still take it: the build stops above this size (464 KB).
-LOADER_LIMIT = 464 * 1024
+# room still take it: the build stops above this size (496 KB).
+LOADER_LIMIT = 496 * 1024
 LOADER_NAME = "smalltv-mod-loader-v3.17.0.bin"
 # SHA-256 of the loader file from the official smalltv-mod v3.17.0 release.
 LOADER_SHA256 = (

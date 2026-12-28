@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from page_builds import effective_defines, read_ini  # noqa: E402  (the shared resolver)
+from page_builds import build_flags, effective_defines, read_ini  # noqa: E402  (the shared resolver)
 
 # Feature flags ("-D USP_MINI_...=0") of every build. Board and other
 # flags are not listed here.
@@ -34,13 +34,9 @@ EXPECTED = {
     "usp_mini_c2": set(),
     "usp_mini_c2_noshelly": {"SHELLY"},
     "usp_mini_c2_nopower": {"SHELLY", "POWER"},
-    "usp_mini_nmtv_noshelly": {"SHELLY", "MQTT_WIDGETS", "MQTT", "FUEL", "FUEL_AVERAGE",
-                               "HOME_DIAG", "WIDGETS", "POWER_TOTALS"},
-    "usp_mini_nmtv_nopower": {"SHELLY", "MQTT_WIDGETS", "POWER", "FUEL", "FUEL_AVERAGE",
-                              "HOME_DIAG", "DIAG_SCREEN", "POWER_TOTALS"},
-    "usp_mini_nmtv_nopower_touch": {"SHELLY", "MQTT_WIDGETS", "POWER", "WORLD_CLOCK", "MQTT",
-                                    "FUEL", "FUEL_AVERAGE", "HOME_DIAG", "DIAG_SCREEN",
-                                    "POWER_TOTALS"},
+    "usp_mini_nmtv_noshelly": {"SHELLY"},
+    "usp_mini_nmtv_nopower": {"SHELLY", "POWER"},
+    "usp_mini_nmtv_nopower_touch": {"SHELLY", "POWER"},
     "usp_mini_pro": set(),
     "usp_mini_pro_noshelly": {"SHELLY"},
     "usp_mini_pro_nopower": {"SHELLY", "POWER"},
@@ -58,13 +54,18 @@ MONO_IRAM = {"USP_MINI_MONO_IRAM=1",
 # The ESP8266 panel builds: all of them ask monobank.
 MONO_IRAM_BUILDS = {"usp_mini_release", "usp_mini_release_noshelly",
                     "usp_mini_release_nopower", "usp_mini_ultra_soak"}
+# Without these two linker flags src/KeepAliveGuard.cpp does nothing, and the
+# Wi-Fi library can stop an Ultra panel again (issue 333).
+KEEP_ALIVE_WRAPS = ("-Wl,--wrap=ieee80211_getmgtframe", "-Wl,--wrap=ppTxPkt")
+# Only one connection to the web page waits in memory (issue 307).
+WAITING_LIMIT = "MAX_PENDING_CLIENTS_PER_PORT"
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
 # The boards with the same features as the Ultra (owner's decision of
-# 24.12.2026). NM-TV-154 has a set of its own.
-EQUAL_BOARDS = ("sdc2", "c2", "pro")
+# 24.12.2026, NM-TV-154 of 26.12.2026; NM-TV-154 has no Shelly build).
+EQUAL_BOARDS = ("sdc2", "c2", "nmtv", "pro")
 # Features that a build has only when it sets their flag to 1: on in every
-# build but those of NM-TV-154 and the loader.
+# build but the loader.
 SET_FLAGS = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP")
 
 
@@ -113,6 +114,21 @@ class BuildFlagTests(unittest.TestCase):
                 found = set(defines_of(self.ini, env)) & MONO_IRAM
                 self.assertEqual(found, wanted)
 
+    def test_keep_alive_guard_is_linked(self):
+        for env in MONO_IRAM_BUILDS:
+            flags = build_flags(self.ini, env).split()
+            for wrap in KEEP_ALIVE_WRAPS:
+                with self.subTest(env=env, wrap=wrap):
+                    self.assertEqual(flags.count(wrap), 1)
+
+    def test_waiting_connections_are_limited(self):
+        for env in (*EXPECTED, "usp_mini_loader"):
+            expected = [WAITING_LIMIT + "=1"] if env in MONO_IRAM_BUILDS else []
+            with self.subTest(env=env):
+                found = [d for d in defines_of(self.ini, env)
+                         if d.startswith(WAITING_LIMIT)]
+                self.assertEqual(found, expected)
+
     def test_same_features_as_the_ultra(self):
         # Every feature flag, on or off, is the same as in the Ultra build
         # of the same kind: full, without Shelly, without the schedule.
@@ -122,15 +138,17 @@ class BuildFlagTests(unittest.TestCase):
                     if d.startswith("USP_MINI_")} - MONO_IRAM
         for board in EQUAL_BOARDS:
             for kind in ("", "_noshelly", "_nopower"):
+                if board == "nmtv" and not kind:
+                    continue   # no Shelly build for NM-TV-154 (PR 109)
                 with self.subTest(board=board, kind=kind):
                     self.assertEqual(feature_flags(f"usp_mini_{board}{kind}"),
                                      feature_flags(f"usp_mini_release{kind}"))
 
     def test_flags_that_must_be_set(self):
-        # The loader has no such screens and NM-TV-154 has no room: none of
-        # their builds may name the flags at all, with any value.
+        # The loader has no such screens: it may not name the flags at all,
+        # with any value.
         for env in self.envs:
-            without = "_nmtv" in env or env.endswith("_loader")
+            without = env.endswith("_loader")
             for flag in SET_FLAGS:
                 with self.subTest(env=env, flag=flag):
                     found = [d for d in defines_of(self.ini, env)

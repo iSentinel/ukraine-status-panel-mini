@@ -23,6 +23,13 @@ constexpr char kApUrl[] = "http://192.168.4.1";
 // a cut during the copy leaves a half-written firmware (repair over UART).
 // Every panel file fits: the largest program the flash layout allows is
 // 1044464 bytes (tools/verify_usp_mini_image.py).
+#ifdef USP_LOADER_ROOM   // only the test program of factory_test/ sets it
+constexpr uint32_t kRoom = USP_LOADER_ROOM;
+#else
 constexpr uint32_t kRoom = 0xFF000;
+#endif
+// Most Wi-Fi networks the page offers in its list: enough for a block of
+// flats, and the reply stays small.
+constexpr uint8_t kMostNetworks = 20;
 
 }  // namespace loader

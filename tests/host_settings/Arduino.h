@@ -2,6 +2,7 @@
 // Host-only stand-in for the Arduino core, enough to build Settings.cpp
 // (tests/test_settings.cpp) and the screen code (tests/test_screens.py) on
 // a computer; never on target include paths.
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -34,11 +35,20 @@ class String : public std::string {
   bool reserve(unsigned n) { std::string::reserve(n); return true; }
   /** Cut the text off from character `from` on. */
   void remove(unsigned from) { if (from < size()) resize(from); }
+  bool isEmpty() const { return empty(); }
+  /** The same text when capital and small letters count as equal. */
+  bool equalsIgnoreCase(const char* other) const {
+    size_t n = 0;
+    while (n < size() && other[n] && tolower((*this)[n]) == tolower(other[n])) ++n;
+    return n == size() && !other[n];
+  }
 };
 
 /** Milliseconds since the start. A test moves the time by setting it. */
 inline unsigned long hostMillis = 0;
 inline unsigned long millis() { return hostMillis; }
+inline uint64_t micros64() { return uint64_t(hostMillis) * 1000; }
+inline void delay(unsigned long) {}
 inline void configTime(const char*, const char*, const char*) {}
 
 // Pins: a computer has none, so setting them does nothing.
@@ -63,6 +73,7 @@ inline size_t strlcpy(char* d, const char* s, size_t n) {
 struct HostSerial {
   template <class T> void println(const T&) {}
   template <class T> void print(const T&) {}
+  template <class... T> void printf(const char*, const T&...) {}
 };
 extern HostSerial Serial;
 
@@ -73,6 +84,8 @@ struct HostEsp {
   // The test's switches for the flash read at boot:
   bool flashReads = true;     // false: the flash cannot be read
   bool volumeHeader = false;  // true: a LittleFS volume header is found
+  int restarts = 0;           // how often restart() was called
+  void restart() { ++restarts; }
   uint32_t getChipId() { return chipId; }
   uint32_t random() { return 4; }
   uint32_t getFreeHeap() { return 40000; }

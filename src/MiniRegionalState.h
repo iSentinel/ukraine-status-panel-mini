@@ -84,6 +84,16 @@ class RegionalState {
     expired_=false;
     return true;
   }
+  /** The server says that its last accepted list has not changed: the same
+   *  as reading that list again. False when no list is known. */
+  bool repeat(uint32_t now) {
+    if(!haveVersion_)return false;
+    RegionalFrame frame;
+    frame.version=version_;
+    frame.evidence=frameEvidence_;
+    frame.entries=frame.matched=frameEvidence_!=RegionalEvidence::Unknown;
+    return observe(region_,frame,now);
+  }
   RegionalDisplay state(uint32_t now,bool online=true)const{
     // All-clear holds only while feeds keep arriving, like a Kyiv "clear".
     if(clear_)

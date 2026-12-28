@@ -14,12 +14,14 @@
 #include "Settings.h"
 #include "MiniSettingsIntegrity.h"   // assignApCredential() for the rescue hotspot
 #include "Net.h"
+#include "WifiLog.h"   // restart causes for the Wi-Fi journal
 #include "CrashRestart.h"
 #include "LoopDiag.h"
 #include "Gfx.h"
 #include "WebPortal.h"
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#include "MiniHistory.h"
 #include "MiniAida64.h"
 #include "Clock.h"
 #include "SunTimes.h"
@@ -27,6 +29,7 @@
 
 static Settings g_settings;
 static String   g_resetReason;        // why the chip last reset (diagnostics)
+static RestartWhy g_restartWhy = RestartWhy::Restart;   // the same for the owner
 static bool     g_safeMode = false;   // last reset was an exception -> don't re-enter the crash
 static bool     g_crashed = false;    // safe mode because of a crash: left by a restart
 static bool     g_rescue = false;     // restart loop: factory settings, hotspot and update only
@@ -71,6 +74,10 @@ static uint8_t appEffectiveBrightness() {
     in.ldrPct = g_ldrCache;
   }
 #endif
+#if USP_MINI_SAVING
+  in.saving = g_miniMode.saving().state() == uspmini::Saving::Battery;
+  in.savingPct = g_settings.clock.miniSaveLevel;
+#endif
   if (!g_safeMode && g_miniMode.alertAttention()) {
     in.wake = true;
     in.sliderPct = max<uint8_t>(in.sliderPct, 35);
@@ -99,6 +106,7 @@ void appSetBrightnessPct(uint8_t pct) {
 
 // Exposed to the web portal (/api/status) so the last reset reason is visible.
 const char* appResetReason() { return g_resetReason.c_str(); }
+RestartWhy appRestartWhy() { return g_restartWhy; }
 bool appMiniSafeMode() { return g_safeMode; }
 
 // Called by the web portal after settings are applied: repaint the screen
@@ -218,7 +226,9 @@ static void leaveIdleRescue() {
     return;
   }
   Serial.println(F("[boot] idle, restarting normally"));
+  netLogRestart(wifilog::kByRescue);
   platformQuickBootClear();
+  platformNoteRestart(g_rescue ? RestartWhy::RescueEnd : RestartWhy::AfterCrash);
   delay(100);
   ESP.restart();
 }
@@ -236,9 +246,12 @@ void setup() {
   // device's UART isn't exposed — so we also show it on screen below. On the
   // ESP8266 we also keep the crash PC (epc1) for addr2line decoding.
   PlatformReset pr = platformResetInfo();
-  platformCrashRecordBegin();   // keep the registers/uptime of an abnormal reset in RTC memory
+  // Keep the registers/uptime of an abnormal reset in RTC memory.
+  g_restartWhy = platformRestartWhy(platformCrashRecordBegin());
   Serial.print(F("[boot] reset reason: "));
-  Serial.println(pr.reason);
+  Serial.print(pr.reason);
+  Serial.print(F(", "));
+  Serial.println(FPSTR(restartName(g_restartWhy)));
 
   if (pr.wasCrash) {
     g_safeMode = true;                   // crashed last boot -> stay out of the crash path
@@ -299,12 +312,18 @@ void loop() {
   ++loopdiag::totals().passes;
 #endif
   { loopdiag::Scope timed(loopdiag::Net); netLoop(); }
+  platformDropClosedConnections();   // before the alert check, which needs the memory
   { loopdiag::Scope timed(loopdiag::Web); webPortalLoop(); }
 
   if (webPortalRebootDue()) {
     // A restart asked for in the web page (settings, firmware update) is not
     // a crash, so it must not count toward rescue mode.
+    netLogRestart(wifilog::kByWebPage);
     platformQuickBootClear();
+#if USP_MINI_HISTORY
+    uspmini::miniHistory.beforeRestart();
+#endif
+    platformNoteRestart(webPortalRebootWhy());
     delay(120);
     ESP.restart();
   }
@@ -355,6 +374,9 @@ void loop() {
   // Optional MQTT / Home Assistant report: after the screens, and only in
   // a free moment before the next alert check (MiniMqtt.h).
   { loopdiag::Scope timed(loopdiag::Mqtt); uspmini::miniMqtt.service(g_settings); }
+#endif
+#if USP_MINI_HISTORY
+  uspmini::miniHistory.service(g_settings);   // the history of events, when switched on
 #endif
   delay(5);
 }

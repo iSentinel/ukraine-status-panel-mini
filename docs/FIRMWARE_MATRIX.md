@@ -7,10 +7,10 @@ A similar product name, the USB bridge or the screen size alone can lead to the 
 
 | Cube | Chip / flash | Board ID | Light sensor | First install | Hardware evidence |
 |---|---|---|---|---|---|
-| GeekMagic SmallTV-Ultra | ESP8266 / 4 MiB | `esp8266` | Yes | [Loader and web update](../INSTALL_EN.md) | 0.6.0 tested on Ultra |
+| GeekMagic SmallTV-Ultra | ESP8266 / 4 MiB | `esp8266` | Yes | [Loader and web update](../INSTALL_EN.md) | 0.6.1 tested on Ultra |
 | GeekMagic SmallTV, first version | ESP8266 / 4 MiB | `esp8266` | Unverified | [Loader via stock web update](../INSTALL_EN.md) | Untested |
 | SDPro Smart Weather Clock | ESP8266 / 4 MiB | `esp8266` | Unverified | [SDP loader and web update](../INSTALL_EN.md) | Untested |
-| JUZIPi SD PRO, SDC2 board | ESP8684H / ESP32-C2 / 4 MiB | `sdc2` | — | [CAW Clock installer or serial](../INSTALL_SDC2_EN.md) | 0.6.0 reported working |
+| JUZIPi SD PRO, SDC2 board | ESP8684H / ESP32-C2 / 4 MiB | `sdc2` | — | [CAW Clock installer or serial](../INSTALL_SDC2_EN.md) | 0.6.0 reported working; a user runs 0.6.1-dev4 |
 | GeekMagic SmallTV ESP32-C2, CH340C | ESP32-C2 / 4 MiB | `c2` | — | [USB factory image](../INSTALL_ESP32_EN.md) | Untested |
 | NM-TV-154 | ESP32 / 4 MiB | `nmtv` | — | [USB factory image](../INSTALL_ESP32_EN.md) | Untested |
 | GeekMagic SmallTV Pro, 8 MiB | ESP32 / 8 MiB | `pro` | — | [Serial header and factory image](../INSTALL_ESP32_EN.md) | Untested |
@@ -32,15 +32,15 @@ name points to the Shelly file) counts once.
 <!-- BEGIN lists: made by tools/firmware_matrix.py, do not edit -->
 | List | Version | Panel files |
 |---|---|---|
-| [beta-c2.json](../firmware/beta-c2.json) | `0.6.0` | 3 |
-| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.1-dev2` | 3 |
-| [beta-nmtv.json](../firmware/beta-nmtv.json) | `0.6.0` | 3 |
-| [beta-pro.json](../firmware/beta-pro.json) | `0.6.0` | 3 |
-| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.1-dev2` | 3 |
+| [beta-c2.json](../firmware/beta-c2.json) | `0.6.1` | 3 |
+| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.2-dev1` | 3 |
+| [beta-nmtv.json](../firmware/beta-nmtv.json) | `0.6.1` | 2 |
+| [beta-pro.json](../firmware/beta-pro.json) | `0.6.1` | 3 |
+| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.2-dev1` | 3 |
 | [latest-c2.json](../firmware/latest-c2.json) | `0.6.0` | 3 |
 | [latest-nmtv.json](../firmware/latest-nmtv.json) | `0.6.0` | 3 |
 | [latest-pro.json](../firmware/latest-pro.json) | `0.6.0` | 3 |
-| [latest.json](../firmware/latest.json) | `0.6.0` | 6 |
+| [latest.json](../firmware/latest.json) | `0.6.1` | 6 |
 <!-- END lists: tools/firmware_matrix.py -->
 
 `latest.json` is the stable list of ESP8266 and SDC2. C2, NM-TV and Pro
@@ -60,7 +60,7 @@ A release of this source uses the version shown here; a stable release is
 published only by the owner's decision.
 
 <!-- BEGIN builds: made by tools/firmware_matrix.py, do not edit -->
-Version in the source: `0.6.1-dev2`.
+Version in the source: `0.6.2-dev1`.
 
 | Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | Widgets | MQTT in | F1 | AIDA64 | Alert map |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -73,8 +73,8 @@ Version in the source: `0.6.1-dev2`.
 | `c2-noshelly` | `usp-mini-<v>-c2.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `c2` | `usp-mini-<v>-c2-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `c2-nopower` | `usp-mini-<v>-c2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `nmtv-noshelly` | `usp-mini-<v>-nmtv.bin` | Yes | — | — | — | — | Yes | — | — | — | Yes | — | — |
-| `nmtv-nopower` | `usp-mini-<v>-nmtv-nopower.bin` | — | — | — | — | — | Yes | Yes | Yes | — | Yes | — | — |
+| `nmtv-noshelly` | `usp-mini-<v>-nmtv.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `nmtv-nopower` | `usp-mini-<v>-nmtv-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `pro-noshelly` | `usp-mini-<v>-pro.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `pro` | `usp-mini-<v>-pro-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `pro-nopower` | `usp-mini-<v>-pro-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -87,11 +87,12 @@ screen order, brightness schedules, device diagnostics, web settings in Ukrainia
 English, backup and web update. Device diagnostics are optional and separate from home diagnostics.
 
 - **Power + bot** includes schedules, SvitloBot panel or ping reporting and comparison with an IP estimate. An unreachable host alone cannot prove an outage. Shelly adds voltage, meter comparison and reporting by meter. Totals are estimates for today and keep unknown time separate.
-- **Home diagnostics** covers reports for SvitloBot and, where compiled, the meter. NM-TV keeps the basic comparison without daily totals or these extra details.
+- **Home diagnostics** covers reports for SvitloBot and, where compiled, the meter.
 - **Fuel** includes chain prices, the separate national average and the web generator cost calculator. For currency, PrivatBank offers USD and EUR. NBU offers PLN too, and monobank offers it as a cross rate.
 - **MQTT out** publishes panel state and Home Assistant discovery to a trusted LAN broker.
-- **Widgets** adds the Home server screen. Send a title and up to four values to [`POST /api/widgets`](LOCAL_API.md). All Ultra, Pro, SDC2 and C2 profiles support it. On NM-TV only NoPower includes it.
-- **MQTT in** feeds the same screen from [one MQTT topic](MQTT_HOME_ASSISTANT.md) on Ultra, Pro, SDC2 and C2. Leave the topic empty to disable input. Publish fresh values before they expire. The panel skips retained messages.
+- **Widgets** adds the Home server screen. Send a title and up to four values to [`POST /api/widgets`](LOCAL_API.md). Every profile supports it.
+- **MQTT in** feeds the same screen from [one MQTT topic](MQTT_HOME_ASSISTANT.md) in every profile. Leave the topic empty to disable input. Publish fresh values before they expire. The panel skips retained messages.
+- **NM-TV-154** has these functions since 0.7.0, except Shelly. Nobody has run them on a real NM-TV-154: they were checked by trial builds and tests on a computer only.
 - **F1** shows the next race weekend and session countdown. Every profile has it.
 
 ### What happens when RAM is low?
@@ -116,7 +117,9 @@ The two tables between the marker lines are made by
 It reads the update lists in `firmware/`, the version in `src/config.h`,
 the release builds of [the release builder](../tools/build_release_set.py)
 and the build flags of each one in [platformio.ini](../platformio.ini),
-with the defaults of the source headers. After a change of any of them run
+with the defaults of the source headers. Which feature needs which other
+one is in [tools/feature_list.py](../tools/feature_list.py), the list of
+every optional feature. After a change of any of them run
 `python3 tools/firmware_matrix.py`. CI runs it with `--check` and fails
 when the page is out of date (`tests/test_firmware_matrix.py`).
 The text outside the tables (boards and notes) is kept by hand.

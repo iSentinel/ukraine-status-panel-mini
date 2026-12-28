@@ -1,6 +1,6 @@
 // Timing rules for joining Wi-Fi (src/MiniWifiRetryPolicy.h): the time limit
-// of an attempt, the one extra wait for an address, and the pauses between
-// setup-mode attempts.
+// of an attempt, the one extra wait for an address, the pauses between
+// setup-mode attempts, and the new joins after a drop in normal operation.
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>
@@ -211,12 +211,191 @@ static void hotspotClient() {
   assert(r.step(now + 1000, true, true, true) == SetupStep::Restart);
 }
 
+// --- Who on the hotspot holds the tries back (hotspotInUse) ---------------
+
+using uspmini::hotspotInUse;
+using uspmini::kHotspotUseHoldMs;
+
+// Setup mode with one saved network that never works, run once a second
+// from `from` to `to`. `clients`: devices on the hotspot. `usedAt(now)`:
+// the last use of the settings page as webPortalUsedAt() would give it.
+// Counts the tries that start and the ones stopped for a person.
+struct HotspotRun {
+  unsigned joins = 0, aborts = 0;
+  uint32_t firstJoin = 0;
+  uint32_t lastAbort = 0;
+  uint32_t joinAfterAbort = 0;   // first try after the last stop, 0 = none
+};
+template <class UsedAt>
+static HotspotRun runHotspot(uint32_t from, uint32_t to, uint8_t clients,
+                             UsedAt usedAt) {
+  SetupRetry r;
+  r.begin(from, 1, 0b1);
+  HotspotRun run;
+  for (uint32_t now = from; now != to; now += 1000) {
+    const bool busy = hotspotInUse(now, clients, usedAt(now));
+    const SetupStep step = r.step(now, busy, false, false);
+    if (step == SetupStep::Join) {
+      if (run.joins++ == 0) run.firstJoin = now;
+      if (run.aborts && !run.joinAfterAbort) run.joinAfterAbort = now;
+    }
+    if (step == SetupStep::Abort) {
+      run.aborts++;
+      run.lastAbort = now;
+      run.joinAfterAbort = 0;
+    }
+  }
+  return run;
+}
+
+// A phone that joined the hotspot by itself and never opened the page
+// does not stop the tries: one a minute, the first after 15 s.
+static void phoneOnHotspotDoesNotHold() {
+  const HotspotRun run = runHotspot(0, 600000, 1, [](uint32_t) { return 0u; });
+  assert(run.firstJoin == 15000 && run.joins >= 9 && run.aborts == 0);
+}
+
+// A page that was opened once and then forgotten only asks for the status,
+// which does not count as use: the tries wait 5 minutes, then go on.
+static void forgottenPageHoldsFiveMinutes() {
+  const uint32_t opened = 10000;
+  const HotspotRun run = runHotspot(0, 1200000, 1, [=](uint32_t now) {
+    return now >= opened ? opened : 0u;
+  });
+  // The first try (at 15 s) waits for the end of the 5 minutes.
+  assert(run.firstJoin == opened + kHotspotUseHoldMs);
+  assert(run.joins >= 14 && run.aborts == 0);
+}
+
+// A person opens the page at 20 s, looks for networks at 80 s and is
+// still typing the password at 3 min: no try starts, none is stopped,
+// and 5 minutes after the last action the tries go on.
+static void personTypingIsNotDisturbed() {
+  const HotspotRun run = runHotspot(0, 900000, 1, [](uint32_t now) {
+    return now >= 80000 ? 80000u : now >= 20000 ? 20000u : 0u;
+  });
+  // The try that had started at 15 s, before the person came, stops at
+  // 20 s so that the person keeps the hotspot. The next one starts only
+  // 5 minutes after the last action (80 s).
+  assert(run.firstJoin == 15000 && run.aborts == 1 && run.lastAbort == 20000);
+  assert(run.joinAfterAbort == 80000 + kHotspotUseHoldMs);
+}
+
+// Only devices on the hotspot count, and millis() may wrap around.
+static void hotspotUseRules() {
+  assert(!hotspotInUse(1000, 0, 500));               // page used over the home network
+  assert(hotspotInUse(1000, 1, 500));
+  assert(!hotspotInUse(500 + kHotspotUseHoldMs, 1, 500));
+  assert(hotspotInUse(100, 2, 0xFFFFFF00u));          // used just before the wrap
+}
+
 // No saved networks: nothing ever happens.
 static void noNetworks() {
   SetupRetry r;
   r.begin(0, 0, 0);
   uint32_t now = 0;
   assert(runUntil(r, now, 600000) == SetupStep::None);
+}
+
+// --- Normal operation after a drop (LinkRetry) -----------------------------
+
+using uspmini::LinkRetry;
+using uspmini::LinkStep;
+
+// A panel that lost its connection at `start`, stepped 10 times a second.
+struct Drop {
+  LinkRetry link;
+  uint32_t start;
+  uint32_t passed = 0;   // time since the drop
+  uint8_t networks;
+  explicit Drop(uint8_t count = 1, uint32_t from = 1000) : start(from), networks(count) {
+    assert(link.step(start - 100, true, true, networks) == LinkStep::None);
+  }
+  // The first join until `limit` after the drop; None when there is none.
+  LinkStep until(uint32_t limit, bool associated = false) {
+    for (; passed < limit; passed += 100) {
+      const LinkStep step = link.step(start + passed, false, associated, networks);
+      if (step != LinkStep::None) return step;
+    }
+    return LinkStep::None;
+  }
+  // The next step is `want`, exactly `at` after the drop.
+  void expect(LinkStep want, uint32_t at, bool associated = false) {
+    assert(until(at + 1, associated) == want);
+    assert(passed == at);
+    passed += 100;
+  }
+};
+
+// One network whose router is off: the pauses grow to 30 s and stay there.
+// Also when millis() wraps around in the middle.
+static void routerOff() {
+  for (uint32_t from : {1000u, 0xffffffffu - 20000u}) {
+    Drop drop(1, from);
+    for (uint32_t at : {10000u, 30000u, 60000u, 90000u, 120000u})
+      drop.expect(LinkStep::Again, at);
+  }
+}
+
+// The address comes late: no new join for 30 s after the router accepted
+// the panel, then one. An address just before that moment ends the outage.
+static void lateLease() {
+  Drop drop;
+  assert(drop.until(9000) == LinkStep::None);
+  drop.expect(LinkStep::Again, 39000, true);
+  Drop good;
+  assert(good.until(9000) == LinkStep::None);
+  assert(good.until(39000, true) == LinkStep::None);
+  assert(good.link.step(good.start + 39000, true, true, 1) == LinkStep::None);
+}
+
+// A router that accepts the panel and drops it again, over and over: the
+// wait is not started anew by each time.
+static void flappingRouter() {
+  Drop drop;
+  assert(drop.until(5000) == LinkStep::None);
+  assert(drop.until(8000, true) == LinkStep::None);   // accepted at 5 s
+  drop.expect(LinkStep::Again, 10000);                // dropped: a new join
+  assert(drop.until(12000) == LinkStep::None);
+  while (drop.passed < 41800) {                       // accepted again at 12 s
+    assert(drop.until(drop.passed + 1000, true) == LinkStep::None);
+    if (drop.passed < 29000) assert(drop.until(drop.passed + 200) == LinkStep::None);
+  }
+  drop.expect(LinkStep::Again, 42000, true);
+}
+
+// A router that never gives an address: each join has the same wait.
+static void neverAnAddress() {
+  Drop drop;
+  drop.expect(LinkStep::Again, 30000, true);
+  drop.expect(LinkStep::Again, 60100, true);   // accepted 0.1 s after the join
+}
+
+// Two networks: the next one after 45 s, with pauses of its own; it is not
+// left while it is about to give an address.
+static void twoNetworks() {
+  Drop drop(2);
+  drop.expect(LinkStep::Again, 10000);
+  drop.expect(LinkStep::Again, 30000);
+  drop.expect(LinkStep::Next, 45000);
+  drop.expect(LinkStep::Again, 55000);
+  drop.expect(LinkStep::Again, 75000);
+  drop.expect(LinkStep::Next, 90000);
+  Drop late(2);
+  late.expect(LinkStep::Again, 10000);
+  late.expect(LinkStep::Again, 30000);
+  assert(late.until(44000) == LinkStep::None);
+  late.expect(LinkStep::Next, 74000, true);
+}
+
+// Back in between: the next drop starts from the beginning.
+static void shortDrops() {
+  Drop drop;
+  drop.expect(LinkStep::Again, 10000);
+  assert(drop.link.step(drop.start + 11000, true, true, 1) == LinkStep::None);
+  drop.start += 500000;
+  drop.passed = 0;
+  drop.expect(LinkStep::Again, 10000);
 }
 
 int main() {
@@ -230,5 +409,15 @@ int main() {
   staleAssociationGivesNoExtraWait();
   hotspotClient();
   noNetworks();
+  phoneOnHotspotDoesNotHold();
+  forgottenPageHoldsFiveMinutes();
+  personTypingIsNotDisturbed();
+  hotspotUseRules();
+  routerOff();
+  lateLease();
+  flappingRouter();
+  neverAnAddress();
+  twoNetworks();
+  shortDrops();
   std::puts("Wi-Fi retry policy: PASS");
 }

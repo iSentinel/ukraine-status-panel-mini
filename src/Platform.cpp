@@ -6,8 +6,11 @@
 #include "Platform.h"
 #include "config.h"
 #include "CrashRecord.h"
+#include "WifiLog.h"
+#include "ClosedConnections.h"
 
 #include <coredecls.h>
+#include <lwip/priv/tcp_priv.h>   // the library's list of connections
 
 static void (*s_syncCb)() = nullptr;
 // settimeofday_cb fires whenever the clock is set; from_sntp distinguishes an
@@ -19,6 +22,24 @@ static void sntpSyncNotify(bool from_sntp) {
 void platformOnTimeSync(void (*cb)()) {
   s_syncCb = cb;
   settimeofday_cb(sntpSyncNotify);
+}
+
+// ---- closed connections -----------------------------------------------------
+// True when the panel has closed the connection and lwIP waits for the other
+// side. The core clears callback_arg when it lets go of a connection
+// (ClientContext::close(), core 3.1.2), so one still in use is never taken.
+// lwIP itself ends the later states: FIN_WAIT_2 after 20 s, TIME_WAIT when
+// more than five wait.
+static bool waitsForOtherSide(const tcp_pcb& c) {
+  return !c.callback_arg &&
+         (c.state == FIN_WAIT_1 || c.state == CLOSING || c.state == LAST_ACK);
+}
+
+// Runs in the main loop. lwIP works only while the loop waits or yields, so
+// its list does not change here except by tcp_abort().
+void platformDropClosedConnections() {
+  static closedconn::Watch<tcp_pcb> watch;
+  watch.run(tcp_active_pcbs, millis(), waitsForOtherSide, tcp_abort);
 }
 
 // ---- quick restart counter --------------------------------------------------
@@ -52,6 +73,67 @@ uint8_t platformQuickBootCount() {
 void platformQuickBootClear() {
   uint32_t w[2] = {QUICK_BOOT_MAGIC, 0};
   ESP.rtcUserMemoryWrite(QUICK_BOOT_WORD, w, sizeof(w));
+}
+
+// ---- Wi-Fi event journal ----------------------------------------------------
+// 33 RTC user words after the quick restart counter and spare word 42: 43..75, ending
+// just before the crash record (76). The checks below keep it that way.
+// The core refuses a read or write only outside the 128 user words, which
+// the check rules out; a failed read still gives 0 (an empty journal).
+// The Wi-Fi events of the ESP8266 run only where the loop gives way (yield,
+// delay, network waits). add() has no such point, so one journal change is
+// never cut by another. A reset between the two words of one change loses
+// that one event at most (WifiLog.h, add()).
+// Word 42 (QUICK_BOOT_WORD + 2) stays free, a spare word for a later
+// value that must survive a restart.
+static const uint32_t WIFI_LOG_WORD = QUICK_BOOT_WORD + 3;
+static_assert(WIFI_LOG_WORD >= 32 && WIFI_LOG_WORD + wifilog::kWords <= CRASH_RTC_WORD,
+              "the Wi-Fi journal must stay in the free RTC words");
+
+uint32_t platformWifiLogRead(unsigned i) {
+  uint32_t v = 0;
+  if (i >= wifilog::kWords || !ESP.rtcUserMemoryRead(WIFI_LOG_WORD + i, &v, sizeof(v))) return 0;
+  return v;
+}
+
+void platformWifiLogWrite(unsigned i, uint32_t v) {
+  if (i < wifilog::kWords) ESP.rtcUserMemoryWrite(WIFI_LOG_WORD + i, &v, sizeof(v));
+}
+
+uint8_t platformResetCode() {
+  const rst_info* info = ESP.getResetInfoPtr();
+  return info ? uint8_t(info->reason) : 0;
+}
+
+// ---- the reason of a restart -------------------------------------------------
+// One RTC user word, in front of the quick restart counter.
+static const uint32_t RESTART_NOTE_WORD = 39;
+static_assert(RESTART_NOTE_WORD >= 32 && RESTART_NOTE_WORD < QUICK_BOOT_WORD,
+              "restart note must stay in the free RTC words");
+
+void platformNoteRestart(RestartWhy why) {
+  uint32_t note = restartNote(why);
+  ESP.rtcUserMemoryWrite(RESTART_NOTE_WORD, &note, sizeof(note));
+}
+
+// What the chip says. It reports a slow rise of the power as an external reset.
+static RestartWhy chipRestartWhy() {
+  const rst_info* info = ESP.getResetInfoPtr();
+  switch (info ? info->reason : uint32_t(REASON_SOFT_RESTART)) {
+    case REASON_DEFAULT_RST:
+    case REASON_EXT_SYS_RST:   return RestartWhy::Power;
+    case REASON_EXCEPTION_RST: return RestartWhy::Crash;
+    case REASON_WDT_RST:
+    case REASON_SOFT_WDT_RST:  return RestartWhy::Frozen;
+    default:                   return RestartWhy::Restart;
+  }
+}
+
+RestartWhy platformRestartWhy(bool crashed) {
+  uint32_t note = 0, none = 0;
+  ESP.rtcUserMemoryRead(RESTART_NOTE_WORD, &note, sizeof(note));
+  ESP.rtcUserMemoryWrite(RESTART_NOTE_WORD, &none, sizeof(none));
+  return restartWhy(chipRestartWhy(), crashed, note);
 }
 
 // ---- crash record in RTC user memory ---------------------------------------
@@ -144,21 +226,21 @@ extern "C" void custom_crash_callback(struct rst_info* ri, uint32_t stack, uint3
   ESP.rtcUserMemoryWrite(CRASH_RTC_WORD, reinterpret_cast<uint32_t*>(&r), sizeof(r));
 }
 
-void platformCrashRecordBegin() {
+bool platformCrashRecordBegin() {
   s_lows.reset();
   os_timer_setfn(&s_lowsTimer, lowsTick, nullptr);
   os_timer_arm(&s_lowsTimer, 100, true);
   struct rst_info* ri = ESP.getResetInfoPtr();
-  if (!ri) return;
+  if (!ri) return false;
   CrashRtc r;
   bool have = crashLoad(r);
   switch (crashBootAction(have, have && (r.flags & CRASH_PENDING), ri->reason)) {
     case CRASH_KEEP:
-      return;
+      break;
     case CRASH_ADOPT:   // custom_crash_callback() wrote this one
       r.flags = crashAdoptFlags(r.flags);
       crashStore(r);
-      return;
+      return true;
     case CRASH_CAPTURE:
       // Hardware watchdog, or a crash the callback didn't see: the ROM still
       // left the registers in rst_info, only the uptime is gone.
@@ -173,8 +255,9 @@ void platformCrashRecordBegin() {
       r.rstReason = ri->reason;
       strlcpy(r.fw, FW_VERSION, sizeof(r.fw));   // the booted image, not necessarily the crashed one
       crashStore(r);
-      return;
+      return true;
   }
+  return false;
 }
 
 bool platformCrashRecordGet(PlatformCrashRecord& out) {

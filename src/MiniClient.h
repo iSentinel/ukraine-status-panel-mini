@@ -2,7 +2,10 @@
 #include <memory>
 #include "MiniAlertState.h"
 #include "MiniAlertSkip.h"
+#include "MiniLinkWatch.h"
+#include "WaitingClients.h"   // Room: free memory
 #include "MiniAlertSuccess.h"
+#include "MiniSourceFails.h"
 #include "MiniData.h"
 #include "MiniWeatherRevision.h"
 #include "MiniAir.h"
@@ -10,6 +13,7 @@
 #include "MiniSports.h"
 #include "MiniAlertMapStore.h"
 #include "MiniRegionalState.h"
+#include "MiniAlertSource.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
 #include "MiniPowerPoll.h"
@@ -53,11 +57,20 @@ struct SecondWeather {
   FetchDiag diag;                  // details of the last request
   const char* error="not checked"; // "" after a good answer, else a short reason
 };
+// Room for the "ETag" of a list: siren.pp.ua sends 66 characters.
+constexpr size_t kListTagSize=72;
+
 class MiniClient {
  public:
   void setWeatherLocation(float lat, float lon, uint32_t id,uint8_t days);
   /** Turn weather downloads on or off (off while the weather screen is hidden). */
-  void setWeatherEnabled(bool enabled) { weatherEnabled_=enabled; }
+  void setWeatherEnabled(bool enabled) {
+    weatherEnabled_=enabled;
+    if(!enabled)sourceFails_.forgetPause(Source::Weather);
+  }
+  /** Energy saving (MiniSaving.h): ask for the weather and the crypto
+   *  prices half as often. Nothing else changes, the alerts least of all. */
+  void setSaving(bool saving) { saving_=saving; }
   void setAlertsEnabled(bool enabled);   // false: alerts are not fetched or shown
   void service();
   void setPower(bool enabled,const char* op,const char* group);
@@ -68,6 +81,11 @@ class MiniClient {
   // Details of the last power schedule request, for /api/status.
   FetchDiag powerDiag() const;
   TlsAdmission powerAdmission() const;
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
+  // The backup source of the schedule: its last error and last request.
+  const char* powerBackupError() const;
+  FetchDiag powerBackupDiag() const;
+#endif
   bool powerAllocated() const { return powerRuntime_!=nullptr; }
   uint32_t powerRevision() const { return powerRevision_; }
   void setAlertRegion(uint16_t region);
@@ -78,6 +96,10 @@ class MiniClient {
   const char* alertDistrictName() const { return alertDistrictName_; }
   uint16_t alertRegion() const { return regional_.region(); }
   bool regionalMode() const { return alertRegion()!=31; }
+  /** The server that the alert checks use now. */
+  AlertServer alertServer() const {
+    return regionalMode()?source_.server():AlertServer::Kyiv;
+  }
   RegionalDisplay regionalDisplay() const;
   Alert alert() const;
   /** ThreatBits of the alert shown now: Kyiv causes, or (regional mode,
@@ -114,6 +136,10 @@ class MiniClient {
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
   /** The last alert check that was not sent for lack of memory. */
   const AlertSkip& alertSkip() const { return alertSkip_; }
+  /** How often each other source failed since boot, and the pauses of the
+   *  sources that do not answer now (MiniSourceFails.h). */
+  const SourceFails& sourceFails() const { return sourceFails_; }
+  static const LinkWatch& linkWatch();   // connections that work only partly
   /** TLS receive buffer of the next alert check, bytes. */
   uint16_t alertRx() const { return alertRx_; }
   bool alertsEnabled() const { return alertsEnabled_; }
@@ -362,6 +388,7 @@ class MiniClient {
   void serviceShelly();
 #endif
   bool fitsBeforeAlert(uint32_t now,uint32_t worstMs) const;
+  waitingclients::Room alertRoom() const;
   void serviceAlertCheck(uint32_t now);
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
   void serviceSvitlobot(SvitlobotSend what);
@@ -371,10 +398,15 @@ class MiniClient {
   bool servicePower(uint32_t now);
   const char* powerBlockReason();
   bool fetchPower(PowerRuntime& p,bool summary,bool& tooLarge);
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
+  void serviceBackup(PowerRuntime& p,PowerRequest part);
+#endif
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
                    const char* body,size_t size);
   void finishAlert(int status,bool tooLarge);
-  const char* alertRoots(bool neptun) const;
+  const char* alertRoots(AlertServer server) const;
+  void noteAlertServer(int status,bool tooLarge);
+  void acceptRegional(RegionalFrame& frame,const AlertMap* seen);
   void serviceRegionalAlert();
   void serviceKyivAlert();
   struct ForecastJob;
@@ -418,6 +450,7 @@ class MiniClient {
   mutable bool weatherExpired_=false;
   bool alertTried_ = false, weatherTried_ = false;
   bool weatherEnabled_ = true;
+  bool saving_ = false;            // energy saving, see setSaving()
   bool alertsEnabled_ = true;
   uint16_t alertRx_=4096, weatherRx_=4096;
   uint32_t networkDone_=0;
@@ -427,16 +460,23 @@ class MiniClient {
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherAdmission weatherAdmission_;
   WeatherTrustPolicy weatherTrust_;
-  AlertTrustPolicy kyivTrust_, neptunTrust_;   // one per alert server
+  AlertTrustPolicy alertTrust_[3];   // one per AlertServer
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
   AlertRetry alertRetry_;          // how the last alert checks ended
+  AlertSource source_;             // the server for the alerts of a region
+  // The mark ("ETag") of the last list of siren.pp.ua that was accepted, ""
+  // when the next check has to read the whole list.
+  char sirenTag_[kListTagSize]={};
+  char sirenOldest_[20]={};        // RegionalFrame::oldest of that list
+  uint32_t sirenLists_=0;          // lists of siren.pp.ua read so far: their version
   uint8_t weatherErrors_ = 0;      // main weather requests in a row that failed
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot
   AlertSuccess alertSuccess_;      // the last valid alert answer
   AlertSkip alertSkip_;            // the last check not sent for lack of memory
+  SourceFails sourceFails_;        // failed requests of the other sources
   WeatherRevisions weatherRevisions_;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";
