@@ -6,6 +6,8 @@ file with 422 as the real one does, or closes chosen uploads without an
 answer. This tests the script only; how a real panel behaves is found out
 by running the script on a panel.
 """
+import contextlib
+import io
 import json
 import socket
 import struct
@@ -83,6 +85,11 @@ class StandIn:
                      % (code, len(body), body))
 
 
+def reading(at, uptime):
+    """A status read at second `at` of a panel that is up for `uptime` s."""
+    return {"build": "abc1234", "uptime": uptime, "askedAt": at, "answeredAt": at + 0.1}
+
+
 class ProbeUploadTest(unittest.TestCase):
     """The script against the stand-in panel."""
 
@@ -143,6 +150,43 @@ class ProbeUploadTest(unittest.TestCase):
     def test_readers_do_not_disturb_the_result(self):
         code, _ = self.run_probe(StandIn(), "--readers", "2", "--reader-seconds", "0.01")
         self.assertEqual(code, 0)
+
+    def test_no_tries_are_no_result(self):
+        """Zero or fewer tries are refused before anything is sent."""
+        for tries in ("0", "-3"):
+            panel = StandIn()
+            with self.assertRaises(SystemExit) as stopped, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.run_probe(panel, "--tries", tries)
+            self.assertNotEqual(stopped.exception.code, 0)
+            self.assertEqual(panel.count, 0)
+        steady = reading(100, 50)
+        self.assertFalse(probe.report([], steady, steady))
+
+    def test_restart_is_found_after_the_uptime_caught_up(self):
+        """The last uptime is above the first one, yet the panel restarted."""
+        first, last = reading(100, 50), reading(400, 200)
+        self.assertIn("restarted", probe.restart_check([first, last]))
+        # The same with only the readings of a try showing it.
+        good = {"status": 422, "before": reading(110, 60), "after": reading(170, 5)}
+        self.assertFalse(probe.report([good], first, reading(400, 235)))
+
+    def test_steady_panel_did_not_restart(self):
+        """Slow answers and a missed reading do not look like a restart."""
+        slow = dict(reading(120, 78), answeredAt=130)
+        self.assertIsNone(probe.restart_check([reading(100, 50), slow, reading(400, 350)]))
+        good = {"status": 422, "before": None, "after": slow}
+        self.assertTrue(probe.report([good], reading(100, 50), reading(400, 350)))
+
+    def test_missing_evidence_is_not_a_pass(self):
+        """Without a build or an uptime nothing is proven."""
+        for name in ("build", "uptime"):
+            blind = dict(reading(200, 150), **{name: None})
+            self.assertIn("not known", probe.restart_check([reading(100, 50), blind]))
+
+    def test_another_build_is_found(self):
+        other = dict(reading(200, 150), build="def5678")
+        self.assertIn("build changed", probe.restart_check([reading(100, 50), other]))
 
     def test_reasons_match_the_firmware(self):
         """Every number of src/ConnectionEnds.h has its words here."""

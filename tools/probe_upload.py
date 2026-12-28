@@ -7,7 +7,10 @@ to find out how often that happens and why.
 
 Nothing is installed. Only the first part of the firmware file is sent, and
 the panel refuses a file that is not complete (answer 422). It keeps
-running its firmware and does not restart. The script checks both at the end.
+running its firmware and does not restart. The script checks both with every
+status it reads: the build, and the moment the panel started (the time of
+the reading minus the uptime), which a restart moves even when the uptime
+has grown past its old value again.
 
 For every try the script notes:
     status      422 is the expected answer, 0 means "no answer"
@@ -37,7 +40,8 @@ Examples:
         --tries 100 --readers 2 --log tries.jsonl
 
 Exit codes: 0 every try got its answer, 1 the panel could not be reached or
-the file is too short, 2 a try was broken off or the panel restarted.
+the file is too short, 2 a try was broken off, the panel restarted, or its
+status did not show whether it did.
 
 Needs: Python 3.8+ and loguru (pip install loguru).
 """
@@ -61,8 +65,11 @@ UPLOAD_TIMEOUT = 60        # seconds to wait while sending or for the answer
 READER_TIMEOUT = 1.5       # seconds an imitated reader waits for its answer
 BOUNDARY = "usp-upload-probe"
 # What is read from the status next to every try.
-STATUS_FIELDS = ("uptime", "heap", "maxblk", "rssi", "miniAlertLateMaxMs",
+STATUS_FIELDS = ("build", "uptime", "heap", "maxblk", "rssi", "miniAlertLateMaxMs",
                  "connEndCount", "connEnds")
+# Seconds the start of the panel may seem to move between two readings
+# (its clock is not exactly as fast as the one of this computer).
+START_SLACK = 2
 # The numbers of src/ConnectionEnds.h in words.
 REASONS = {1: "nothing sent in time", 2: "made way for another client",
            3: "client gone before the request was complete",
@@ -115,10 +122,19 @@ def try_upload(panel, data, hold=0.0):
     return result
 
 
+def timed_status(panel):
+    """The STATUS_FIELDS of the panel, with the times (seconds of this
+    computer's steady clock) between which they were read."""
+    asked = time.monotonic()
+    status = read_status(panel, STATUS_FIELDS)
+    status.update(askedAt=asked, answeredAt=time.monotonic())
+    return status
+
+
 def status_or_none(panel):
-    """The STATUS_FIELDS of the panel, None when it does not answer."""
+    """timed_status(), or None when the panel does not answer."""
     try:
-        return read_status(panel, STATUS_FIELDS)
+        return timed_status(panel)
     except (OSError, ValueError) as error:
         logger.warning(f"status not read: {error}")
         return None
@@ -179,19 +195,58 @@ def run_tries(panel, data, args):
     return results
 
 
+def restart_check(readings):
+    """What the status readings, in their order, say about a restart.
+
+    Returns None when all of them show the same build and the same start of
+    the panel, else the reason in words. A reading without a build or an
+    uptime proves nothing, so it counts as a reason too.
+    """
+    latest_start = None
+    for number, reading in enumerate(readings, 1):
+        build, uptime = reading.get("build"), reading.get("uptime")
+        if not build or isinstance(uptime, bool) or not isinstance(uptime, int):
+            return f"not known: reading {number} has no build or uptime"
+        if build != readings[0]["build"]:
+            return f"the build changed from {readings[0]['build']} to {build}"
+        # The uptime has whole seconds, so the start is known within a range.
+        if latest_start is not None and \
+                reading["askedAt"] - uptime - 1 > latest_start + START_SLACK:
+            return f"the panel restarted before reading {number} (uptime {uptime} s)"
+        start = reading["answeredAt"] - uptime
+        latest_start = start if latest_start is None else min(latest_start, start)
+    return None
+
+
 def report(results, first, last):
     """Logs the sums; returns True when every try got its answer and the
-    panel still runs the same build without a restart."""
+    panel still runs the same build without a restart. No tries at all are
+    no result."""
+    if not results:
+        logger.error("no upload was sent")
+        return False
     broken = [r for r in results if r["status"] != EXPECTED_STATUS]
     logger.info(f"{len(results)} tries, {len(broken)} without the expected answer")
     for reason, count in Counter(reason_of(r) for r in broken).most_common():
         logger.info(f"  {count} x {reason}")
-    same = first["build"] == last["build"] and last["uptime"] >= first["uptime"]
-    if same:
-        logger.info(f"the panel still runs build {last['build']} and did not restart")
+    between = [r[when] for r in results for when in ("before", "after")]
+    missed = between.count(None)
+    if missed:
+        logger.warning(f"{missed} of {len(between)} status readings got no answer")
+    problem = restart_check([first, *filter(None, between), last])
+    if problem:
+        logger.error(f"restart or change: {problem}")
     else:
-        logger.error(f"the panel restarted or changed: before {first}, after {last}")
-    return same and not broken
+        logger.info(f"the panel still runs build {last['build']} and did not restart")
+    return not problem and not broken
+
+
+def positive(text):
+    """A whole number above 0 from the command line."""
+    number = int(text)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"{text} is not above 0")
+    return number
 
 
 def parse_args():
@@ -206,7 +261,7 @@ def parse_args():
                         help="a firmware file for this panel; only its start is sent")
     parser.add_argument("--kilobytes", type=int, default=64,
                         help="how much of the file to send (default 64)")
-    parser.add_argument("--tries", type=int, default=30,
+    parser.add_argument("--tries", type=positive, default=30,
                         help="how many uploads to send (default 30)")
     parser.add_argument("--pause", type=float, default=1.0,
                         help="seconds between two tries (default 1)")
@@ -239,7 +294,7 @@ def main():
     panel: Panel = make_panel(args)
     try:
         data = upload_request(panel, first_part(args.image, args.kilobytes * 1024))
-        first = read_status(panel, ("build", "uptime"))
+        first = timed_status(panel)
     except (OSError, ValueError) as error:
         logger.error(f"cannot start: {error}")
         return 1
@@ -252,7 +307,7 @@ def main():
     finally:
         stop.set()
     try:
-        last = read_status(panel, ("build", "uptime"))
+        last = timed_status(panel)
     except (OSError, ValueError) as error:
         logger.error(f"the panel does not answer after the tries: {error}")
         return 2
