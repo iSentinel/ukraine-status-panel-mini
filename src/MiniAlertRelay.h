@@ -41,6 +41,7 @@ constexpr uint8_t kRelayVersion = 1;
 constexpr uint32_t kRelayClockSec = 15;
 
 /** Why the relay is not used right now. */
+// The page gets them as words: relayProblemText() in WebPortal.cpp, same order.
 enum class RelayProblem : uint8_t {
   None, Setup, Connect, Closed, Silent, Signature, Clock, NoData, Memory
 };
@@ -177,8 +178,9 @@ class RelaySession {
     memcpy(text, request_.bytes, request_.size);
     memcpy(text + request_.size, frame_, kRelayBodyLen);
     port.sign(text, request_.size + kRelayBodyLen, tag);
-    static constexpr uint8_t kHead[] = {'U', 'S', 'P', 'A', kRelayVersion};
-    if (memcmp(tag, frame_ + kRelayBodyLen, kRelayTagLen) || memcmp(frame_, kHead, sizeof(kHead)))
+    const bool head = frame_[0] == 'U' && frame_[1] == 'S' && frame_[2] == 'P' &&
+                      frame_[3] == 'A' && frame_[4] == kRelayVersion;
+    if (!head || memcmp(tag, frame_ + kRelayBodyLen, kRelayTagLen))
       return RelayProblem::Signature;
     uint64_t sent = 0;
     for (size_t i = 8; i < kRelayBodyLen; ++i) sent = sent << 8 | frame_[i];
@@ -186,12 +188,12 @@ class RelaySession {
     if (sec + kRelayClockSec < epoch || sec > uint64_t(epoch) + kRelayClockSec || sent <= lastSent_)
       return RelayProblem::Clock;
     lastSent_ = sent;
-    switch (frame_[5]) {
-      case 0: level = RegionalEvidence::Unknown; return RelayProblem::None;   // no alert
-      case 1: level = RegionalEvidence::Warning; return RelayProblem::None;
-      case 2: level = RegionalEvidence::Active; return RelayProblem::None;
-      default: return RelayProblem::NoData;   // the relay cannot confirm an all-clear
-    }
+    const uint8_t sentLevel = frame_[5];
+    if (sentLevel > 2) return RelayProblem::NoData;   // the relay cannot confirm an all-clear
+    level = RegionalEvidence::Unknown;                // no alert
+    if (sentLevel == 1) level = RegionalEvidence::Warning;
+    if (sentLevel == 2) level = RegionalEvidence::Active;
+    return RelayProblem::None;
   }
 
   uint64_t lastSent_ = 0;   // time of the newest frame: older ones are refused
@@ -205,40 +207,21 @@ class RelaySession {
   RelayProblem problem_ = RelayProblem::None;
 };
 
-/**
- * Note one level from the relay in `state`, which then has the same rules
- * as the regional list: 30 s of freshness, and an all-clear only after a
- * whole minute of frames without an alert.
- */
-inline void noteRelayLevel(RegionalState& state, RegionalEvidence level, uint32_t now) {
-  RegionalFrame frame;
-  frame.evidence = level;
-  frame.matched = frame.entries = level == RegionalEvidence::Unknown ? 0 : 1;
-  static uint32_t serial = 0;   // every frame is a new list
-  frame.version = ++serial;
-  state.observe(state.region(), frame, now);
-}
-
 /** The state of a Kyiv alert check in the words of the regional one. */
 inline RegionalDisplay displayOf(Alert alert) {
-  switch (alert) {
-    case Alert::Clear: return RegionalDisplay::Clear;
-    case Alert::Active: return RegionalDisplay::ReportedActive;
-    case Alert::StaleActive: return RegionalDisplay::StaleActive;
-    default: return RegionalDisplay::Unknown;
-  }
+  if (alert == Alert::Clear) return RegionalDisplay::Clear;
+  if (alert == Alert::Active) return RegionalDisplay::ReportedActive;
+  if (alert == Alert::StaleActive) return RegionalDisplay::StaleActive;
+  return RegionalDisplay::Unknown;
 }
 
 /** ... and back: what the screen and the brightness go by. */
 inline Alert alertOf(RegionalDisplay display) {
-  switch (display) {
-    case RegionalDisplay::Clear: return Alert::Clear;
-    case RegionalDisplay::ReportedWarning:
-    case RegionalDisplay::ReportedActive: return Alert::Active;
-    case RegionalDisplay::StaleWarning:
-    case RegionalDisplay::StaleActive: return Alert::StaleActive;
-    default: return Alert::Unknown;
-  }
+  using D = RegionalDisplay;
+  if (display == D::Clear) return Alert::Clear;
+  if (display == D::ReportedWarning || display == D::ReportedActive) return Alert::Active;
+  if (display == D::StaleWarning || display == D::StaleActive) return Alert::StaleActive;
+  return Alert::Unknown;
 }
 
 /**
@@ -267,17 +250,47 @@ class AlertBlend {
 
  private:
   static uint8_t rank(RegionalDisplay display) {
-    switch (display) {
-      case RegionalDisplay::ReportedActive: return 5;
-      case RegionalDisplay::ReportedWarning: return 4;
-      case RegionalDisplay::Clear: return 3;
-      case RegionalDisplay::StaleActive: return 2;
-      case RegionalDisplay::StaleWarning: return 1;
-      default: return 0;
-    }
+    if (display == RegionalDisplay::ReportedActive) return 5;
+    if (display == RegionalDisplay::ReportedWarning) return 4;
+    if (display == RegionalDisplay::Clear) return 3;
+    if (display == RegionalDisplay::StaleActive) return 2;
+    return display == RegionalDisplay::StaleWarning ? 1 : 0;
   }
   mutable uint32_t reportedAt_ = 0;   // when an alert was last reported
   mutable bool held_ = false;         // ... less than kHoldMs ago
+};
+
+/**
+ * What the relay says about the place watched, joined with the panel's own
+ * source. Exists only while the relay is switched on, so a panel without one
+ * spends no memory on it.
+ */
+class RelayVoice {
+ public:
+  /**
+   * Note one level. It has the same rules as the regional list: 30 s of
+   * freshness, and an all-clear only after a whole minute of frames without
+   * an alert.
+   */
+  void note(RegionalEvidence level, uint32_t now) {
+    RegionalFrame frame;
+    frame.evidence = level;
+    frame.matched = frame.entries = level == RegionalEvidence::Unknown ? 0 : 1;
+    frame.version = ++serial_;   // every frame is a new list
+    state_.observe(state_.region(), frame, now);
+  }
+  RegionalDisplay state(uint32_t now, bool online = true) const {
+    return state_.state(now, online);
+  }
+  /** What to show when the panel's own source says `own`. */
+  RegionalDisplay join(RegionalDisplay own, uint32_t now, bool online = true) const {
+    return blend_.join(own, state(now, online), now);
+  }
+
+ private:
+  RegionalState state_;   // its region is not used: a frame is about one place
+  AlertBlend blend_;
+  uint32_t serial_ = 0;
 };
 
 }  // namespace uspmini
@@ -286,11 +299,11 @@ class AlertBlend {
 struct RelaySettings;   // MiniRelaySettings.h
 namespace uspmini {
 /** One step of the connection; called from the main loop. */
-void relayService(const RelaySettings& settings);
+void relayService(const RelaySettings* settings);   // nullptr: never set up
 /** True while the connection to the relay is open. */
 bool relayOnline();
 /** Good messages of the relay since it was switched on. */
 uint32_t relayFrames();
-RelayProblem relayProblem(const RelaySettings& settings);
+RelayProblem relayProblem(const RelaySettings* settings);
 }  // namespace uspmini
 #endif

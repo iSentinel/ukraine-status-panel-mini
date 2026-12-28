@@ -9,8 +9,10 @@ Every panel build has it.
 
 ## What the panel does with it
 
-The panel keeps asking its usual sources (Kyiv Digital in Kyiv, NEPTUN in
-the regions) exactly as before, and joins the two answers:
+The panel keeps asking its usual sources (Kyiv Digital in Kyiv; in the
+regions NEPTUN, and siren.pp.ua when NEPTUN does not answer) exactly as
+before, and joins the two answers. A server at home that is slow or switched
+off does not delay these checks and does not count as a lost connection:
 
 | Usual source | Own server | The panel shows |
 | --- | --- | --- |

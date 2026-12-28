@@ -29,7 +29,7 @@ void testBackInTime(uint32_t t) {
   assert(recovery.step(t, true, true) == Step::Rejoin);
   recovery.rejoined(true);
   assert(recovery.step(t + 100 * kSecond, false, false) == Step::None);
-  recovery.online();
+  recovery.online(t + 110 * kSecond);
   assert(recovery.step(t + 200 * kSecond, true, false) == Step::None);
   assert(recovery.step(t + 300 * kSecond, true, true) == Step::Rejoin);
   recovery.rejoined(true);
@@ -78,7 +78,7 @@ void testRefusedJoin(uint32_t t) {
   assert(recovery.step(t + 10 * kSecond, false, false) == Step::None);
   assert(recovery.step(t + 11 * kSecond, true, false) == Step::Rejoin);
   recovery.rejoined(true);
-  recovery.online();
+  recovery.online(t + 12 * kSecond);
   assert(recovery.step(t + kLimit + 60 * kSecond, true, false) == Step::None);
 }
 

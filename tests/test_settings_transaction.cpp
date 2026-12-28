@@ -13,6 +13,7 @@
 #include <new>
 #include <string>
 
+#define USP_MINI_ALERT_RELAY 1
 #include "MiniSettingsIntegrity.h"
 
 // A text like Arduino String: its copy can lose the text when there is no
@@ -36,9 +37,17 @@ struct FakeWifi {
 };
 struct FakeClock {
   FakeText tz, tzPosix, lang;
+  bool sameTexts(const FakeClock& other) const {
+    return tz.value == other.tz.value && tzPosix.value == other.tzPosix.value &&
+           lang.value == other.lang.value;
+  }
 };
 struct FakeAuth {
   FakeText user, pass;
+};
+struct FakeRelay {
+  bool copied = true;   // false: no memory for the copy
+  bool copiedTo(const FakeRelay&) const { return copied; }
 };
 struct FakeSettings {
   FakeWifi wifi[4] = {{"Home", "secret-1"}};
@@ -49,6 +58,7 @@ struct FakeSettings {
   bool integrityFailed = false;
   FakeClock clock;
   FakeAuth auth;
+  FakeRelay alertRelay;
   int brightness = 50;
   char bulk[1500] = {};   // as large as the real settings
 
@@ -139,6 +149,15 @@ static void lostTextCopyChangesNothing() {
   assert(s.wifi[0].pass.value == "secret-1");
 }
 
+// The same when only the settings of the own alert server were not copied.
+static void lostRelayCopyChangesNothing() {
+  FakeSettings s;
+  s.alertRelay.copied = false;
+  bool observed = false;
+  assert(!change(s, true, observed));
+  assert(!observed && s.brightness == 50);
+}
+
 // A change that makes the settings unusable is not saved.
 static void unusableChangeIsRefused() {
   FakeSettings s;
@@ -172,6 +191,7 @@ int main() {
   failedSaveRollsBack();
   failedSaveRestoresTextsAndArrays();
   lostTextCopyChangesNothing();
+  lostRelayCopyChangesNothing();
   unusableChangeIsRefused();
   noMemoryChangesNothing();
   std::puts("test_settings_transaction: all passed");

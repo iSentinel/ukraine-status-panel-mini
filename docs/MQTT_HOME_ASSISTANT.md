@@ -194,6 +194,9 @@ Home Assistant examples (`automations.yaml`), sent every minute:
            {"name":"Power","v":{{ states('sensor.shelly_power') | float(none) | tojson }},"u":"W"}]}
 ```
 
+For large digits on cards add `"layout":"cards"` to the text
+([LOCAL_API.md](LOCAL_API.md#cards-with-large-values)).
+
 A UPS or a power station looks best with the layout `battery`: the ready
 `payload` for Home Assistant is in
 [LOCAL_API.md](LOCAL_API.md#a-ups-or-a-power-station).
@@ -401,10 +404,13 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
   minutes, then 10, 20, 40 and 60 minutes if it happens again; after 30
   minutes online the count starts over. The first of these waits ends
   after 30 seconds already when the last three alert checks were good and
-  about 30 KB is free, 11 KB of it in one piece: then the memory was short for a moment only. After
-  a second close the full waits apply. So a panel with too little memory
-  for both loses at most one alert check per try, and Home Assistant
-  shows the panel as `offline` in between.
+  about 30 KB is free, 11 KB of it in one piece: then the memory was short
+  for a moment only. Each further close asks for four times the proof: the
+  waits of 10, 20 and 40 minutes may end after 2, 8 and 32 minutes, when
+  the last 12, 48 and 192 alert checks were good and the same memory is
+  free. The waits of 60 minutes always run in full. So a panel with too
+  little memory for both loses at most one alert check per try, and Home
+  Assistant shows the panel as `offline` in between.
 - The largest message is 512 bytes (one discovery message); it is built in
   memory only while it is sent.
 - On a settings change the panel says `offline` on the old topic,

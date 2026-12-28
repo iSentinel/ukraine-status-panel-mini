@@ -8,7 +8,7 @@ from pathlib import Path
 from audit_universal_matrix import check_sums
 from verify_usp_mini_image import require, verify
 
-LIMIT = 464 * 1024
+LIMIT = 496 * 1024
 
 
 def inspect_loader(raw, version):

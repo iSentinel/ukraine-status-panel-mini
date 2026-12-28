@@ -32,18 +32,19 @@ constexpr uint32_t kDropHeap = WifiReserveFreeHeap + 4096;
 /** The TCP connection. The client object exists only while it is open. */
 class PanelPort final : public RelayPort {
  public:
-  explicit PanelPort(const RelaySettings& settings) : settings_(settings) {}
+  /** The settings for the next connection. */
+  void use(const RelaySettings& settings) { settings_ = &settings; }
 
   bool open(const RelayRequest& request) override {
     IPAddress address;
-    if (!address.fromString(settings_.host)) return false;
+    if (!address.fromString(settings_->host)) return false;
     client_ = new (std::nothrow) NetClient();
     if (!client_) return false;
 #if defined(ARDUINO_ARCH_ESP32)
-    const bool ok = client_->connect(address, settings_.port, int32_t(kOpenMs));
+    const bool ok = client_->connect(address, settings_->port, int32_t(kOpenMs));
 #else
     client_->setTimeout(kOpenMs);
-    const bool ok = client_->connect(address, settings_.port);
+    const bool ok = client_->connect(address, settings_->port);
 #endif
     // At most 55 bytes on a new connection: they fit into its send buffer.
     return ok && client_->write(request.bytes, request.size) == request.size;
@@ -72,68 +73,82 @@ class PanelPort final : public RelayPort {
 
   void sign(const uint8_t* data, size_t size, uint8_t out[kRelayTagLen]) override {
     Sha256Stream sha;
-    digestauth::hmac16Sha256(sha, reinterpret_cast<const uint8_t*>(settings_.key),
+    digestauth::hmac16Sha256(sha, reinterpret_cast<const uint8_t*>(settings_->key),
                              data, size, out);
   }
 
  private:
-  const RelaySettings& settings_;
-  static NetClient* client_;   // outlives the port, which is made for every step
+  const RelaySettings* settings_ = nullptr;
+  NetClient* client_ = nullptr;
 };
-NetClient* PanelPort::client_ = nullptr;
 
-// Made only while the relay is switched on: a panel without one spends no
-// memory on it.
-RelaySession* session = nullptr;
-uint16_t settingsUsed = 0;   // the settings the connection was made with
+// Everything the relay needs while it is switched on. Made only then: a panel
+// without a relay spends no memory on it.
+struct Live {
+  PanelPort port;
+  RelaySession session;
+  RelayVoice voice;
+  uint16_t revision = 0;   // the settings the connection was made with
+};
+Live* live = nullptr;
 
 /** Close the connection and forget what the relay said. */
-void drop(RelayPort& port) {
-  if (!session) return;
-  session->stop(port);
-  delete session;
-  session = nullptr;
-  miniClient.forgetRelay();
+void drop() {
+  if (!live) return;
+  live->session.stop(live->port);
+  miniClient.useRelay(nullptr);
+  delete live;
+  live = nullptr;
 }
 
-bool complete(const RelaySettings& settings) {
-  return settings.host[0] && relayValidKey(settings.key);
+bool complete(const RelaySettings* settings) {
+  return settings && settings->host[0] && relayValidKey(settings->key);
+}
+
+/** Have `live` for these settings; false when the relay is not used now. */
+bool ready(const RelaySettings* settings) {
+  if (!complete(settings) || !settings->enabled || !miniClient.alertsEnabled()) {
+    drop();
+    return false;
+  }
+  if (live && live->revision != settings->revision) drop();
+  if (!live) {
+    live = new (std::nothrow) Live;
+    if (!live) return false;
+    live->revision = settings->revision;
+    miniClient.useRelay(&live->voice);
+  }
+  live->port.use(*settings);
+  return true;
 }
 }  // namespace
 
-void relayService(const RelaySettings& settings) {
-  PanelPort port(settings);
-  if (!settings.enabled || !complete(settings) || !miniClient.alertsEnabled() ||
-      settings.revision != settingsUsed) {
-    drop(port);
-    settingsUsed = settings.revision;
-    return;
-  }
-  if (!session) session = new (std::nothrow) RelaySession;
-  if (!session) return;
+void relayService(const RelaySettings* settings) {
+  if (!ready(settings)) return;
+  RelaySession& session = live->session;
   const uint32_t now = millis();
   const uint32_t heap = ESP.getFreeHeap();
-  if (session->link() == RelayLink::Online) {
+  if (session.link() == RelayLink::Online) {
     // The direct alert checks need the memory more.
     if (heap < kDropHeap || miniClient.alertStarved())
-      session->fail(now, RelayProblem::Memory, port);
+      session.fail(now, RelayProblem::Memory, live->port);
     else if (!netConnected())
-      session->fail(now, RelayProblem::Connect, port);
+      session.fail(now, RelayProblem::Connect, live->port);
   }
   if (!netConnected() || !clockSynced()) return;
   const bool fits = heap >= kOpenHeap && !miniClient.alertStarved() &&
                     !webPortalTakingLargeBody() && miniClient.lanStepFits(kOpenWorstMs);
   const RelayRequest request(miniClient.alertRegion(), miniClient.alertDistrict());
   RegionalEvidence level;
-  if (session->service(now, uint32_t(time(nullptr)), fits, request, port, level))
+  if (session.service(now, uint32_t(time(nullptr)), fits, request, live->port, level))
     miniClient.noteRelay(level);
 }
 
-bool relayOnline() { return session && session->link() == RelayLink::Online; }
-uint32_t relayFrames() { return session ? session->frames() : 0; }
-RelayProblem relayProblem(const RelaySettings& settings) {
+bool relayOnline() { return live && live->session.link() == RelayLink::Online; }
+uint32_t relayFrames() { return live ? live->session.frames() : 0; }
+RelayProblem relayProblem(const RelaySettings* settings) {
   if (!complete(settings)) return RelayProblem::Setup;
-  return session ? session->problem() : RelayProblem::None;
+  return live ? live->session.problem() : RelayProblem::None;
 }
 }  // namespace uspmini
 #endif  // USP_MINI_ALERT_RELAY

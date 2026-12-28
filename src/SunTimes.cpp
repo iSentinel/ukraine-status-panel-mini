@@ -196,12 +196,20 @@ const SunTimes& sunCacheGet(SunCache& c, float lat, float lon, int year,
   return c.times;
 }
 
-uint8_t resolveBrightness(const BrightnessInputs& in) {
-  if (in.wake) return brightnessSteps(in.sliderPct);
+// The level without energy saving and without a wake.
+static uint8_t scheduledBrightness(const BrightnessInputs& in) {
   if (in.sunValid)
     return sunCombine((SunOverlap)in.overlap, in.nightActive,
                       brightnessSteps(in.nightPct), in.sunSteps);
   if (in.nightActive) return brightnessSteps(in.nightPct);
   if (in.ldrOn) return brightnessSteps(in.ldrPct);
   return brightnessSteps(in.sliderPct);
+}
+
+uint8_t resolveBrightness(const BrightnessInputs& in) {
+  if (in.wake) return brightnessSteps(in.sliderPct);
+  const uint8_t usual = scheduledBrightness(in);
+  if (!in.saving) return usual;
+  const uint8_t most = brightnessSteps(in.savingPct);
+  return usual < most ? usual : most;
 }

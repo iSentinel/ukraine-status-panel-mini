@@ -30,8 +30,13 @@ bool readBody(Body& body, uint32_t size, const BodyLimits& limits, Take take, No
   while (got < size) {
     const uint32_t time = now();
     if (time - last > limits.silenceMs || time - start > limits.totalMs) return false;
-    const bool waiting = body.available() > 0;
-    if (!waiting && !body.connected()) return false;
+    bool waiting = body.available() > 0;
+    if (!waiting && !body.connected()) {
+      // The last bytes and the end of the connection can arrive together,
+      // after the first question: so it is asked again (issue 445).
+      waiting = body.available() > 0;
+      if (!waiting) return false;
+    }
     const size_t want = size - got < sizeof(piece) ? size - got : sizeof(piece);
     const int n = waiting ? body.read(piece, want) : 0;
     if (n > 0) {

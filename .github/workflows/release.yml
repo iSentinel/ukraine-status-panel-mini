@@ -91,6 +91,7 @@ jobs:
 
       - name: Run the host tests
         run: |
+          pip install --quiet -r tests/requirements.txt
           # ArduinoJson 7.4.3 for the update check test, checked by its SHA-256
           mkdir -p /tmp/arduinojson
           curl -sSfL -o /tmp/arduinojson/ArduinoJson.h \

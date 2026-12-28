@@ -48,6 +48,7 @@ struct FetchRequest {
   std::unique_ptr<char[]>* ownedUrl = nullptr;
   const char* range = nullptr;
   FileVersion* version = nullptr;
+  char* tag = nullptr;
 };
 struct FetchReport {
   FetchDiag& diag;

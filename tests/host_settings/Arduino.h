@@ -48,6 +48,7 @@ class String : public std::string {
 inline unsigned long hostMillis = 0;
 inline unsigned long millis() { return hostMillis; }
 inline uint64_t micros64() { return uint64_t(hostMillis) * 1000; }
+inline void delay(unsigned long) {}
 inline void configTime(const char*, const char*, const char*) {}
 
 // Pins: a computer has none, so setting them does nothing.
@@ -72,6 +73,7 @@ inline size_t strlcpy(char* d, const char* s, size_t n) {
 struct HostSerial {
   template <class T> void println(const T&) {}
   template <class T> void print(const T&) {}
+  template <class... T> void printf(const char*, const T&...) {}
 };
 extern HostSerial Serial;
 
@@ -82,9 +84,12 @@ struct HostEsp {
   // The test's switches for the flash read at boot:
   bool flashReads = true;     // false: the flash cannot be read
   bool volumeHeader = false;  // true: a LittleFS volume header is found
+  int restarts = 0;           // how often restart() was called
+  void restart() { ++restarts; }
   uint32_t getChipId() { return chipId; }
   uint32_t random() { return 4; }
-  uint32_t getFreeHeap() { return 40000; }
+  uint32_t freeHeap = 40000;  // a test sets the free memory
+  uint32_t getFreeHeap() { return freeHeap; }
   uint32_t getMaxFreeBlockSize() { return 30000; }
   uint32_t getFreeContStack() { return 3000; }
   String getResetReason() { return "Power On"; }

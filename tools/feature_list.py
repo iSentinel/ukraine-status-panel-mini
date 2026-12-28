@@ -53,6 +53,12 @@ FEATURES = (
     Feature("USP_MINI_WORLD_CLOCK", "World clocks"),
     Feature("USP_MINI_CLOCK_WEATHER", "Weather on the clock screen"),
     Feature("USP_MINI_DIAG_SCREEN", "Panel diagnostics screen"),
+    Feature("USP_MINI_SMART_ROTATION",
+            "Own time of a screen, pinned screen, screens on an event"),
+    Feature("USP_MINI_OWN_SCREENS", "Screens the owner builds"),
+    Feature("USP_MINI_THEMES", "Colour themes of the screens"),
+    Feature("USP_MINI_TIMER", "Timer"),
+    Feature("USP_MINI_SAVING", "Energy saving"),
     Feature("USP_MINI_HISTORY", "Event history"),
     # Counted from the event history.
     Feature("USP_MINI_POWER_STATS", "Power statistics by day, week and month",

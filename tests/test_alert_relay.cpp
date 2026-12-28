@@ -12,7 +12,7 @@
 //      never comes from one while the other reports an alert, and without
 //      a relay nothing changes;
 //   5. the settings: wrong values change nothing, the key never reaches
-//      the page.
+//      the page; they take memory only once they were entered.
 //
 // Build and run from the project folder (tools/run_host_tests.py does the same):
 //   g++ -std=c++17 -I src -I tests/host_include -I <ArduinoJson folder>
@@ -145,18 +145,17 @@ bool alertSurvives(uint8_t first, const std::string& next) {
   Panel p;
   p.step(0);
   p.port.in = frame(p.place, first, kTimeMs) + next;
-  RegionalState relay(14);
-  AlertBlend blend;
+  RelayVoice relay;
   bool shown = false;
   for (uint32_t now = 1; now < 5; ++now) {
     if (!p.step(now)) continue;
-    noteRelayLevel(relay, p.level, now);   // as MiniClient::noteRelay() does
-    shown = shown || alertOf(blend.join(D::Clear, relay.state(now), now)) == Alert::Active;
+    relay.note(p.level, now);   // as MiniClient::noteRelay() does
+    shown = shown || alertOf(relay.join(D::Clear, now)) == Alert::Active;
   }
   const uint32_t later = 60000;   // the relay is silent since then
   return shown && p.port.in.empty() &&
-         alertOf(blend.join(D::Clear, relay.state(later), later)) == Alert::StaleActive &&
-         blend.join(D::Clear, relay.state(later * 3), later * 3) == D::Clear;
+         alertOf(relay.join(D::Clear, later)) == Alert::StaleActive &&
+         relay.join(D::Clear, later * 3) == D::Clear;
 }
 
 void severalFrames() {
@@ -291,13 +290,13 @@ void joining() {
 
 // What the levels of the relay become over time.
 void overTime() {
-  RegionalState relay(14);
+  RelayVoice relay;
   uint32_t now = 0;
-  noteRelayLevel(relay, RegionalEvidence::Active, now);
+  relay.note(RegionalEvidence::Active, now);
   expect("a red level counts at once", relay.state(now) == D::ReportedActive);
-  for (now = 5000; now < 60000; now += 5000) noteRelayLevel(relay, RegionalEvidence::Unknown, now);
+  for (now = 5000; now < 60000; now += 5000) relay.note(RegionalEvidence::Unknown, now);
   expect("no all-clear before a whole minute", relay.state(now) == D::StaleActive);
-  noteRelayLevel(relay, RegionalEvidence::Unknown, now += 5000);
+  relay.note(RegionalEvidence::Unknown, now += 5000);
   expect("then the all-clear", relay.state(now) == D::Clear);
   expect("it ends when the relay falls silent", relay.state(now + 30000) == D::Unknown);
 }
@@ -336,6 +335,26 @@ void settings() {
   expect("a full copy is restored", apply(copy, stored.c_str()) && json(copy, true) == stored);
 }
 
+bool boxApply(RelaySettingsBox& box, const char* json) {
+  JsonDocument doc;
+  deserializeJson(doc, json);
+  return box.apply(doc.as<JsonVariantConst>());
+}
+
+// A panel without a server of its own keeps no settings for one in memory.
+void settingsInMemory() {
+  RelaySettingsBox box;
+  expect("nothing is kept for a new panel", !box.get() && !box.enabled() &&
+         boxApply(box, R"({"enabled":false,"host":"","port":8642,"key":""})") && !box.get());
+  expect("wrong settings are not kept", !boxApply(box, R"({"port":0})") && !box.get());
+  expect("entered settings are kept", boxApply(box, R"({"enabled":true,"host":"192.168.1.10"})") &&
+         box.enabled() && !strcmp(box.get()->host, "192.168.1.10"));
+  RelaySettingsBox copy(box);
+  expect("a copy is one of its own", box.copiedTo(copy) && copy.get() != box.get() && copy.enabled());
+  copy.clear();
+  expect("a lost copy is noticed", !box.copiedTo(copy) && !copy.get() && box.enabled());
+}
+
 }  // namespace
 
 int main() {
@@ -347,6 +366,7 @@ int main() {
   joining();
   overTime();
   settings();
+  settingsInMemory();
   std::printf("%s\n", failed ? "FAILED" : "all passed");
   return failed ? 1 : 0;
 }
