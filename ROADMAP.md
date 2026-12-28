@@ -203,8 +203,10 @@ below is proposed. Hardware qualification is separate from code review.
   boot slots before changing the partition table. Check recovery and the
   next normal update on a backed-up board (#370).
 - [ ] On Ultra, measure memory refusals under web load (#307) separately
-  from packet loss while connected (#431). Compare alert gaps with and
-  without a guarded reconnect before enabling it by default (#436).
+  from packet loss while connected (#431).
+- [x] Compare alert gaps with and without a guarded reconnect before
+  enabling it by default (#436). Done on 28 December, on by default since
+  PR #451.
 
 ## 0.6.2: fixes and the functions that are ready
 
