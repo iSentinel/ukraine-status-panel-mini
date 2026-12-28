@@ -10,6 +10,7 @@
 #include "MiniBlockReader.h"
 #include "MiniRegionalFraming.h"
 #include "MiniRegionalTargets.h"
+#include "MiniSirenAlerts.h"
 #include "MiniTickerStream.h"
 #include "MiniCities.h"
 #include "Clock.h"
@@ -172,6 +173,7 @@ constexpr uint32_t kHttpMs = 6000;
 // secure requests need (#115). sendGet() copies the address it needs.
 constexpr char kAlertUrl[] USP_FLASH = "https://kyiv.digital/open-api/air-alert/state";
 constexpr char kRegionalUrl[] USP_FLASH = "https://neptun.in.ua/api/v1/alerts";
+constexpr char kSirenUrl[] USP_FLASH = "https://siren.pp.ua/api/v3/alerts";
 constexpr char kPowerSummaryUrl[] USP_FLASH = "https://svitlopulse.andrewboyko.name/api/v1/summary";
 constexpr uint32_t kPowerStackGate=1800;
 constexpr uint32_t kPowerHeapGate=24576;
@@ -182,6 +184,10 @@ constexpr uint32_t kPowerFaultHoldMs=900000;
 /** Return true when the last restart came from a watchdog or a crash. */
 bool restartedAfterFault() { return platformRestartedAfterFault(); }
 constexpr size_t kRegionalMax=65535;
+constexpr size_t kSirenMax=98304;
+// siren.pp.ua takes its list from the official service all the time and says
+// how old its copy is. An older copy than this is refused, in seconds.
+constexpr uint32_t kSirenMaxAgeSec=60;
 // Exchange rate sources (MiniCurrency.h), in CurrencySource order.
 constexpr char kPrivatUrl[] USP_FLASH =
     "https://api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=11";
@@ -278,10 +284,9 @@ struct SessionCache {
   void clear() { initialized=false; }
 };
 #endif
-SessionCache alertSession, weatherSession, tickerSession;
-#if USP_MINI_ALERT_MAP
-SessionCache mapSession;   // NEPTUN, for a panel that checks Kyiv elsewhere
-#endif
+// NEPTUN has one of its own for everything it is asked for: the targets and
+// the alert map are read in between the checks of another alert server.
+SessionCache alertSession, neptunSession, weatherSession, tickerSession;
 // HTTPClient clones WiFiClient. Preserve the derived type and share timing
 // state with the original client. The state outlives HTTPClient and its clone.
 #if USP_MINI_MONO_IRAM
@@ -542,7 +547,7 @@ class BodyReader {
   int next() {
     while (!client_.expired()) {
       if (client_.available()>0) return client_.read();
-      if (!client_.connected()) return -1;
+      if (!client_.connected()&&client_.available()<=0) return -1;   // see MiniBlockReader.h
       delay(1);
     }
     return -1;
@@ -781,6 +786,12 @@ struct FetchRequest {
                                 // nullptr for all of it
   FileVersion* version=nullptr; // with a range: the version of the file that
                                 // the part must come from
+  bool alertPoll=false;         // the alert check itself: with the short list it
+                                // starts with less free memory (admitTls())
+  char* tag=nullptr;            // kListTagSize characters: the mark ("ETag") of the
+                                // list the panel already has, "" for none. The
+                                // answer may then be 304, "not changed", without
+                                // a body. After 200 it is the mark of the new list.
 };
 
 /** Where one HTTPS request reports its outcome (fetchBody()). */
@@ -811,12 +822,17 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
   }
 #endif
   const uint32_t blockNeed=tlsBlockNeed(rx);
-  uint32_t trustHeap=kTlsTrustHeap;
 #if defined(ARDUINO_ARCH_ESP8266)
-  // The short alert list needs less room. The check after loading, which
-  // protects the handshake itself, stays the same for every list.
-  if(rq.trust==kAlertGoogleRoots)trustHeap=kTlsShortTrustHeap;
+  // The short lists of the alert servers (one certificate for siren.pp.ua,
+  // two for the others) need less room before they are loaded. The alert
+  // check itself needs less after that too; the target list and the alert
+  // map use the same list and wait for more memory (TlsGate.h).
+  const bool shortList=rq.trust==kAlertGoogleRoots||(rq.alertPoll&&rq.trust==kWeatherX1);
+  const uint32_t margin=shortList&&rq.alertPoll?kTlsPollTrustMargin:kTlsTrustMargin;
+#else
+  const bool shortList=false;
 #endif
+  const uint32_t trustHeap=tlsTrustHeap(shortList,rq.alertPoll);
   const bool preReady=tlsHeapReady(rx+trustHeap,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
@@ -828,13 +844,13 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
   const auto count=roots.load(rq.trust);
   if(!count){
     if(rq.admission)rq.admission->after(ESP.getFreeHeap(),platformMaxFreeBlock(),
-                                        rx+kTlsTrustMargin+reserve,0);
+                                        rx+margin+reserve,0);
     error=PSTR("trust anchors unavailable");return false;
   }
-  const bool postReady=tlsHeapReady(rx+kTlsTrustMargin,blockNeed);
+  const bool postReady=tlsHeapReady(rx+margin,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
-    rq.admission->after(g.free,g.block,rx+kTlsTrustMargin+reserve,count);
+    rq.admission->after(g.free,g.block,rx+margin+reserve,count);
   }
   if(!postReady){error=PSTR("TLS heap after trust");return false;}
 #if USP_MINI_MONO_IRAM
@@ -868,10 +884,13 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
 
 class FetchHttp final : public HTTPClient {
  public:
-  bool prepareHeaders(const char* range) {
-    // The last two are needed for a part of a file only (partError()).
-    const char* keys[]={"Age","Transfer-Encoding","Content-Encoding","Content-Range","ETag"};
-    collectHeaders(keys,range?5:3);
+  bool prepareHeaders(const char* range,const char* tag) {
+    if(tag) { ageKey_="X-Snapshot-Age"; ageFraction_=true; }
+    // The last two are needed for a part of a file (partError()) and for a
+    // list with a mark (FetchRequest::tag).
+    const char* keys[]={ageKey_,"Transfer-Encoding","Content-Encoding","Content-Range","ETag"};
+    collectHeaders(keys,range||tag?5:3);
+    if(tag&&tag[0])addHeader("If-None-Match",tag);
 #if defined(ARDUINO_ARCH_ESP8266)
     // One GET per client. Core 3.1.2 appends _headers verbatim and adds
     // the final blank line. Avoid temporary Strings for both fixed fields.
@@ -891,11 +910,11 @@ class FetchHttp final : public HTTPClient {
   bool ageOk(uint32_t limit) const {
     if (!_currentHeaders || _headerKeysCount < 3) return false;
     const String& age=_currentHeaders[0].value;
-    return age.isEmpty() || ageAcceptable(age.c_str(),limit);
+    return age.isEmpty() || ageAcceptable(age.c_str(),limit,ageFraction_);
   }
   const String& transfer() const { return _currentHeaders[1].value; }
   const String& encoding() const { return _currentHeaders[2].value; }
-  // Only after a request for a part of a file.
+  // Only after a request for a part of a file or for a list with a mark.
   const String& contentRange() const { return _currentHeaders[3].value; }
   const String& etag() const { return _currentHeaders[4].value; }
   void releaseFields() {
@@ -910,7 +929,7 @@ class FetchHttp final : public HTTPClient {
   }
 #else
   bool ageOk(uint32_t limit) {
-    return !hasHeader("Age") || ageAcceptable(header("Age").c_str(),limit);
+    return !hasHeader(ageKey_) || ageAcceptable(header(ageKey_).c_str(),limit,ageFraction_);
   }
   String transfer() { return header("Transfer-Encoding"); }
   String encoding() { return header("Content-Encoding"); }
@@ -918,6 +937,9 @@ class FetchHttp final : public HTTPClient {
   String etag() { return header("ETag"); }
   void releaseFields() {}
 #endif
+ private:
+  const char* ageKey_="Age";   // the header with the age of the answer
+  bool ageFraction_=false;     // that age may have a fraction: "12.7"
 };
 
 /**
@@ -960,6 +982,7 @@ bool checkHeaders(FetchHttp& http,const FetchRequest& rq,size_t limit,
      unsupportedTransfer||(chunked?expected>=0:expected<=0)){
     error=PSTR("unsupported body framing");return false;
   }
+  if(rq.tag)strlcpy(rq.tag,http.etag().length()<kListTagSize?http.etag().c_str():"",kListTagSize);
   if(!rq.range)return true;
   error=partError(http,rq,expected);
   return textEmpty(error);
@@ -974,7 +997,7 @@ const char* getError(int status,bool expired) {
 }
 
 /** Send the GET request; true when the answer is HTTP 200 in time (206 for
- *  a part of a file). */
+ *  a part of a file, also 304 for a list that the panel already has). */
 bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
              const FetchReport& out) {
   http.setTimeout(rq.httpMs);
@@ -988,12 +1011,13 @@ bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
   // begin() copies the host and URI. Free the source before GET starts TLS.
   if(rq.ownedUrl)rq.ownedUrl->reset();
   if(!ready){out.error=PSTR("HTTP begin");return false;}
-  if(!http.prepareHeaders(rq.range)){out.error=PSTR("HTTP headers");return false;}
+  if(!http.prepareHeaders(rq.range,rq.tag)){out.error=PSTR("HTTP headers");return false;}
   out.diag.status=http.GET();
   out.diag.handshakeMs=client.handshakeMs();
   out.diag.tls=client.lastTlsError();
   const int good=rq.range?HTTP_CODE_PARTIAL_CONTENT:HTTP_CODE_OK;
-  if(out.diag.status==good&&!client.expired())return true;
+  const bool same=out.diag.status==HTTP_CODE_NOT_MODIFIED&&rq.tag&&rq.tag[0];
+  if((out.diag.status==good||same)&&!client.expired())return true;
   out.tooLarge=out.diag.status<0&&out.diag.tls==kTlsTooLarge;
   out.error=getError(out.diag.status,client.expired());
   return false;
@@ -1014,13 +1038,47 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
   return ok;
 }
 
+// All requests of the panel report here (MiniLinkWatch.h).
+LinkWatch g_linkWatch;
+
+/** Note what a request that was sent says about the connection. The other
+ *  requests to NEPTUN are left out: they are no second way. */
+void noteLink(const FetchRequest& rq,const FetchDiag& diag,bool expired) {
+#if USP_MINI_TARGETS
+  if(!rq.alertPoll&&(rq.url==kRegionalUrl||rq.url==kTargetsUrl))return;
+#endif
+  g_linkWatch.note(rq.alertPoll?LinkWay::Alert:LinkWay::Internet,
+                   linkAnswer(diag.status,diag.tls,expired),millis());
+}
+
+/** What follows a good GET: the body, or for 304 ("not changed") only the
+ *  age of the list that the panel already has. */
+bool readAnswer(FetchHttp& http,const FetchRequest& rq,BodySink& sink,
+                DeadlineClient& client,const FetchReport& out) {
+  if(out.diag.status==HTTP_CODE_NOT_MODIFIED) {
+    const bool recent=http.ageOk(rq.maxAgeSec);
+    out.error=recent?"":PSTR("stale or oversized");
+    out.diag.bodyBytes=0;
+    http.end();
+    return recent;
+  }
+  int expected=0;
+  bool chunked=false;
+  if(!checkHeaders(http,rq,sink.limit(),expected,chunked,out.error))return false;
+  http.releaseFields();
+  const bool ok=readBody(sink,client,expected,chunked,out);
+  http.end();
+  return ok;
+}
+
 /**
  * Fetch one HTTPS answer and hand its body to `sink`.
  *
  * The request starts only with a synced clock and enough free memory
  * (admitTls()). Certificate and host name checks always stay on.
  *
- * @return true when the whole, valid body came before the deadline
+ * @return true when the whole, valid body came before the deadline, or the
+ *         answer 304: the list has not changed (FetchRequest::tag)
  */
 bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   out.diag.status=0;
@@ -1037,13 +1095,8 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   DeadlineClient client(deadline);
   setupClient(client,rq,roots);
   FetchHttp http;
-  if(!sendGet(http,client,rq,out))return false;
-  int expected=0;
-  bool chunked=false;
-  if(!checkHeaders(http,rq,sink.limit(),expected,chunked,out.error))return false;
-  http.releaseFields();
-  const bool ok=readBody(sink,client,expected,chunked,out);
-  http.end();
+  const bool ok=sendGet(http,client,rq,out)&&readAnswer(http,rq,sink,client,out);
+  noteLink(rq,out.diag,client.expired());
   return ok;
 }
 
@@ -1315,14 +1368,18 @@ void MiniClient::resetAlerts(const char* reason) {
   alertRetry_=AlertRetry{};   // the new place starts with the short pauses
   alertRx_=4096;
   alertSession.clear();
+  source_.reset(!alertDistrict_[0]||sirenDistrict(alertRegion(),alertDistrict_));
+  sirenTag_[0]=0;
   alertDiag_=FetchDiag{};
   alertError_=reason;
   alertSuccess_.forget();   // an answer about the old place no longer counts
   alertSkip_.placeChanged();
+  g_linkWatch.forget();
 #if USP_MINI_TARGETS
   forgetTargets();
 #endif
 }
+const LinkWatch& MiniClient::linkWatch() { return g_linkWatch; }
 RegionalDisplay MiniClient::regionalDisplay() const {
   return regional_.state(millis(),netConnected() && clockSynced());
 }
@@ -1498,6 +1555,9 @@ void MiniClient::serviceShelly() {
     ++shellyRevision_;  // Refresh comparison even when the last good reading is cached.
   }
   sourceFails_.note(Source::Shelly,ok);
+  g_linkWatch.note(LinkWay::Home,ok?LinkAnswer::Good:
+      textStartsWith(shellyError_,"Shelly not reachable")?LinkAnswer::Failed:LinkAnswer::None,
+      millis());
   // No network gap after a Shelly request: it is short and in the home
   // network, so the alert, weather and power requests are not held back.
   shellyAt_=millis();
@@ -2058,7 +2118,7 @@ USP_STEP void MiniClient::serviceFuel(int file) {
 // the file is `wanted`, the first request comes as soon as a low priority
 // one may run.
 void MiniClient::forgetSports(SportsFile file,bool wanted) {
-  if(file==SportsFile::Calendar)sportsKnown_=false;
+  if(file==SportsFile::Calendar)sports_.reset();
   else if(file==SportsFile::F1)f1Tables_.reset();
   else football_.reset();
   SportsFeed& feed=sportsFeeds_[int(file)];
@@ -2106,20 +2166,11 @@ int MiniClient::sportsDue(uint32_t now) const {
 // when there is no memory for it.
 bool MiniClient::readSportsFile(SportsFile file,JsonVariantConst root) {
   const int64_t now=int64_t(time(nullptr));
-  if(file==SportsFile::Calendar) {
-    if(!parseSports(root,now,sports_))return false;
-    sportsKnown_=true;
-  } else if(file==SportsFile::F1) {
-    std::unique_ptr<F1Tables> next(new(std::nothrow) F1Tables);
-    if(!next||!parseF1Tables(root,now,*next))return false;
-    f1Tables_=std::move(next);
-  } else {
-    std::unique_ptr<FootballBoard> next(new(std::nothrow) FootballBoard);
-    if(!next||!parseFootball(root,now,*next))return false;
-    football_=std::move(next);
-  }
-  ++sportsRevision_;
-  return true;
+  const bool good=file==SportsFile::Calendar?takeSportsFile(root,now,parseSports,sports_):
+      file==SportsFile::F1?takeSportsFile(root,now,parseF1Tables,f1Tables_):
+      takeSportsFile(root,now,parseFootball,football_);
+  if(good)++sportsRevision_;
+  return good;
 }
 // Download one file once. After a failure the old data stays and the
 // screen marks it as old by its age (uspmini::sportsAge()).
@@ -2381,15 +2432,14 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
 }
 
 #endif  // USP_MINI_POWER
-/** The certificates for the next request to an alert server: NEPTUN (the
- *  regions and the targets) or Kyiv Digital. */
-const char* MiniClient::alertRoots(bool neptun) const {
+/** The certificates for the next request to an alert server. siren.pp.ua has
+ *  one from Let's Encrypt, like the weather server; the others from Google. */
+const char* MiniClient::alertRoots(AlertServer server) const {
+  const bool siren=server==AlertServer::Siren;
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(!(neptun?neptunTrust_:kyivTrust_).full())return kAlertGoogleRoots;
-#else
-  (void)neptun;
+  if(!alertTrust_[uint8_t(server)].full())return siren?kWeatherX1:kAlertGoogleRoots;
 #endif
-  return kAlertRoots;
+  return siren?kWeatherRoots:kAlertRoots;
 }
 #if USP_MINI_TARGETS
 void MiniClient::forgetTargets() {
@@ -2422,7 +2472,7 @@ void MiniClient::serviceTargets() {
   FetchDiag diag;
   diag.rx=kTargetsRx;
   bool tooLarge=false;
-  FetchRequest rq{kTargetsUrl,alertRoots(true),kTargetsRx,&alertSession};
+  FetchRequest rq{kTargetsUrl,alertRoots(AlertServer::Neptun),kTargetsRx,&neptunSession};
   rq.handshakeMs=uint16_t{kTargetsConnectMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   // The weather place is the owner's place for the nearest target.
@@ -2433,7 +2483,7 @@ void MiniClient::serviceTargets() {
       kTargetsMaxBytes,"target list incomplete or invalid");
   const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,tooLarge});
 #if defined(ARDUINO_ARCH_ESP8266)
-  neptunTrust_.finish(diag.status,diag.tls);
+  alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
 #endif
   if(ok) {
     targets_=found.bits;
@@ -2445,7 +2495,7 @@ void MiniClient::serviceTargets() {
     noteUnplaced(found);   // uses the time of this list (targetsGood_)
     targetsError_="";
   } else if(diag.tls!=0 && !tooLarge) {
-    alertSession.clear();   // only a TLS fault spoils the shared saved session
+    neptunSession.clear();   // only a TLS fault spoils the shared saved session
   }
   targetsAt_=networkDone_=millis();
   networkTried_=true;
@@ -2479,6 +2529,7 @@ void MiniClient::setAlertMap(bool enabled) {
   if(enabled==mapEnabled_)return;
   mapEnabled_=enabled;
   mapStore_.clear();
+  sirenTag_[0]=0;   // the next check brings the levels of all regions
   mapTried_=false;
   mapStatus_=0;
   mapError_=enabled?PSTR("not checked"):PSTR("disabled");
@@ -2506,14 +2557,14 @@ USP_STEP void MiniClient::serviceAlertMap() {
   all.map=&seen;
   ParserSink<RegionalParser,RegionalFrame> sink(all,frame,kRegionalMax,
       PSTR("regional body incomplete or invalid"));
-  FetchRequest rq{kRegionalUrl,alertRoots(true),mapRx_,&mapSession};
+  FetchRequest rq{kRegionalUrl,alertRoots(AlertServer::Neptun),mapRx_,&neptunSession};
   rq.handshakeMs=uint16_t{kTargetsConnectMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
-  else mapSession.clear();
+  else neptunSession.clear();
   sourceFails_.note(Source::Map,textEmpty(mapError_));
 #if defined(ARDUINO_ARCH_ESP8266)
-  neptunTrust_.finish(diag.status,diag.tls);
+  alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
 #endif
   mapRx_=nextRx(mapRx_,tooLarge);
   mapStatus_=int16_t(diag.status);
@@ -2529,7 +2580,7 @@ USP_STEP void MiniClient::serviceAlertMap() {
 void MiniClient::finishAlert(int status,bool tooLarge) {
   alertRx_=nextRx(alertRx_,tooLarge);
 #if defined(ARDUINO_ARCH_ESP8266)
-  (regionalMode()?neptunTrust_:kyivTrust_).finish(status,alertDiag_.tls);
+  alertTrust_[uint8_t(alertServer())].finish(status,alertDiag_.tls);
 #endif
   alertAt_=networkDone_=millis();
   alertSuccess_.finish(alertAt_,alertError_);
@@ -2538,33 +2589,107 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   alertSkip_.finish(alertAt_,alertError_,seen.free,seen.block);
   networkTried_=true;
   alertDelay_=alertRetryDelay(status,alertError_,alertRetry_);
+  if(regionalMode())noteAlertServer(status,tooLarge);
 }
 
-/** One request to the regional alert list (NEPTUN). */
+/** After a check of a region: which server is next, and when. */
+void MiniClient::noteAlertServer(int status,bool tooLarge) {
+  AlertCheckEnd end;
+  end.ok=textEmpty(alertError_);
+  end.status=status;
+  end.noMemory=skippedForMemory(alertError_);
+  end.tooLarge=tooLarge;
+  const AlertServer before=source_.server();
+  alertDelay_=source_.finish(end,alertAt_,alertDelay_);
+  if(source_.server()!=before)alertRx_=4096;   // its records have their own size
+}
+
+/**
+ * Take over a regional list that was read without an error.
+ *
+ * @param frame what the list says about the chosen region; not used after
+ *              the answer 304: then the list before it still holds
+ * @param seen  the levels of all regions, or nullptr without the alert map
+ */
+void MiniClient::acceptRegional(RegionalFrame& frame,const AlertMap* seen) {
+  const uint32_t now=millis();
+  if(alertDiag_.status==HTTP_CODE_NOT_MODIFIED) {
+    if(!regional_.repeat(now))alertError_=PSTR("regional list unknown");
+#if USP_MINI_ALERT_MAP
+    if(seen)mapStore_.repeat(now);
+#endif
+    return;
+  }
+  // siren.pp.ua gives its lists no version: they are counted here.
+  if(alertServer()==AlertServer::Siren) {
+    frame.version=++sirenLists_;
+    memcpy(sirenOldest_,frame.oldest,sizeof(sirenOldest_));
+  }
+  if(!regional_.observe(alertRegion(),frame,now))alertError_=PSTR("regional conflicting frame");
+#if USP_MINI_ALERT_MAP
+  else if(seen)noteAlertMap(*seen,frame.version);
+#else
+  (void)seen;
+#endif
+}
+
+namespace {
+/** Read the list of siren.pp.ua or of NEPTUN into `frame`. */
+bool fetchRegional(bool siren,const FetchRequest& rq,const RegionalChoice& choice,
+                   RegionalFrame& frame,const FetchReport& out) {
+  const char* const failure=PSTR("regional body incomplete or invalid");
+  if(siren) {
+    ParserSink<SirenParser,RegionalFrame> sink(choice,frame,kSirenMax,failure);
+    return fetchBody(rq,sink,out);
+  }
+  ParserSink<RegionalParser,RegionalFrame> sink(choice,frame,kRegionalMax,failure);
+  return fetchBody(rq,sink,out);
+}
+
+/** The time a day ago, as siren.pp.ua writes it: "2026-12-26T20:54:00". */
+void writeDayAgo(char (&out)[20]) {
+  const time_t dayAgo=time(nullptr)-86400;
+  struct tm parts;
+  gmtime_r(&dayAgo,&parts);
+  USP_SNPRINTF(out,sizeof(out),"%04d-%02d-%02dT%02d:%02d:%02d",parts.tm_year+1900,
+               parts.tm_mon+1,parts.tm_mday,parts.tm_hour,parts.tm_min,parts.tm_sec);
+}
+}  // namespace
+
+/** One check of the chosen region: NEPTUN or, when it fails, siren.pp.ua
+ *  (MiniAlertSource.h). */
 USP_STEP void MiniClient::serviceRegionalAlert() {
+  const AlertServer server=source_.server();
+  const bool siren=server==AlertServer::Siren;
   RegionalFrame frame;
   bool tooLarge=false;
   alertDiag_=FetchDiag{};
   alertDiag_.rx=alertRx_;
   const uint32_t started=millis();
   RegionalChoice choice(alertRegion(),alertDistrict_);
+  char dayAgo[20];
+  writeDayAgo(dayAgo);
+  choice.dayAgo=dayAgo;
+  // A community stops counting after a day also when the list stays the
+  // same: read all of it again then.
+  if(sirenOldest_[0]&&strcmp(sirenOldest_,dayAgo)<0)sirenTag_[0]=0;
 #if USP_MINI_ALERT_MAP
-  AlertMap seen;   // the same answer has the levels of all regions
-  if(mapEnabled_)choice.map=&seen;
+  AlertMap levels;   // the same answer has the levels of all regions
+  if(mapEnabled_)choice.map=&levels;
+  const AlertMap* const seen=choice.map;
+#else
+  const AlertMap* const seen=nullptr;
 #endif
-  ParserSink<RegionalParser,RegionalFrame> sink(choice,frame,kRegionalMax,
-      "regional body incomplete or invalid");
-  const bool ok=fetchBody(FetchRequest{kRegionalUrl,alertRoots(true),alertRx_,&alertSession},
-      sink,FetchReport{alertDiag_,alertError_,tooLarge});
+  SessionCache& session=siren?alertSession:neptunSession;
+  FetchRequest rq{siren?kSirenUrl:kRegionalUrl,alertRoots(server),alertRx_,&session};
+  rq.alertPoll=true;
+  if(siren) { rq.tag=sirenTag_; rq.maxAgeSec=uint32_t{kSirenMaxAgeSec}; }
+  const bool ok=fetchRegional(siren,rq,choice,frame,FetchReport{alertDiag_,alertError_,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
-  if(ok) {
-    if(regional_.observe(alertRegion(),frame,millis())) {
-      alertError_="";
-#if USP_MINI_ALERT_MAP
-      if(mapEnabled_)noteAlertMap(seen,frame.version);
-#endif
-    } else alertError_=PSTR("regional conflicting frame");
-  } else alertSession.clear();
+  if(ok)acceptRegional(frame,seen);
+  else session.clear();
+  // The mark belongs to the last list that was accepted.
+  if(!siren||!textEmpty(alertError_))sirenTag_[0]=0;
   finishAlert(alertDiag_.status,tooLarge);
 }
 
@@ -2572,8 +2697,9 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
 USP_STEP void MiniClient::serviceKyivAlert() {
   JsonDocument doc;
   bool tooLarge=false;
-  const bool ok=fetch(FetchRequest{kAlertUrl,alertRoots(false),alertRx_,&alertSession},doc,
-                      FetchReport{alertDiag_,alertError_,tooLarge});
+  FetchRequest rq{kAlertUrl,alertRoots(AlertServer::Kyiv),alertRx_,&alertSession};
+  rq.alertPoll=true;
+  const bool ok=fetch(rq,doc,FetchReport{alertDiag_,alertError_,tooLarge});
   if (ok) {
     bool active=false;
     uint8_t threats=0;
@@ -2777,6 +2903,17 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
   return turn!=0;
 }
 
+/** The free memory that the next alert check asks for before it starts
+ *  (admitTls()). */
+waitingclients::Room MiniClient::alertRoom() const {
+#if defined(ARDUINO_ARCH_ESP8266)
+  const bool shortList=!alertTrust_[uint8_t(alertServer())].full();
+#else
+  const bool shortList=false;
+#endif
+  return {tlsFreeNeed(alertRx_,tlsTrustHeap(shortList,true)),tlsBlockNeed(alertRx_)};
+}
+
 /** One alert check (Kyiv or the region) that is due now. */
 void MiniClient::serviceAlertCheck(uint32_t now) {
   // Remember the longest delay of an alert check (for /api/status).
@@ -2786,9 +2923,23 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
   }
   ++alertChecks_;
   alertTried_=true;
-  webPortalMakeRoom();   // alerts first: a large web request gives way
+  // The server first: the memory to ask for depends on it.
+  if(regionalMode()) {
+    const AlertServer before=source_.server();
+    if(source_.choose(now)!=before)alertRx_=4096;
+  }
+  // Alerts first: a large web request gives way, and every other one when
+  // the check would not start for lack of memory (issue #307).
+  webPortalMakeRoom(alertRoom());
+  g_linkWatch.asks(serverBit(alertServer()));
   if(regionalMode())serviceRegionalAlert();
   else serviceKyivAlert();
+#if defined(ARDUINO_ARCH_ESP8266)
+  const uint8_t servers=regionalMode()?source_.servers():serverBit(AlertServer::Kyiv);
+  if(!g_linkWatch.wantsJoin(millis(),servers)||webPortalNeedsNetwork())return;
+  const Rejoin result=netRejoin();
+  if(result!=Rejoin::NotNow)g_linkWatch.joined(result==Rejoin::Accepted);
+#endif
 }
 
 /** One step of the network work: at most one request per call. */
@@ -2814,7 +2965,11 @@ void MiniClient::service() {
   // SvitloBot): they need no clock, and the HTTPS sources (alerts, weather,
   // schedule) are not fetched, so nothing has to be kept free for them.
   const bool synced=clockSynced();
-  const bool alertDue=synced&&alertCheckDue(alertsEnabled_,alertTried_,now,alertAt_,alertDelay_);
+  // While both servers of a region asked for a pause no check starts. The
+  // alert then becomes "old" and "unknown" by itself, never clear.
+  const bool serverReady=!regionalMode()||source_.ready(now);
+  const bool alertDue=synced&&serverReady&&
+      alertCheckDue(alertsEnabled_,alertTried_,now,alertAt_,alertDelay_);
   // Every other download waits while the web page takes in a large body
   // (at most 3 s): the page needs the memory in one piece to read it.
   if (!alertDue && webPortalTakingLargeBody()) return;

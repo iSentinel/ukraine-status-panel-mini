@@ -1,4 +1,5 @@
 #include "Settings.h"
+#include "ChipWifi.h"
 #include "MiniCryptoRates.h"
 #include "MiniApPolicy.h"
 #include "MiniSettingsIntegrity.h"
@@ -946,11 +947,14 @@ static void writeMarker() {
 
 static bool saveSettingsImpl(const Settings& s);
 
-// First install: save the factory defaults (open setup hotspot, no Wi-Fi)
-// so the next boot finds a normal settings file.
+// First install: save the factory defaults (open setup hotspot) so the next
+// boot finds a normal settings file. The home Wi-Fi is taken over when a
+// loader left it in the chip; without it, or when joining it fails, the setup
+// hotspot opens.
 static bool saveFirstInstallDefaults(Settings& s) {
   g_firstInstall=false;
-  if(saveSettingsImpl(s))return true;
+  if(chipwifi::read(s.wifi[0]))s.wifiCount=1;
+  if(saveSettingsImpl(s)){chipwifi::forget();return true;}
   s.integrityFailed=s.apBlocked=true;
   return false;
 }
@@ -1017,6 +1021,8 @@ bool loadSettings(Settings& s) {
   // before LittleFS opens the initialization marker.
   doc.clear();
   writeMarker();   // protect this volume from the first-install format
+  // A loader used on a panel that is already set up leaves its copy as well.
+  chipwifi::forget();
   return true;
 }
 

@@ -12,7 +12,8 @@ Firmware for the GeekMagic SmallTV Ultra (ESP-12F / ESP8266, 4 MiB flash,
 - **Power** – today's planned outage schedule for your group (SvitloPulse,
   with a backup source: [POWER_BACKUP.md](POWER_BACKUP.md)).
 
-An air raid alert (Kyiv Digital, or a region from NEPTUN) is shown at the
+An air raid alert (Kyiv Digital, or a region from NEPTUN with siren.pp.ua as the
+second source: [ALERT_SOURCES.md](ALERT_SOURCES.md)) is shown at the
 bottom of every screen and can take over the whole screen.
 
 During the alert of a chosen region the panel also shows the nearest target
@@ -332,6 +333,7 @@ add `-I <its folder>`.
 All of them at once (the release job does the same before it publishes):
 
 ```
+pip install -r tests/requirements.txt
 python3 tools/run_host_tests.py --arduinojson <ArduinoJson folder> --images firmware/<version>
 ```
 
@@ -755,6 +757,7 @@ they have no data lines on the USB socket.
 | `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |
 | `tools/ota_upload.py` | Uploads a firmware image over Wi-Fi |
 | `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
+| `factory_test/` | Test on a real Ultra: factory firmware, loader, USP Mini on the same Wi-Fi, and back ([README](../factory_test/README.md)) |
 | `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |

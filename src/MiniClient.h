@@ -2,6 +2,8 @@
 #include <memory>
 #include "MiniAlertState.h"
 #include "MiniAlertSkip.h"
+#include "MiniLinkWatch.h"
+#include "WaitingClients.h"   // Room: free memory
 #include "MiniAlertSuccess.h"
 #include "MiniSourceFails.h"
 #include "MiniData.h"
@@ -12,6 +14,7 @@
 #include "MiniSportsTables.h"
 #include "MiniAlertMapStore.h"
 #include "MiniRegionalState.h"
+#include "MiniAlertSource.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
 #include "MiniPowerPoll.h"
@@ -55,6 +58,9 @@ struct SecondWeather {
   FetchDiag diag;                  // details of the last request
   const char* error="not checked"; // "" after a good answer, else a short reason
 };
+// Room for the "ETag" of a list: siren.pp.ua sends 66 characters.
+constexpr size_t kListTagSize=72;
+
 class MiniClient {
  public:
   void setWeatherLocation(float lat, float lon, uint32_t id,uint8_t days);
@@ -91,6 +97,10 @@ class MiniClient {
   const char* alertDistrictName() const { return alertDistrictName_; }
   uint16_t alertRegion() const { return regional_.region(); }
   bool regionalMode() const { return alertRegion()!=31; }
+  /** The server that the alert checks use now. */
+  AlertServer alertServer() const {
+    return regionalMode()?source_.server():AlertServer::Kyiv;
+  }
   RegionalDisplay regionalDisplay() const;
   Alert alert() const;
   /** ThreatBits of the alert shown now: Kyiv causes, or (regional mode,
@@ -130,6 +140,7 @@ class MiniClient {
   /** How often each other source failed since boot, and the pauses of the
    *  sources that do not answer now (MiniSourceFails.h). */
   const SourceFails& sourceFails() const { return sourceFails_; }
+  static const LinkWatch& linkWatch();   // connections that work only partly
   /** TLS receive buffer of the next alert check, bytes. */
   uint16_t alertRx() const { return alertRx_; }
   bool alertsEnabled() const { return alertsEnabled_; }
@@ -220,7 +231,7 @@ class MiniClient {
   void setSports(uint8_t views, uint8_t football);
   /** The last calendar read, or nullptr when there is none. How old it is
    *  is told by its own time: see uspmini::sportsAge(). */
-  const SportsSchedule* sports() const { return sportsKnown_?&sports_:nullptr; }
+  const SportsSchedule* sports() const { return sports_.get(); }
   /** The last Formula 1 tables and football board read, or nullptr. */
   const F1Tables* f1Tables() const { return f1Tables_.get(); }
   const FootballBoard* football() const { return football_.get(); }
@@ -394,6 +405,7 @@ class MiniClient {
   void serviceShelly();
 #endif
   bool fitsBeforeAlert(uint32_t now,uint32_t worstMs) const;
+  waitingclients::Room alertRoom() const;
   void serviceAlertCheck(uint32_t now);
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
   void serviceSvitlobot(SvitlobotSend what);
@@ -409,7 +421,9 @@ class MiniClient {
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
                    const char* body,size_t size);
   void finishAlert(int status,bool tooLarge);
-  const char* alertRoots(bool neptun) const;
+  const char* alertRoots(AlertServer server) const;
+  void noteAlertServer(int status,bool tooLarge);
+  void acceptRegional(RegionalFrame& frame,const AlertMap* seen);
   void serviceRegionalAlert();
   void serviceKyivAlert();
   struct ForecastJob;
@@ -463,11 +477,17 @@ class MiniClient {
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherAdmission weatherAdmission_;
   WeatherTrustPolicy weatherTrust_;
-  AlertTrustPolicy kyivTrust_, neptunTrust_;   // one per alert server
+  AlertTrustPolicy alertTrust_[3];   // one per AlertServer
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
   AlertRetry alertRetry_;          // how the last alert checks ended
+  AlertSource source_;             // the server for the alerts of a region
+  // The mark ("ETag") of the last list of siren.pp.ua that was accepted, ""
+  // when the next check has to read the whole list.
+  char sirenTag_[kListTagSize]={};
+  char sirenOldest_[20]={};        // RegionalFrame::oldest of that list
+  uint32_t sirenLists_=0;          // lists of siren.pp.ua read so far: their version
   uint8_t weatherErrors_ = 0;      // main weather requests in a row that failed
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot
@@ -533,8 +553,8 @@ class MiniClient {
 #endif
 #if USP_MINI_SPORTS
   // Sports screen: the race calendar (MiniSports.h), the tables and the
-  // matches (MiniSportsTables.h). The last two take memory only while a
-  // view that shows them is chosen.
+  // matches (MiniSportsTables.h). Each takes memory only while a view that
+  // shows it is chosen.
   struct SportsFeed {                     // the requests of one file
     uint32_t at = 0, delay = 0;           // last request and the wait after it
     uint16_t rx = 4096;                   // grows when a TLS record does not fit
@@ -546,13 +566,12 @@ class MiniClient {
     // the values above in RAM, one for each place that sets them.
     SportsFeed() {}
   };
-  SportsSchedule sports_;
+  std::unique_ptr<SportsSchedule> sports_;
   std::unique_ptr<F1Tables> f1Tables_;
   std::unique_ptr<FootballBoard> football_;
   SportsFeed sportsFeeds_[kSportsFileCount];   // in the order of SportsFile
   uint8_t sportsFiles_ = 0;               // files in use, one bit each
   uint8_t footballChoice_ = 0;            // uspmini::Football
-  bool sportsKnown_ = false;              // sports_ holds a calendar
   uint32_t sportsRevision_ = 0;
 #if USP_SPORTS_CUSTOM
   uint32_t sportsTries_ = 0;              // requests made (device check)

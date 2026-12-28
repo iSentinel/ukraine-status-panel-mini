@@ -13,14 +13,15 @@
 #include "WebPortal.h"      // webPortalUsedAt(): when a person last used the page
 #include <DNSServer.h>
 
+extern RestartWhy appRestartWhy();   // why the panel started (main.cpp)
+
 static NetMode     g_mode = NET_AP;
 static DNSServer   g_dns;
 static char        g_hostname[uspmini::kHostnameCapacity]="usp-mini";
 static String      g_apSsid;
-static uint32_t    g_lastReconnect = 0;
 static const Settings* g_cfg = nullptr;  // for runtime failover between saved networks
 static int8_t      g_curNet = -1;        // settings index of the joined network
-static uint32_t    g_downSince = 0;      // 0 = connected; else millis() the drop began
+static uspmini::LinkRetry g_link;        // when to join again after a drop
 #if defined(ARDUINO_ARCH_ESP8266)
 static uspmini::DeadLinkRecovery g_deadLink;
 #endif
@@ -92,7 +93,7 @@ static void onStaConnected(uint8_t channel) {
 
 static void onStaGotIp() {
 #if defined(ARDUINO_ARCH_ESP8266)
-  g_deadLink.online();
+  g_deadLink.online(millis());
 #endif
   if (!USP_WIFI_LOG) return;
   logEvent(wifilog::kGotIp, logChannel());
@@ -359,18 +360,28 @@ static void restartOnPurpose(RestartWhy why) {
 }
 
 #if defined(ARDUINO_ARCH_ESP8266)
+// Drop the connection and join the same network again. False when the Wi-Fi
+// library refuses.
+static bool joinAgain() {
+  g_deadLink.joining(millis());
+  keepalive::connectionLost();
+  const bool accepted = WiFi.reconnect();
+  if (accepted) logEvent(wifilog::kJoin, uint8_t(g_curNet));
+  return accepted;
+}
+
+Rejoin netRejoin() {
+  if (!netConnected() || !g_deadLink.mayRejoin(millis())) return Rejoin::NotNow;
+  return joinAgain() ? Rejoin::Accepted : Rejoin::Refused;
+}
+
 // Wi-Fi still says "connected", but the router confirms nothing: drop the
 // connection and join the same network again (DeadLinkRecovery.h).
 static void recoverDeadLink(bool connected) {
   switch (g_deadLink.step(millis(), connected, keepalive::connectionDead())) {
-    case uspmini::DeadLinkStep::Rejoin: {
-      keepalive::connectionLost();
-      g_lastReconnect = millis();
-      const bool accepted = WiFi.reconnect();
-      g_deadLink.rejoined(accepted);
-      if (accepted) logEvent(wifilog::kJoin, uint8_t(g_curNet));
+    case uspmini::DeadLinkStep::Rejoin:
+      g_deadLink.rejoined(joinAgain());
       break;
-    }
     case uspmini::DeadLinkStep::Restart:
       netLogRestart(wifilog::kByDeadLink);
       restartOnPurpose(RestartWhy::WifiStuck);
@@ -411,14 +422,14 @@ void netLoop() {
       case uspmini::SetupStep::Restart:
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
         netLogRestart(wifilog::kByRetry);
-        restartOnPurpose(RestartWhy::Wifi);
+        restartOnPurpose(restartAfterSetup(appRestartWhy()));   // keeps a fault visible
         break;
       case uspmini::SetupStep::None:
         break;
     }
     return;
   }
-  // STA: keep mDNS alive, nudge reconnect if we dropped. After a long outage
+  // STA: keep mDNS alive, join again if we dropped. After a long outage
   // rotate through the other saved networks. Never scan here — it would block
   // the display loop and the web server; WiFi.begin is fire-and-forget and its
   // status is picked up on later passes.
@@ -427,20 +438,17 @@ void netLoop() {
 #if defined(ARDUINO_ARCH_ESP8266)
   recoverDeadLink(connected);
 #endif
-  if (connected) {
-    g_downSince = 0;
-    return;
-  }
-  if (!g_downSince) g_downSince = millis();
-  if (millis() - g_lastReconnect > 10000) {
-    g_lastReconnect = millis();
-    if (g_cfg && g_cfg->wifiCount > 1 && millis() - g_downSince > 45000) {
+  switch (g_link.step(millis(), connected, g_assoc, g_cfg ? g_cfg->wifiCount : 0)) {
+    case uspmini::LinkStep::Again:
+      g_assoc = false;
+      WiFi.reconnect();
+      break;
+    case uspmini::LinkStep::Next:
       g_curNet = (int8_t)((g_curNet + 1) % g_cfg->wifiCount);
       beginJoin(g_cfg->wifi[g_curNet]);
-      g_downSince = millis();   // give this candidate its own window before rotating on
-    } else {
-      WiFi.reconnect();         // first ~45 s: keep nudging the current network
-    }
+      break;
+    case uspmini::LinkStep::None:
+      break;
   }
 }
 

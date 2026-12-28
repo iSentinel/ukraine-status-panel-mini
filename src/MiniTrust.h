@@ -11,7 +11,7 @@
 //
 // Alert servers (kyiv.digital, neptun.in.ua):
 //   GTS WE1 (P-256, until 2029-02-20), then roots GTS Root R4, GlobalSign.
-// Schedule and weather servers, and the firmware list on GitHub
+// Schedule and weather servers, siren.pp.ua, and the firmware list on GitHub
 // (raw.githubusercontent.com: YR2 and ISRG Root YR up to ISRG Root X1)
 // (Let's Encrypt):
 //   YE1 and YE2 (until 2028-09-02), then roots ISRG Root X2 and X1.
@@ -189,7 +189,8 @@ p/SgguMh1YQdc4acLa/KNJvxn7kjNuK8YAOdgLOaVsjh4rsUecrNIdSUtUlD
 -----END CERTIFICATE-----
 )PEM";
 
-// Weather only. Copy of ISRG Root X1 from the full list above.
+// The short list for the weather and for siren.pp.ua: a copy of ISRG Root X1
+// from the full list above.
 static const char kWeatherX1[] PROGMEM = R"PEM(
 -----BEGIN CERTIFICATE-----
 MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw

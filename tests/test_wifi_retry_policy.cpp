@@ -1,6 +1,6 @@
 // Timing rules for joining Wi-Fi (src/MiniWifiRetryPolicy.h): the time limit
-// of an attempt, the one extra wait for an address, and the pauses between
-// setup-mode attempts.
+// of an attempt, the one extra wait for an address, the pauses between
+// setup-mode attempts, and the new joins after a drop in normal operation.
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>
@@ -297,6 +297,107 @@ static void noNetworks() {
   assert(runUntil(r, now, 600000) == SetupStep::None);
 }
 
+// --- Normal operation after a drop (LinkRetry) -----------------------------
+
+using uspmini::LinkRetry;
+using uspmini::LinkStep;
+
+// A panel that lost its connection at `start`, stepped 10 times a second.
+struct Drop {
+  LinkRetry link;
+  uint32_t start;
+  uint32_t passed = 0;   // time since the drop
+  uint8_t networks;
+  explicit Drop(uint8_t count = 1, uint32_t from = 1000) : start(from), networks(count) {
+    assert(link.step(start - 100, true, true, networks) == LinkStep::None);
+  }
+  // The first join until `limit` after the drop; None when there is none.
+  LinkStep until(uint32_t limit, bool associated = false) {
+    for (; passed < limit; passed += 100) {
+      const LinkStep step = link.step(start + passed, false, associated, networks);
+      if (step != LinkStep::None) return step;
+    }
+    return LinkStep::None;
+  }
+  // The next step is `want`, exactly `at` after the drop.
+  void expect(LinkStep want, uint32_t at, bool associated = false) {
+    assert(until(at + 1, associated) == want);
+    assert(passed == at);
+    passed += 100;
+  }
+};
+
+// One network whose router is off: the pauses grow to 30 s and stay there.
+// Also when millis() wraps around in the middle.
+static void routerOff() {
+  for (uint32_t from : {1000u, 0xffffffffu - 20000u}) {
+    Drop drop(1, from);
+    for (uint32_t at : {10000u, 30000u, 60000u, 90000u, 120000u})
+      drop.expect(LinkStep::Again, at);
+  }
+}
+
+// The address comes late: no new join for 30 s after the router accepted
+// the panel, then one. An address just before that moment ends the outage.
+static void lateLease() {
+  Drop drop;
+  assert(drop.until(9000) == LinkStep::None);
+  drop.expect(LinkStep::Again, 39000, true);
+  Drop good;
+  assert(good.until(9000) == LinkStep::None);
+  assert(good.until(39000, true) == LinkStep::None);
+  assert(good.link.step(good.start + 39000, true, true, 1) == LinkStep::None);
+}
+
+// A router that accepts the panel and drops it again, over and over: the
+// wait is not started anew by each time.
+static void flappingRouter() {
+  Drop drop;
+  assert(drop.until(5000) == LinkStep::None);
+  assert(drop.until(8000, true) == LinkStep::None);   // accepted at 5 s
+  drop.expect(LinkStep::Again, 10000);                // dropped: a new join
+  assert(drop.until(12000) == LinkStep::None);
+  while (drop.passed < 41800) {                       // accepted again at 12 s
+    assert(drop.until(drop.passed + 1000, true) == LinkStep::None);
+    if (drop.passed < 29000) assert(drop.until(drop.passed + 200) == LinkStep::None);
+  }
+  drop.expect(LinkStep::Again, 42000, true);
+}
+
+// A router that never gives an address: each join has the same wait.
+static void neverAnAddress() {
+  Drop drop;
+  drop.expect(LinkStep::Again, 30000, true);
+  drop.expect(LinkStep::Again, 60100, true);   // accepted 0.1 s after the join
+}
+
+// Two networks: the next one after 45 s, with pauses of its own; it is not
+// left while it is about to give an address.
+static void twoNetworks() {
+  Drop drop(2);
+  drop.expect(LinkStep::Again, 10000);
+  drop.expect(LinkStep::Again, 30000);
+  drop.expect(LinkStep::Next, 45000);
+  drop.expect(LinkStep::Again, 55000);
+  drop.expect(LinkStep::Again, 75000);
+  drop.expect(LinkStep::Next, 90000);
+  Drop late(2);
+  late.expect(LinkStep::Again, 10000);
+  late.expect(LinkStep::Again, 30000);
+  assert(late.until(44000) == LinkStep::None);
+  late.expect(LinkStep::Next, 74000, true);
+}
+
+// Back in between: the next drop starts from the beginning.
+static void shortDrops() {
+  Drop drop;
+  drop.expect(LinkStep::Again, 10000);
+  assert(drop.link.step(drop.start + 11000, true, true, 1) == LinkStep::None);
+  drop.start += 500000;
+  drop.passed = 0;
+  drop.expect(LinkStep::Again, 10000);
+}
+
 int main() {
   attemptAndGrace();
   pausesStayShort();
@@ -312,5 +413,11 @@ int main() {
   forgottenPageHoldsFiveMinutes();
   personTypingIsNotDisturbed();
   hotspotUseRules();
+  routerOff();
+  lateLease();
+  flappingRouter();
+  neverAnAddress();
+  twoNetworks();
+  shortDrops();
   std::puts("Wi-Fi retry policy: PASS");
 }

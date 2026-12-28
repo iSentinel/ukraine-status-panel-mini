@@ -15,7 +15,12 @@ Kyiv, the check of a region and the target list that:
 4. the target list recovers by itself;
 5. a request of the alert map that fails leaves the last good map and the
    owner's alert as they were (#341);
-6. energy saving does not change the pause before the next request.
+6. energy saving does not change the pause before the next request;
+7. a region is asked from NEPTUN, and from siren.pp.ua after a failed
+   check; the answer "not changed" keeps what the list before it said;
+8. each check asks the web page for as much memory as it needs (#307);
+9. the panel joins the network again when alert checks stay without
+   an answer (#436).
 
 Run: ARDUINOJSON=<folder> python3 tests/test_alert_requests.py
 """
@@ -29,6 +34,7 @@ from test_data_file_requests import SOURCE, TESTS, cut_function, run_cases
 
 FUNCTIONS = (
     "void MiniClient::setAlertRegion(",
+    "void MiniClient::setAlertDistrict(",
     "void MiniClient::resetAlerts(",
     "uint8_t MiniClient::unplacedThreats(",
     "const char* MiniClient::alertRoots(",
@@ -36,8 +42,14 @@ FUNCTIONS = (
     "void MiniClient::serviceTargets(",
     "void MiniClient::noteUnplaced(",
     "void MiniClient::finishAlert(",
+    "void MiniClient::noteAlertServer(",
+    "void MiniClient::acceptRegional(",
+    "bool fetchRegional(",
+    "void writeDayAgo(",
     "USP_STEP void MiniClient::serviceRegionalAlert(",
     "USP_STEP void MiniClient::serviceKyivAlert(",
+    "waitingclients::Room MiniClient::alertRoom(",
+    "void MiniClient::serviceAlertCheck(",
     "void MiniClient::setAlertMap(",
     "void MiniClient::noteAlertMap(",
     "USP_STEP void MiniClient::serviceAlertMap(",

@@ -1174,8 +1174,87 @@ int testAlertChecksAndMqtt() {
     p.errors = {skipped};
     while (p.port.up) p.pass();
     const uint32_t back = p.secondsUntilOpen(1000);
-    failed += check("skipped again a minute later: the full 10 minutes", back >= 599 && back <= 601);
+    failed += check("skipped again a minute later: MQTT back in about 2 minutes, not 10",
+                    back >= 119 && back <= 125);
   }
+  {
+    AlertPanel p;
+    p.passFor(60000);
+    p.errors = {skipped};
+    while (p.port.up) p.pass();
+    p.secondsUntilOpen(400);
+    p.passFor(60000);
+    p.errors = {skipped, "", "", "", "", "", "", skipped};
+    while (p.port.up) p.pass();
+    const int opens = p.port.opens;
+    while (!p.errors.empty()) p.pass();
+    const uint32_t back = p.secondsUntilOpen(1000);
+    failed += check("a check skipped during the second wait: the proof starts again",
+                    p.port.opens == opens + 1 && back >= 110 && back <= 125);
+  }
+  return failed;
+}
+
+// Closes the connection again and again for an alert check, right after it
+// was opened. True when each wait lasts as long as `expected` says.
+bool earlyWaitsAre(MqttSession& s, FakePort& port, const uint32_t* expected, int count) {
+  uint32_t now = 1000;
+  onlineThenStarved(s, port, now);
+  now += 1000;
+  for (int i = 0; i < count; ++i) {
+    const uint32_t waited = msUntilOpenWith(s, port, now, kMqttYieldMaxMs + 5000, [](uint32_t at) {
+      MqttInputs in = recovered(at);
+      in.alertsGood = 255;
+      return in;
+    });
+    if (waited != expected[i]) return false;
+    now += waited;
+    starve(s, port, now);
+  }
+  return true;
+}
+
+// The wait after the second close in a row, with the inputs `make` gives.
+template <class Make>
+uint32_t secondWait(Make make) {
+  MqttSession s;
+  FakePort port;
+  onlineThenStarved(s, port, 1000);
+  const uint32_t now = 2000 + msUntilOpenWith(s, port, 2000, kMqttYieldMs, recovered);
+  starve(s, port, now);
+  return msUntilOpenWith(s, port, now, 2 * kMqttYieldMs + 5000, make);
+}
+
+// The second wait ends early only with the longer proof and enough memory.
+int testLaterReturnNeedsProof() {
+  int failed = 0;
+  const uint8_t enough = 4 * kMqttEarlyGoodChecks;
+  failed += check("second close, 11 good checks: the full 10 minutes",
+                  secondWait([](uint32_t now) {
+                    MqttInputs in = recovered(now);
+                    in.alertsGood = enough - 1;
+                    return in;
+                  }) == 2 * kMqttYieldMs);
+  failed += check("second close, too little free memory: the full 10 minutes",
+                  secondWait([](uint32_t now) {
+                    MqttInputs in = recovered(now);
+                    in.alertsGood = enough;
+                    in.returnHeap = in.heap + 1;
+                    return in;
+                  }) == 2 * kMqttYieldMs);
+  failed += check("second close, memory in small pieces: the full 10 minutes",
+                  secondWait([](uint32_t now) {
+                    MqttInputs in = recovered(now);
+                    in.alertsGood = enough;
+                    in.block = in.returnBlock - 1;
+                    return in;
+                  }) == 2 * kMqttYieldMs);
+  failed += check("second close, 12 good checks and memory: back after 2 minutes",
+                  secondWait([](uint32_t now) {
+                    MqttInputs in = recovered(now);
+                    in.alertsGood = enough;
+                    return in;
+                  }) == 4 * kMqttEarlyMinMs);
   return failed;
 }
 
@@ -1188,12 +1267,18 @@ int testEarlyReturn() {
     const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs, recovered);
     failed += check("checks good and memory free: MQTT is back after 30 s, not 5 minutes",
                     waited == kMqttEarlyMinMs);
-    run(s, port, recovered(40000), 40000, 200);
-    starve(s, port, 60000);
-    const uint32_t second = msUntilOpenWith(s, port, 60000, 2 * kMqttYieldMs + 5000, recovered);
-    failed += check("closed again soon after: the full 10 minutes, no early return",
-                    second == 2 * kMqttYieldMs);
   }
+  {
+    // Every close soon after the one before asks for four times the proof.
+    const uint32_t minute = 60000;
+    const uint32_t expected[] = {minute / 2, 2 * minute, 8 * minute, 32 * minute,
+                                 60 * minute, 60 * minute};
+    MqttSession s;
+    FakePort port;
+    failed += check("closes in a row, memory free each time: back after 0.5, 2, 8, 32, 60, 60 minutes",
+                    earlyWaitsAre(s, port, expected, 6));
+  }
+  failed += testLaterReturnNeedsProof();
   {
     MqttSession s;
     FakePort port;

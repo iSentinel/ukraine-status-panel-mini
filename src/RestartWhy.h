@@ -20,7 +20,8 @@ enum class RestartWhy : uint8_t {
   LowPower,     // the supply voltage dropped (only the ESP32 tells it)
   Crash,        // an error in the program, or no memory left
   Frozen,       // a watchdog restarted a panel that no longer answered
-  // Planned restarts: only these are written down.
+  // Planned restarts. Only these are written down, and a fault that the
+  // setup mode passes on (restartAfterSetup()).
   Button,       // "Reboot" on the web page
   Settings,     // new settings that need a restart
   Backup,       // settings restored from a file
@@ -46,11 +47,27 @@ constexpr uint32_t restartNote(RestartWhy why) {
   return 0x52570000u | uint32_t(uint8_t(~uint8_t(why))) << 8 | uint8_t(why);
 }
 
-/** The reason in a note; Restart when `note` is not one. */
+/**
+ * What to write down when the setup mode ends with a restart of its own.
+ *
+ * A fault can be followed by a slow join, the setup mode and this second
+ * restart. The owner must still see the fault, so it is passed on. It stays
+ * while one setup mode follows another, and any other restart ends it.
+ *
+ * @param start why the panel started before the setup mode.
+ */
+inline RestartWhy restartAfterSetup(RestartWhy start) {
+  const bool fault = start == RestartWhy::Crash || start == RestartWhy::Frozen ||
+                     start == RestartWhy::AfterCrash;
+  return fault ? start : RestartWhy::Wifi;
+}
+
+/** The reason in a note; Restart when `note` is not one. What only the chip
+ *  can know (the power, a low voltage) is never taken from a note. */
 inline RestartWhy restartFromNote(uint32_t note) {
   const uint8_t why = uint8_t(note);
-  const bool planned = why >= uint8_t(RestartWhy::Button) && why < kRestartWhyCount;
-  return planned && note == restartNote(RestartWhy(why)) ? RestartWhy(why) : RestartWhy::Restart;
+  const bool noted = why >= uint8_t(RestartWhy::Crash) && why < kRestartWhyCount;
+  return noted && note == restartNote(RestartWhy(why)) ? RestartWhy(why) : RestartWhy::Restart;
 }
 
 /**

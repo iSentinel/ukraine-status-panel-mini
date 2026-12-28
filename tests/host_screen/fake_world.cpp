@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "Clock.h"
+#include "ESP8266WiFi.h"
 #include "LittleFS.h"
 #include "Net.h"
 #include "SunTimes.h"
@@ -16,6 +17,7 @@
 // The objects of the Arduino core that the settings code uses
 // (tests/host_settings).
 HostSerial Serial;
+HostWiFi WiFi;
 HostEsp ESP;
 HostFs LittleFS;
 
