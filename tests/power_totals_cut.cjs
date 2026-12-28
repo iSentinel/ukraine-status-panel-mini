@@ -31,7 +31,7 @@ async function openPanel(browser, layout) {
   const page = await browser.newPage();
   const errors = [];
   const state = {mode: 'mini', brightness: 60, chip: 'esp32', rotation: 0,
-    apPassSet: true, hostname: '', effectiveHostname: 'usp-sdc2-d85812',
+    apPassSet: true, hostname: '', effectiveHostname: 'usp-sdc2-4d5e6f',
     clock: {lang: 'en', miniScreens: 9, miniRotateSec: 5,
       miniPowerLayout: layout}};
   const status = {fw: 'USP Mini', mode: 'sta', connected: true,

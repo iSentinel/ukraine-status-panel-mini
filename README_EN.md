@@ -44,9 +44,23 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
   <img src="assets/screens/alert-nearest.png" width="200" alt="Regional alert with the nearest target">
   <img src="assets/screens/fuel.png" width="200" alt="Fuel prices">
   <img src="assets/screens/crypto.png" width="200" alt="Crypto rates">
-  <img src="assets/screens/svitlobot.png" width="200" alt="SvitloBot">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4; the weather and the last four: 0.6.0), with made-up data.</sub></p>
+<p align="center">
+  <img src="tests/screens/map-uk.png" width="200" alt="Alert map of Ukraine">
+  <img src="tests/screens/world-4-uk.png" width="200" alt="World clock">
+  <img src="tests/screens/weather-two-places.png" width="200" alt="Weather in two places">
+</p>
+<p align="center">
+  <img src="tests/screens/sports-uk.png" width="200" alt="Formula 1">
+  <img src="tests/screens/aida64-large-temperature.png" width="200" alt="PC sensors with large temperature">
+  <img src="tests/screens/aida64-gpu-fps-uk.png" width="200" alt="PC sensors with FPS">
+</p>
+<p align="center">
+  <img src="tests/screens/widgets-rows-colours-uk.png" width="200" alt="Values from the home server">
+  <img src="tests/screens/svitlobot-uk.png" width="200" alt="SvitloBot as a timer">
+  <img src="tests/screens/clock-no-dots.png" width="200" alt="Clock with the status dots hidden">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.0; the last three rows: 0.6.1), with made-up data.</sub></p>
 
 | Screen | What you see |
 |---|---|
@@ -56,12 +70,12 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank or the National Bank |
-| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine; the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
-| 🗺️ Alert map (off by default) | all of Ukraine with every region in the colour of its alert, stripes when only some districts have one, and when the list came ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)); not on NM-TV-154 (no room) |
+| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine; the web page also counts the cost of running a generator |
+| 🗺️ Alert map (off by default) | all of Ukraine with every region in the colour of its alert, stripes when only some districts have one, and when the list came ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)) |
 | 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
-| 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; on NM-TV-154 only in the `-nopower` file (no room) |
-| 🖥️ PC sensors (off by default) | processor, graphics, memory, drive, network and FPS of a Windows PC with AIDA64, from a ready profile to import ([docs/AIDA64.md](docs/AIDA64.md)); not on NM-TV-154 (no room) |
+| 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh |
+| 🖥️ PC sensors (off by default) | processor, graphics, memory, drive, network and FPS of a Windows PC with AIDA64, with the load or the temperature in large digits, from a ready profile to import ([docs/AIDA64.md](docs/AIDA64.md)), or with LibreHardwareMonitor or HWiNFO ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)) |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
 The bottom line of every screen shows the alert state for your city or region.
@@ -70,7 +84,8 @@ The bottom line of every screen shows the alert state for your city or region.
 
 - **Kyiv city**: Kyiv Digital, with the threat type (missiles, ballistic
   missiles, drones and others).
-- **Other regions**: NEPTUN. The builds without Shelly also show what is
+- **Other regions**: NEPTUN, and siren.pp.ua when it does not answer
+  ([more](docs/ALERT_SOURCES.md)). The builds without Shelly also show what is
   flying in the region (for example "DRONES" or "BALLISTIC, MISSILES +
   DRONES"), from the NEPTUN target list, updated about every 90 seconds.
   When NEPTUN knows where a target is, the panel also names the nearest
@@ -139,23 +154,23 @@ Each model has up to three published builds (from 0.6.1 the NM-TV-154 has no `-s
 | 🔌 Mains voltage from a Shelly meter | — | ✅ | — |
 | 📊 Plan vs actual on the Power screen: by ping, or also by Shelly; today's totals on the models in the table below | ✅ | ✅ | — |
 
-For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the NM-TV-154 has no Shelly build (no room left): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
+For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the NM-TV-154 has no Shelly build (its room is kept for new functions): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
 What depends on the model:
 
 | | Ultra, SmallTV, SDPro (ESP8266) | SD PRO (SDC2) | SmallTV (ESP32-C2) | NM-TV-154 | SmallTV Pro |
 |---|:-:|:-:|:-:|:-:|:-:|
 | 💱 monobank rates | ✅ ¹ | ✅ | ✅ | ✅ | ✅ |
-| ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | ✅ | ✅ | — ⁵ | ✅ |
-| 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | ✅ | ✅ | ✅ ⁷ | ✅ |
-| 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ ⁸ | ✅ |
+| ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
+| ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
+| 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
+| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
+| 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
+| 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🏎️ Formula 1 screen | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 🏠 MQTT report to a broker and Home Assistant | ✅ | ✅ | ✅ | ✅ ⁶ | ✅ |
-| 🗺️ Alert map of Ukraine | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| 🖥️ PC sensors from AIDA64 | ✅ | ✅ | ✅ | — ⁴ | ✅ |
+| 🏠 MQTT report to a broker and Home Assistant | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
+| 🗺️ Alert map of Ukraine | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
+| 🖥️ PC sensors from AIDA64 | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
@@ -163,21 +178,13 @@ What depends on the model:
 
 ² The Ultra has it. The other ESP8266 models run the same firmware; whether they have the sensor is not checked.
 
-³ The board has a touch button, but the published builds do not use it. There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch builds are not published; the NM-TV-154 one is made without the outage schedule and world clock screens.
+³ The board has a touch button, but the published builds do not use it. The experimental touch builds are not published; the NM-TV-154 one is made without the outage schedule.
 
-⁴ Not in any NM-TV-154 build: with it the board's 1.5 MB program slot keeps too little free room.
+⁴ Nobody has run these functions on a real NM-TV-154. This board got them in 0.7.0, checked only by trial builds and tests on a computer. Make a backup before installing, and tell us how it went. There is no Shelly build for it.
 
-⁵ Not in any build of this board (owner's decision, there is too little free room); the "Plan vs actual" screen works there as before, without the totals.
+The tables describe the code in development (after 0.6.1), not the files of an older release: the 0.6.1 files, for example, have no backup source of the outage schedule yet. A new feature that some builds leave out gets its row here when it is added.
 
-⁶ Only in the `-nopower` file: next to the outage schedule the board's 1.5 MB program slot has no room for it (owner's decision). The other files do not store MQTT settings: after an update back to a file with MQTT, enter them again.
-
-⁷ Only in the main file: the `-nopower` file of NM-TV-154 has the home server screen in its place.
-
-⁸ Only in the `-nopower` file: the main file of NM-TV-154 has no room for it.
-
-The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
-
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.0](firmware/0.6.0/) folder.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.1](firmware/0.6.1/) folder.
 
 Every update file of the current source and the version of each update list: [docs/FIRMWARE_MATRIX.md](docs/FIRMWARE_MATRIX.md) (kept current by CI).
 
@@ -213,14 +220,14 @@ Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a
 | 📊 Status | the panel state, alerts, weather and memory |
 | 📶 Wi-Fi | up to 4 networks (2.4 GHz only), device name, setup hotspot |
 | 📍 Place | find your city: it sets the weather, sunrise and sunset, and can also set the time zone, the alert region and the power operator; a second weather place with a weather screen of its own (for example Kyiv while you live in Warsaw) |
-| 🖥️ Screens | which screens to show and for how long, time and date format, second clock, the four cities of the world clock |
+| 🖥️ Screens | which screens to show and for how long, time and date format, second clock, the four cities of the world clock; the status dots in the corner can be hidden on any screen |
 | 🌦️ Weather | forecast for 2–3 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |
 | ⚡ Power | operator and group of the outage schedule; screen layout (two 12-hour bands, list of the next outages, or a grid of 24 hours); Shelly address and model |
 | 💡 SvitloBot | power reports to a SvitloBot channel: panel itself, by Shelly or by ping of a device |
 | 🏠 MQTT | optional report of the panel state to an MQTT broker and Home Assistant ([details](docs/MQTT_HOME_ASSISTANT.md)) |
-| 🖥️ AIDA64 | optional reading of PC sensors from AIDA64: address of the PC, ready profile, colour limits, readings now ([details](docs/AIDA64.md)); not on NM-TV-154 |
+| 🖥️ AIDA64 | optional reading of PC sensors from AIDA64: address of the PC, ready profile, colour limits, readings now ([details](docs/AIDA64.md), [if the PC does not answer](docs/AIDA64_FIREWALL_EN.md)) |
 | 🛠️ System | language, firmware update, settings backup, page password, screen orientation and colours, reboot |
 
 ## 🛟 Rescue mode
@@ -235,7 +242,8 @@ the reasons of a restart mean: [How the panel recovers by itself](docs/SELF_RECO
 
 ## 🌐 Data sources
 
-Kyiv Digital and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
+Kyiv Digital, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren)
+and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
 (weather and, when switched on, the air quality: forecast data of the
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power

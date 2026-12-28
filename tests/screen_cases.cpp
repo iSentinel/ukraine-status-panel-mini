@@ -19,7 +19,8 @@
 // Nothing may be drawn outside the screen: the panel would cut it off.
 //
 // When all cases are drawn, an air alert also begins and ends over each of
-// them (checkAlertOverCases).
+// them (checkAlertOverCases), and the values change while the alert frame is
+// on (checkAlertFrames).
 //
 // Usage: screen_cases <folder> [case ...]   (all cases when none is named)
 //        screen_cases --live   one running panel (host_screen/live_panel.h)
@@ -33,6 +34,8 @@
 #include "Gfx.h"
 #include "MiniMode.h"
 #include "MiniPowerLayout.h"
+#include "MiniTheme.h"
+#include "Net.h"   // netIPv4()
 #include "fake_world.h"
 #include "live_panel.h"
 #include "picture.h"
@@ -75,12 +78,37 @@ void show(Settings& s, uint16_t screens, const char* lang = "uk") {
   s.clock.lang = lang;
 }
 
+/** The owner's first screen (src/MiniOwnScreen.h), pinned. */
+void ownScreen(Settings& s, const char* layout, const char* lang = "uk") {
+  show(s, kTimePageMask, lang);
+  s.clock.miniOwn[0].layout = layout;
+  s.clock.miniOwn[0].on = true;
+  s.clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
+}
+
+/** A running timer: `minutes` of work, `rounds` of them, breaks of 5. */
+void timer(MiniMode& m, uint8_t minutes, uint8_t rounds = 1) {
+  TimerPlan plan;
+  plan.work = minutes;
+  plan.rounds = rounds;
+  m.startTimer(plan);
+}
+
 /** The home server screen with the values `json` (src/MiniWidget.h),
  *  sent just before the first drawing. The screen reads the panel's own
  *  store (g_miniMode), so the values go there. */
 void widgetsScreen(const char* json) {
   g_miniMode.widgets().clear();
   g_miniMode.widgets().put(json, std::strlen(json), millis());
+}
+
+/** A home server tells the panel `m` the charge of the UPS. */
+void upsCharge(MiniMode& m, int percent) {
+  char json[120];
+  std::snprintf(json, sizeof(json),
+                "{\"title\":\"UPS\",\"ttl\":600,\"layout\":\"battery\",\"items\":["
+                "{\"name\":\"Charge\",\"v\":%d,\"u\":\"%%\"}]}", percent);
+  m.widgets().put(json, std::strlen(json), millis());
 }
 
 /** Alerts of eight areas for the map: all of a region or only some of its
@@ -110,6 +138,23 @@ void emergencyOutages() {
   world.power.reportedPlan = false;
   world.power.emergency = true;
 }
+
+#if USP_MINI_POWER_STATS
+/** The statistics of the mains, with a made-up week. */
+void statsScreen(Settings& s, const char* lang) {
+  powerScreen(s, PowerLayout::Stats, lang);
+  s.clock.miniHistory = true;
+  constexpr uint16_t hour = 60;   // the totals are in minutes
+  auto& stats = world.powerStats;
+  stats.days[0] = {4 * hour, 9 * hour + 48};  // the longest text of the first line
+  stats.days[1] = {24 * hour, 0};
+  stats.days[2] = {16 * hour, 8 * hour};
+  stats.days[3] = {23 * hour + 55, 5};         // a short outage
+  stats.days[4] = {6 * hour, 4 * hour};                    // the panel was off for long
+  stats.days[6] = {0, 24 * hour};                          // and the day before that
+  stats.period = {500 * hour, 118 * hour};
+}
+#endif
 
 /** The plan comes from the backup source; its file changed `hours` ago. */
 void backupPlan(int hours) {
@@ -211,6 +256,19 @@ constexpr int kAlertLength = 84 * 60;
 const Case kCases[] = {
     // ---- clock screen ----
     {"clock-uk", [](Settings& s) { show(s, kTimePageMask); }},
+    // The dots are hidden on this screen only: see also checkHiddenDots().
+    {"clock-no-dots", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniDotsHidden = kTimePageMask;
+     }},
+    // Without the dots the bottom line and the frame still tell the alert.
+    {"clock-no-dots-alert-frame", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniDotsHidden = kTimePageMask;
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Missile);
+     }},
     {"clock-ru-seconds-second-city", [](Settings& s) {
        show(s, kTimePageMask, "ru");
        s.clock.miniTimeFormat = 1;   // 14:25:00 in one size
@@ -260,6 +318,35 @@ const Case kCases[] = {
        s.display.gGain = 95;
        s.display.bGain = 70;
      }},
+    // ---- colour themes (src/MiniTheme.h) ----
+    {"theme-contrast-clock-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniTheme = uint8_t(Theme::Contrast);
+     }},
+    {"theme-blue-yellow-weather-uk", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       s.clock.miniForecastDays = 3;
+       s.clock.miniTheme = uint8_t(Theme::BlueYellow);
+     }},
+    {"theme-forest-power-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       s.clock.miniTheme = uint8_t(Theme::Forest);
+     }},
+    {"theme-warm-currency-uk", [](Settings& s) {
+       show(s, kCurrencyPageMask);
+       world.rates = nbuRates();
+       s.clock.miniTheme = uint8_t(Theme::Warm);
+     }},
+    // An alert and its test look the same in every theme.
+    {"theme-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniTheme = uint8_t(Theme::Contrast);
+       kyivAlert(Ballistic);
+     }},
+    {"theme-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniTheme = uint8_t(Theme::Warm);
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
     // ---- weather screens ----
     {"weather-uk-forecast", [](Settings& s) {
        show(s, kWeatherPageMask);
@@ -374,6 +461,24 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::List, "ru");
        planAwaited();
      }},
+#if USP_MINI_POWER_STATS
+    {"power-stats-uk", [](Settings& s) { statsScreen(s, "uk"); }},
+    {"power-stats-alert-ru", [](Settings& s) {
+       statsScreen(s, "ru");
+       world.alert = Alert::Active;
+       s.clock.miniAlertPriority = false;   // the alert only colours the screen
+     }},
+    {"power-stats-long-ru", [](Settings& s) {
+       statsScreen(s, "ru");
+       world.powerStats.days[0] = {0, 11 * 60 + 50};   // shown in whole hours
+     }},
+    {"power-stats-waiting-en", [](Settings& s) {
+       statsScreen(s, "en");
+       planAwaited();
+       world.powerStats = {};
+     }},
+    {"power-stats-history-off-uk", [](Settings& s) { powerScreen(s, PowerLayout::Stats, "uk"); }},
+#endif
     {"power-grid-waiting-en", [](Settings& s) {
        powerScreen(s, PowerLayout::Grid, "en");
        planAwaited();
@@ -687,6 +792,28 @@ const Case kCases[] = {
        show(s, kTimePageMask, "en");
        pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
      }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // The owner's large temperature changes places with the load. A shorter
+    // reading must erase the previous digits.
+    {"aida64-large-temperature", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.largeTemperature = true;
+       pc = {{10000, 10400, 6540, 4100, 4400, 161000, 4200, 0, 10000, 9900}, 0x37f};
+     }, []() {
+       pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Three digits fit the card; the memory has no temperature and keeps
+    // its load large.
+    {"aida64-large-temperature-hot-ram", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.largeTemperature = true;
+       pc = {{10000, 10400, 14250, 7400, 7100, 123456700, 250000}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // A CPU without a temperature sensor keeps its load large too.
+    {"aida64-large-temperature-no-sensor", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.largeTemperature = true;
+       pc = {{2300, 0, 6540, 4100, 4400, 161000, 4200}, 125};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     {"aida64-gpu-fps-uk", [](Settings& s) {
        show(s, kTimePageMask);
        pc = {{4200, 7100, 9050, 5200, 4900, 0, 0, 14400, 9900, 8900}, 0x3ff};
@@ -729,12 +856,145 @@ const Case kCases[] = {
                      "\"items\":[{\"name\":\"N\",\"v\":\"WWWWWWWWWWWWWWWW\",\"u\":\"units\","
                      "\"st\":\"warn\"}]}");
      }},
+    // A UPS or a power station: layout "battery".
+    {"widgets-battery-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"EcoFlow\",\"ttl\":600,\"layout\":\"battery\",\"status\":\"Від мережі\","
+                     "\"items\":[{\"name\":\"Заряд\",\"v\":92,\"u\":\"%\",\"lo\":30},"
+                     "{\"name\":\"Вхід\",\"v\":410,\"u\":\"Вт\"},"
+                     "{\"name\":\"Вихід\",\"v\":145,\"u\":\"Вт\"},"
+                     "{\"name\":\"Залишилось\",\"v\":\"6:20\",\"u\":\"год\"}]}");
+     }},
+    // A low charge (yellow), a load that is too high and a time not known.
+    {"widgets-battery-low-ru", [](Settings& s) { show(s, kWidgetsPageMask, "ru"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"ИБП\",\"ttl\":600,\"layout\":\"battery\",\"status\":\"От батареи\","
+                     "\"items\":[{\"name\":\"Заряд\",\"v\":18,\"u\":\"%\",\"lo\":30},"
+                     "{\"name\":\"Нагрузка\",\"v\":85,\"u\":\"%\",\"hi\":80},"
+                     "{\"name\":\"Осталось\",\"v\":null,\"u\":\"мин\"}]}");
+     }},
+    // The widest charge, with "!" before it, and nothing else.
+    {"widgets-battery-widest-en", [](Settings& s) { show(s, kWidgetsPageMask, "en"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"UPS\",\"ttl\":600,\"layout\":\"battery\","
+                     "\"items\":[{\"name\":\"Charge\",\"v\":99.99,\"u\":\"%\",\"st\":\"bad\"}]}");
+     }},
+    // The charge is not known: an empty battery and a dash.
+    {"widgets-battery-unknown-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"ДБЖ\",\"ttl\":600,\"layout\":\"battery\",\"status\":\"Немає зв'язку\","
+                     "\"items\":[{\"name\":\"Заряд\",\"v\":null,\"u\":\"%\"},"
+                     "{\"name\":\"Навантаження\",\"v\":null,\"u\":\"%\"}]}");
+     }},
+    // A minute after "ttl" ran out: all grey, the age in place of the status.
+    {"widgets-battery-old-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"ДБЖ\",\"ttl\":30,\"keep\":600,\"layout\":\"battery\","
+                     "\"status\":\"Від мережі\",\"items\":["
+                     "{\"name\":\"Заряд\",\"v\":64,\"u\":\"%\"},"
+                     "{\"name\":\"Навантаження\",\"v\":28,\"u\":\"%\"}]}");
+     }},
+    // Layout "cards": a server, all four values in order.
+    {"widgets-cards-ru", [](Settings& s) { show(s, kWidgetsPageMask, "ru"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Proxmox\",\"ttl\":180,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"CPU\",\"v\":42.3,\"u\":\"%\",\"d\":0,\"hi\":90},"
+                     "{\"name\":\"Память\",\"v\":64,\"u\":\"%\",\"hi\":90},"
+                     "{\"name\":\"Темп. CPU\",\"v\":53,\"u\":\"°C\",\"hi\":80},"
+                     "{\"name\":\"NVMe\",\"v\":61,\"u\":\"°C\",\"hi\":75}]}");
+     }},
+    // A solar inverter; the grid is off (docs/LOCAL_API.md).
+    {"widgets-cards-inverter-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Інвертор\",\"ttl\":180,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"Батарея\",\"v\":78,\"u\":\"%\",\"lo\":30},"
+                     "{\"name\":\"Сонце\",\"v\":2430,\"d\":0,\"u\":\"Вт\"},"
+                     "{\"name\":\"Дім\",\"v\":920,\"d\":0,\"u\":\"Вт\"},"
+                     "{\"name\":\"Мережа\",\"v\":\"немає\",\"st\":\"bad\"}]}");
+     }},
+    // Yellow, red, not known and a long value; the frame of an alert.
+    {"widgets-cards-colours-uk", [](Settings& s) {
+       show(s, kWidgetsPageMask);
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Drone);
+     },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Сервер\",\"ttl\":180,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"Процесор\",\"v\":100,\"u\":\"%\",\"st\":\"bad\"},"
+                     "{\"name\":\"Диск\",\"v\":null,\"u\":\"%\"},"
+                     "{\"name\":\"Температура\",\"v\":88.5,\"u\":\"°C\",\"hi\":80},"
+                     "{\"name\":\"Мережа\",\"v\":123456.78,\"u\":\"Мбіт/с\"}]}");
+     }},
+    // Three values: the last card is as wide as the screen.
+    {"widgets-cards-three-en", [](Settings& s) { show(s, kWidgetsPageMask, "en"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Home\",\"ttl\":180,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"Inside\",\"v\":21.4,\"u\":\"°C\"},"
+                     "{\"name\":\"Humidity\",\"v\":45,\"u\":\"%\",\"st\":\"ok\"},"
+                     "{\"name\":\"Front door\",\"v\":\"closed\",\"st\":\"ok\"}]}");
+     }},
+    // Two values: one line of cards in the middle.
+    {"widgets-cards-two-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Роутер\",\"ttl\":180,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"Пінг\",\"v\":15,\"u\":\"мс\"},"
+                     "{\"name\":\"Wi-Fi\",\"v\":28}]}");
+     }},
+    // Old values of this layout are the grey rows.
+    {"widgets-cards-old-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Proxmox\",\"ttl\":30,\"keep\":600,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"CPU\",\"v\":42,\"u\":\"%\"},"
+                     "{\"name\":\"Пам'ять\",\"v\":64,\"u\":\"%\"}]}");
+     }},
     // Sent with "ttl":30 and "keep":600: a minute later they are old.
     {"widgets-old-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
      nullptr, [](MiniMode&, const Settings&) {
        widgetsScreen("{\"title\":\"ДБЖ\",\"ttl\":30,\"keep\":600,\"items\":["
                      "{\"name\":\"Батарея\",\"v\":92,\"u\":\"%\",\"st\":\"ok\"},"
                      "{\"name\":\"Навантаження\",\"v\":null,\"u\":\"%\"}]}");
+     }},
+    // ---- screens the owner builds (src/MiniOwnScreen.h) ----
+    {"own-home-uk", [](Settings& s) {
+       ownScreen(s, "Дім|c30|d11|w20Надворі|n1420270101До Нового року");
+     }},
+    // Values of the home server: with its own name, a text of the owner, a
+    // warning and one that did not come.
+    {"own-values-ru", [](Settings& s) { ownScreen(s, "Сервер|330Заряд|120|220|420Сеть", "ru"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"UPS\",\"ttl\":600,\"items\":["
+                     "{\"name\":\"Процессор\",\"v\":37,\"u\":\"%\"},"
+                     "{\"name\":\"Диск\",\"v\":91,\"u\":\"%\",\"hi\":80},"
+                     "{\"name\":\"Батарея\",\"v\":98.5,\"u\":\"%\"}]}");
+     }},
+    // A minute later the values are old, then gone.
+    {"own-values-gone", [](Settings& s) { ownScreen(s, "|130Battery|220Load", "en"); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       widgetsScreen("{\"title\":\"UPS\",\"ttl\":10,\"items\":["
+                     "{\"name\":\"B\",\"v\":92,\"u\":\"%\"},{\"name\":\"L\",\"v\":120,\"u\":\"W\"}]}");
+       m.service(s);
+     }},
+    // All sizes and colours, a text too long for its size, the day itself
+    // and a date in the past.
+    {"own-texts-en", [](Settings& s) {
+       ownScreen(s, "Texts|t23Good morning|t14A long text gets smaller letters|n2520261216Today|"
+                    "n1120261201Moved in|c22Now", "en");
+     }},
+    // Nothing is known yet: dashes, never old or made up values.
+    {"own-unknown-uk", [](Settings& s) {
+       ownScreen(s, "Дім|c30|d10|w30|n1020270101Свято");
+       world.clockSet = false;
+       world.weatherSeen = false;
+     }},
+    {"own-alert", [](Settings& s) {
+       ownScreen(s, "Дім|c30|t25Дім");
+       kyivAlert(Ballistic);
+     }},
+    {"own-alert-colour-uk", [](Settings& s) {
+       ownScreen(s, "Дім|c31|t25Червоний|w23");
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Missile);
      }},
     // ---- alerts ----
     {"alert-kyiv-ballistic-uk", [](Settings& s) {
@@ -784,6 +1044,107 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    // ---- the timer (src/MiniTimer.h) ----
+    {"timer-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
+    // From 1:00:30 to 59:29: the digits change their size on the way.
+    {"timer-last-hour-en", [](Settings& s) { show(s, kTimePageMask, "en"); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 61);
+       wait(30);
+     }},
+    {"timer-hours-ru", [](Settings& s) { show(s, kTimePageMask, "ru"); },
+     nullptr, [](MiniMode& m, const Settings&) { timer(m, 180); }},
+    // Four rounds: the second one, then the break after it.
+    {"timer-round-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 25, 4);
+       wait(35 * 60);
+     }},
+    {"timer-break-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 25, 4);
+       wait(54 * 60 + 30);
+     }},
+    {"timer-done-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       timer(m, 10);
+       m.service(s);
+       wait(9 * 60);
+     }},
+    // Started again while it is on the screen, with one round instead of
+    // four: the title of the first timer does not stay.
+    {"timer-restart", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       timer(m, 10, 4);
+       m.service(s);
+       timer(m, 10);
+     }},
+    // A minute after its end the timer leaves no trace.
+    {"timer-over", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       wait(-10 * 60);
+       timer(m, 10);
+       m.service(s);
+       wait(10 * 60);
+     }},
+    // Alerts come first: the pictures are those of the alert cases, and
+    // without the priority screen the timer has the colour of the alert.
+    {"timer-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       kyivAlert(Ballistic);
+     }, nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
+    {"timer-then-alert", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       timer(m, 10);
+       m.service(s);   // the timer is on the screen
+       kyivAlert(Ballistic);   // and the alert begins
+     }},
+    {"timer-test-alert", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 10);
+       m.showTestAlert(120);
+     }},
+    {"timer-on-alert-colour", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Missile);
+     }, nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
+    // ---- energy saving (src/MiniSaving.h) ----
+    // The clock loses its seconds at night and on a low battery.
+    {"saving-battery-clock-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveBattery = 30;
+     }, nullptr, [](MiniMode& m, const Settings&) { upsCharge(m, 20); }},
+    {"saving-night-clock", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+     }},
+    // No saving: the battery is charged, or the owner did not ask for it.
+    {"saving-battery-charged", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveBattery = 30;
+     }, nullptr, [](MiniMode& m, const Settings&) { upsCharge(m, 80); }},
+    {"saving-not-asked", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.night = true;
+     }, nullptr, [](MiniMode& m, const Settings&) { upsCharge(m, 20); }},
+    // Alerts look exactly as without saving, the seconds included.
+    {"saving-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+       kyivAlert(Ballistic);
+     }},
+    {"saving-alert-footer", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Missile);
+     }},
+    {"saving-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
     // ---- New Year look of the clock screen (src/MiniNewYear.h) ----
     {"new-year-eve-uk", [](Settings& s) {
        show(s, kTimePageMask);
@@ -1014,6 +1375,45 @@ bool checkFeedSettings() {
          !miniClient.alertsEnabled();
 }
 
+/** The screen shown after `seconds` more. */
+Page pageAfter(MiniMode& m, const Settings& s, int seconds) {
+  wait(seconds);
+  m.service(s);
+  return m.page();
+}
+
+/** What a running timer gives way to: the alert screen, also when it only
+ *  has its turn in the rotation, and a screen the owner asked for. */
+bool checkTimerOrder() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask | kDiagPageMask);
+  s.clock.miniRotateSec = 10;
+  s.clock.miniAlertPriority = false;
+  s.clock.miniAlertInRotation = true;
+  MiniMode m;
+  m.service(s);
+  timer(m, 30);
+  if (pageAfter(m, s, 1) != Page::Timer || pageAfter(m, s, 15) != Page::Timer) return false;
+  m.showPage(Page::Diag);   // for one turn, then the timer is back
+  if (pageAfter(m, s, 0) != Page::Diag || pageAfter(m, s, 9) != Page::Diag ||
+      pageAfter(m, s, 1) != Page::Timer) return false;
+  kyivAlert(Missile);
+  bool alert = false, timerToo = false;
+  for (int i = 0; i < 40; ++i) {
+    const Page page = pageAfter(m, s, 1);
+    alert = alert || page == Page::Alert;
+    timerToo = timerToo || page == Page::Timer;
+    if (page != Page::Alert && page != Page::Timer) return false;
+  }
+  m.startTimer(TimerPlan());   // stopped
+  world.alert = Alert::Clear;
+  return alert && timerToo && pageAfter(m, s, 0) != Page::Timer;
+}
+
 /** Draw one start-up, setup or fault screen with the usual colours and save it. */
 bool drawStatusCase(const StatusCase& c, const char* folder) {
   Settings s;
@@ -1145,6 +1545,139 @@ bool checkNewYear() {
   return walk.passed();
 }
 
+/** One panel with the clock pinned, the outage plan and the SvitloBot
+ *  screen switched on, and both events chosen (src/MiniScreenEvents.h). */
+class EventWalk {
+ public:
+  EventWalk() {
+    world = FakeWorld();
+    miniClient = MiniClient();
+    hostMillis = kStartMillis;
+    pc = {};
+    settings_.setDefaults();
+    powerScreen(settings_, PowerLayout::Bands, "uk");
+    svitlobotScreen(settings_, SvitlobotMode::Host, "uk");
+    show(settings_, kTimePageMask | kPowerPageMask | kSvitlobotPageMask);
+    settings_.clock.miniAlertsOn = true;
+    settings_.clock.miniScreenPlan.pinned = uint8_t(Page::Time);
+    settings_.clock.miniScreenPlan.events = kAllEvents;
+    gfxApplyColors(settings_);
+  }
+  /** `seconds` later, drawn every second and with a fresh outage plan, the
+   *  panel must show `page`. */
+  void expect(const char* what, int seconds, Page page) {
+    while (seconds--) {
+      wait(1);
+      world.power = outagePlan(world.now);
+      mode_.service(settings_);
+    }
+    if (mode_.page() == page) return;
+    std::fprintf(stderr, "FAIL events, %s: screen %s\n", what, pageName(mode_.page()));
+    passed_ = false;
+  }
+  MiniMode& mode() { return mode_; }
+  Settings& settings() { return settings_; }
+  bool passed() const { return passed_; }
+
+ private:
+  Settings settings_;
+  MiniMode mode_;
+  bool passed_ = true;
+};
+
+/** Events show their screen for one turn, and never during an alert. */
+bool checkEvents() {
+  EventWalk walk;
+  walk.expect("the pinned clock", 100, Page::Time);
+  world.mains = Mains::Off;
+  walk.expect("mains lost", 1, Page::Svitlobot);
+  walk.expect("one turn", 13, Page::Svitlobot);
+  walk.expect("the pinned screen is back", 2, Page::Time);
+  world.alert = Alert::Active;
+  walk.expect("alert", 60, Page::Alert);
+  world.mains = Mains::On;
+  walk.expect("mains back during the alert", 60, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("the event waited for the end", 2, Page::Svitlobot);
+  walk.expect("and the clock again", 16, Page::Time);
+  walk.expect("quiet", 100, Page::Time);
+  walk.mode().showPage(Page::Power);
+  world.mains = Mains::Off;
+  walk.expect("the owner's choice first", 1, Page::Power);
+  world.mains = Mains::On;
+  walk.expect("mains back", 400, Page::Time);
+  // The plan of the stand-in world: the next outage begins at 21:00.
+  const int minute = kyivPowerMinute(int64_t(world.now));
+  walk.expect("32 minutes before", (21 * 60 - 32 - minute) * 60 - int(world.now % 60), Page::Time);
+  walk.expect("30 minutes before", 121, Page::Power);
+  walk.expect("one turn only", 60, Page::Time);
+  walk.expect("10 minutes before", 18 * 60, Page::Time);
+  walk.expect("once more", 65, Page::Power);
+  walk.expect("nothing when it begins", 30 * 60, Page::Time);
+  // The next one begins at 2:00 of the next day.
+  const int later = kyivPowerMinute(int64_t(world.now));
+  walk.expect("32 minutes before the next outage",
+              (24 * 60 + 2 * 60 - 32 - later) * 60 - int(world.now % 60), Page::Time);
+  walk.expect("30 minutes before the next outage", 121, Page::Power);
+  walk.expect("10 minutes before the next outage", 20 * 60, Page::Power);
+  return walk.passed();
+}
+
+/** An event the owner switches off while it waits is not shown. */
+bool checkEventSwitchedOff() {
+  EventWalk walk;
+  walk.expect("the pinned clock", 100, Page::Time);
+  world.alert = Alert::Active;
+  walk.expect("alert", 60, Page::Alert);
+  world.mains = Mains::Off;
+  walk.expect("mains lost during the alert", 60, Page::Alert);
+  walk.settings().clock.miniScreenPlan.events = kEventOutage;
+  world.alert = Alert::Clear;
+  walk.expect("switched off before the alert ended", 2, Page::Time);
+  walk.settings().clock.miniScreenPlan.events = kAllEvents;
+  walk.expect("switched on again: only new events", 100, Page::Time);
+  return walk.passed();
+}
+
+/** The timer together with both screens the owner builds: the alert first,
+ *  then the timer, a screen asked for only for one turn, then the pinned
+ *  screen, and without a pin every screen in its turn. */
+bool checkOwnScreensWithTimer() {
+  EventWalk walk;
+  ClockSettings& clock = walk.settings().clock;
+  clock.miniScreens = kTimePageMask;
+  clock.miniRotateSec = 15;
+  clock.miniOwn[0].layout = "First|c30";
+  clock.miniOwn[1].layout = "Second|d20";
+  clock.miniOwn[0].on = clock.miniOwn[1].on = true;
+  clock.miniScreenPlan.events = 0;
+  clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
+  walk.expect("the pinned own screen", 100, Page::Own1);
+  timer(walk.mode(), 5);
+  walk.expect("the timer over the pinned screen", 60, Page::Timer);
+  walk.mode().showPage(Page::Own2);
+  walk.expect("the other own screen when asked", 1, Page::Own2);
+  walk.expect("for one turn", 13, Page::Own2);
+  walk.expect("then the timer again", 2, Page::Timer);
+  world.alert = Alert::Active;
+  walk.expect("the alert over the timer", 60, Page::Alert);
+  walk.mode().showPage(Page::Own2);
+  walk.expect("and over a screen asked for", 1, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("the timer after the alert", 20, Page::Timer);
+  walk.expect("the pinned screen after the timer", 240, Page::Own1);
+  clock.miniScreenPlan.pinned = kNoPin;
+  bool first = false, second = false, time = false;
+  for (int i = 0; i < 60; ++i) {
+    const Page page = pageAfter(walk.mode(), walk.settings(), 1);
+    first = first || page == Page::Own1;
+    second = second || page == Page::Own2;
+    time = time || page == Page::Time;
+    if (page == Page::Timer || page == Page::Alert) return false;
+  }
+  return walk.passed() && first && second && time;
+}
+
 /** After the fireworks the rotation goes on with every screen in it. */
 bool checkRotationAfterFireworks() {
   world = FakeWorld();
@@ -1165,6 +1698,125 @@ bool checkRotationAfterFireworks() {
     time = time || (second >= 3600 && mode.page() == Page::Time);
   }
   return weather && time;
+}
+
+/** Walks one panel through messages that wait for their turn
+ *  (src/MiniNoticeQueue.h) and compares what is on the screen. */
+class NoticeWalk {
+ public:
+  NoticeWalk() {
+    pc = {};   // no PC readings left from another check: no PC screen
+    world = FakeWorld();
+    miniClient = MiniClient();
+    hostMillis = kStartMillis;
+    settings_.setDefaults();
+    show(settings_, kTimePageMask);
+    settings_.clock.miniAlertsOn = true;
+    gfxApplyColors(settings_);
+    mode_.service(settings_);
+  }
+  MiniMode& mode() { return mode_; }
+  void send(const char* text, NoticePriority priority = NoticePriority::Normal) {
+    Notice notice{};
+    strlcpy(notice.text, text, sizeof(notice.text));
+    notice.sec = 10;
+    notice.ttl = 300;
+    notice.priority = priority;
+    sent_.push_back(text);
+    if (mode_.queueNotice(notice) != NoticeError::None) fail(text, "refused");
+  }
+  /** A newer version is found; its reminder counts as one more message. */
+  void findUpdate() {
+    world.updateVersion = "0.9.1";
+    mode_.invalidate(settings_);   // the stand-in client looks for it then
+    char text[MiniMode::kNoticeSize];
+    updateReminderText(Language::Uk, "0.9.1", netIPv4(), text, sizeof(text));
+    sent_.push_back(text);
+  }
+  /** `seconds` later the message `text` must be on the screen; nullptr:
+   *  no message, but the screen `page` without anything left of one. */
+  void expect(const char* what, int seconds, const char* text, Page page = Page::Time) {
+    for (int i = 0; i < seconds; ++i) {
+      wait(1);
+      mode_.service(settings_);
+    }
+    mode_.service(settings_);
+    const std::vector<uint16_t> drawn = picture();
+    if (mode_.page() != page) fail(what, "wrong screen");
+    if (text) {
+      if (drawn != message(text)) fail(what, "not this message");
+      return;
+    }
+    for (const std::string& one : sent_)
+      if (drawn == message(one.c_str())) fail(what, "a message is still there");
+    mode_.invalidate(settings_);   // the same moment, all drawn again
+    mode_.service(settings_);
+    if (picture() != drawn) fail(what, "points of a message left");
+  }
+  bool passed() const { return passed_; }
+
+ private:
+  void fail(const char* what, const char* why) {
+    std::fprintf(stderr, "FAIL messages, %s: %s\n", what, why);
+    passed_ = false;
+  }
+  /** The picture of the message `text`; the screen stays as it is. */
+  static std::vector<uint16_t> message(const char* text) {
+    const std::vector<uint16_t> before = picture();
+    const Alert alert = world.alert;
+    MiniMode other;
+    Settings s;
+    s.setDefaults();
+    world.alert = Alert::Clear;
+    other.showNotice(text, 60);
+    other.service(s);
+    const std::vector<uint16_t> drawn = picture();
+    world.alert = alert;
+    std::copy(before.begin(), before.end(), gfxDev()->pixels);
+    return drawn;
+  }
+  Settings settings_;
+  MiniMode mode_;
+  std::vector<std::string> sent_;
+  bool passed_ = true;
+};
+
+/** Messages take turns, and an alert, the test alert and a message shown at
+ *  once always win over the waiting ones. */
+bool checkNotices() {
+  NoticeWalk walk;
+  walk.send("Washing is done");
+  walk.expect("the first message", 0, "Washing is done");
+  walk.send("Door is open", NoticePriority::Low);
+  walk.send("Water leak", NoticePriority::High);
+  walk.expect("a more important one takes over", 3, "Water leak");
+  walk.expect("the usual screen after it", 10, nullptr);
+  walk.expect("the next one after the pause", 11, "Door is open");
+
+  world.alert = Alert::Active;
+  walk.expect("an alert begins", 1, nullptr, Page::Alert);
+  walk.send("Window is open");
+  walk.expect("nothing is shown during the alert", 20, nullptr, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("the usual screen after the alert", 1, nullptr);
+  walk.expect("then the waiting message", 10, "Window is open");
+
+  walk.mode().showTestAlert(20);
+  walk.expect("the test alert", 1, nullptr, Page::Alert);
+  walk.expect("the message not seen yet is back", 29, "Window is open");
+  walk.mode().showNotice("Shown at once", 5);
+  walk.expect("a message shown at once", 1, "Shown at once");
+  walk.expect("the usual screen after it", 6, nullptr);
+  walk.expect("the waiting message after the pause", 10, "Window is open");
+
+  NoticeWalk quiet;   // without an alert the reminder may come at any time
+  quiet.send("Washing is done");
+  quiet.expect("the first message again", 0, "Washing is done");
+  quiet.send("Door is open");
+  quiet.findUpdate();
+  quiet.expect("the update reminder does not use the pause", 11, nullptr);
+  quiet.expect("the message goes before the reminder", 10, "Door is open");
+  return walk.passed() && quiet.passed();
 }
 
 /** True when a full repaint changes nothing on the screen of `m`. */
@@ -1202,11 +1854,133 @@ bool alertOverCase(const Case& c) {
   return shown && gone;
 }
 
+/** True when the outer band of the screen, 4 points wide, has one colour. */
+bool edgeIsWhole() {
+  constexpr int kEdge = 4, kLast = Arduino_GFX::kWidth - kEdge;
+  const std::vector<uint16_t> drawn = picture();
+  for (int i = 0; i < int(drawn.size()); ++i) {
+    const int x = i % Arduino_GFX::kWidth, y = i / Arduino_GFX::kWidth;
+    const bool edge = x < kEdge || y < kEdge || x >= kLast || y >= kLast;
+    if (edge && drawn[i] != drawn[0]) return false;
+  }
+  return true;
+}
+
+/** An alert is on over case `c`, shown by the frame only: the frame must be
+ *  whole, also when the values of the screen change and are drawn again. */
+bool alertFrameStays(const Case& c) {
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  s.clock.miniAlertsOn = s.clock.miniAlertFrame = true;
+  s.clock.miniAlertPriority = false;
+  world.alert = Alert::Active;
+  world.regional = RegionalDisplay::ReportedActive;
+  world.threats = Drone;
+  m.invalidate(s);
+  m.service(s);
+  if (m.page() == Page::Alert) return true;   // the test alert: no frame
+  const bool first = edgeIsWhole();
+  wait(c.step);
+  for (int32_t& value : pc.values) value += 500;   // other whole numbers
+  m.service(s);
+  const bool whole = first && edgeIsWhole() && repaintsTheSame(m, s);
+  if (!whole) std::fprintf(stderr, "FAIL %s: the alert frame is not whole\n", c.name);
+  return whole;
+}
+
+/** The check of alertFrameStays() for every case. */
+bool checkAlertFrames() {
+  bool passed = true;
+  for (const Case& c : kCases) passed = alertFrameStays(c) && passed;
+  return passed;
+}
+
+/** The screen after a save that changed only the hidden dots. */
+std::vector<uint16_t> withHiddenDots(MiniMode& m, Settings& s, uint32_t hidden) {
+  s.clock.miniDotsHidden = hidden;
+  m.service(s);
+  return picture();
+}
+
+/** Hiding the dots of the shown screen `page` wipes them at once, and showing
+ *  them again brings the same picture back. The choice for other screens
+ *  changes nothing here. */
+bool dotsCanBeHidden(const Case& c, Page page) {
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  const uint32_t own = uspmini::dotsBit(page);
+  const std::vector<uint16_t> usual = withHiddenDots(m, s, 0);
+  const uint32_t others = uspmini::kDotsScreens & ~own;
+  int first = 0;
+  const bool wiped = differences(usual, withHiddenDots(m, s, own), first) > 0;
+  const bool clean = repaintsTheSame(m, s);
+  const bool back = withHiddenDots(m, s, 0) == usual;
+  return wiped && clean && back && withHiddenDots(m, s, others) == usual;
+}
+
+/** The dots of the clock screen and of a screen the owner built. */
+bool checkHiddenDots() {
+  const Case own = {"", [](Settings& s) { ownScreen(s, "Home|c30"); }};
+  return dotsCanBeHidden(kCases[0], Page::Time) && dotsCanBeHidden(own, Page::Own1);
+}
+
 /** The check of alertOverCase() for every case. */
 bool checkAlertOverCases() {
   bool passed = true;
   for (const Case& c : kCases) passed = alertOverCase(c) && passed;
   return passed;
+}
+
+/** The largest reading that the AIDA64 parser accepts (number() in
+ *  MiniAida64Stream.h): 10000009.99 degrees, in hundredths. */
+constexpr int32_t kLargestReading = 1000000999;
+
+/** True when `reading` (hundredths of a degree) as the large temperature of
+ *  one card changes nothing outside that card, is a dash unless `fits`, and
+ *  leaves nothing behind when a usual reading comes next. The card is that
+ *  of the CPU, or of the GPU with `gpu`. */
+bool largeTemperatureStays(bool gpu, int32_t reading, bool fits) {
+  const auto start = [](Settings& s) {
+    show(s, kTimePageMask, "en");
+    s.aida64.largeTemperature = true;
+    pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+  };
+  const Case c = {"", start, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1};
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  const std::vector<uint16_t> usual = picture();
+  const auto drawWith = [&](int32_t value) {
+    pc.values[gpu ? kAidaGpuTemp : 1] = value;
+    m.service(s);
+    return picture();
+  };
+  const std::vector<uint16_t> odd = drawWith(reading);
+  const int left = gpu ? 232 - kAidaCardW : 8;
+  bool inside = true;
+  for (int i = 0; i < int(odd.size()); ++i) {
+    const int x = i % Arduino_GFX::kWidth, y = i / Arduino_GFX::kWidth;
+    const bool card = y >= kAidaTop && y < kAidaTop + kAidaCardH &&
+                      x >= left && x < left + kAidaCardW;
+    if (!card && odd[i] != usual[i]) inside = false;
+  }
+  // Every reading that does not fit gives the same picture: the dash.
+  const bool dash = odd == drawWith(kLargestReading);
+  return inside && dash != fits && drawWith(gpu ? 7700 : 6100) == usual;
+}
+
+/** The check of largeTemperatureStays() for usual, longest and impossible
+ *  readings of both signs. */
+bool checkLargeTemperature() {
+  for (const bool gpu : {false, true}) {
+    for (const int32_t reading : {10400, 99900, -9900})
+      if (!largeTemperatureStays(gpu, reading, true)) return false;
+    for (const int32_t reading : {100000, -100000, -kLargestReading})
+      if (!largeTemperatureStays(gpu, reading, false)) return false;
+  }
+  return true;
 }
 
 /** The scenes of the live panel: the cases of the panel screens. */
@@ -1283,12 +2057,31 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
     return 1;
   }
+  if (!checkEvents() || !checkEventSwitchedOff()) return 1;   // they have named the moment
+  if (!checkOwnScreensWithTimer()) {
+    std::fprintf(stderr, "FAIL own screens together with the timer\n");
+    return 1;
+  }
+  if (!checkTimerOrder()) {
+    std::fprintf(stderr, "FAIL what the timer gives way to\n");
+    return 1;
+  }
+  if (!checkHiddenDots()) {
+    std::fprintf(stderr, "FAIL hiding the status dots of one screen\n");
+    return 1;
+  }
   if (!checkNewYear()) return 1;   // it has named the moment
+  if (!checkLargeTemperature()) {
+    std::fprintf(stderr, "FAIL a large temperature leaves its card\n");
+    return 1;
+  }
   if (!checkRotationAfterFireworks()) {
     std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
     return 1;
   }
+  if (!checkNotices()) return 1;   // it has named the message
   if (!count && !checkAlertOverCases()) return 1;   // it has named the case
+  if (!count && !checkAlertFrames()) return 1;      // it has named the case
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
   return drawn && !failed ? 0 : 1;
 }

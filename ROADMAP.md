@@ -1,26 +1,28 @@
 # USP Mini roadmap
 
 Goal of 0.6.0: one firmware with the Ukraine Status Panel features for every
-device that smalltv-mod supports. 0.6.0 is the stable public version since
-2026-12-15. The full 0.6.0 development log (RC1 to dev14)
+device that smalltv-mod supports. 0.6.0 was released on 2026-12-15, 0.6.1
+on 2026-12-26. The full 0.6.0 development log (RC1 to dev14)
 is kept in [docs/history/ROADMAP-0.6.0-log.md](docs/history/ROADMAP-0.6.0-log.md).
-The next version is 0.6.1.
+The next version is 0.6.2.
 
 ## Devices
 
 | Device | Chip | Build | First install | Status |
 |---|---|---|---|---|
 | SmallTV (first version) | ESP8266 | `usp_mini_release*` | stock web update | same image as Ultra; not tested on hardware |
-| SmallTV-Ultra | ESP8266 | `usp_mini_release*` | loader, then web update | in daily use (lab cube); 0.6.0 tested on hardware |
+| SmallTV-Ultra | ESP8266 | `usp_mini_release*` | loader, then web update | in daily use (lab cube); 0.6.1 tested on hardware |
 | SDPro Smart Weather Clock | ESP8266 | `usp_mini_release*` | loader renamed `SDP_…`, then web update | same image as Ultra; not tested on hardware |
 | SmallTV ESP32-C2 | ESP32-C2 | `usp_mini_c2*` | USB cable (esptool), factory image | builds; not tested on hardware |
-| SmallTV SDC2 board | ESP32-C2 | `usp_mini_sdc2*` | CAW Clock installer or serial | released in 0.5.x; 0.6.0 works for a tester |
+| SmallTV SDC2 board | ESP32-C2 | `usp_mini_sdc2*` | CAW Clock installer or serial | released in 0.5.x; 0.6.0 works for a tester, 0.6.1-dev4 for a user |
 | NM-TV-154 | ESP32 | `usp_mini_nmtv*` | USB cable (esptool), factory image | builds; not tested on hardware |
 | SmallTV Pro | ESP32 | `usp_mini_pro*` | serial header, factory image | builds; not tested on hardware |
 
 The boards have three builds: full, `_noshelly` and `_nopower`. From
 0.6.1 the NM-TV-154 has only `_noshelly` and `_nopower`: its Shelly build
-is no longer made, to keep room in the flash (PR #109). The ESP8266
+is no longer made, to keep room in the flash (PR #109). From 0.7.0 its two
+builds have the other functions of the Ultra (issue #385), never run on a
+real board. The ESP8266
 install steps are in [INSTALL_EN.md](INSTALL_EN.md), the SDC2 steps in
 [INSTALL_SDC2_EN.md](INSTALL_SDC2_EN.md), the C2, NM-TV-154 and Pro steps in
 [INSTALL_ESP32_EN.md](INSTALL_ESP32_EN.md). Devices without a test on
@@ -46,10 +48,11 @@ its board, memory layout and integrity before it is installed.
   signed release files (PR #30), request times and late alert checks
   measured under load (PR #29, #31).
 
-## 0.6.1: in progress
+## 0.6.1: done
 
-The code of 0.6.1 is ready since 2026-12-25 in the branch `release/0.6.1`.
-`main` already goes on to 0.6.2. Done for 0.6.1:
+Released as v0.6.1 on 2026-12-26 from the branch `release/0.6.1`, built from
+36bde52. The owner decided not to wait for the end of the long watch on the
+Ultra. Done for 0.6.1:
 
 - the agreed 0.6.1 part of the audit of 15.12.2026: update reminder on
   the screen (A12, PR #33); flash room checks (A15, PR #22, #37); no
@@ -144,14 +147,15 @@ The 24-hour run on the Ultra, passed from 2026-12-25 00:07 to 2026-12-26
 
 This is an observation of one image, not the approval of the release.
 
-The release code is newer than this run. In the ESP8266 firmware only the
-settings page has changed since; a test build of it (0.6.1-dev3) ran for
-30 minutes on the Ultra with 152 of 152 alert checks good.
+The release is newer than this run: it has the fix of the Wi-Fi library stop
+(PR #400) and four small changes (PR #406). Its own files had a shorter check
+on the Ultra, written down in
+[firmware/0.6.1/TESTED.json](firmware/0.6.1/TESTED.json). It keeps running
+there until 2026-12-28.
 
-Still required. The run does not replace these points, and the issues stay
-open until they are met:
+Still open after the release. The run does not replace these points:
 
-- #83, on the exact final 0.6.1 file, with its commit and SHA-256 written
+- #83, a long run of the exact final 0.6.1 file, with its commit and SHA-256 written
   down: at least 900 B of free stack, no unexpected restart. The 1,520 B
   above belong to the image of the run. The slow server and the restart
   after an import were checked on 2026-12-24 on an earlier build (d36bd2a),
@@ -164,35 +168,51 @@ open until they are met:
   with little free memory. The run had none of these.
 - #290 and #341: long alerts, the alert map and the time limit of a request
   on a real ESP32-C2 board. An SDC2 of our own is expected in early January.
-- #321: the one request with the full certificate list, on a device.
 
 Open faults with an unknown cause:
 
-- #333: the Wi-Fi library stopped itself once, on 2026-12-24, and the
-  watchdog restarted the panel. It did not come back in 31 hours of
-  watching, which does not show that it is gone. After the release: a
-  comparison with a newer version of that library on the Ultra.
+- #333: the Wi-Fi library stopped itself twice. The stop of 2026-12-26 is
+  understood and fixed (PR #400). The one of 2026-12-24 ("mac 684") is not
+  explained. Next: a comparison with a newer version of that library on the
+  Ultra.
 - #42: the slow return to Wi-Fi after an update.
 - #330: a firmware upload that sometimes breaks off at the start.
 
-Left before the release (checked on 2026-12-26):
+The [Ultra Wi-Fi investigation](docs/ULTRA_WIFI_RECOVERY.md)
+([#436](https://github.com/iSentinel/ukraine-status-panel-mini/issues/436)) starts with the web connection
+limit (#307), delayed DHCP (#42) and observation of intermittent packet
+loss (#431). Test changes to the radio or automatic recovery separately.
+The plan sets no release date.
 
-1. Final release set: `tools/build_release_set.py` builds the whole set
-   of the approved builds: `_noshelly` and `_nopower` for each of the
-   five boards (ESP8266, SDC2, C2, NM-TV-154, Pro), the Shelly build for
-   all of them except NM-TV-154, our loader and the three factory files.
-   `tools/check_release_dir.py` checks the set. Ultra and SDC2 are offered
-   0.6.1 in `latest.json`; C2, NM-TV-154 and Pro keep 0.6.0 in their
-   release lists and get 0.6.1 only through their test lists
-   (docs/BUILD.md, "Boards not tested on hardware").
-2. Test the exact release files on Ultra and SDC2 and record them with
-   `tools/record_tested.py`. The release is published only after the
-   owner says so.
+C2, NM-TV-154 and Pro keep 0.6.0 in their release lists and get 0.6.1 only
+through their test lists (docs/BUILD.md, "Boards not tested on hardware").
 
-## 0.6.2: fixes
+## Wi-Fi and first installation follow-up
 
-Decided with the owner on 2026-12-24: 0.6.2 has fixes only, new functions
-come in 0.7.0. Already in `main`:
+The [28 December review](docs/WIFI_LOADER_REVIEW_20261228.md) compares the Ultra
+loader and the SDC2 installer with the earlier CAW Clock route. The work
+below is proposed. Hardware qualification is separate from code review.
+
+- [ ] Add five host regressions. Check a final byte after disconnect (#445),
+  an oversized UTF-8 network name, a failed Wi-Fi save, a corrupt OTA
+  record read back from flash and a transient read error on first boot.
+- [ ] Test the loader with the image it actually downloads (#430). Verify
+  network import on first start, reconnect on second start, manual setup
+  after an interrupted download and no handover to a manual upload.
+- [ ] On SDC2, preserve factory settings on storage errors and verify both
+  boot slots before changing the partition table. Check recovery and the
+  next normal update on a backed-up board (#370).
+- [ ] On Ultra, measure memory refusals under web load (#307) separately
+  from packet loss while connected (#431).
+- [x] Compare alert gaps with and without a guarded reconnect before
+  enabling it by default (#436). Done on 28 December, on by default since
+  PR #451.
+
+## 0.6.2: fixes and the functions that are ready
+
+Decided with the owner on 2026-12-26: besides the fixes, 0.6.2 takes the
+new functions that are ready, approved and need little memory. (The plan of
+2026-12-24 was fixes only.) Fixes already in `main`:
 
 - a time limit for a whole answer of the web page (A04, PR #336);
 - uptime that never starts again and the failed requests of each source
@@ -202,11 +222,42 @@ come in 0.7.0. Already in `main`:
 - one list of the optional features (PR #310) and one table of the builds
   (A16, PR #365);
 - fixes of the SDC2 installer (PR #366). Before users get it, issue #370.
+- the backup source for the outage schedule (PR #346, PR #375), checked on
+  the Ultra;
+- the Wi-Fi journal, which helps with issues #42 and #333 (PR #66);
+- the outage schedule read in blocks (PR #402); check: issue #404;
+- the loader for the Ultra that downloads the release itself (PR #368);
+  checks: issue #387;
+- "Save & connect" that tries an unchanged network again in setup mode
+  (issue #398, PR #411);
+- the alert frame stays whole on the PC screen (PR #413).
 
-Still to merge, each after a check on the Ultra:
+Still to merge, after a check on the Ultra: closed connections give their
+memory back sooner (PR #391).
 
-- the backup source for the outage schedule (PR #346, PR #375);
-- the Wi-Fi journal, which helps with issues #42 and #333 (PR #66).
+New functions, all in `main`:
+
+- NM-TV-154: the functions of the other panels, not tested on a real board
+  (issue #385, PR #386);
+- UPS and power station on the Home server screen (F14, PR #343), saving
+  energy at night and on a low UPS battery (F24, PR #353), PC sensors
+  without AIDA64, Proxmox and GitHub (F21, PR #357);
+- history of events (F13, PR #347) and power statistics (F23, PR #349,
+  #351);
+- own time of each screen and screens on an event (F12, PR #345), screens
+  the owner builds (F11, PR #352), colour themes (F20, PR #348), a timer
+  (F19, PR #350);
+- smart home messages that wait in line (F15, PR #356) and cards with large
+  values on the Home server screen (PR #418);
+- about 66 KB more room on SDC2 and C2 (PR #364). Without it the functions
+  above do not fit into the SDC2 build with Shelly.
+
+With all of this the full Ultra build takes 981,392 of 1,044,464 bytes of the
+program slot and 41,800 of 42,700 bytes of static memory. The SDC2 build with
+Shelly has 62,272 bytes left in its slot. SDC2 gets 0.6.2 first as a test
+version only: PR #364 changes the system libraries and nobody has run it on a
+real board yet. A function that disturbs the alert checks on the Ultra is
+switched off with its build flag and comes later.
 
 Then a joined build, a check on the Ultra and a new 24-hour run.
 
@@ -231,29 +282,23 @@ without flash and runtime memory evidence.
 
 After 0.6.2. The code is in open pull requests; none of it is in `main`:
 
-- UPS and power station on the Home server screen (F14, PR #343), saving
-  energy at night and on a low UPS battery (F24, PR #353), PC sensors
-  without AIDA64, Proxmox and GitHub (F21, PR #357);
-- own time of each screen and screens on an event (F12, PR #345), screens
-  the owner builds (F11, PR #352);
-- history of events (F13, PR #347) and power statistics (F23, PR #349,
-  #351);
-- colour themes (F20, PR #348), a timer (F19, PR #350), smart home messages
-  that wait in line (F15, PR #356);
 - sport (PR #360), events and reminders (PR #362);
+- two views of the alert map (issue #409, PR #415): threat signs in the
+  regions of Ukraine, and one enlarged region. Neither changes the region of
+  the owner's own alert. First the Ultra, with memory, room for updates and
+  the timing of alert checks measured for each board;
 - currency rates and crypto prices as two separate build flags (PR #337).
 
 Proposed, no version yet: an own alert server as an optional additional
-source (PR #376) and a loader that downloads the release itself (PR #368).
+source (PR #376). It changes how an alert is shown, so it needs a day of
+checks on the Ultra.
 
 Conditions:
 
 - Static memory of the Ultra: the limit in `tools/ram_budget.json` is not
   raised. After each group the alert checks are repeated under load.
-- Room on SDC2 and C2: about 47 KB are free in the Shelly build, less than
-  0.6.2 and 0.7.0 need together. PR #364 gives about 68 KB more and goes
-  first. PR #312 (about 175 KB on the SDC2) stays in reserve and needs a
-  test on a real board.
+- Room on SDC2 and C2: measured again after 0.6.2. PR #312 (about 175 KB on
+  the SDC2) stays in reserve and needs a test on a real board.
 - A joined build and a new 24-hour run before the release.
 
 ## Later: fresh components on the ESP32 boards
@@ -297,7 +342,7 @@ its own pull request, resource check and test on hardware. Details are in
    default (PR #75, [docs/SPORTS.md](docs/SPORTS.md)). The next steps are
    part of 0.7.0, see above; SPT-05 stays postponed.
 6. **More sources for the PC and server monitor**: LibreHardwareMonitor,
-   HWiNFO, Proxmox and GitHub are part of 0.7.0 (PR #357). Left: ServerLab.
+   HWiNFO, Proxmox and GitHub are part of 0.6.2 (PR #357). Left: ServerLab.
    Keep the panel independent of a mandatory agent on the PC, keep messages
    and memory bounded, off by default, and show missing or old values as
    such.

@@ -18,12 +18,14 @@ Returns JSON. Useful fields:
 | Field | Meaning |
 |---|---|
 | `miniAlert` | alert state of the chosen region |
+| `miniSaving`, `miniSavingCharge` | energy saving (`docs/ENERGY_SAVING.md`): why it is on now (`off`, `night` or `battery`) and the charge of the UPS in percent, `-1` while it is not known. A build without it sends neither |
 | `miniAlertsToday`, `miniAlertsTodaySec` | how many alerts started today and how long they lasted in total, in seconds |
 | `uptime` | seconds since the panel started. It does not start again from 0 after 49.7 days (before 0.6.2 it did), so a smaller value than before always means a restart; `reset` says why the last one happened |
 | `miniFails` | how many requests to each source brought no valid answer since the start, a request refused for lack of memory included: `{"weather":3,"fuel":1}`. Only sources that failed are listed, `{}` when none did; a count stops at 65535. Names: `weather`, `weather2`, `air`, `power`, `targets`, `map`, `currency`, `crypto`, `fuel`, `sports`, `update`, `shelly`, `svitlobot`, `backup` (the backup source of the outage schedule). Failed alert checks are `miniAlertChecks` minus `miniAlertGoodChecks` |
 | `miniPauses` | the sources that do not answer now and the pause before their next request, in minutes: `{"fuel":40}`; `{}` when all of them answer. Only sources whose pause grows ([SELF_RECOVERY.md](SELF_RECOVERY.md)), with the names of `miniFails` |
-| `miniRestart` | why the panel started, for its owner: `power`, `low-power`, `crash`, `frozen`, `button`, `settings`, `backup`, `update`, `factory`, `wifi`, `rescue-end`, `after-crash`, `wifi-stuck` (the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes; ESP8266 only), or `restart` when it is not known. `reset` has the words of the chip |
+| `miniRestart` | why the panel started, for its owner: `power`, `low-power`, `crash`, `frozen`, `button`, `settings`, `backup`, `update`, `factory`, `wifi`, `rescue-end`, `after-crash`, `wifi-stuck` (the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes; ESP8266 only), or `restart` when it is not known. When the setup mode ends by itself after `crash`, `frozen` or `after-crash`, that reason stays instead of `wifi`. `reset` has the words of the chip |
 | `miniAlertSkip` | the last alert check that was not sent for lack of memory, absent when there was none since the start: `at` is the panel's uptime at that moment in seconds, `stage` the memory check that refused it (`pre-trust` before the certificates are loaded, `post-trust` after), `free` and `block` the free memory and its largest piece it saw in bytes, `goodAfterMs` the time until the next good check (absent until there is one, and when the alert region changed or alerts were switched off and on before it) |
+| `miniLink` | bad times: Wi-Fi was connected, but alert checks got no answer. Absent when there was none since the start. A bad time ends when no check went unanswered for 5 minutes. `state` now (`healthy`; `suspect` in a bad time; `degraded` when at least two checks went unanswered in it and the Shelly in the home network, which had answered before, failed too), `times` how many since the start and `degraded` how many of them got that far, `joins` how often the SmallTV Ultra asked for a new join because of that and the Wi-Fi library accepted it (whether the panel got its address back is in `wifiLog`): after two unanswered checks in a row, not sooner than 5 minutes after the last join of any kind, and again only when a check was answered since. For a region both alert servers have to stay silent; in the city of Kyiv, which has one server, an outage of that server costs one such join too. `joinsRefused` how often the Wi-Fi library refused, `longestMs` the longest one, and the `last` one: `at` the panel's uptime at its start in seconds, `ms` how long it took until the first answer after the last unanswered check (absent while the last check has no answer), and the unanswered requests in it: `checks` for alerts, `internet` to other servers, `home` to the Shelly. A check that was not sent for lack of memory does not count here. |
 | `miniNearestKind`, `miniNearestKm`, `miniNearestSide`, `miniNearestApproaching` | the nearest target NEPTUN tracks at a known point, during an alert of a chosen region: its kind (1 drone, 2 cruise missile, 4 ballistic missile, 8 MiG-31K, 32 guided bomb, 16 other), the distance from the weather place in km (about right, not exact), the side of the horizon it is on (0 north, then clockwise: 1 north-east ... 7 north-west) and `true` when its course leads towards the place. All four are left out while no target is known within 300 km |
 | `miniPowerState` | power by the outage schedule, as a number code |
 | `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
@@ -47,8 +49,10 @@ Returns JSON. Useful fields:
 | `miniMapAgeSec`, `miniMapAlerts` | how old the levels of the map are, in seconds, and in how many of the 26 areas there is an alert. Left out while the panel has no list |
 | `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
-| `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
+| `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one was not taken (empty when it was). Only in builds with that topic (Ultra and Pro) |
 | `mqttCommands`, `mqttCommandsHeard`, `mqttCommandsAgeSec`, `mqttCommandsError` | the same for the MQTT command topic `<topic>/set` (`docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant`): `off` while commands are switched off, `same topic as the Home server screen` when that topic is `<topic>/set` (no commands are taken then); why the last command was not carried out. Only in Ultra and Pro builds |
+| `miniTimer`, `miniTimerLeft` | the timer (`docs/TIMER.md`): `off`, `work`, `rest` (a break) or `done` (the time is up), and the seconds left of this round or break. A build without the timer sends neither |
+| `noticesWaiting`, `noticesLost` | short messages that wait for their turn on the screen, and messages dropped since the start without being shown (`docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen`). Only in builds with the MQTT topic of the Home server screen |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 | `wifiKeepAliveSkips` | how many keep-alive messages to the router the panel left out since it started, because the Wi-Fi library had no free buffer for them (`src/KeepAliveGuard.h`); normally 0. ESP8266 builds only |
 | `wifiLog` | the last 31 Wi-Fi events, oldest first, kept across restarts (not across a power cut): joins, disconnect reasons, setup mode and its channel, planned restarts; ESP8266 builds only. One short line each, for example `b3 +12s disc 4`. See [WIFI_LOG.md](WIFI_LOG.md) |
@@ -85,6 +89,29 @@ The same build also reports where the main loop spends its time (#307):
 Read the status at a fixed interval and take the differences of the sums:
 passes per second and the share of each part show what keeps the loop busy.
 More than one reader shares the `MaxMs` values.
+
+The same build lists the last connections that ended without a proper
+answer (issue #330, `src/ConnectionEnds.h`): `connEndCount` counts them since
+boot, `connEnds` has the last four, the newest first, each with these numbers:
+
+| Field | Meaning |
+|---|---|
+| `port` | the port of the client: tells which of its connections it was; 0 when the connection was already lost when the panel took it |
+| `why` | 1 nothing sent within 15 s; 2 it had sent nothing and was set aside, and another silent client or an alert check needed the room (`src/SilentClient.h`); 3 the client was gone before its request was complete; 4 the form of a firmware upload ended before its file started; 5 the connection ended in the middle of the firmware file; 6 refused with an answer (a client that is still sending may not get to see it); 7 the web server could not read the request |
+| `link` | the connection at that moment: 0 open (the panel closed it), 1 the client had closed its side, 2 lost (reset, or dropped by the network library) |
+| `code` | the status code of the refusal (`why` 6), else 0 |
+| `agoMs`, `openMs` | how long ago it ended, and how long after the panel first took it |
+| `awayMs`, `download` | the longest time the panel did not look at its web page, counted from just before it took this connection, and the last download in that time (character code as in `loopSlowDownload`) |
+| `bytes` | bytes of the firmware file that had arrived |
+| `heap`, `block` | free memory and its largest piece |
+
+`tools/probe_upload.py` sends the start of a firmware file many times, which
+the panel refuses with 422 and does not install, and matches every broken
+upload with its entry by the port:
+
+```
+python3 tools/probe_upload.py --host PANEL --image firmware.bin --tries 100
+```
 
 Read status before and after a single controlled probe, compare the sequence
 numbers, and correlate a changed record with the HTTP result. Ordinary short
@@ -138,8 +165,22 @@ curl -X POST http://PANEL/api/screen -d page=weather
 
 `page` is one of `time`, `world`, `weather`, `weather2`, `power`, `voltage`,
 `currency`, `crypto`, `svitlobot`, `fuel`, `sports`, `diag`, `widgets`,
-`map` (only the screens the build has). The screen is shown for one full turn, then the usual
+`map`, `own1`, `own2` (only the screens the build has). The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
+
+## Start a timer
+
+```
+curl -X POST http://PANEL/api/screen -d timer=10
+curl -X POST http://PANEL/api/screen -d timer=25 -d rounds=4 -d rest=5
+curl -X POST http://PANEL/api/screen -d timer=0
+```
+
+The first line starts a timer for 10 minutes, the second four rounds of 25
+minutes with breaks of 5 minutes, the third stops the timer. `timer` is 0
+to 180 minutes, `rounds` 1 to 8 (1 when left out), `rest` 1 to 60 minutes
+(5 when left out). Anything else gets the answer `400` and changes nothing.
+What the screen shows: [TIMER.md](TIMER.md).
 
 ## Test the alert screen
 
@@ -161,9 +202,30 @@ out). The text is 1 to 96 bytes (about 48 Cyrillic or 96 Latin letters)
 without line breaks; long text is wrapped to at most four lines. An alert,
 and the test alert, remove the message at once.
 
+Such a message is shown at once and replaces the one on the screen. A
+message can instead wait for its turn: add at least one of these fields.
+
+| Field | Meaning |
+|---|---|
+| `priority` | `low`, `normal` or `high`: the most important one is shown first |
+| `ttl` | how many seconds the message may wait, 10 to 3600; 300 when left out |
+| `id` | a name of up to 16 bytes: a new message replaces a waiting one with the same name |
+
+```
+curl -X POST http://PANEL/api/notify --data-urlencode "text=Протікання у ванній" \
+  -d priority=high -d ttl=3600 -d id=leak
+```
+
+Such a message also waits while an alert is on. The panel answers 409 when
+too many messages wait already or when it is a repeat: the same as the last
+waiting message that was shown, less than five minutes ago. It answers 503
+without free memory and 400 for a wrong field, each time with the reason in
+`error`. A build without messages over MQTT (`-D USP_MINI_MQTT_WIDGETS=0`)
+ignores the three fields and shows the message at once.
+
 The same message can also come over MQTT, on the topic for the Home server
-screen, with a limit on repeats and on how often
-([MQTT_HOME_ASSISTANT.md](MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
+screen. All the rules of the waiting messages are in
+[MQTT_HOME_ASSISTANT.md](MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen).
 
 Home Assistant example (`configuration.yaml`):
 
@@ -208,8 +270,8 @@ without them is shown as before):
 
 | Field | Meaning |
 |---|---|
-| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle) or `status` (the first value large with the `status` text under it). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
-| `status` | the text under the value of the `status` layout, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
+| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle), `status` (the first value large with the `status` text under it), `battery` (a UPS or a power station, see below) or `cards` (two to four large values, see below). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
+| `status` | the text under the value of the `status` and `battery` layouts, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
 | `keep` | seconds the values stay on the screen after `ttl` ran out, 0 to 3600; 0 when left out. Such old values are grey, with the line "Old: 7 min" (in the screen language) over them |
 | `sec` | seconds this screen is shown in each turn of the rotation, 5 to 300; left out, as long as the other screens |
 | `d` (item) | digits after the point, 0 to 2: `21.456` with `"d":1` is `21.5`, `92` with `"d":1` is `92.0`. Left out: at most two, without trailing zeros |
@@ -223,6 +285,108 @@ On a screen coloured by an alert the values keep the usual colour (the
 {"title":"UPS","ttl":120,"keep":600,"layout":"status","status":"On battery",
  "items":[{"name":"Charge","v":38,"u":"%","lo":50}]}
 ```
+
+### Cards with large values
+
+The layout `cards` gives every value a card of its own, with large digits,
+like the PC sensors screen:
+
+```
+{"title":"Proxmox","ttl":180,"layout":"cards",
+ "items":[{"name":"CPU","v":42,"u":"%","hi":90},
+          {"name":"Memory","v":64,"u":"%","hi":90},
+          {"name":"CPU temp","v":53,"u":"°C","hi":80},
+          {"name":"NVMe","v":61,"u":"°C","hi":75}]}
+```
+
+- The cards go from left to right, two in a line. A third value gets a card
+  as wide as the screen; a single value is shown as `single`.
+- A value from 0 to 100 with the unit `%` has a bar under it: green, or in
+  the colour of `lo`, `hi` or `st`. The bar is empty for `null`.
+- A long value is drawn in smaller letters, never cut; its unit then goes
+  to the corner of the card. A name longer than about 10 letters is cut.
+- Old values (`keep`) are shown as the grey `rows`. A panel without this
+  layout shows the same text as `rows`.
+
+A solar inverter (Deye and others that Home Assistant already reads): the
+battery, the sun, the house and the grid. Put your own sensor names in the
+`payload` ([where it goes](MQTT_HOME_ASSISTANT.md#values-on-the-home-server-screen)).
+The names here are made up: every integration has its own. The grid needs a
+sensor that says `on` or `off`. A sensor without an answer is a dash.
+
+```yaml
+{"title":"Inverter","ttl":180,"layout":"cards","items":[
+ {"name":"Battery","v":{{ states('sensor.inverter_battery') | float(none) | tojson }},"u":"%","d":0,"lo":30},
+ {"name":"Sun","v":{{ states('sensor.inverter_pv_power') | float(none) | tojson }},"u":"W","d":0},
+ {"name":"House","v":{{ states('sensor.inverter_load_power') | float(none) | tojson }},"u":"W","d":0},
+ {"name":"Grid","v":{{ {'on':'on','off':'off'}.get(states('binary_sensor.inverter_grid')) | tojson }},
+  "st":{{ {'on':'ok','off':'bad'}.get(states('binary_sensor.inverter_grid')) | tojson }}}]}
+```
+
+### A UPS or a power station
+
+The layout `battery` draws the first value as a battery filled up to the
+charge, with the percent beside it. Under it come the `status` text and up
+to three more values, one row each: what goes in, what goes out, the time
+left.
+
+```
+{"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery","status":"On mains",
+ "items":[{"name":"Charge","v":92,"u":"%","lo":30},
+          {"name":"Input","v":410,"u":"W"},
+          {"name":"Output","v":145,"u":"W"},
+          {"name":"Time left","v":"6:20","u":"h"}]}
+```
+
+- The first value must be the charge: 0 to 100 with the unit `%` (or no
+  unit). With anything else the values are shown as `rows`. `null` means
+  the charge is not known: an empty battery and a dash.
+- The battery is green; below `lo` it is yellow, and `st` sets the colour
+  as for any value.
+- The panel does not ask the UPS itself and does not work out the time
+  left: it shows what was sent. An older panel shows the same text as
+  `rows`.
+
+Home Assistant, for any battery that it already knows (EcoFlow, Bluetti,
+Deye, Victron, a UPS over NUT): put your own sensor names into this
+`payload` of the `rest_command` below, or of `mqtt.publish`. The sensor
+`binary_sensor.station_mains` must say itself whether the mains is there
+(`on` or `off`). Do not work it out from the input power: a full battery
+can take 0 W with the mains on.
+
+```yaml
+{"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery",
+ "status":{{ {'on':'On mains','off':'On battery'}.get(states('binary_sensor.station_mains'), 'State unknown') | tojson }},
+ "items":[
+ {"name":"Charge","v":{{ states('sensor.station_battery') | float(none) | tojson }},"u":"%","lo":30},
+ {"name":"Input","v":{{ states('sensor.station_input') | float(none) | tojson }},"u":"W"},
+ {"name":"Output","v":{{ states('sensor.station_output') | float(none) | tojson }},"u":"W"},
+ {"name":"Time left","v":{{ states('sensor.station_time_left') | float(none) | tojson }},"u":"min"}]}
+```
+
+While Home Assistant has no answer from the station, its sensors are
+`unavailable` or `unknown`. The panel then gets this text and shows an
+empty battery, dashes and "State unknown", never zeros or "On battery":
+
+```
+{"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery","status":"State unknown",
+ "items":[{"name":"Charge","v":null,"u":"%","lo":30},{"name":"Input","v":null,"u":"W"},
+          {"name":"Output","v":null,"u":"W"},{"name":"Time left","v":null,"u":"min"}]}
+```
+
+A UPS connected to a computer with [NUT](https://networkupstools.org/),
+without Home Assistant: `tools/ups_to_panel.py` reads it and sends the
+values. Run it every minute (cron); `--help` explains the options.
+
+```
+python3 tools/ups_to_panel.py --ups ups@localhost --panel http://PANEL
+```
+
+The load of a Proxmox server and the state of a GitHub repository come to
+this screen in the same way, with `tools/server_to_panel.py`: see
+[SERVER_SCREENS.md](SERVER_SCREENS.md).
+
+### Rules and answers
 
 Other fields are left alone. The same text can also come over MQTT, on
 the topic set on the MQTT tab (`docs/MQTT_HOME_ASSISTANT.md`, Ultra and
@@ -289,9 +453,7 @@ rest_command:
 `float(none) | tojson` sends `null` while the sensor has no number, so the
 panel shows a dash instead of 0.
 
-Every published build has this screen, except
-the main file of NM-TV-154 (no room in its flash slot; the NM-TV-154
-`-nopower` file has it). Any
+Every published build has this screen. Any
 build made with `-D USP_MINI_WIDGETS=0` has no
 such screen (docs/BUILD.md).
 
@@ -346,6 +508,14 @@ Alerts come first: when an alert check is due while a body of more than
 frees its memory for the check. Send the request again. On a home
 network a body arrives within a few milliseconds, so this is rare; a
 client that sends a large body slowly gets it at every alert check.
+
+The Ultra and the other ESP8266 boards answer one connection at a time and
+let one more wait. The next one gets no answer until the place is free; a
+browser tries again by itself after about a second. Before, five could
+wait, and four unfinished requests took so much memory that no alert check
+could start (issue #307). When there is too little memory for an alert
+check that is due, the panel closes the unfinished request and the waiting
+connection. They get no answer; send the request again.
 
 The limit is the one of the address, and it is checked from the headers
 alone: a request that announces a longer body gets `413` at once, the
@@ -436,6 +606,34 @@ same time before the memory readings before and after the checks, and
 `--repeat N` sends the cases near the limits N times and
 `--track-alerts` reads the alert delay after every case
 (`python3 tools/probe_body_limits.py --help`).
+
+## Event history
+
+```
+curl "http://PANEL/api/history?file=new&from=0" -o part.bin
+curl -X POST http://PANEL/api/history/clear -d ""
+```
+
+The first request reads the history of events ([EVENT_HISTORY.md](EVENT_HISTORY.md)):
+`file` is `old` or `new`, `from` the number of the first record, counted
+from 0. The answer has at most 2048 bytes (256 records of 8 bytes). A
+shorter answer is the last part of the file. The second request deletes
+the history, or answers with code 500 when the memory did not let it go.
+The status has `miniHistoryFails`, the number of failed writes since the
+start, only when there were any.
+
+| Byte of a record | Meaning |
+| --- | --- |
+| 0 to 3 | Unix time in seconds, low byte first |
+| 4 | 1: the panel started, 2: the state changed, 3: still the same, 4: the history stops here (restart or switched off) |
+| 5, bits 0 and 1 | mains power, 0: not known, 1: on, 2: off |
+| 5, bits 2 and 3 | alert, 0: not known, 1: clear, 2: active |
+| 5, bits 4 and 5 | what sees the mains, 0: nothing, 1: Shelly, 2: ping, 3: the panel itself |
+| 6 | for a start, 0: restart, 1: power came on, 2: restart after a fault |
+| 7 | CRC-8 of bytes 0 to 6 (polynomial 0x07, start value 0xFF) |
+
+A state holds until the next record, but at most 3900 seconds. Between a
+record and a start after it nothing is known.
 
 ## Try the web page without a panel
 

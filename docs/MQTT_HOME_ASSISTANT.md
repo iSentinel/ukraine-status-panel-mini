@@ -26,7 +26,7 @@ Web page -> **MQTT** tab:
 | Broker address | IPv4 address of the broker, for example `192.168.1.10`. A name such as `homeassistant.local` is not taken: looking a name up can wait longer than an alert check allows. Reserve a fixed address for the broker in the router |
 | Port | `1883` unless your broker uses another one |
 | User name, Password | the broker account for the panel. The password is stored on the panel and is never shown again; an empty field keeps the stored one |
-| Topic | where the panel publishes. Empty means the automatic topic `usp-mini/<model>-<last 6 characters of the Wi-Fi MAC>`, for example `usp-mini/ultra-d85812` |
+| Topic | where the panel publishes. Empty means the automatic topic `usp-mini/<model>-<last 6 characters of the Wi-Fi MAC>`, for example `usp-mini/ultra-4d5e6f` |
 | Add the panel to Home Assistant by itself | sends Home Assistant "MQTT discovery" messages (on by default) |
 | Topic for the Home server screen | one exact topic with values for the "Home server" screen; empty (the default) means none. Ultra and Pro builds only, see below |
 | Take commands from Home Assistant | listen to `<topic>/set` for the three commands below; off by default. Ultra and Pro builds only |
@@ -47,7 +47,7 @@ home network, and give the panel a broker user of its own.
 | `homeassistant/number/<panel id>/brightness/config`, `homeassistant/select/<panel id>/screen/config`, `homeassistant/notify/<panel id>/notice/config` | discovery messages of the three controls, only with commands on (an empty message removes them when commands are off) | yes |
 
 The panel id is `usp_<model>_<12 characters of the Wi-Fi MAC>`, for example
-`usp_ultra_ec64c9d85812`. It does not change when the panel is renamed.
+`usp_ultra_0200004d5e6f`. It does not change when the panel is renamed.
 
 State message:
 
@@ -80,12 +80,12 @@ One broker user per panel, allowed to write only its own topics:
 
 ```text
 user usp_livingroom
-topic write usp-mini/ultra-d85812/availability
-topic write usp-mini/ultra-d85812/state
-topic write homeassistant/sensor/usp_ultra_ec64c9d85812/+/config
-topic write homeassistant/number/usp_ultra_ec64c9d85812/+/config
-topic write homeassistant/select/usp_ultra_ec64c9d85812/+/config
-topic write homeassistant/notify/usp_ultra_ec64c9d85812/+/config
+topic write usp-mini/ultra-4d5e6f/availability
+topic write usp-mini/ultra-4d5e6f/state
+topic write homeassistant/sensor/usp_ultra_0200004d5e6f/+/config
+topic write homeassistant/number/usp_ultra_0200004d5e6f/+/config
+topic write homeassistant/select/usp_ultra_0200004d5e6f/+/config
+topic write homeassistant/notify/usp_ultra_0200004d5e6f/+/config
 ```
 
 The last three lines are for the controls of the commands (Ultra and
@@ -99,10 +99,10 @@ command the panel:
 
 ```text
 user usp_livingroom
-topic read usp-mini/ultra-d85812/set
+topic read usp-mini/ultra-4d5e6f/set
 
 user homeassistant
-topic write usp-mini/ultra-d85812/set
+topic write usp-mini/ultra-4d5e6f/set
 ```
 
 The panel must not be allowed to write `<topic>/set` itself, and no other
@@ -194,6 +194,13 @@ Home Assistant examples (`automations.yaml`), sent every minute:
            {"name":"Power","v":{{ states('sensor.shelly_power') | float(none) | tojson }},"u":"W"}]}
 ```
 
+For large digits on cards add `"layout":"cards"` to the text
+([LOCAL_API.md](LOCAL_API.md#cards-with-large-values)).
+
+A UPS or a power station looks best with the layout `battery`: the ready
+`payload` for Home Assistant is in
+[LOCAL_API.md](LOCAL_API.md#a-ups-or-a-power-station).
+
 A script on a home server (for example a UPS, a NAS or a Proxmox host),
 run by cron every minute:
 
@@ -219,9 +226,8 @@ user ha
 topic write home/panel/screen
 ```
 
-Which builds have it: every SmallTV Ultra (ESP8266), Pro, SDC2 and C2
-build. The NM-TV builds leave it out (`-D USP_MINI_MQTT_WIDGETS=0`):
-their flash slot is nearly full. Such a build has no field for it on the web page and does not keep the
+Every published build has it. A build can leave it out
+(`-D USP_MINI_MQTT_WIDGETS=0`). Such a build has no field for it on the web page and does not keep the
 setting.
 
 ## Short messages on the whole screen
@@ -243,24 +249,53 @@ mosquitto_pub -h 192.168.1.10 -u ha -P secret -t home/panel/screen \
 | `notice` | the text, 1 to 96 bytes (about 48 Cyrillic letters), without line breaks; the card wraps it to at most four lines |
 | `sec` | seconds on the screen, 3 to 60; 10 when left out |
 | `id` | optional name of the message, up to 16 bytes |
+| `priority` | `low`, `normal` or `high`; `normal` when left out |
+| `ttl` | how many seconds the message may wait for its turn, 10 to 3600; 300 when left out |
 
-Rules:
+For example, a leak that must be seen even an hour later, and a doorbell
+that nobody needs after 20 seconds:
 
+```json
+{"notice":"Протікання у ванній","priority":"high","ttl":3600,"sec":30,"id":"leak"}
+{"notice":"Дзвінок у двері","priority":"high","ttl":20}
+```
+
+Rules (`src/MiniNoticeQueue.h`):
+
+- **Messages take turns.** The most important one goes first, among equals
+  the oldest one. After each message the usual screen stays for 10
+  seconds, so messages never hide the state of the alerts for long.
+- **A more important message does not wait for the end** of the one on the
+  screen: it takes over once that one was shown for 3 seconds.
+- **At most four messages wait.** When four wait already, a more important
+  message takes the place of the last one in the line; any other is
+  refused.
+- **Late messages are not shown.** A message that is still waiting when
+  its `ttl` is over is dropped. The `ttl` does not cut a message that is
+  already on the screen.
 - **No repeats.** A message that is the same as the last one shown (the
-  same `id`, or the same text when there is no `id`) is not shown again
-  within five minutes of it. Give a message a new `id` (for example with a
+  same `id`, or the same text when there is no `id`) is refused within
+  five minutes of it. Only the last one shown counts: after another
+  message the first one is taken again. Give a message a new `id` (for example with a
   time in it) when it must be shown again sooner.
-- **At most one message every 10 seconds.** One that comes sooner is
-  dropped, not kept for later.
+- **The newest text counts.** A message with the `id` of one that still
+  waits replaces it, so the panel does not show an old state first.
 - **Fresh only.** A retained message is never shown, as for the values.
-- **Alerts come first.** During an alert, or the test alert of the web
-  page, a message is not taken, and an alert or test alert that begins
-  while a message is on the screen removes it at once.
+- **Alerts come first.** An alert, or the test alert of the web page, that
+  begins while a message is on the screen removes it at once. During it no
+  message is shown, new ones wait. The first one comes 10 seconds after
+  the end, if its `ttl` is not over. A message removed before it was shown
+  for 3 seconds is shown again then. When an alert check lacks memory, the
+  waiting messages are dropped and no new one is taken.
+- **While the alert state is not known** messages are shown as usual, with
+  the 10 seconds of the usual screen between them.
 
-The Status tab and `mqttHeardError` say why the last message is not on
-the screen, for example `the same notice within 5 minutes, skipped`,
-`notice less than 10 s after the last one, skipped` or
-`alert on: notice not shown` (also during the test alert).
+The Status tab and `mqttHeardError` say why the last message was not
+taken, for example `the same notice within 5 minutes, skipped` or
+`too many notices wait already, skipped`. In `/api/status`,
+`noticesWaiting` is how many messages wait now, and `noticesLost` how many
+were dropped since the start without being shown: their `ttl` was over, a
+more important one took their place, or the alerts needed the memory.
 
 Home Assistant example (`automations.yaml`):
 
@@ -282,19 +317,19 @@ Home Assistant example (`automations.yaml`):
 Issue 108, phase 4. Off by default: switch on **Take commands from Home
 Assistant** on the MQTT tab (setting `commands`). The panel then
 subscribes to one more exact topic, `<topic>/set`, for example
-`usp-mini/ultra-d85812/set`, and with discovery on Home Assistant gets
+`usp-mini/ultra-4d5e6f/set`, and with discovery on Home Assistant gets
 three controls on the panel's device card:
 
 | Control | Command sent to `<topic>/set` | What the panel does |
 |---|---|---|
 | Brightness (number, 0-100 %) | `{"brightness":40}` | sets the backlight until the settings are saved again or the panel restarts; the saved level is not changed. Night mode and the light sensor still decide as for the saved level |
 | Show screen (select) | `{"screen":"weather"}` | shows that screen now for one turn, as `/api/screen?page=weather`; the screen must be switched on |
-| Message (notify) | `{"notice":"Text","sec":15,"id":"x"}` | a short message, with exactly the rules of [Short messages](#short-messages-on-the-whole-screen) (no repeats, one per 10 s) |
+| Message (notify) | `{"notice":"Text","sec":15,"id":"x"}` | a short message, with exactly the rules of [Short messages](#short-messages-on-the-whole-screen) (also with `priority` and `ttl`) |
 
 Rules:
 
-- **A fixed list.** One message holds exactly one command; `sec` and `id`
-  belong only to `notice`. A text with any other field, or with two
+- **A fixed list.** One message holds exactly one command; `sec`, `id`,
+  `priority` and `ttl` belong only to `notice`. A text with any other field, or with two
   commands, is refused as a whole, so a typing mistake is never half
   carried out. There is no command for a restart, an update, the settings
   or Wi-Fi, and none will be added on this topic.
@@ -304,7 +339,7 @@ Rules:
   message is harmless: the panel only notes `not a JSON object`.
 - **Alerts come first.** During an alert the backlight still goes up to at
   least 35 %, whatever was asked; a screen asked for gives way to an
-  alert; a message is not taken during an alert or the test alert.
+  alert; a message waits until an alert or the test alert is over.
 - **Never on the screen topic.** When the topic for the Home server
   screen is `<topic>/set` itself, the panel takes no commands and
   announces no controls; the Status tab shows `MQTT commands: same topic
@@ -323,7 +358,7 @@ From the command line:
 
 ```text
 mosquitto_pub -h 192.168.1.10 -u homeassistant -P secret \
-  -t usp-mini/ultra-d85812/set -m '{"brightness":20}'
+  -t usp-mini/ultra-4d5e6f/set -m '{"brightness":20}'
 ```
 
 ## Limits and how alerts stay first
@@ -369,10 +404,13 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
   minutes, then 10, 20, 40 and 60 minutes if it happens again; after 30
   minutes online the count starts over. The first of these waits ends
   after 30 seconds already when the last three alert checks were good and
-  about 30 KB is free, 11 KB of it in one piece: then the memory was short for a moment only. After
-  a second close the full waits apply. So a panel with too little memory
-  for both loses at most one alert check per try, and Home Assistant
-  shows the panel as `offline` in between.
+  about 30 KB is free, 11 KB of it in one piece: then the memory was short
+  for a moment only. Each further close asks for four times the proof: the
+  waits of 10, 20 and 40 minutes may end after 2, 8 and 32 minutes, when
+  the last 12, 48 and 192 alert checks were good and the same memory is
+  free. The waits of 60 minutes always run in full. So a panel with too
+  little memory for both loses at most one alert check per try, and Home
+  Assistant shows the panel as `offline` in between.
 - The largest message is 512 bytes (one discovery message); it is built in
   memory only while it is sent.
 - On a settings change the panel says `offline` on the old topic,
@@ -390,13 +428,11 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
 |---|---|---|---|
 | SmallTV Ultra and other ESP8266 | yes | yes | yes |
 | Pro, SDC2, C2 | yes | yes | yes |
-| NM-TV (no build with Shelly) | | no | yes |
-| NM-TV NoPower with the touch button | | | no |
+| NM-TV-154 (no build with Shelly) | | yes | yes |
 
-The NM-TV board has a 1.5 MB program slot. With the outage schedule in
-the build, MQTT does not leave the 8 KB
-reserve there, so it is left out (the flag `-D USP_MINI_MQTT=0` in `platformio.ini`). A build without MQTT shows no
-MQTT tab.
+On the NM-TV-154 MQTT was never run on a real board: build and host tests
+only. Its main file has MQTT since 0.7.0. An own build can leave MQTT out
+with the flag `-D USP_MINI_MQTT=0`; it then shows no MQTT tab.
 
 A build without MQTT does not store the MQTT settings: there is no room
 for that code either (owner's choice of 18.12.2026). When a panel is
@@ -441,8 +477,13 @@ status keys, and the web page hides the tab. A settings file with an
   extra fields, two commands in one message, wrong values, the screen
   names for Home Assistant.
 - `tests/test_notice.cpp`: short messages: reading, telling them from
-  screen values (also values with a `notice` field), refusals, no repeats within five minutes, one message
-  per 10 seconds, the wrap of the millisecond clock.
+  screen values (also values with a `notice` field), refusals.
+- `tests/test_notice_queue.cpp`: which message is shown when: priority,
+  the pause between messages, a full line, `ttl`, no repeats within five
+  minutes, waiting during an alert, a sender that never stops, the wrap of
+  the millisecond clock. `tests/screen_cases.cpp` (`checkNotices()`): the
+  same on the drawn screen, with an alert, the test alert, a message shown
+  at once and the update reminder.
 - `tests/test_mqtt_settings.cpp`: the settings JSON: the password only in
   the full copy, restore with and without secrets, refused objects, the
   Home server topic and `commands` (also in an older settings file);

@@ -14,6 +14,7 @@ enum class Dot : uint8_t { Off, Good, Old, Bad };
 
 /** Everything the dots show, read from the panel's current state. */
 struct StatusInputs {
+  bool shown = true;          // the owner keeps the dots on this screen (Screens tab)
   bool wifi = false;          // connected to the home network
   bool alertsOn = false;      // alerts switched on in the web page
   Alert alert = Alert::Unknown;
@@ -25,6 +26,9 @@ struct StatusInputs {
   ShellyView shelly = ShellyView::Off;
 };
 constexpr unsigned kStatusDotCount = 5;
+// statusDots() when no dot is drawn. Real dots never give this number: the
+// Wi-Fi dot is always green or red.
+constexpr uint16_t kStatusDotsHidden = 0;
 
 inline Dot alertDot(const StatusInputs& in) {
   if (!in.alertsOn) return Dot::Off;
@@ -53,6 +57,7 @@ inline Dot shellyDot(const StatusInputs& in) {
 /** All dots in one number, two bits each, Wi-Fi in the lowest bits.
  *  Two equal numbers mean nothing to redraw. */
 inline uint16_t statusDots(const StatusInputs& in) {
+  if (!in.shown) return kStatusDotsHidden;
   const Dot dots[kStatusDotCount] = {in.wifi ? Dot::Good : Dot::Bad, alertDot(in),
                                      weatherDot(in), powerDot(in), shellyDot(in)};
   uint16_t packed = 0;

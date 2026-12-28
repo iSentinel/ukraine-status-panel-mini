@@ -13,6 +13,9 @@ struct RegionalFrame {
   RegionalEvidence evidence=RegionalEvidence::Unknown;
   uint32_t version=0;
   char updatedAt[40]={};
+  // List of siren.pp.ua: the earliest start of an alert that counts only
+  // during its first day, "2026-12-26T20:54:00"; "" when there is none.
+  char oldest[20]={};
   uint16_t entries=0;
   uint16_t matched=0;
 };
@@ -88,6 +91,9 @@ struct RegionalChoice {
   // The owner's place on the map, in degrees, for the nearest target
   // (MiniNearest.h). These defaults mean "not set".
   float lat=91, lon=181;
+  // The time a day ago, "2026-12-26T20:54:00", for the list of siren.pp.ua
+  // (MiniSirenAlerts.h); nullptr: not needed.
+  const char* dayAgo=nullptr;
 #if USP_MINI_ALERT_MAP
   AlertMap* map=nullptr;   // gets the levels of all regions; nullptr: not needed
 #endif

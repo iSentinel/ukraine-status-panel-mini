@@ -36,10 +36,23 @@ The screen shows **USP MINI <version>** and the current step:
 
 What to know:
 
-* Until step 4 nothing that the factory firmware needs is changed. A
-  failed download or a wrong checksum shows the reason in red and the
-  installer tries again in 30 seconds. After 3 failed runs in a row it
-  starts the factory firmware again.
+* **Back up the clock before installing.** Step 2 already overwrites part
+  of the factory file storage at `0x190000`. Returning to the factory
+  program or restoring the partition table cannot recover those files.
+  A failed download or a wrong checksum shows the reason in red and the
+  installer tries again in 30 seconds. After 3 failed runs in a row on the
+  factory layout it tries to start the factory program.
+* The installer checks the clock before it writes anything: 4 MB of flash,
+  not encrypted, and exactly one of the two layouts it knows (the factory one
+  or the one of USP Mini). Otherwise the screen says **UNEXPECTED FLASH**,
+  nothing is installed, and after 30 seconds the clock starts the firmware it
+  had before. If that firmware cannot be found, the message stays.
+* The settings memory (NVS) holds the Wi-Fi of the factory firmware. The
+  installer never erases it to repair it: when it cannot be used, the screen
+  says **UNEXPECTED FLASH, SETTINGS MEMORY** and the clock goes back in the
+  same way.
+* If the installer itself crashes 3 times in a row, it starts the factory
+  firmware again as well.
 * The new flash layout is read back after writing. If it is wrong, it is
   written again, up to 3 times; if that does not help, the factory layout
   is put back. Only if that fails too, the screen shows **DO NOT UNPLUG**
@@ -53,6 +66,9 @@ What to know:
   installed afterwards from the panel's page, "Firmware update".
 * If the factory page says "Failed" after about a minute, switch the clock
   to a screen without GIF animation and upload the file again.
+
+See the [comparison with CAW Clock](../docs/WIFI_LOADER_REVIEW_20261228.md)
+for factory Wi-Fi import, boot selection and recovery checks.
 
 ## Build
 
@@ -112,6 +128,10 @@ clock without a flash layout, and then only the serial adapter helps.
 |---|---|
 | `src/installer.cpp` | The installer itself. |
 | `src/relay_table.h` | Builds the new flash layout from the factory one. Checked on a computer by `tests/test_sdc2_installer_table.cpp`. |
+| `src/start_check.h` | Decides at the start whether the clock is suitable, before anything is written. Checked on a computer by `tests/test_sdc2_installer_start.cpp`. |
+| `src/download_start.h` | Judges the start of the download before the first erase. Checked on a computer by `tests/test_sdc2_installer_download.cpp`. |
+| `src/wifi_form.h` | Reads the Wi-Fi form of the setup page and refuses what does not fit. Checked on a computer by `tests/test_sdc2_installer_form.cpp`. |
+| `src/last_step.h`, `src/boot_choice.h` | The last step: chooses the program that starts next and changes the layout. Checked on a computer, with every write failing in turn, by `tests/test_sdc2_installer_last_step.cpp`. |
 | `src/table_write.h` | Writes the new layout, checks it and puts the old one back if needed. Checked on a computer by `tests/test_sdc2_installer_table_write.cpp`. |
 | `src/port/` | The few screen and timing calls the installer uses. |
 | `partitions-factory.csv` | The factory flash layout the installer is built for. |
@@ -125,6 +145,8 @@ v1.2.0 (`caw-c2/installer`), which is tested on SDC2 clocks, with these
 changes: it downloads USP Mini instead of CAW Clock, the names, texts and
 colours, and the crow picture is left out; a wrong write of the flash layout
 is repaired; it stops searching for the home Wi-Fi while the setup network is
-open, and that page takes the longest Wi-Fi names and passwords. The steps are the
-original ones. CAW Clock is under the MIT licence: see
+open, and that page takes the longest Wi-Fi names and passwords; the flash is
+checked before anything is written, the settings memory is never erased,
+the boot choice is read back as a whole, and crashes in a row bring the
+factory firmware back. The steps are the original ones. CAW Clock is under the MIT licence: see
 [LICENSE-CAW-CLOCK](LICENSE-CAW-CLOCK).

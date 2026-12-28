@@ -12,14 +12,14 @@ static void check(const char* what, bool ok) {
 
 static void testNotes() {
   bool kept = true;
-  for (uint8_t i = uint8_t(RestartWhy::Button); i < kRestartWhyCount; ++i)
+  for (uint8_t i = uint8_t(RestartWhy::Crash); i < kRestartWhyCount; ++i)
     kept = kept && restartFromNote(restartNote(RestartWhy(i))) == RestartWhy(i);
-  check("every planned reason comes back from its note", kept);
+  check("every planned reason and every fault comes back from its note", kept);
 
   bool refused = true;
-  for (uint8_t i = 0; i < uint8_t(RestartWhy::Button); ++i)
+  for (uint8_t i = 0; i < uint8_t(RestartWhy::Crash); ++i)
     refused = refused && restartFromNote(restartNote(RestartWhy(i))) == RestartWhy::Restart;
-  check("a note never tells of a crash or of the power", refused);
+  check("a note never tells of the power", refused);
 
   const uint32_t update = restartNote(RestartWhy::Update);
   bool damaged = restartFromNote(0) == RestartWhy::Restart &&
@@ -45,6 +45,37 @@ static void testReasons() {
             restartWhy(RestartWhy::LowPower, false, update) == RestartWhy::LowPower);
 }
 
+// The next start after a software restart that left the note `why`.
+static RestartWhy startAfter(RestartWhy why) {
+  return restartWhy(RestartWhy::Restart, false, restartNote(why));
+}
+
+// The panel could not join, opened the setup mode and restarted by itself
+// when the network was back (issue 424).
+static void testSetupMode() {
+  const RestartWhy faults[] = {RestartWhy::Frozen, RestartWhy::Crash, RestartWhy::AfterCrash};
+  bool kept = true, keptAgain = true, gone = true;
+  for (const RestartWhy fault : faults) {
+    const RestartWhy second = startAfter(restartAfterSetup(fault));
+    kept = kept && second == fault;
+    keptAgain = keptAgain && startAfter(restartAfterSetup(second)) == fault;
+    gone = gone && startAfter(RestartWhy::Button) == RestartWhy::Button &&
+           restartWhy(RestartWhy::Power, false, 0) == RestartWhy::Power;
+  }
+  check("a fault before the setup mode is still shown after it", kept);
+  check("also when the setup mode comes twice in a row", keptAgain);
+  check("the next start of another kind has its own reason", gone);
+
+  bool wifi = true;
+  for (uint8_t i = 0; i < kRestartWhyCount; ++i) {
+    const RestartWhy start = RestartWhy(i);
+    if (start == RestartWhy::Frozen || start == RestartWhy::Crash ||
+        start == RestartWhy::AfterCrash) continue;
+    wifi = wifi && startAfter(restartAfterSetup(start)) == RestartWhy::Wifi;
+  }
+  check("after a start without a fault the setup mode gives \"wifi\"", wifi);
+}
+
 static void testNames() {
   bool named = true;
   for (uint8_t i = 0; i < kRestartWhyCount; ++i) {
@@ -63,6 +94,7 @@ static void testNames() {
 int main() {
   testNotes();
   testReasons();
+  testSetupMode();
   testNames();
   std::printf("%s\n", failed ? "FAILED" : "PASS: restart reasons");
   return failed ? 1 : 0;

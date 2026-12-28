@@ -51,9 +51,12 @@
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniPowerKeep.h"            // backupPlanHolds()
 #include "MiniScreenOrder.h"
+#include "MiniScreenPlan.h"
+#include "MiniTheme.h"
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#include "MiniHistory.h"
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniMqttCommand.h"   // reasons of refused commands in the status
 #endif
@@ -65,6 +68,8 @@
 #include "LineReadWatch.h"
 #include "RequestIntake.h"
 #endif
+#include "ConnectionEnds.h"
+#include "SilentClient.h"
 #include "Net.h"
 #include "KeepAliveGuard.h"
 #include "WifiLog.h"
@@ -96,6 +101,14 @@ class PortalServer : public WebServerClass {
   // Whether a multipart upload is being parsed, so that server.upload() points
   // at one. A request without an upload object must never reach upload code.
   bool uploadInProgress() const { return _currentUpload != nullptr; }
+  // Notes that the connection in hand ends without a proper answer, and the
+  // status code of a refusal (ConnectionEnds.h, issue #330). Only a test
+  // build with USP_MINI_PORTAL_DIAG=1 keeps such notes.
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+  void noteEnd(connends::Why why, uint16_t code = 0);
+#else
+  void noteEnd(connends::Why, uint16_t = 0) {}
+#endif
 #if defined(ARDUINO_ARCH_ESP32) && USP_MINI_BODY_LIMIT
   // The Content-Length of the request in hand, as the core has read it:
   // the number of bytes it is about to read (receive limits, BodyGate).
@@ -129,8 +142,9 @@ class PortalServer : public WebServerClass {
   void serve();
   // The request that is arriving or being answered.
   intake::Intake& request() { return _request; }
-  // Refuses a large body that is still arriving (webPortalMakeRoom()).
-  void makeRoom();
+  // Ends requests that hold memory an alert check needs
+  // (webPortalMakeRoom()).
+  void makeRoom(const waitingclients::Room& need);
   // True while a large body is arriving (webPortalTakingLargeBody()).
   bool takingLargeBody() const;
 
@@ -141,7 +155,10 @@ class PortalServer : public WebServerClass {
   bool answerRequest();
   void refuseRequest(portalbody::Verdict verdict);
   void dropClient();
+  void closeAside(connends::Why why);
+  void swapAside();
   intake::Intake _request;
+  silentclient::Aside<WiFiClient> _aside;   // sent nothing yet, served later
 #endif
 };
 static PortalServer     server(80);
@@ -168,6 +185,34 @@ struct PortalDiag {
 };
 static PortalDiag g_portalDiag;
 static uint32_t g_portalBodyBytes = 0;
+static connends::Log g_connectionEnds;
+
+// What is the same for every entry: the state of `client` and the memory.
+static connends::End endOf(WiFiClient& client, connends::Why why) {
+  connends::End end;
+  end.why = why;
+  // A connection that is gone has no port any more; one whose client has
+  // closed its side still has it, and the core reports it as CLOSED.
+  end.link = !client.remotePort()          ? connends::Link::Lost
+             : client.status() == CLOSED ? connends::Link::Closed
+                                         : connends::Link::Open;
+  end.heap = platformFreeHeap();
+  end.block = platformMaxFreeBlock();
+  return end;
+}
+
+void PortalServer::noteEnd(connends::Why why, uint16_t code) {
+  // The web server says only that it could not read a request. For the
+  // firmware upload it is worth knowing whether the file had started.
+  if (why == connends::Why::RequestBroken) {
+    if (_currentUpload) why = connends::Why::FileCut;
+    else if (_currentUri == F("/update")) why = connends::Why::FormStart;
+  }
+  connends::End end = endOf(_currentClient, why);
+  end.code = code;
+  if (_currentUpload) end.bytes = _currentUpload->totalSize + _currentUpload->currentSize;
+  g_connectionEnds.note(millis(), end);
+}
 
 static void recordPortalMemory(PortalMemReason reason, uint32_t bytes) {
   // Capture before sending the error or releasing the body.
@@ -583,6 +628,30 @@ __attribute__((noinline)) static void statusLoopDiag(StatusOut& out) {
   t.slowDownload = '-';   // it belongs to the longest run just reported
 }
 
+// The connections that ended without a proper answer (ConnectionEnds.h),
+// the newest first.
+__attribute__((noinline)) static void statusConnectionEnds(StatusOut& out) {
+  member(out, PSTR(",\"connEndCount\":"), g_connectionEnds.count());
+  smalltv::jsonout::raw(out, PSTR(",\"connEnds\":["));
+  const uint32_t now = millis();
+  for (uint8_t back = 0; back < g_connectionEnds.size(); ++back) {
+    const connends::End& end = g_connectionEnds.newest(back);
+    member(out, back ? PSTR(",{\"port\":") : PSTR("{\"port\":"), unsigned(end.port));
+    member(out, PSTR(",\"why\":"), unsigned(end.why));
+    member(out, PSTR(",\"link\":"), unsigned(end.link));
+    member(out, PSTR(",\"code\":"), unsigned(end.code));
+    member(out, PSTR(",\"agoMs\":"), now - end.atMs);
+    member(out, PSTR(",\"openMs\":"), end.openMs);
+    member(out, PSTR(",\"awayMs\":"), end.awayMs);
+    member(out, PSTR(",\"download\":"), unsigned(end.download));
+    member(out, PSTR(",\"bytes\":"), end.bytes);
+    member(out, PSTR(",\"heap\":"), end.heap);
+    member(out, PSTR(",\"block\":"), end.block);
+    smalltv::jsonout::raw(out, PSTR("}"));
+  }
+  smalltv::jsonout::raw(out, PSTR("]"));
+}
+
 __attribute__((noinline)) static void statusPortalDiag(StatusOut& out) {
   member(out, PSTR(",\"portalDiagHeaderSeq\":"), g_portalDiag.headSeq);
   member(out, PSTR(",\"portalDiagHeaderMs\":"), g_portalDiag.head.elapsedMs);
@@ -593,6 +662,7 @@ __attribute__((noinline)) static void statusPortalDiag(StatusOut& out) {
   member(out, PSTR(",\"portalDiagMemoryHeap\":"), g_portalDiag.heap);
   member(out, PSTR(",\"portalDiagMemoryBlock\":"), g_portalDiag.block);
   statusLoopDiag(out);
+  statusConnectionEnds(out);
 }
 #endif
 
@@ -683,6 +753,20 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniSafeMode\":"), appMiniSafeMode());
   member(out, PSTR(",\"miniDisplayReady\":"), gfxDev() != nullptr);
   member(out, PSTR(",\"miniScreen\":"), uspmini::pageName(g_miniMode.page()));
+#if USP_MINI_TIMER
+  const uspmini::TimerView timer = g_miniMode.timer();
+  member(out, PSTR(",\"miniTimer\":"), uspmini::timerPhaseName(timer.phase));
+  member(out, PSTR(",\"miniTimerLeft\":"), unsigned(timer.left));
+#endif
+#if USP_MINI_SAVING
+  // Energy saving: why it is on now ("off", "night" or "battery") and the
+  // charge it goes by, -1 when not known (MiniSaving.h).
+  const auto& saving = g_miniMode.saving();
+  memberReason(out, PSTR(",\"miniSaving\":"),
+               saving.state() == uspmini::Saving::Battery ? PSTR("battery") :
+               saving.on() ? PSTR("night") : PSTR("off"));
+  member(out, PSTR(",\"miniSavingCharge\":"), saving.charge());
+#endif
   member(out, PSTR(",\"miniAlertPriority\":"), S->clock.miniAlertPriority);
   member(out, PSTR(",\"miniAlertInRotation\":"), S->clock.miniAlertInRotation);
   member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
@@ -693,6 +777,11 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);
   member(out, PSTR(",\"miniPowerLayout\":"), S->clock.miniPowerLayout);
   member(out, PSTR(",\"miniStackNow\":"), uspmini::currentStack());
+#if USP_MINI_HISTORY
+  // Records of the history that the flash did not take, only when there are any.
+  if (uspmini::miniHistory.failures())
+    member(out, PSTR(",\"miniHistoryFails\":"), unsigned(uspmini::miniHistory.failures()));
+#endif
   // Newer firmware of this build on GitHub ("" when none) and the last error.
   member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
   member(out, PSTR(",\"imageTarget\":"), targetid::record);
@@ -708,6 +797,7 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   // Today's totals on the "Plan vs actual" screen: only a build that has
   // them sends this field, so the web page shows their hint only there.
   if (USP_MINI_POWER_TOTALS) member(out, PSTR(",\"miniPowerTotals\":"), true);
+  if (USP_MINI_POWER_STATS) member(out, PSTR(",\"miniPowerStats\":"), true);
   member(out, PSTR(",\"miniPowerAllocated\":"), c.powerAllocated());
   member(out, PSTR(",\"miniPowerState\":"), unsigned(c.powerState()));
   memberReason(out, PSTR(",\"miniPowerError\":"), c.powerError());
@@ -742,13 +832,22 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   smalltv::writePowerAdmission(out, c.powerAdmission());
 }
 
+// Name of the server of the alert checks for the status.
+static const char* alertSourceName(uspmini::AlertServer server) {
+  switch (server) {
+    case uspmini::AlertServer::Siren: return "siren.pp.ua";
+    case uspmini::AlertServer::Neptun: return "NEPTUN";
+    default: return "Kyiv Digital";
+  }
+}
+
 // Alert source, state and the last alert request.
 __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   const auto& c = uspmini::miniClient;
-  member(out, PSTR(",\"miniAlertRegion\":"), c.regionalMode() ? "NEPTUN regional" : "Kyiv city");
+  member(out, PSTR(",\"miniAlertRegion\":"), c.regionalMode() ? "regional" : "Kyiv city");
   member(out, PSTR(",\"miniAlertRegionId\":"), c.alertRegion());
   member(out, PSTR(",\"miniAlertDistrict\":"), c.alertDistrict());
-  member(out, PSTR(",\"miniAlertSource\":"), c.regionalMode() ? "NEPTUN experimental" : "Kyiv Digital");
+  member(out, PSTR(",\"miniAlertSource\":"), alertSourceName(c.alertServer()));
   member(out, PSTR(",\"miniRegionalEvidence\":"), unsigned(c.regionalDisplay()));
   member(out, PSTR(",\"miniAlert\":"), uspmini::alertName(c.alert()));
   member(out, PSTR(",\"miniAlertThreatMask\":"), c.threats());
@@ -784,6 +883,7 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   // Valid alert answers since boot, and seconds since the last one.
   smalltv::writeAlertSuccess(out, c.alertsEnabled(), c.alertSuccess(), millis());
   smalltv::writeAlertSkip(out, c.alertSkip(), platformUptimeSec(), millis());
+  smalltv::writeLinkWatch(out, c.linkWatch(), platformUptimeSec(), millis());
   smalltv::writeSourceFails(out, c.sourceFails());
 }
 
@@ -918,17 +1018,18 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
 #if USP_MINI_MQTT_WIDGETS
 static PGM_P widgetErrorText(uspmini::WidgetError error);
 
-// Why a short message on the "Home server" topic is not on the screen
-// (MiniNotice.h). The texts stay in flash.
+// Why a short message was not taken (MiniNotice.h). The texts stay in
+// flash.
 static PGM_P noticeErrorText(uspmini::NoticeError error) {
   using uspmini::NoticeError;
   switch (error) {
     case NoticeError::Text: return PSTR("notice: 1 to 96 bytes of text");
     case NoticeError::Sec: return PSTR("sec: whole seconds, 3 to 60");
     case NoticeError::Id: return PSTR("id: up to 16 bytes of text");
+    case NoticeError::Priority: return PSTR("priority: low, normal or high");
+    case NoticeError::Ttl: return PSTR("ttl: whole seconds, 10 to 3600");
     case NoticeError::Repeat: return PSTR("the same notice within 5 minutes, skipped");
-    case NoticeError::TooSoon: return PSTR("notice less than 10 s after the last one, skipped");
-    case NoticeError::Alert: return PSTR("alert on: notice not shown");
+    case NoticeError::Full: return PSTR("too many notices wait already, skipped");
     default: return PSTR("no memory, try again");
   }
 }
@@ -1035,6 +1136,10 @@ __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
   member(out, PSTR(",\"mqttOpenMaxMs\":"), unsigned(m.openMaxMs()));
 #if USP_MINI_MQTT_WIDGETS
   statusMqttListen(out);
+  // Messages waiting for their turn, and those dropped without being shown.
+  const auto& notices = g_miniMode.notices();
+  member(out, PSTR(",\"noticesWaiting\":"), unsigned(notices.waiting()));
+  member(out, PSTR(",\"noticesLost\":"), unsigned(notices.lost()));
 #endif
 #else
   (void)out;
@@ -1295,14 +1400,33 @@ static bool validMiniLooks(JsonObjectConst clock) {
   if(!clock[USP_KEY("miniScreenOrder")].isUnbound()&&
      !uspmini::readScreenOrder(clock[USP_KEY("miniScreenOrder")],order))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
+#if USP_MINI_SMART_ROTATION
+  uspmini::ScreenPlan plan;
+  if(!clock[USP_KEY("miniRotation")].isUnbound()&&
+     !uspmini::readScreenPlan(clock[USP_KEY("miniRotation")],plan))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen rotation"})"));
+#endif
+#if USP_MINI_OWN_SCREENS
+  if(!clock[USP_KEY("miniOwn")].isUnbound()&&!uspmini::validOwnScreens(clock[USP_KEY("miniOwn")]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid own screens"})"));
+#endif
   if(!validNumber(clock[USP_KEY("miniForecastDays")],uspmini::validForecastDays))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
   if(!validNumber(clock[USP_KEY("miniWeatherLines")],uspmini::validWeatherLines))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather lines"})"));
   if(!validNumber(clock[USP_KEY("miniPowerLayout")],uspmini::validPowerLayout))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
+#if USP_MINI_THEMES
+  if(!validNumber(clock[USP_KEY("miniTheme")],uspmini::validTheme))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid theme"})"));
+#endif
   if(!validNumber(clock[USP_KEY("miniSecondsPosition")],uspmini::validSecondsPosition))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
+#if USP_MINI_SAVING
+  if(!validNumber(clock[USP_KEY("miniSaveBattery")],uspmini::validSavingCharge)||
+     !validNumber(clock[USP_KEY("miniSaveLevel")],uspmini::validSavingLevel))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid energy saving"})"));
+#endif
   return true;
 }
 
@@ -1474,6 +1598,8 @@ static void handlePostConfig() {
   if (!readSettingsBody(doc) || !validMiniPlace(doc)) return;
 
   bool wifiChanged=false;
+  // Read now: the request is freed before the settings are saved.
+  const bool connectAsked=doc.as<JsonObjectConst>()[USP_KEY("connect")]|false;
 
   // The request is freed once applied, before saveSettings() builds its own
   // document: the two together do not fit on the ESP8266.
@@ -1495,7 +1621,7 @@ static void handlePostConfig() {
   const bool liveApplied=appApplyMiniSettings();
 
   // Fixed response: no second JSON document or response allocation.
-  if(wifiChanged){
+  if(uspmini::saveNeedsRestart(wifiChanged,connectAsked,netMode()==NET_AP,S->wifiCount)){
     rebootAfterSave(RestartWhy::Settings);
   }else if(!liveApplied){
     server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false,"deferred":true})"));
@@ -1549,14 +1675,37 @@ static uint8_t requestSeconds() {
   return uint8_t(sec < 3 ? 3 : sec > 60 ? 60 : sec);
 }
 
+#if USP_MINI_TIMER
+// Start or stop the timer as the request in hand says (handleScreen()).
+static void startTimer() {
+  uspmini::TimerPlan plan;
+  if (!uspmini::readTimerPlan(server.arg(F("timer")).c_str(), server.arg(F("rest")).c_str(),
+                              server.arg(F("rounds")).c_str(), plan)) {
+    server.send_P(400, "application/json",
+                  PSTR("{\"error\":\"timer: 0 to 180, rest: 1 to 60, rounds: 1 to 8\"}"));
+    return;
+  }
+  g_miniMode.startTimer(plan);
+  sendOk();
+}
+#endif
+
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
-//        fuel|sports|diag|widgets|map
+//        fuel|sports|diag|widgets|map|own1|own2
 //        that screen, when it is switched on, for one full turn;
-//   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
-// A real alert always wins over both.
+//   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60);
+//   timer=<minutes>   the timer (docs/TIMER.md), 0 stops it. With
+//        rounds=<1..8> and rest=<minutes> it counts rounds of work.
+// A real alert always wins over all of them.
 static void handleScreen() {
   if (!requireAuth()) return;
+#if USP_MINI_TIMER
+  if (server.hasArg(F("timer"))) {
+    startTimer();
+    return;
+  }
+#endif
   if (server.arg(F("test")) == F("alert")) {
     g_miniMode.showTestAlert(requestSeconds());
   } else {
@@ -1581,9 +1730,50 @@ static bool validNotice(const String& text) {
   return true;
 }
 
+#if USP_MINI_MQTT_WIDGETS
+// True when the message of /api/notify has to wait for its turn.
+static bool noticeForQueue() {
+  return server.hasArg(F("priority")) || server.hasArg(F("ttl")) || server.hasArg(F("id"));
+}
+
+// Read the form of /api/notify (readNoticeForm()). The ESP32 server gives
+// copies of the fields, so they are kept here until the form is read.
+static uspmini::NoticeError readNotifyForm(uspmini::Notice& notice) {
+  const String& text = server.arg(F("text"));
+  const String& id = server.arg(F("id"));
+  const String& priority = server.arg(F("priority"));
+  const String& ttl = server.arg(F("ttl"));
+  const uspmini::NoticeForm form{
+      text.c_str(), server.hasArg(F("id")) ? id.c_str() : nullptr,
+      server.hasArg(F("priority")) ? priority.c_str() : nullptr,
+      server.hasArg(F("ttl")) ? ttl.c_str() : nullptr, requestSeconds()};
+  return uspmini::readNoticeForm(form, notice);
+}
+
+// Put the message of /api/notify in the waiting line (MiniNoticeQueue.h).
+// Answers 409 for a repeat or a full line, 503 without free memory.
+static void queueNotify() {
+  using uspmini::NoticeError;
+  uspmini::Notice notice;
+  NoticeError error = readNotifyForm(notice);
+  if (error == NoticeError::None) error = g_miniMode.queueNotice(notice);
+  if (error == NoticeError::None) {
+    sendOk();
+    return;
+  }
+  String answer = F("{\"ok\":false,\"error\":\"");
+  answer += FPSTR(noticeErrorText(error));
+  answer += F("\"}");
+  const int code = error == NoticeError::NoMemory ? 503 :
+                   error == NoticeError::Repeat || error == NoticeError::Full ? 409 : 400;
+  server.send(code, "application/json", answer);
+}
+#endif
+
 // POST /api/notify: text=<message> (up to 96 bytes, about 48 Cyrillic letters), sec=<3..60>.
 // Shows the message on the whole screen, for example from Home Assistant.
-// An alert, and the test alert, remove it at once.
+// An alert, and the test alert, remove it at once. With priority=, ttl= or
+// id= the message waits for its turn instead (queueNotify()).
 static void handleNotify() {
   if (!requireAuth()) return;
   const String& text = server.arg(F("text"));
@@ -1591,6 +1781,12 @@ static void handleNotify() {
     server.send_P(400, "application/json", PSTR("{\"error\":\"text: 1 to 96 bytes, no line breaks\"}"));
     return;
   }
+#if USP_MINI_MQTT_WIDGETS
+  if (noticeForQueue()) {
+    queueNotify();
+    return;
+  }
+#endif
   g_miniMode.showNotice(text.c_str(), requestSeconds());
   sendOk();
 }
@@ -1628,7 +1824,7 @@ static PGM_P widgetErrorText(uspmini::WidgetError error) {
 static void handleWidgetsPost() {
   if (!requireAuth()) return;
   bodyrelease::ReleaseOnExit<PortalServer> release(server);
-  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) {
+  if (!S->clock.wantsHomeValues()) {
     server.send_P(409, "application/json", PSTR("{\"ok\":false,\"error\":\"the Home server screen is off\"}"));
     return;
   }
@@ -1689,7 +1885,7 @@ static void handleWidgetsGet() {
   const uint32_t now = millis();
   uspmini::WidgetStore& store = g_miniMode.widgets();
   // A switched off screen keeps no values, also before the display notices.
-  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) store.clear();
+  if (!S->clock.wantsHomeValues()) store.clear();
   JsonDocument doc;
   const uspmini::WidgetSnapshot* w = store.shown(now);
   const bool old = store.stale(now);
@@ -1705,6 +1901,40 @@ static void handleWidgetsGet() {
 }
 #endif  // USP_MINI_WIDGETS
 
+#if USP_MINI_HISTORY
+// The largest answer of /api/history. The page asks again for the next
+// part, so an alert check can run between two of them.
+constexpr size_t kHistoryPart = 2048;
+
+// GET /api/history?file=old|new&from=N: records of the history of events
+// from number N on, as they are in the file (EventRecord, MiniEventLog.h).
+// An empty answer: there are no more.
+static void handleHistoryGet() {
+  if (!requireAuth()) return;
+  std::unique_ptr<char[]> part(new (std::nothrow) char[kHistoryPart]);
+  if (!part) {
+    sendJsonMemoryError();
+    return;
+  }
+  const bool old = server.arg(F("file")) == F("old");
+  const long from = server.arg(F("from")).toInt();
+  const size_t size = from < 0 ? 0 : uspmini::miniHistory.read(
+      old, uint32_t(from), reinterpret_cast<uint8_t*>(part.get()), kHistoryPart);
+  server.sendHeader("Cache-Control", "no-store");
+  const String type(F("application/octet-stream"));   // from flash: no RAM all the time
+  if (size) sendBytes(200, type.c_str(), part.get(), size);
+  else server.send(200, type.c_str(), "");
+}
+
+// POST /api/history/clear: delete the history. It goes on from now when it
+// is switched on.
+static void handleHistoryClear() {
+  if (!requireAuth()) return;
+  if (uspmini::miniHistory.clear()) sendOk();
+  else server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"History not deleted\"}"));
+}
+#endif  // USP_MINI_HISTORY
+
 static void handleCrashClear() {
   if (!requireAuth()) return;
   platformCrashRecordClear();
@@ -1714,6 +1944,13 @@ static void handleCrashClear() {
 
 static void handleFactory() {
   if (!requireAuth()) return;
+#if USP_MINI_HISTORY
+  // First, and only with success: a new owner must not see the old history.
+  if (!uspmini::miniHistory.clear()) {
+    server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"History not deleted; settings unchanged\"}"));
+    return;
+  }
+#endif
   const bool saved=factoryReset(*S);
   if(!saved){
     server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"Reset not saved; settings unchanged\"}"));
@@ -1999,7 +2236,8 @@ struct PortalRoute {
 
 // Receive limits of the addresses that take a short form or nothing at all.
 // /api/notify: "text=" with 96 bytes written as %XX (288 characters), plus
-// "&sec=60", with room to spare. /api/screen: "page=svitlobot&sec=60" and
+// "&sec=60", "&priority=normal", "&ttl=3600" and an "&id=" of 16 bytes (48
+// characters), with room to spare. /api/screen: "page=svitlobot&sec=60" and
 // the like. The buttons (reboot, factory reset, clear the crash record)
 // take no body; a few bytes are allowed for scripts that send "{}".
 constexpr uint16_t kMaxNotifyBytes = 512;
@@ -2024,6 +2262,10 @@ static const PortalRoute kRoutes[] PROGMEM = {
 #if USP_MINI_WIDGETS
     {"/api/widgets", HTTP_POST, handleWidgetsPost, uspmini::kWidgetMaxBytes},
     {"/api/widgets", HTTP_GET, handleWidgetsGet, 0},
+#endif
+#if USP_MINI_HISTORY
+    {"/api/history", HTTP_GET, handleHistoryGet, 0},
+    {"/api/history/clear", HTTP_POST, handleHistoryClear, kMaxButtonBytes},
 #endif
     {"/api/export", HTTP_GET, handleExport, 0},
     {"/api/import", HTTP_POST, handleImport, kMaxSettingsBytes},
@@ -2093,6 +2335,7 @@ static portalbody::Verdict bodyVerdict(int64_t contentLength, bool inMemory = fa
 // client first. g_bodyRefused keeps the page from answering it again.
 static void refuseBody(Client& client, portalbody::Verdict verdict) {
   g_bodyRefused = true;
+  server.noteEnd(connends::Why::Refused, portalbody::statusCode(verdict));
   server.setContentLength(CONTENT_LENGTH_NOT_SET);   // left over from the last answer
   server.send_P(portalbody::statusCode(verdict), "application/json",
                 PSTR("{\"ok\":false,\"error\":\"request body refused\"}"));
@@ -2276,16 +2519,28 @@ static uint32_t routeLimit(const reqrules::Target& target) {
   return 0;
 }
 
-// Takes the next waiting connection. False when there is none.
+// Takes the next waiting connection, or the one that was put aside: first
+// when it has sent something by now, last when it is still silent. False
+// when there is none.
 bool PortalServer::takeNextClient() {
-  WiFiClient client = _server.accept();
+  WiFiClient client;
+  uint32_t takenAt = millis();
+  if (!_aside.hasData()) client = _server.accept();
+  const bool back = !client && _aside.take(client, takenAt);
   if (!client) return false;
 #if USP_MINI_PORTAL_DIAG
-  ++g_portalDiag.taken;
+  if (back) {
+    g_connectionEnds.takeBack();
+  } else {
+    ++g_portalDiag.taken;
+    g_connectionEnds.take(takenAt, client.remotePort());
+  }
+#else
+  (void)back;
 #endif
   _currentClient = client;
   _currentStatus = HC_WAIT_READ;
-  _statusChange = millis();
+  _statusChange = takenAt;
   return true;
 }
 
@@ -2301,10 +2556,38 @@ void PortalServer::refuseRequest(portalbody::Verdict verdict) {
 
 // Lets go of the connection and of the memory of its request.
 void PortalServer::dropClient() {
+#if USP_MINI_PORTAL_DIAG
+  g_connectionEnds.drop();
+#endif
   _request.release();
   _currentClient = WiFiClient();
   _currentStatus = HC_NONE;
   _currentUpload.reset();
+}
+
+// Closes the connection that was put aside, if there is one, without an
+// answer: it has not asked for anything yet.
+void PortalServer::closeAside(connends::Why why) {
+#if USP_MINI_PORTAL_DIAG
+  if (_aside.used()) g_connectionEnds.noteAside(millis(), endOf(_aside.client(), why));
+#else
+  (void)why;
+#endif
+  _aside.close();
+}
+
+// The connection in hand is still silent, but the one aside has sent
+// something: they change places. Each keeps the time it was first taken.
+void PortalServer::swapAside() {
+  WiFiClient ready;
+  uint32_t readyTakenAt = 0;
+  _aside.take(ready, readyTakenAt);
+  _aside.put(_currentClient, _statusChange);
+  _currentClient = ready;
+  _statusChange = readyTakenAt;
+#if USP_MINI_PORTAL_DIAG
+  g_connectionEnds.swapAside();
+#endif
 }
 
 // A body this small may stay in memory while an alert check runs.
@@ -2319,13 +2602,24 @@ bool PortalServer::takingLargeBody() const {
   return _currentStatus == HC_WAIT_READ && _request.arrivingBody() > kSmallBodyBytes;
 }
 
-void PortalServer::makeRoom() {
-  if (!takingLargeBody()) return;
+// While there is no room for `need`, any other request that is still
+// arriving is closed too, and then the connections behind it
+// (WaitingClients.h, issue #307). They get no answer: to send one and wait
+// for the client can take half a second, and the check is due now.
+void PortalServer::makeRoom(const waitingclients::Room& need) {
+  const auto roomNow = [] {
+    return waitingclients::Room(platformFreeHeap(), platformMaxFreeBlock());
+  };
+  const bool large = takingLargeBody();
+  if (large || (_request.started() && !roomNow().covers(need))) {
 #if USP_MINI_PORTAL_DIAG
-  recordPortalMemory(PortalMemReason::AlertRoom, _request.declaredBodyBytes());
+    recordPortalMemory(PortalMemReason::AlertRoom, _request.declaredBodyBytes());
 #endif
-  refuseRequest(portalbody::Verdict::NoMemory);
-  dropClient();
+    if (large) refuseRequest(portalbody::Verdict::NoMemory);
+    dropClient();
+  }
+  waitingclients::closeWaiting(_server, need, MAX_PENDING_CLIENTS_PER_PORT, roomNow);
+  if (!roomNow().covers(need)) closeAside(connends::Why::MadeWay);
 }
 
 // Lets the core read the request, which is complete, and answer it, as
@@ -2362,6 +2656,7 @@ bool PortalServer::answerRequest() {
       }
       break;
     case CLIENT_MUST_STOP:
+      noteEnd(connends::Why::RequestBroken);
       _currentClient.stop();
       break;
     case CLIENT_IS_GIVEN:
@@ -2387,13 +2682,28 @@ bool PortalServer::readRound() {
   } else if (step == intake::Step::Refused) {
     refuseRequest(_request.refusal());
   } else if (_request.started()) {
-    return _currentClient.connected();   // the rest is on its way
+    const bool here = _currentClient.connected();   // the rest is on its way
+    if (!here) noteEnd(connends::Why::ClientLeft);
+    return here;
   } else {
-    // Nothing has arrived yet: wait as long as the core does, and less
-    // when another connection is waiting.
-    const bool othersWait = _server.hasClientData() || _server.hasMaxPendingClients();
-    const uint32_t limit = othersWait ? HTTP_MAX_DATA_AVAILABLE_WAIT : HTTP_MAX_DATA_WAIT;
-    return _currentClient.connected() && millis() - _statusChange <= limit;
+    // Nothing has arrived yet: the first packets may be lost and on their
+    // way again (SilentClient.h). Other clients do not wait for that.
+    const bool here = _currentClient.connected();
+    const uint32_t waited = millis() - _statusChange;
+    if (!here || waited > silentclient::kFirstByteMs) {
+      noteEnd(here ? connends::Why::NothingSent : connends::Why::ClientLeft);
+      return false;
+    }
+    if (waited <= silentclient::patience(_server.hasClientData() > 0,
+                                         _server.hasMaxPendingClients())) {
+      return true;
+    }
+    closeAside(connends::Why::MadeWay);   // one place only
+    _aside.put(_currentClient, _statusChange);
+#if USP_MINI_PORTAL_DIAG
+    g_connectionEnds.putAside();
+#endif
+    return false;
   }
   _request.release();
   return keep;
@@ -2402,7 +2712,8 @@ bool PortalServer::readRound() {
 // The request was answered: waits for the client to close the connection
 // or to send its next request on it. Returns true to keep the connection.
 bool PortalServer::closeRound() {
-  const bool mayWait = !_server.hasClient() && millis() - _statusChange <= HTTP_MAX_CLOSE_WAIT;
+  const bool mayWait = !_server.hasClient() && !_aside.hasData() &&
+                       millis() - _statusChange <= HTTP_MAX_CLOSE_WAIT;
   if (_currentClient.available() && (_keepAlive || mayWait)) {
     _currentStatus = HC_WAIT_READ;   // the next request on this connection
     _statusChange = millis();
@@ -2412,7 +2723,17 @@ bool PortalServer::closeRound() {
 }
 
 void PortalServer::serve() {
+#if USP_MINI_PORTAL_DIAG
+  g_connectionEnds.look(millis(), loopdiag::totals().download);
+#endif
+  if (_aside.expired(millis())) {
+    closeAside(_aside.client().connected() ? connends::Why::NothingSent
+                                           : connends::Why::ClientLeft);
+  }
   if (_currentStatus == HC_NONE && !takeNextClient()) return;
+  const bool silent = _currentStatus == HC_WAIT_READ && !_request.started() &&
+                      !_currentClient.available();
+  if (silent && _aside.hasData()) swapAside();
   const bool keep = _currentStatus == HC_WAIT_READ ? readRound() : closeRound();
   if (!keep) dropClient();
   yield();
@@ -2485,9 +2806,11 @@ void webPortalLoop() {
 #endif
 }
 
-void webPortalMakeRoom() {
+void webPortalMakeRoom(const waitingclients::Room& need) {
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
-  server.makeRoom();
+  server.makeRoom(need);
+#else
+  (void)need;
 #endif
 }
 
@@ -2497,6 +2820,10 @@ bool webPortalTakingLargeBody() {
 #else
   return false;
 #endif
+}
+
+bool webPortalNeedsNetwork() {
+  return webPortalTakingLargeBody() || Update.isRunning() || g_reboot;
 }
 
 uint32_t webPortalUsedAt() { return g_usedAt; }
