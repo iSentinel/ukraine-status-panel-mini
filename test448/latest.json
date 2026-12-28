@@ -1,10 +1,10 @@
 {
-  "version": "0.6.2-dev1-t448",
+  "version": "0.6.2-dev1-t448b",
   "files": {
     "esp8266": {
-      "name": "usp-mini-0.6.2-dev1-t448-shelly.bin",
-      "size": 983984,
-      "sha256": "213f1859392feb2edcac8d378fa5cd355741e129e526da059d4ac608a4a247ab"
+      "name": "usp-mini-0.6.2-dev1-t448b-shelly.bin",
+      "size": 985760,
+      "sha256": "2f87ed23d6b700f213519688d31b30bb37470734f3e0b0889c61c891c2abdd66"
     }
   }
 }
