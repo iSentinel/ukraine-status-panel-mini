@@ -15,11 +15,14 @@ struct Client {
   bool hold=false;
   size_t pos=0;
   uint32_t start=Timing::now();
-  int available()const{
+  size_t closeAt=SIZE_MAX;   // here available() says no once; the rest and the
+  bool closed=false;         // end of the connection come right after that
+  int available(){
+    if(pos>=closeAt&&!closed){closed=true;return 0;}
     return pos<body.size()&&uint32_t(Timing::now()-start)>=(pos+1)*interval;
   }
-  bool connected()const{return hold||pos<body.size();}
-  int read(){assert(available());return static_cast<unsigned char>(body[pos++]);}
+  bool connected()const{return !closed&&(hold||pos<body.size());}
+  int read(){assert(pos<body.size());return static_cast<unsigned char>(body[pos++]);}
 };
 static bool parse(Client& client,int size,uint16_t budget){
   ShellyCompactReader<Client,Timing> reader(client,size,budget);
@@ -58,4 +61,12 @@ int main(){
   check(json,int(json.size()),true,2,false,0xfffffff0);
   check(json+std::string(2048-json.size(),' '),2048,true);
   check(R"({"voltage":401})",15,false);
+  // The last bytes come together with the end of the connection.
+  for(size_t at=0;at<json.size();++at)
+    for(int size:{int(json.size()),-1}){
+      Timing::ticks=0;
+      Client client{json};
+      client.closeAt=at;
+      assert(parse(client,size,1500));
+    }
 }

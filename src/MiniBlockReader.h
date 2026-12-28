@@ -33,7 +33,9 @@ template<class Client> class BlockReader {
         }
         if (count < 0 || count > int(want)) return -1;
       }
-      if (!client_.connected()) return -1;
+      // connected() is already false when the last bytes and the end of the
+      // connection came together after available(): so ask once more.
+      if (!client_.connected() && client_.available() <= 0) return -1;
       idle_();
     }
     return -1;

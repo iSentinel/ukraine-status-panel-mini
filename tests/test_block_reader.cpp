@@ -36,15 +36,22 @@ struct Connection {
   size_t failAt = SIZE_MAX;  // from this byte on a read fails
   size_t lateAt = SIZE_MAX;  // the time is up once so many bytes were read
   bool silent = false;       // stays open after the last byte
+  size_t closeAt = SIZE_MAX; // here available() says 0 once; the rest and the
+                             // end of the connection come right after that
   size_t at = 0;
   unsigned calls = 0;        // available() and read() together
   bool gaveNothing = false;
+  bool closed = false;
 
   static unsigned waits;     // how often the reader waited
   bool expired() const { return at >= lateAt || waits > 1000; }
-  bool connected() const { return silent || at < data.size(); }
+  bool connected() const { return !closed && (silent || at < data.size()); }
   int available() {
     ++calls;
+    if (at >= closeAt && !closed) {
+      closed = true;
+      return 0;
+    }
     return int(std::min(portion, data.size() - at));
   }
   int read(uint8_t* to, size_t size) {
@@ -184,6 +191,24 @@ static void testFaults() {
   check("a server that goes silent: refused when the time is up", silent && bounded);
 }
 
+// The last bytes come together with the end of the connection, just after
+// available() said 0. The ESP8266 then says "not connected" although they
+// wait to be read (issue #445).
+static void testEndWithLastBytes() {
+  bool good = true;
+  for (bool inChunks : {false, true}) {
+    const std::string data = inChunks ? chunks(kList, 100) : kList;
+    for (size_t at = 0; at < data.size(); at += 16) {
+      Connection connection{data, 16};
+      connection.closeAt = at;
+      RegionalFrame frame;
+      good = good && receive<RegionalParser>(connection, inChunks ? -1 : int(kList.size()),
+                                             RegionalChoice(20), frame);
+    }
+  }
+  check("bytes that come with the end of the connection are read", good);
+}
+
 // The time is up while bytes are still in the block: they may come, at most
 // one block of them, but nothing more is taken from the connection.
 static void testLateBlock() {
@@ -310,6 +335,7 @@ int main() {
   testOwnRegion();
   testTargets();
   testFaults();
+  testEndWithLastBytes();
   testLateBlock();
   testFullList();
   testLongSummary();
