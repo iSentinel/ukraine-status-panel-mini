@@ -69,6 +69,7 @@
 #include "RequestIntake.h"
 #endif
 #include "ConnectionEnds.h"
+#include "SilentClient.h"
 #include "Net.h"
 #include "KeepAliveGuard.h"
 #include "WifiLog.h"
@@ -155,6 +156,7 @@ class PortalServer : public WebServerClass {
   void refuseRequest(portalbody::Verdict verdict);
   void dropClient();
   intake::Intake _request;
+  silentclient::Aside<WiFiClient> _aside;   // sent nothing yet, served later
 #endif
 };
 static PortalServer     server(80);
@@ -2493,17 +2495,22 @@ static uint32_t routeLimit(const reqrules::Target& target) {
   return 0;
 }
 
-// Takes the next waiting connection. False when there is none.
+// Takes the next waiting connection, or the one that was put aside: first
+// when it has sent something by now, last when it is still silent. False
+// when there is none.
 bool PortalServer::takeNextClient() {
-  WiFiClient client = _server.accept();
-  if (!client) return false;
+  WiFiClient client;
+  uint32_t takenAt = millis();
+  if (!_aside.hasData()) client = _server.accept();
+  if (!client && !_aside.take(client, takenAt)) return false;
+  if (!client) return false;   // closed by the client meanwhile
 #if USP_MINI_PORTAL_DIAG
   ++g_portalDiag.taken;
   g_connectionEnds.take(millis(), client.remotePort());
 #endif
   _currentClient = client;
   _currentStatus = HC_WAIT_READ;
-  _statusChange = millis();
+  _statusChange = takenAt;
   return true;
 }
 
@@ -2557,6 +2564,7 @@ void PortalServer::makeRoom(const waitingclients::Room& need) {
     dropClient();
   }
   waitingclients::closeWaiting(_server, need, MAX_PENDING_CLIENTS_PER_PORT, roomNow);
+  if (!roomNow().covers(need)) _aside.close();
 }
 
 // Lets the core read the request, which is complete, and answer it, as
@@ -2623,15 +2631,19 @@ bool PortalServer::readRound() {
     if (!here) noteEnd(connends::Why::ClientLeft);
     return here;
   } else {
-    // Nothing has arrived yet: wait as long as the core does, and less
-    // when another connection is waiting.
-    const bool othersWait = _server.hasClientData() || _server.hasMaxPendingClients();
-    const uint32_t limit = othersWait ? HTTP_MAX_DATA_AVAILABLE_WAIT : HTTP_MAX_DATA_WAIT;
+    // Nothing has arrived yet: the first packets may be lost and on their
+    // way again (SilentClient.h). Other clients do not wait for that.
     const bool here = _currentClient.connected();
-    if (here && millis() - _statusChange <= limit) return true;
-    noteEnd(!here       ? connends::Why::ClientLeft
-            : othersWait ? connends::Why::MadeWay
-                         : connends::Why::NothingSent);
+    const uint32_t waited = millis() - _statusChange;
+    if (!here || waited > silentclient::kFirstByteMs) {
+      noteEnd(here ? connends::Why::NothingSent : connends::Why::ClientLeft);
+      return false;
+    }
+    if (waited <= silentclient::patience(_server.hasClientData() > 0,
+                                         _server.hasMaxPendingClients())) {
+      return true;
+    }
+    _aside.put(_currentClient, _statusChange);
     return false;
   }
   _request.release();

@@ -21,8 +21,9 @@ namespace connends {
 // Why the panel let go of a connection.
 enum class Why : uint8_t {
   None = 0,
-  NothingSent = 1,    // no byte of a request came in time (5 s)
-  MadeWay = 2,        // no byte came within 30 ms and another client waited
+  NothingSent = 1,    // no byte of a request came in time (15 s)
+  // 2 was "made way for another client": such a connection is now put aside
+  // (SilentClient.h)
   ClientLeft = 3,     // it was gone before its request was complete
   FormStart = 4,      // the form ended before its file started
   FileCut = 5,        // it was gone in the middle of the firmware file

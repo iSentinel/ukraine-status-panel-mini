@@ -48,7 +48,7 @@ void testLongerPauseLater() {
   log.take(100, 1);
   log.look(110, '-');
   log.look(900, 'T');
-  log.note(900, because(Why::MadeWay));
+  log.note(900, because(Why::ClientLeft));
   assert(log.newest(0).awayMs == 790 && log.newest(0).download == 'T');
 }
 
