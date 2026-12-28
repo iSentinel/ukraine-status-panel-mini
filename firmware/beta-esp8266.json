@@ -1,25 +1,25 @@
 {
-  "version": "0.6.1",
+  "version": "0.6.2-dev1",
   "files": {
     "esp8266-noshelly": {
-      "name": "usp-mini-0.6.1.bin",
-      "size": 926208,
-      "sha256": "8d676acb35a079a659bfeb70907852028031c8422fb3445c857c99d3f76e85c0"
+      "name": "usp-mini-0.6.2-dev1.bin",
+      "size": 976096,
+      "sha256": "538e4a05005b7313f954bb610b37a487c28577a5003407175838924ace64f384"
     },
     "esp8266": {
-      "name": "usp-mini-0.6.1-shelly.bin",
-      "size": 935616,
-      "sha256": "3061df4648b6d2e703c95e0d3169c6bf12aff24e04b5dcf38d5ce9b2d5ffdbec"
+      "name": "usp-mini-0.6.2-dev1-shelly.bin",
+      "size": 985760,
+      "sha256": "2f87ed23d6b700f213519688d31b30bb37470734f3e0b0889c61c891c2abdd66"
     },
     "esp8266-nopower": {
-      "name": "usp-mini-0.6.1-nopower.bin",
-      "size": 905344,
-      "sha256": "30c598d326e212528ebd18021a9767246cc44242ea4ce8e9647309afa63f52fb"
+      "name": "usp-mini-0.6.2-dev1-nopower.bin",
+      "size": 943072,
+      "sha256": "274d51e5e15b7b08f9f90029e98d106184dcba112d0678a59b833a0e4e9071f8"
     },
     "esp8266-full": {
-      "name": "usp-mini-0.6.1-shelly.bin",
-      "size": 935616,
-      "sha256": "3061df4648b6d2e703c95e0d3169c6bf12aff24e04b5dcf38d5ce9b2d5ffdbec"
+      "name": "usp-mini-0.6.2-dev1-shelly.bin",
+      "size": 985760,
+      "sha256": "2f87ed23d6b700f213519688d31b30bb37470734f3e0b0889c61c891c2abdd66"
     }
   }
 }
