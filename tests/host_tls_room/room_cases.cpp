@@ -31,6 +31,7 @@ struct FakeEsp {
 uint32_t platformMaxFreeBlock() { return kBlock; }
 
 const char kAlertGoogleRoots[] = "short list";
+const char kWeatherX1[] = "one certificate";
 const char kOtherRoots[] = "any other list";
 
 // The parts of FetchRequest and TlsRoots that admitTls() uses.
@@ -70,6 +71,10 @@ constexpr Role kOptional{kAlertGoogleRoots, false, kShortTakes, 27732, 26964};
 constexpr Role kOther{kOtherRoots, false, kFullTakes, 29012, 26964};
 // The alert check after a change of the server's certificates.
 constexpr Role kPollFull{kOtherRoots, true, kFullTakes, 29012, 26964};
+
+// The alert check of siren.pp.ua, and the weather with the same list.
+constexpr Role kPollSiren{kWeatherX1, true, kShortTakes, 27092, 26452};
+constexpr Role kWeather{kWeatherX1, false, kShortTakes, 29012, 26964};
 
 struct Outcome {
   bool started;
@@ -123,7 +128,7 @@ void testLostChecksStartNow() {
 int main() {
   using namespace uspmini;
   testSkippedCheckStartsNow();
-  for (const Role& role : {kPoll, kOptional, kOther, kPollFull}) testLimits(role);
+  for (const Role& role : {kPoll, kOptional, kOther, kPollFull, kPollSiren, kWeather}) testLimits(role);
   testLostChecksStartNow();
   std::puts("PASS: memory before a secure connection: only the alert check "
             "itself asks for less");

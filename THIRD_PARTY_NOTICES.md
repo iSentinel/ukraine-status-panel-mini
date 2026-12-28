@@ -20,8 +20,9 @@
 | [ESP Web Tools](https://github.com/esphome/esp-web-tools) 10.5.2 | loaded by the browser install page (`flasher/index.html`), not stored here | Apache-2.0 |
 
 Online services used by the firmware at run time: Kyiv Digital (Kyiv
-alerts), [NEPTUN](https://neptun.in.ua/) (regional alerts, targets and
-the alert map),
+alerts), [siren.pp.ua](https://github.com/PaulAnnekov/uasiren) (regional
+alerts), [NEPTUN](https://neptun.in.ua/) (targets, the alert map, and
+regional alerts when siren.pp.ua does not answer),
 Open-Meteo (weather and, when the owner switches it on, the air quality:
 forecast data of the Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power schedule)

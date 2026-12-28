@@ -13,6 +13,7 @@
 #include "MiniSports.h"
 #include "MiniAlertMapStore.h"
 #include "MiniRegionalState.h"
+#include "MiniAlertSource.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
 #include "MiniPowerPoll.h"
@@ -56,6 +57,9 @@ struct SecondWeather {
   FetchDiag diag;                  // details of the last request
   const char* error="not checked"; // "" after a good answer, else a short reason
 };
+// Room for the "ETag" of a list: siren.pp.ua sends 66 characters.
+constexpr size_t kListTagSize=72;
+
 class MiniClient {
  public:
   void setWeatherLocation(float lat, float lon, uint32_t id,uint8_t days);
@@ -92,6 +96,10 @@ class MiniClient {
   const char* alertDistrictName() const { return alertDistrictName_; }
   uint16_t alertRegion() const { return regional_.region(); }
   bool regionalMode() const { return alertRegion()!=31; }
+  /** The server that the alert checks use now. */
+  AlertServer alertServer() const {
+    return regionalMode()?source_.server():AlertServer::Kyiv;
+  }
   RegionalDisplay regionalDisplay() const;
   Alert alert() const;
   /** ThreatBits of the alert shown now: Kyiv causes, or (regional mode,
@@ -396,7 +404,9 @@ class MiniClient {
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
                    const char* body,size_t size);
   void finishAlert(int status,bool tooLarge);
-  const char* alertRoots(bool neptun) const;
+  const char* alertRoots(AlertServer server) const;
+  void noteAlertServer(int status,bool tooLarge);
+  void acceptRegional(RegionalFrame& frame,const AlertMap* seen);
   void serviceRegionalAlert();
   void serviceKyivAlert();
   struct ForecastJob;
@@ -450,11 +460,17 @@ class MiniClient {
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherAdmission weatherAdmission_;
   WeatherTrustPolicy weatherTrust_;
-  AlertTrustPolicy kyivTrust_, neptunTrust_;   // one per alert server
+  AlertTrustPolicy alertTrust_[3];   // one per AlertServer
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
   AlertRetry alertRetry_;          // how the last alert checks ended
+  AlertSource source_;             // the server for the alerts of a region
+  // The mark ("ETag") of the last list of siren.pp.ua that was accepted, ""
+  // when the next check has to read the whole list.
+  char sirenTag_[kListTagSize]={};
+  char sirenOldest_[20]={};        // RegionalFrame::oldest of that list
+  uint32_t sirenLists_=0;          // lists of siren.pp.ua read so far: their version
   uint8_t weatherErrors_ = 0;      // main weather requests in a row that failed
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot

@@ -74,7 +74,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 ## What it does
 
 <table>
-<tr><td>🚨 <b>Air raid alerts</b>: Kyiv (Kyiv Digital) or any region (NEPTUN), with the threat type</td><td>⏱️ Alert timer and a full-screen alert page</td></tr>
+<tr><td>🚨 <b>Air raid alerts</b>: Kyiv (Kyiv Digital) or any region (siren.pp.ua, NEPTUN), with the threat type</td><td>⏱️ Alert timer and a full-screen alert page</td></tr>
 <tr><td>🌦️ <b>Weather</b> now and for up to 3 days (Open-Meteo)</td><td>🕐 <b>Clock</b> with the date and a second time zone</td></tr>
 <tr><td>⚡ <b>Power outage schedule</b> for your group (SvitloPulse)</td><td>🔌 <b>Mains voltage</b> from a Shelly meter (optional)</td></tr>
 <tr><td>🌐 <b>Web settings</b> in Ukrainian, Russian and English</td><td>🌙 Night mode and sunrise / sunset brightness</td></tr>
