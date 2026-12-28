@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "MiniFlashText.h"   // USP_TEXT_IS
+#include "MiniPowerCalendar.h"   // parseStamp()
 #include "MiniRegionalEvidence.h"
 #include "MiniSirenPlaces.h"
 
@@ -141,7 +142,7 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
       if(*c<'0'||*c>'9')return false;
       value=value*10+uint32_t(*c-'0');
     }
-    return true;
+    return value<=UINT16_MAX;   // the numbers of regions have 16 bits
   }
 
   /** One place of the list; only its alerts matter. */
@@ -185,6 +186,15 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
     return (fields&15)==15&&this->take('}');
   }
 
+  /** The start of an alert: a real date and time in UTC, with or without a
+   *  fraction of a second. A damaged one could look old and hide an alert. */
+  bool start(Record& record) {
+    Stamp stamp;
+    if(!word()||!parseStamp(this->token_,stamp)||stamp.offset)return false;
+    memcpy(record.since,this->token_,19);
+    return true;
+  }
+
   bool field(unsigned bit,Record& record) {
     const char* value=this->token_;
     switch(bit) {
@@ -199,10 +209,7 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
         if(!word())return false;
         record.air=USP_TEXT_IS(value,"AIR");
         return value[0]!=0;
-      case 8:
-        if(!word()||strlen(value)<19)return false;
-        memcpy(record.since,value,19);
-        return true;
+      case 8: return start(record);
       default: return levels(record.level);
     }
   }
@@ -240,9 +247,9 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
       // Some communities near the front have had an alert for months. With
       // them the alert of the whole district would never end; NEPTUN leaves
       // them out as well.
-      const bool old=dayAgo_&&strcmp(record.since,dayAgo_)<0;
-      district=old?0:sirenCommunityDistrict(record.id);
-      if(!district)return true;
+      if(dayAgo_&&strcmp(record.since,dayAgo_)<0)return true;
+      district=sirenCommunityDistrict(record.id);
+      if(!district)return false;
       if(!frame.oldest[0]||strcmp(record.since,frame.oldest)<0)
         memcpy(frame.oldest,record.since,sizeof(frame.oldest));
     } else if(record.kind==Kind::Region) {

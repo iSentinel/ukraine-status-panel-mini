@@ -309,6 +309,22 @@ void testNotChanged() {
   assert(client.regionalDisplay() == RegionalDisplay::Unknown);
 }
 
+// A list that was refused has the code 200. It ends nothing, its mark is
+// forgotten and NEPTUN is asked soon.
+void testRefusedList() {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  ownAlert = true;
+  check(client, kGood);
+  assert(client.sirenTag_[0]);
+  ownAlert = false;
+  check(client, Answer{200, 0, "regional JSON"});
+  assert(client.regionalDisplay() == RegionalDisplay::ReportedActive && !client.sirenTag_[0]);
+  assert(client.alertServer() == AlertServer::Neptun && client.alertDelay_ == kFirstAlertErrorMs);
+  check(client, kGood);
+  assert(usedUrl == kRegionalUrl);
+}
+
 // Both servers ask for a pause: the next check waits for the first of them,
 // and what the panel knew is neither renewed nor taken as an all-clear.
 void testBothServersRefuse() {
@@ -372,6 +388,7 @@ int main() {
   testFailedMapChangesNothing();
   testSirenThenNeptun();
   testNotChanged();
+  testRefusedList();
   testBothServersRefuse();
   testDayOverReadsAgain();
   testPlaceDecides();

@@ -32,8 +32,8 @@ name the service that is in use now.
 
 - After a failed check the next one goes to NEPTUN, about 5 seconds later.
   Failed means: no answer, an error code, a list that is damaged, cut off or
-  empty, a list with an unknown district, or a copy that the service itself
-  calls older than a minute.
+  empty, a list with an unknown place or a damaged date, or a copy that the
+  service itself calls older than a minute.
 - siren.pp.ua is tried again after 5 minutes, or sooner when NEPTUN fails as
   well. After the answer "too many requests" or "forbidden" a service gets no
   alert check for 2 minutes, also when the region is changed in the settings.

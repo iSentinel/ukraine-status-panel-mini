@@ -291,9 +291,15 @@ static void testHeldDataTime() {
 
 // The age of an answer: "Age" in whole seconds, "X-Snapshot-Age" with a fraction.
 static void testAnswerAge() {
-  check("age: at the limit", ageAcceptable("60", 60) && ageAcceptable("60.9", 60));
-  check("age: too old", !ageAcceptable("61", 60) && !ageAcceptable("61.0", 60));
-  check("age: a fraction", ageAcceptable("0.129", 60));
+  check("age: at the limit", ageAcceptable("60", 60) && ageAcceptable("60.9", 60, true));
+  check("age: too old", !ageAcceptable("61", 60) && !ageAcceptable("61.0", 60, true));
+  check("age: a fraction", ageAcceptable("0.129", 60, true) && ageAcceptable("12", 60, true));
+  check("age: a fraction only where it is expected", !ageAcceptable("0.129", 60));
+  bool damaged = false;
+  const char* const texts[] = {"1.invalid", "15.", "0.0.1", "1.23e3", "1.5 ", ".5", "", "."};
+  for (const char* value : texts)
+    damaged |= ageAcceptable(value, 60, true) || ageAcceptable(value, 60);
+  check("age: damaged text after the dot", !damaged);
   check("age: not a number", !ageAcceptable("", 60) && !ageAcceptable(".5", 60) &&
                              !ageAcceptable("-1", 60) && !ageAcceptable("1e3", 60));
 }

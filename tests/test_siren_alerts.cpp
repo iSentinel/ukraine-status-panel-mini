@@ -179,6 +179,58 @@ void testRefused() {
   assert(refused("[" + one + "]", "невідомий"));
 }
 
+// What the panel shows 70 s after an alert of community 703, when the list
+// then has `record` and stays the same (code 304).
+RegionalDisplay shownAfter(const std::string& record) {
+  RegionalChoice choice(14, "бучанський");
+  choice.dayAgo = kDayAgo;
+  RegionalState state(14);
+  const std::string lists[] = {item("703", "Community", "AIR", "2026-12-25T09:00:00Z", "Red"), record};
+  uint32_t now = 0;
+  for (const auto& list : lists) {
+    RegionalFrame frame;
+    if (read<SirenParser>("[" + item("9999", "State") + "," + list + "]", choice, frame)) {
+      frame.version = now + 1;
+      assert(state.observe(14, frame, now));
+      if (now) while (now < 70000) state.repeat(now += 10000);
+    }
+    now = now ? now : 10000;
+  }
+  return state.state(70000);
+}
+
+// A damaged record of a community must not end the alert of its district:
+// the list is refused, so the panel asks NEPTUN.
+void testDamagedCommunity() {
+  const auto one = [](const char* id, const char* since) {
+    return item(id, "Community", "AIR", since, "Red");
+  };
+  const char* const kFresh = "2026-12-25T09:00:00Z";
+  assert(shownAfter(one("703", kFresh)) == RegionalDisplay::ReportedActive);
+  assert(shownAfter(one("703", "2026-00-25T09:00:00Z")) == RegionalDisplay::StaleActive);
+  assert(shownAfter(one("1612", kFresh)) == RegionalDisplay::StaleActive);
+  // An alert that is really older than a day still ends, whatever its place.
+  assert(shownAfter(one("703", "2026-12-24T09:00:00Z")) == RegionalDisplay::Clear);
+  assert(shownAfter(one("1612", "2026-12-24T09:00:00Z")) == RegionalDisplay::Clear);
+
+  const auto good = [&](const std::string& record) {
+    RegionalChoice choice(14, "");
+    choice.dayAgo = kDayAgo;
+    RegionalFrame frame;
+    return read<SirenParser>("[" + item("9999", "State") + "," + record + "]", choice, frame);
+  };
+  for (const char* since : {"2026-12-25T09:00:00Z", "2026-12-25T09:00:00.123456Z", "2024-02-29T00:00:00Z"})
+    assert(good(one("703", since)));
+  for (const char* since : {"", "2026-12-25", "2026-12-25T09:00:00", "2026-13-25T09:00:00Z",
+                            "2026-02-29T09:00:00Z", "2026-12-00T09:00:00Z", "2026-12-25T24:00:00Z",
+                            "2026-12-25T09:60:00Z", "2026-12-25 09:00:00Z", "0000-00-00T00:00:00Z",
+                            "2026-12-25T09:00:00.Z", "2026-12-25T09:00:00Zx",
+                            "2026-12-25T09:00:00+02:00"})
+    assert(!good(one("703", since)));
+  assert(!good(one("153", kFresh)));                  // below the first community
+  assert(!good(item("65550", "State")));              // not region 14 (65550 = 65536 + 14)
+}
+
 // "Not changed" counts like the same list read again.
 void testRepeat() {
   RegionalState state(14);
@@ -205,6 +257,7 @@ int main() {
   testPlaces();
   testOldestCommunity();
   testRefused();
+  testDamagedCommunity();
   testRepeat();
   std::puts("PASS: siren.pp.ua: same alerts as NEPTUN, damaged lists refused");
 }

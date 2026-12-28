@@ -886,7 +886,7 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
 class FetchHttp final : public HTTPClient {
  public:
   bool prepareHeaders(const char* range,const char* tag) {
-    if(tag)ageKey_="X-Snapshot-Age";
+    if(tag) { ageKey_="X-Snapshot-Age"; ageFraction_=true; }
     // The last two are needed for a part of a file (partError()) and for a
     // list with a mark (FetchRequest::tag).
     const char* keys[]={ageKey_,"Transfer-Encoding","Content-Encoding","Content-Range","ETag"};
@@ -911,7 +911,7 @@ class FetchHttp final : public HTTPClient {
   bool ageOk(uint32_t limit) const {
     if (!_currentHeaders || _headerKeysCount < 3) return false;
     const String& age=_currentHeaders[0].value;
-    return age.isEmpty() || ageAcceptable(age.c_str(),limit);
+    return age.isEmpty() || ageAcceptable(age.c_str(),limit,ageFraction_);
   }
   const String& transfer() const { return _currentHeaders[1].value; }
   const String& encoding() const { return _currentHeaders[2].value; }
@@ -930,7 +930,7 @@ class FetchHttp final : public HTTPClient {
   }
 #else
   bool ageOk(uint32_t limit) {
-    return !hasHeader(ageKey_) || ageAcceptable(header(ageKey_).c_str(),limit);
+    return !hasHeader(ageKey_) || ageAcceptable(header(ageKey_).c_str(),limit,ageFraction_);
   }
   String transfer() { return header("Transfer-Encoding"); }
   String encoding() { return header("Content-Encoding"); }
@@ -940,6 +940,7 @@ class FetchHttp final : public HTTPClient {
 #endif
  private:
   const char* ageKey_="Age";   // the header with the age of the answer
+  bool ageFraction_=false;     // that age may have a fraction: "12.7"
 };
 
 /**
