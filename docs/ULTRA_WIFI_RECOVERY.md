@@ -9,6 +9,10 @@ current build. In parallel, test delayed DHCP (**WIFI-02**) and collect
 traces of partial outages (**WIFI-03A**). Keep automatic recovery for
 partial outages off until the traces can distinguish the causes.
 
+The [28 December follow-up](WIFI_LOADER_REVIEW_20261228.md) adds host
+reproductions, a controlled reconnect experiment and checks for Wi-Fi
+handover from the factory firmware on Ultra and SDC2.
+
 ## What the measurements show
 
 The observations below come from the linked Ultra runs. They describe

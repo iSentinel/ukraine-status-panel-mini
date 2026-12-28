@@ -36,10 +36,12 @@ The screen shows **USP MINI <version>** and the current step:
 
 What to know:
 
-* Until step 4 nothing that the factory firmware needs is changed. A
-  failed download or a wrong checksum shows the reason in red and the
-  installer tries again in 30 seconds. After 3 failed runs in a row it
-  starts the factory firmware again.
+* **Back up the clock before installing.** Step 2 already overwrites part
+  of the factory file storage at `0x190000`. Returning to the factory
+  program or restoring the partition table cannot recover those files.
+  A failed download or a wrong checksum shows the reason in red and the
+  installer tries again in 30 seconds. After 3 failed runs in a row on the
+  factory layout it tries to start the factory program.
 * The installer checks the clock before it writes anything: 4 MB of flash,
   not encrypted, and exactly one of the two layouts it knows (the factory one
   or the one of USP Mini). Otherwise the screen says **UNEXPECTED FLASH**,
@@ -60,6 +62,9 @@ What to know:
   installed afterwards from the panel's page, "Firmware update".
 * If the factory page says "Failed" after about a minute, switch the clock
   to a screen without GIF animation and upload the file again.
+
+See the [comparison with CAW Clock](../docs/WIFI_LOADER_REVIEW_20261228.md)
+for factory Wi-Fi import, boot selection and recovery checks.
 
 ## Build
 

@@ -105,7 +105,13 @@ very first start and then removes it from the chip (`src/ChipWifi.h`). A
 panel that already has settings keeps its own networks. When the Wi‑Fi cannot
 be joined, the panel opens **USP-mini-Setup** as usual.
 
-The password is never shown or sent: the page gets only the name.
+The loader sends only the saved network name to the page. A password
+typed into the form travels over the loader's open setup network.
+
+Automatic handover requires a release that can import the network on first
+start. Check the loader together with the image selected by the public
+release list. See the [Wi-Fi and installation review](../../docs/WIFI_LOADER_REVIEW_20261228.md)
+for the compatibility checks and interrupted download tests.
 
 The loader writes nothing else: the settings of the panel firmware and its
 storage stay as they are. It accepts any
