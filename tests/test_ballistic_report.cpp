@@ -165,11 +165,11 @@ void testTimes() {
 void testWatch() {
   BallisticWatch watch;
   assert(!watch.due(0));                            // no alert
-  watch.follow(true, nullptr);
-  watch.follow(true, "soon");
+  watch.follow(true, nullptr, 3137);
+  watch.follow(true, "soon", 3137);
   assert(!watch.due(0));                            // the time is not known
-  watch.follow(true, "2026-12-28 21:23:47");
-  watch.follow(true, "2026-12-28 21:40:00");        // the first time counts
+  watch.follow(true, "2026-12-28 21:23:47", 3137);
+  watch.follow(true, "2026-12-28 21:40:00", 3137);        // the first time counts
   assert(watch.start() == kStart && watch.due(0));
 
   uint32_t now = UINT32_MAX - 5000;                 // millis() starts again
@@ -186,10 +186,32 @@ void testWatch() {
 
   watch.finish(true, 200, "", now);
   assert(watch.found() && !watch.due(now + 600000));   // not asked any more
-  watch.follow(true, "2026-12-28 21:23:47");
+  watch.follow(true, "2026-12-28 21:23:47", 3137);
   assert(watch.found());                               // until the alert ends
-  watch.follow(false, "2026-12-28 22:10:00");
+  watch.follow(false, "2026-12-28 22:10:00", 3137);
   assert(!watch.found() && watch.start() == -1 && !watch.due(now));
+}
+
+// The answers of Kyiv Digital stop for hours and come back during an alert.
+void testMissedAllClear() {
+  for (const int32_t number : {3138, 3137, -1}) {
+    BallisticWatch watch;
+    watch.follow(true, "2026-12-28 21:23:47", 3137);
+    watch.finish(true, 200, "", 0);
+    watch.follow(true, "2026-12-29 09:30:00", number);
+    const bool another = number == 3138;   // else the same alert, or not known
+    assert(watch.found() == !another && watch.due(1000) == another);
+    assert(watch.start() == (another ? at("2026-12-29 09:30:00") : kStart));
+    assert(!another || !watch.mark()[0]);
+  }
+  // The number may come later than the alert.
+  BallisticWatch watch;
+  watch.follow(true, "2026-12-28 21:23:47", -1);
+  watch.finish(true, 200, "", 0);
+  watch.follow(true, "2026-12-28 21:23:47", 3137);
+  assert(watch.found());
+  watch.follow(true, "2026-12-29 09:30:00", 3138);
+  assert(!watch.found());
 }
 }  // namespace
 
@@ -199,5 +221,6 @@ int main() {
   testOtherForms();
   testTimes();
   testWatch();
+  testMissedAllClear();
   std::puts("PASS: ballistic missiles over Kyiv in the report of alerts.in.ua");
 }

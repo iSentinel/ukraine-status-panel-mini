@@ -243,9 +243,9 @@ class BallisticScan {
 /** When the report is asked for during one alert, and what it has said. */
 class BallisticWatch {
  public:
-  static constexpr uint32_t kPollMs=30000;
-  static constexpr uint32_t kRetryMs=60000;     // after a failed request
-  static constexpr uint32_t kRefusedMs=120000;  // after an answer 403 or 429
+  static constexpr uint8_t kPollSec=30;
+  static constexpr uint8_t kRetrySec=60;      // after a failed request
+  static constexpr uint8_t kRefusedSec=120;   // after an answer 403 or 429
 
   // Without a constructor of its own the compiler keeps a ready copy of the
   // values below in RAM.
@@ -259,14 +259,22 @@ class BallisticWatch {
    * @param active there is an alert now
    * @param since  when it began, "2026-12-28 21:23:47" in Kyiv time. The
    *               first time of an alert that can be read is kept.
+   * @param number how many alerts Kyiv has had, this one included; -1 when
+   *               the answer does not say. Another number is another alert:
+   *               the all-clear between the two was missed, for example
+   *               without a network. In all answers seen the number grew
+   *               only at the start of an alert (docs/ALERT_SOURCES.md), so a
+   *               pause in the answers alone forgets nothing.
    */
-  void follow(bool active,const char* since) {
-    if(!active)forget();
-    else if(start_<0&&since)start_=localMinutes(since,' ');
+  void follow(bool active,const char* since,int32_t number) {
+    if(!active||(number>=0&&number_>=0&&number!=number_))forget();
+    if(!active)return;
+    if(number_<0)number_=number;
+    if(start_<0&&since)start_=localMinutes(since,' ');
   }
   /** True when the report should be read (again). */
   bool due(uint32_t now) const {
-    return start_>=0&&!found_&&(!tried_||uint32_t(now-at_)>=delay_);
+    return start_>=0&&!found_&&(!pauseSec_||uint32_t(now-at_)>=pauseSec_*1000u);
   }
   /**
    * Note the end of a request.
@@ -280,9 +288,8 @@ class BallisticWatch {
     // A line that was read counts also when the time ran out right after it.
     if(found)found_=true;
     if(!ok)mark_[0]=0;   // the next report is read whole
-    tried_=true;
     at_=now;
-    delay_=ok?kPollMs:status==403||status==429?kRefusedMs:kRetryMs;
+    pauseSec_=ok?kPollSec:status==403||status==429?kRefusedSec:kRetrySec;
     error_=error;
   }
   /** Ballistic missiles were named; stays so until the alert ends. */
@@ -295,10 +302,11 @@ class BallisticWatch {
   char* mark() { return mark_; }
 
  private:
-  uint32_t at_=0,delay_=0;
+  uint32_t at_=0;
   const char* error_="not checked";
-  int32_t start_=-1;
-  bool tried_=false,found_=false;
+  int32_t start_=-1,number_=-1;
+  uint8_t pauseSec_=0;   // before the next request; 0: none was sent yet
+  bool found_=false;
   char mark_[kDateMarkSize]={};
 };
 }  // namespace uspmini

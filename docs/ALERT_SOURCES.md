@@ -51,7 +51,12 @@ turns purple and names ballistic missiles besides the causes of Kyiv Digital.
   "in flight" or with the number tracked), "over", and the city of Kyiv as one
   of the places. Any other line is left out.
 - **The mark stays until the alert ends.** A line that disappears from the
-  report is not an all-clear: old lines are left out after some time.
+  report is not an all-clear: old lines are left out after some time. When the
+  panel missed the all-clear, for example without a network, it knows the next
+  alert by the number of alerts that Kyiv Digital counts (`total_alerts`).
+  In the answers saved on 28 and 29 December 2026 it grew by one with each
+  alert, at its start, and not at the all-clear. What it does when a cause is
+  added during an alert has not been seen yet.
 - When the report does not come, is cut off or has another form, the screen
   keeps the colour given by Kyiv Digital. `miniAlertBallisticError` in
   `/api/status` says why.

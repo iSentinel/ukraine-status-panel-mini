@@ -2709,7 +2709,8 @@ USP_STEP void MiniClient::serviceKyivAlert() {
     if (parseAlert(doc.as<JsonVariantConst>(),active,threats)) {
       alerts_.accept(active,millis(),threats);
 #if USP_MINI_TARGETS
-      ballistic_.follow(active,doc[USP_KEY("current")][USP_KEY("created_at")].as<const char*>());
+      ballistic_.follow(active,doc[USP_KEY("current")][USP_KEY("created_at")].as<const char*>(),
+                        doc[USP_KEY("stats")][USP_KEY("total_alerts")]|int32_t(-1));
 #endif
     } else alertError_=PSTR("invalid alert");
   }

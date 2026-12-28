@@ -135,14 +135,16 @@ const std::string kLine = "- **21:22 — ballistic missiles** over m. Kyiv (м. 
 const std::string kEnd = "\n## 5. INCIDENT REPORTS\n";
 
 /** One check of Kyiv Digital with the given causes; "" for the all-clear. */
-void check(MiniClient& client, const std::string& causes) {
+void check(MiniClient& client, const std::string& causes, int number = 3137,
+           const std::string& since = "2026-12-28 21:23:47") {
   kyivAnswer.body = "{\"current\":{\"state\":" + std::string(causes.empty() ? "0" : "1") +
-      ",\"causes\":[" + causes + "],\"created_at\":\"2026-12-28 21:23:47\"}}";
+      ",\"causes\":[" + causes + "],\"created_at\":\"" + since +
+      "\"},\"stats\":{\"total_alerts\":" + std::to_string(number) + "}}";
   client.serviceKyivAlert();
 }
 /** Ask for the report as service() does: only when it is due. */
 bool ask(MiniClient& client, const Answer& next) {
-  client.ballistic_.tried_ = false;   // the pause is over (test_ballistic_report.cpp)
+  client.ballistic_.pauseSec_ = 0;   // the pause is over (test_ballistic_report.cpp)
   const uint32_t now = client.alertAt_ + 2000;
   if (!client.ballisticDue(now)) return false;
   reportAnswer = next;
@@ -167,6 +169,32 @@ void testAddedUntilTheEnd() {
   assert(!client.threats());
   check(client, "\"drone\"");         // the next alert starts afresh
   assert(client.threats() == Drone && ask(client, kNothing) && sentMark.empty());
+}
+
+// Kyiv Digital could not be reached for hours, and the all-clear was missed.
+void testAfterSilence() {
+  const Answer kLater{200, "(Europe/Kyiv, 2026-12-29T09:35:10+02:00)\n\n"
+                           "## 4. THREAT ACTIVITY\n\n- **09:31 — ballistic missiles** over "
+                           "m. Kyiv (м. Київ) — text\n" + kEnd};
+  for (const bool another : {false, true}) {
+    MiniClient client;
+    check(client, "\"missile\"");
+    assert(ask(client, kBallistic));
+    kyivAnswer.error = "HTTP transport";
+    client.serviceKyivAlert();
+    kyivAnswer.error = "";
+    assert(client.threats() == (Missile | Ballistic));
+    if (!another) {   // the same long alert, now with one more cause
+      check(client, "\"missile\",\"drone\"");
+      assert(client.threats() == (Missile | Drone | Ballistic) && !ask(client, kNothing));
+      continue;
+    }
+    check(client, "\"missile\"", 3138, "2026-12-29 09:30:00");
+    assert(client.threats() == Missile);
+    assert(ask(client, kBallistic) && sentMark.empty());   // the report of the day before
+    assert(client.threats() == Missile);
+    assert(ask(client, kLater) && client.threats() == (Missile | Ballistic));
+  }
 }
 
 void testWhenItIsAsked() {
@@ -222,6 +250,7 @@ void testUnchangedReport() {
 int main() {
   using namespace uspmini;
   testAddedUntilTheEnd();
+  testAfterSilence();
   testWhenItIsAsked();
   testFailuresChangeNothing();
   testUnchangedReport();
