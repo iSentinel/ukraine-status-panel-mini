@@ -73,6 +73,20 @@ static void logEvent(uint8_t type, uint8_t value) {
   if (USP_WIFI_LOG) wifilog::add(g_logStore, millis() / 1000, type, value);
 }
 
+// True when the panel is on the home network and has an address.
+//
+// The ESP32 core keeps the word of WiFi.status() as it was when a connection
+// ends with reason 2 (AUTH_EXPIRE), so that word can say "connected" with no
+// network, and netLoop() would not join again. Its isConnected() asks for
+// the state of the connection itself (core 3.3.13, STA.cpp).
+static bool stationReady() {
+#if defined(ARDUINO_ARCH_ESP32)
+  return WiFi.isConnected();
+#else
+  return WiFi.status() == WL_CONNECTED;
+#endif
+}
+
 // The radio channel now, for the journal only (0 when the journal is off).
 static uint8_t logChannel() { return USP_WIFI_LOG ? uint8_t(WiFi.channel()) : 0; }
 
@@ -300,13 +314,13 @@ static bool tryJoin(const WifiCred& n, uint8_t index, uint32_t budgetMs,
   beginJoin(n);
   uspmini::WifiRetryPolicy attempt;
   attempt.start(millis(), budgetMs);
-  while (WiFi.status() != WL_CONNECTED) {
+  while (!stationReady()) {
     const uint32_t now = millis();
     if (attempt.expired(now) && !attempt.extendDhcp(now, g_assoc)) break;
     delay(200);
     yield();
   }
-  if (WiFi.status() != WL_CONNECTED) {
+  if (!stationReady()) {
     recordFailure(n.ssid);
     WiFi.disconnect();
     delay(100);
@@ -438,7 +452,7 @@ void netLoop() {
     if (!g_retryAllowed || !g_cfg || !g_cfg->wifiCount) return;
     const bool busy = uspmini::hotspotInUse(millis(), WiFi.softAPgetStationNum(),
                                             webPortalUsedAt());
-    switch (g_setup.step(millis(), busy, WiFi.status() == WL_CONNECTED, g_assoc)) {
+    switch (g_setup.step(millis(), busy, stationReady(), g_assoc)) {
       case uspmini::SetupStep::Join:
         g_curNet = (int8_t)g_setup.network();
         logEvent(wifilog::kChannel, logChannel());              // the hotspot's channel now
@@ -467,7 +481,7 @@ void netLoop() {
   // the display loop and the web server; WiFi.begin is fire-and-forget and its
   // status is picked up on later passes.
   platformMdnsUpdate();
-  const bool connected = WiFi.status() == WL_CONNECTED;
+  const bool connected = stationReady();
 #if defined(ARDUINO_ARCH_ESP8266)
   recoverDeadLink(connected);
 #endif
@@ -505,7 +519,7 @@ uspmini::WifiDrops netDrops() {
 
 const char* netHostname() { return g_hostname; }
 NetMode netMode()      { return g_mode; }
-bool    netConnected() { return g_mode == NET_STA && WiFi.status() == WL_CONNECTED; }
+bool    netConnected() { return g_mode == NET_STA && stationReady(); }
 
 uint32_t netIPv4() {
   if(g_mode==NET_STA&&!netConnected())return 0;
