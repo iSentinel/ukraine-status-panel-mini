@@ -1,12 +1,12 @@
 // The reader of the alert list of siren.pp.ua (src/MiniSirenAlerts.h).
 //
 // tests/samples has the lists of siren.pp.ua and NEPTUN recorded 15 seconds
-// apart on 25 December 2026. For every region and every district both must
-// say the same. The other cases are small lists written here.
+// apart on 25 December 2026. The list of siren.pp.ua is about the whole
+// country: shortAnswer() takes one place out of it, as the service does. For
+// every region and every district both must say the same. The other cases are small lists written here.
 // Run from the repository folder:
 //   g++ -std=c++17 -I src tests/test_siren_alerts.cpp -o /tmp/t && /tmp/t
 #undef NDEBUG
-#define USP_MINI_ALERT_MAP 1
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -61,18 +61,42 @@ template <class Visit> void eachDistrict(Visit visit) {
   }
 }
 
+// The records of a list of the whole country: {...},{...}
+template <class Visit> void eachRecord(const std::string& list, Visit visit) {
+  int depth = 0;
+  size_t start = 0;
+  for (size_t at = 0; at < list.size(); ++at) {
+    if (list[at] == '{' && ++depth == 1) start = at;
+    if (list[at] == '}' && --depth == 0) visit(list.substr(start, at + 1 - start));
+  }
+}
+
+// What the service answers about one place: the records of the region, of its
+// districts, communities and city. For a district only its own and the region.
+std::string shortAnswer(const std::string& list, uint16_t region, uint16_t district) {
+  std::string answer;
+  eachRecord(list, [&](const std::string& record) {
+    const size_t at = record.find("\"regionId\":\"");
+    const uint32_t id = uint32_t(std::stoul(record.substr(at + 12)));
+    const bool state = record.find("\"regionType\":\"State\"") != std::string::npos;
+    const bool community = record.find("\"regionType\":\"Community\"") != std::string::npos;
+    const uint16_t own = state ? sirenCityDistrict(id) : community ? sirenCommunityDistrict(id) : uint16_t(id);
+    if ((own ? sirenRegion(own) : id) != region || (district && own && own != district)) return;
+    answer += (answer.empty() ? "" : ",") + record;
+  });
+  return "[" + answer + "]";
+}
+
 void testSameAsNeptun() {
   const std::string siren = load("tests/samples/siren_alerts.json");
   const std::string neptun = load("tests/samples/neptun_alerts.json");
-  AlertMap sirenMap, neptunMap;
   unsigned active = 0;
   const auto compare = [&](uint16_t region, const char* key) {
     RegionalChoice choice(region, key);
     choice.dayAgo = kDayAgo;
     RegionalFrame a, b;
-    choice.map = &sirenMap;
-    assert(read<SirenParser>(siren, choice, a));
-    choice.map = &neptunMap;
+    const uint16_t district = key[0] ? sirenDistrict(region, key) : 0;
+    assert(read<SirenParser>(shortAnswer(siren, region, district), choice, a));
     assert(read<RegionalParser>(neptun, choice, b));
     if (a.evidence != b.evidence)
       std::printf("region %u %s: %d, NEPTUN %d\n", region, key, int(a.evidence), int(b.evidence));
@@ -84,7 +108,6 @@ void testSameAsNeptun() {
     if (sirenDistrict(region, key.c_str())) compare(region, key.c_str());
   });
   assert(active > 20);
-  assert(sirenMap == neptunMap);
 }
 
 // Every district of the settings page has its own number, but for Crimea
@@ -120,8 +143,7 @@ RegionalEvidence level(const std::string& items, uint16_t region, const char* ke
   RegionalChoice choice(region, key);
   choice.dayAgo = kDayAgo;
   RegionalFrame frame;
-  // As in the real list, Crimea always has an alert.
-  assert(read<SirenParser>("[" + item("9999", "State") + "," + items + "]", choice, frame));
+  assert(read<SirenParser>("[" + items + "]", choice, frame));
   return frame.evidence;
 }
 
@@ -131,10 +153,10 @@ void testPlaces() {
   const auto kRed = RegionalEvidence::Active;
   assert(level(item("75", "District"), 14) == kYellow);
   assert(level(item("75", "District"), 14, "бучанський") == kYellow);
-  assert(level(item("75", "District"), 14, "броварський") == kNone);
+  assert(level("", 14) == kNone && level("", 14, "бучанський") == kNone);   // no alert
   assert(level(item("14", "State"), 14, "броварський") == kYellow);   // the whole region
   assert(level(item("564", "State"), 12, "запорізький") == kYellow);  // the city
-  assert(level(item("564", "State"), 12, "бердянський") == kNone);
+  assert(level(item("564", "State"), 12) == kYellow && level(item("1293", "State"), 22) == kYellow);
   assert(level(item("703", "Community"), 14, "бучанський") == kYellow);
   assert(level(item("703", "Community", "AIR", "2026-12-24T09:00:00Z"), 14) == kNone);  // old
   assert(level(item("75", "District", "AIR", "2026-12-01T09:00:00Z"), 14) == kYellow);
@@ -151,14 +173,14 @@ void testOldestCommunity() {
     RegionalChoice choice(14, "");
     choice.dayAgo = kDayAgo;
     RegionalFrame frame;
-    assert(read<SirenParser>("[" + item("9999", "State") + items + "]", choice, frame));
+    assert(read<SirenParser>("[" + items + "]", choice, frame));
     return std::string(frame.oldest);
   };
   assert(oldest("").empty());
-  assert(oldest("," + item("75", "District", "AIR", "2026-12-24T10:00:00Z")).empty());
-  assert(oldest("," + item("703", "Community", "AIR", "2026-12-24T09:00:00Z")).empty());   // old
-  assert(oldest("," + item("703", "Community", "AIR", "2026-12-25T01:00:00Z") + "," +
-                item("351", "Community", "AIR", "2026-12-24T10:00:00.5Z")) == "2026-12-24T10:00:00");
+  assert(oldest(item("75", "District", "AIR", "2026-12-24T10:00:00Z")).empty());
+  assert(oldest(item("703", "Community", "AIR", "2026-12-24T09:00:00Z")).empty());   // old
+  assert(oldest(item("703", "Community", "AIR", "2026-12-25T01:00:00Z") + "," +
+                item("704", "Community", "AIR", "2026-12-24T10:00:00.5Z")) == "2026-12-24T10:00:00");
 }
 
 // Silence or a damaged list is never an all-clear: the list is refused.
@@ -170,11 +192,14 @@ void testRefused() {
   };
   assert(!refused("[" + one + "]"));
   for (size_t cut = 0; cut <= one.size(); ++cut) assert(refused("[" + one.substr(0, cut)));
-  assert(refused("[]") && refused("{}") && refused("") && refused("[" + one + "]x"));
+  assert(!refused("[]") && refused("null") && refused("]") && refused("{}") && refused("") && refused("[" + one + "]x"));
   assert(refused("[" + one + "," + item("999", "District") + "]"));    // unknown district
   assert(refused("[" + one + "," + item("75", "Village") + "]"));      // unknown kind of place
   assert(refused("[{\"regionId\":\"75\"}]"));                          // no list of alerts
-  assert(refused("[" + item("703", "Community", "ARTILLERY") + "]"));   // no air alert at all
+  assert(refused("[" + item("19", "State") + "]"));                    // another region
+  assert(refused("[" + one + "," + item("9999", "State") + "]"));
+  assert(refused("[" + one + "]", "броварський"));                     // another district
+  assert(refused("[" + item("564", "State") + "]"));                   // a city of another region
   assert(refused("[" + item("75x", "District") + "]"));
   assert(refused("[" + one + "]", "невідомий"));
 }
@@ -189,7 +214,7 @@ RegionalDisplay shownAfter(const std::string& record) {
   uint32_t now = 0;
   for (const auto& list : lists) {
     RegionalFrame frame;
-    if (read<SirenParser>("[" + item("9999", "State") + "," + list + "]", choice, frame)) {
+    if (read<SirenParser>("[" + list + "]", choice, frame)) {
       frame.version = now + 1;
       assert(state.observe(14, frame, now));
       if (now) while (now < 70000) state.repeat(now += 10000);
@@ -217,7 +242,7 @@ void testDamagedCommunity() {
     RegionalChoice choice(14, "");
     choice.dayAgo = kDayAgo;
     RegionalFrame frame;
-    return read<SirenParser>("[" + item("9999", "State") + "," + record + "]", choice, frame);
+    return read<SirenParser>("[" + record + "]", choice, frame);
   };
   for (const char* since : {"2026-12-25T09:00:00Z", "2026-12-25T09:00:00.123456Z", "2024-02-29T00:00:00Z"})
     assert(good(one("703", since)));
@@ -231,44 +256,8 @@ void testDamagedCommunity() {
   assert(!good(item("65550", "State")));              // not region 14 (65550 = 65536 + 14)
 }
 
-// The answer about one place: it may be empty, but must not name another place.
-void testOnePlace() {
-  const auto one = [](const std::string& items, const char* key, RegionalFrame& frame) {
-    RegionalChoice choice(14, key);
-    choice.dayAgo = kDayAgo;
-    choice.onePlace = true;
-    return read<SirenParser>("[" + items + "]", choice, frame);
-  };
-  const std::string own = item("75", "District");
-  RegionalFrame frame;
-  assert(one("", "", frame) && frame.evidence == RegionalEvidence::Unknown && !frame.entries);
-  assert(one("", "бучанський", frame) && frame.evidence == RegionalEvidence::Unknown);
-  assert(one(own, "", frame) && frame.evidence == RegionalEvidence::Warning);
-  // For a district: also the alert of its region and those of its communities.
-  assert(one(item("14", "State", "AIR", "2026-12-25T09:00:00Z", "Red"), "бучанський", frame));
-  assert(frame.evidence == RegionalEvidence::Active);
-  assert(one(item("703", "Community"), "бучанський", frame));
-  assert(frame.evidence == RegionalEvidence::Warning);
-  // An old community alone is a good answer without an alert.
-  assert(one(item("703", "Community", "AIR", "2026-12-24T09:00:00Z"), "", frame));
-  assert(frame.evidence == RegionalEvidence::Unknown);
-  assert(!one(item("19", "State"), "", frame) && !one(own + "," + item("9999", "State"), "", frame));
-  assert(!one(own, "броварський", frame));   // the alert of another district
-  assert(!one(own + ",", "", frame) && !one("null", "", frame) && !one("]", "", frame));
-  for (size_t cut = 1; cut < own.size(); ++cut) assert(!one(own.substr(0, cut), "", frame));
-}
-
-// Which places siren.pp.ua is asked about first, and with which address.
-void testUse() {
-  for (const uint16_t region : kRegions) {
-    const bool city = region == 12 || region == 17 || region == 22;
-    if (region != 31)
-      assert(sirenUse(region, "") == (city ? SirenUse::StandIn : SirenUse::First));
-  }
-  assert(sirenUse(12, "запорізький") == SirenUse::StandIn);
-  assert(sirenUse(12, "бердянський") == SirenUse::First);
-  assert(sirenUse(14, "бучанський") == SirenUse::First);
-  assert(sirenUse(16, "алчевський") == SirenUse::None);
+// The address of the short answer: a region or a district.
+void testUrl() {
   char url[64];
   sirenPlaceUrl(url, 9999, "");
   assert(!strcmp(url, "https://siren.pp.ua/uasiren/v1/regions/9999/alerts?scope=all"));
@@ -302,8 +291,7 @@ int main() {
   testPlaces();
   testOldestCommunity();
   testRefused();
-  testOnePlace();
-  testUse();
+  testUrl();
   testDamagedCommunity();
   testRepeat();
   std::puts("PASS: siren.pp.ua: same alerts as NEPTUN, damaged lists refused");

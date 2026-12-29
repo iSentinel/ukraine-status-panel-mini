@@ -15,6 +15,7 @@
 // The shapes are in MiniAlertMapShapes.h, the drawing in MiniAlertMapDraw.cpp.
 #include <stdint.h>
 #include <string.h>
+#include "MiniAlertSource.h"   // AlertServer
 
 // 1 builds the screen in. Only the Ultra builds set it (platformio.ini):
 // the other boards get the map after it has proved itself there.
@@ -86,13 +87,11 @@ constexpr uint32_t mapDelay(int status) {
   return status==403||status==429?600000UL:60000UL;
 }
 /**
- * True when the map needs a request of its own. A panel that checks a
- * region other than Kyiv may already read the list of the whole country every
- * ten seconds, and the map takes the levels from that answer.
- *
- * @param onePlace the checks bring only the alerts of the chosen place
+ * True when the map needs a request of its own. While the alert checks go to
+ * NEPTUN they already read the list of the whole country, and the map takes
+ * the levels from that answer.
  */
-constexpr bool mapAsksItself(bool regionalMode,bool alertsOn,bool onePlace) {
-  return !(regionalMode&&alertsOn)||onePlace;
+constexpr bool mapAsksItself(AlertServer server,bool alertsOn) {
+  return !alertsOn||server!=AlertServer::Neptun;
 }
 }  // namespace uspmini

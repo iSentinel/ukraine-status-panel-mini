@@ -94,9 +94,6 @@ struct RegionalChoice {
   // The time a day ago, "2026-12-26T20:54:00", for the list of siren.pp.ua
   // (MiniSirenAlerts.h); nullptr: not needed.
   const char* dayAgo=nullptr;
-  // The answer of siren.pp.ua is about the chosen place only, not the whole
-  // country: then an empty list is a good answer.
-  bool onePlace=false;
 #if USP_MINI_ALERT_MAP
   AlertMap* map=nullptr;   // gets the levels of all regions; nullptr: not needed
 #endif

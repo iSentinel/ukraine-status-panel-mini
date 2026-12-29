@@ -1,10 +1,10 @@
 #pragma once
 // Which server the panel asks for the alerts of a chosen region.
 //
-// One server is the first one: siren.pp.ua for most places, NEPTUN for the
-// others (SirenUse). When it does not answer, or its answer cannot be used,
-// the next check goes to the other server, and the first one gets another try
-// two minutes later, or sooner when the other one fails as well.
+// siren.pp.ua is asked first, or NEPTUN when siren.pp.ua does not know the
+// place. When siren.pp.ua does not answer, or its answer cannot be used, the
+// next check goes to NEPTUN, and siren.pp.ua gets another try two minutes
+// later, or sooner when NEPTUN fails as well.
 // A failed check is never taken as an all-clear: only the rules of
 // MiniRegionalState.h end an alert, whichever server the lists came from.
 //
@@ -17,10 +17,6 @@ enum class AlertServer : uint8_t { Kyiv, Siren, Neptun };
 /** One bit for each server, for a set of servers. */
 constexpr uint8_t serverBit(AlertServer server) { return uint8_t(1u<<uint8_t(server)); }
 
-/** What siren.pp.ua is for the chosen place (sirenUse()): it does not know
- *  the place, it stands in for NEPTUN, or it is the first server. */
-enum class SirenUse : uint8_t { None, StandIn, First };
-
 /** How an alert check ended. */
 struct AlertCheckEnd {
   bool ok=false;         // the answer was read and understood
@@ -31,27 +27,25 @@ struct AlertCheckEnd {
 
 class AlertSource {
  public:
-  static constexpr uint32_t kReturnMs=120000;       // on the second server before the first is tried
+  static constexpr uint32_t kReturnMs=120000;       // on NEPTUN before siren.pp.ua is tried
   static constexpr uint32_t kRestMs=120000;         // no check after an answer 403 or 429
   static constexpr uint32_t kSoonMs=5000;           // the pause before the other server
   static constexpr uint8_t kMemorySkips=2;          // checks without memory before the change
 
-  /** Start again with a new place.
+  /** Start again with a new place. `sirenKnowsPlace`: see sirenDistrict().
    *  A server that asked for a pause keeps it: it counts our requests, not
    *  our places. */
-  void reset(SirenUse use) {
-    use_=use;
+  void reset(bool sirenKnowsPlace) {
+    sirenKnows_=sirenKnowsPlace;
     server_=first();
     failing_=false;
     skips_=0;
   }
   /** The server in use now. */
   AlertServer server() const { return server_; }
-  /** True when siren.pp.ua is the first server for the place. */
-  bool sirenFirst() const { return use_==SirenUse::First; }
   /** All servers that know the place (serverBit()). */
   uint8_t servers() const {
-    return uint8_t(serverBit(AlertServer::Neptun)|(sirenKnows()?serverBit(AlertServer::Siren):0));
+    return uint8_t(serverBit(AlertServer::Neptun)|(sirenKnows_?serverBit(AlertServer::Siren):0));
   }
 
   /** True when some server may be asked now. Call it on every pass of the
@@ -93,7 +87,7 @@ class AlertSource {
       return first?kSoonMs:usual;
     }
     // The other one cannot help now. When both rest, wait for the first of them.
-    if(!usable(server_)&&sirenKnows()&&restOf(other()).left(now)<restOf(server_).left(now)) {
+    if(!usable(server_)&&sirenKnows_&&restOf(other()).left(now)<restOf(server_).left(now)) {
       server_=other();
       since_=now;
     }
@@ -110,17 +104,16 @@ class AlertSource {
     void tick(uint32_t now) { if(on&&uint32_t(now-at)>=kRestMs)on=false; }
     uint32_t left(uint32_t now) const { return on?kRestMs-uint32_t(now-at):0; }
   };
-  bool sirenKnows() const { return use_!=SirenUse::None; }
-  AlertServer first() const { return sirenFirst()?AlertServer::Siren:AlertServer::Neptun; }
+  AlertServer first() const { return sirenKnows_?AlertServer::Siren:AlertServer::Neptun; }
   AlertServer other() const {
     return server_==AlertServer::Siren?AlertServer::Neptun:AlertServer::Siren;
   }
   Rest& restOf(AlertServer server) { return server==AlertServer::Siren?siren_:neptun_; }
   bool usable(AlertServer server) {
-    return !restOf(server).on&&(server!=AlertServer::Siren||sirenKnows());
+    return !restOf(server).on&&(server!=AlertServer::Siren||sirenKnows_);
   }
-  AlertServer server_=AlertServer::Neptun;
-  SirenUse use_=SirenUse::StandIn;
+  AlertServer server_=AlertServer::Siren;
+  bool sirenKnows_=true;
   bool failing_=false;    // the last check failed
   uint8_t skips_=0;       // checks in a row without memory
   uint32_t since_=0;      // when the server was changed last

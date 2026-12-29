@@ -85,9 +85,8 @@
 - **Two sources for the alerts of a region or district.** The first one is now
   [siren.pp.ua](https://github.com/PaulAnnekov/uasiren), whose author made a
   short request for these panels. When it does not answer, the panel asks
-  NEPTUN about 5 seconds later and tries siren.pp.ua again after 2 minutes. In
-  Zaporizhzhia, Mykolaiv and Kharkiv regions and the districts of these cities
-  NEPTUN stays first. When neither answers, the alert is shown as old, never as
+  NEPTUN about 5 seconds later and tries siren.pp.ua again after 2 minutes.
+  When neither answers, the alert is shown as old, never as
   ended. The settings do not change. The city of Kyiv still uses Kyiv Digital
   only; the districts of Crimea and four districts of Luhansk region have only
   NEPTUN

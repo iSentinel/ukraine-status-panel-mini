@@ -240,46 +240,45 @@ void testRefusedJoin() {
 
 // A region with its two servers, checked for an hour as the panel does it.
 // Each check takes 10 s without an answer and 100 ms with one. After every
-// other failure of the first server `unsent` checks of the second one are not
-// sent for lack of memory.
-void checkRegion(Panel& panel, uspmini::SirenUse use, uint32_t now, bool firstWorks,
-                 bool secondWorks, unsigned unsent = 0) {
+// other failure of siren.pp.ua `unsent` checks of NEPTUN are not sent for
+// lack of memory.
+void checkRegion(Panel& panel, uint32_t now, bool sirenWorks, bool neptunWorks,
+                 unsigned unsent = 0) {
   using uspmini::AlertServer;
   uspmini::AlertSource source;
-  source.reset(use);
-  const AlertServer firstServer = source.server();
+  source.reset(true);
   unsigned failures = 0, left = 0;
   for (const uint32_t start = now; now - start < 3600000;) {
     if (!source.ready(now)) { now += 1000; continue; }
     const AlertServer server = source.choose(now);
-    const bool first = server == firstServer;
-    if (!first && left) {
+    const bool siren = server == AlertServer::Siren;
+    if (!siren && left) {
       --left;
       panel.check(LinkAnswer::None, now, source.servers(), serverBit(server));
       now += source.finish({false, 0, true}, now, 3000);
       continue;
     }
-    const bool ok = first ? firstWorks : secondWorks;
+    const bool ok = siren ? sirenWorks : neptunWorks;
     now += ok ? 100 : 10000;
     panel.check(ok ? kGood : kFailed, now, source.servers(), serverBit(server));
     now += source.finish({ok, ok ? 200 : -1}, now, 10000);
-    if (first && !ok && ++failures % 2) left = unsent;
+    if (siren && !ok && ++failures % 2) left = unsent;
   }
 }
 
 // One server of a region is down: its checks go unanswered every 2 minutes,
 // the other server answers, and the panel stays on the network. When both
 // are silent, it joins again, once.
-void testOneServerOfTwo(uspmini::SirenUse use, uint32_t start) {
+void testOneServerOfTwo(uint32_t start) {
   Panel panel;
   panel.recovery.online(start - 600000);
-  checkRegion(panel, use, start, false, true);
+  checkRegion(panel, start, false, true);
   assert(panel.link.last().checks > 10 && panel.link.joins() == 0);
-  checkRegion(panel, use, start + 3600000, true, false);
-  // Also when no check of the other server was sent between two of the first one.
-  checkRegion(panel, use, start + 7200000, false, true, 2);
+  checkRegion(panel, start + 3600000, true, false);
+  // Also when no check of the other server was sent between two of siren.pp.ua.
+  checkRegion(panel, start + 7200000, false, true, 2);
   assert(panel.link.last().checks > 10 && panel.link.joins() == 0);
-  checkRegion(panel, use, start + 10800000, false, false);
+  checkRegion(panel, start + 10800000, false, false);
   assert(panel.link.joins() == 1);
 }
 
@@ -306,8 +305,7 @@ int main() {
     testJoinWhenItComesBack(start);
     testPauseOutlivesTheBadTime(start);
     testPauseAfterOtherJoins(start);
-    testOneServerOfTwo(uspmini::SirenUse::StandIn, start);
-    testOneServerOfTwo(uspmini::SirenUse::First, start);
+    testOneServerOfTwo(start);
   }
   testRefusedJoin();
   testWrap();

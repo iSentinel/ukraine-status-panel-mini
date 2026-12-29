@@ -100,11 +100,6 @@ class MiniClient {
   AlertServer alertServer() const {
     return regionalMode()?source_.server():AlertServer::Kyiv;
   }
-  /** True while the checks bring only the alerts of the chosen place, not
-   *  the list of the whole country. */
-  bool alertOnePlace() const {
-    return alertServer()==AlertServer::Siren&&source_.sirenFirst();
-  }
   RegionalDisplay regionalDisplay() const;
   Alert alert() const;
   /** ThreatBits of the alert shown now: Kyiv causes, or (regional mode,

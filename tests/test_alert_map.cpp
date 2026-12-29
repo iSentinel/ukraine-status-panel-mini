@@ -280,11 +280,11 @@ static void testStore() {
 }
 
 static void testRequestRules() {
-  check("outside Kyiv the alert check itself fills the map", !mapAsksItself(true, true, false));
-  check("the map asks itself while the check is about one place", mapAsksItself(true, true, true));
-  check("in Kyiv, or with alerts off, the map asks itself",
-        mapAsksItself(false, true, false) && mapAsksItself(false, false, false) &&
-            mapAsksItself(true, false, false));
+  check("a check that goes to NEPTUN fills the map", !mapAsksItself(AlertServer::Neptun, true));
+  check("the map asks itself while the checks are about one place",
+        mapAsksItself(AlertServer::Siren, true) && mapAsksItself(AlertServer::Kyiv, true));
+  check("with alerts off the map asks itself",
+        mapAsksItself(AlertServer::Neptun, false) && mapAsksItself(AlertServer::Siren, false));
   check("a minute between requests, ten when the server asks to slow down",
         mapDelay(200) == 60000 && mapDelay(-1) == 60000 && mapDelay(500) == 60000 &&
             mapDelay(403) == 600000 && mapDelay(429) == 600000);
