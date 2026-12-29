@@ -683,6 +683,16 @@ const Case kCases[] = {
        show(s, kTimePageMask);
        s.clock.miniEvents = "2026-12-16 14:56 n 30 Стоматолог, кабінет 12";
      }},
+    // A short text does not stand beside the date, two words stay together.
+    {"events-reminder-short-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 После работы";
+     }},
+    // The longest text of an event, 24 letters: it has three lines.
+    {"events-reminder-long-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 ЩОМІСЯЧНИЙ ШИНОМОНТАЖ ШШ";
+     }},
     // The first practice of the race calendar brings none, a sprint does.
     {"events-race-reminder-en", [](Settings& s) {
        showSports(s, SportsView::Calendar, "en");
@@ -1921,7 +1931,7 @@ bool checkNotices() {
  *  message on the screen and then goes before the waiting ones. */
 bool checkReminderAmongNotices() {
   NoticeWalk walk;   // it is 14:25, the reminder is due at 14:26
-  const char* const reminder = "Ср 16.12 14:56 Dentist";
+  const char* const reminder = "Ср 16.12 14:56\nDentist";
   walk.plan("2026-12-16 14:56 n 30 Dentist", reminder);
   walk.expect("nothing before its time", 55, nullptr);
   walk.send("Washing is done");
@@ -1939,7 +1949,7 @@ bool checkReminderAmongNotices() {
  *  the one of tomorrow comes at 9:00 while today's event is not over. */
 bool checkReminderOfNextDay() {
   NoticeWalk walk;   // 16.12, 14:25: the reminder of the 17th was at 9:00
-  const char* const reminder = "Пт 18.12 Vitamins";
+  const char* const reminder = "Пт 18.12\nVitamins";
   walk.plan("2026-12-17 --:-- d 1440 Vitamins", reminder);
   walk.expect("nothing before its time", 10, nullptr);
   wait(18 * 3600 + 34 * 60 + 40);   // 17.12, 8:59:50

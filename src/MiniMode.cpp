@@ -4844,7 +4844,7 @@ __attribute__((noinline)) void MiniMode::remindEvents(const View& v) {
   localtime_r(&best.start,&local);
   char when[40];
   weekDayAndDate(v.lang,local,!best.wholeDay,when);
-  USP_SNPRINTF(text,sizeof(text),"%s %s",when,best.text);
+  USP_SNPRINTF(text,sizeof(text),"%s\n%s",when,best.text);   // the date on its own line
   if(showNotice(text,uspmini::kReminderShownSec))search.shown();
 }
 #endif

@@ -38,8 +38,8 @@ midnight.
 
 ## Reminders
 
-A reminder is a message on the whole screen for 30 seconds, with the date,
-the time and the text. It comes also when the screen with the events is
+A reminder is a message on the whole screen for 30 seconds: the date and
+the time in the first line, the text below. It comes also when the screen with the events is
 switched off.
 
 - Alerts come first. A reminder never covers an alert; one that is due

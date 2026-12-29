@@ -16,7 +16,7 @@ constexpr int kNoticeLines = 4;         // lines the card has room for
  * alone on its line, so the message goes on after it; the screen then
  * shows only the part of that word that fits (noticeFits() is false for
  * such a text). The line is empty only when the first word does not fit
- * in `out`.
+ * in `out`. A line break in the text ends the line.
  *
  * @param text  the rest of the message (UTF-8, words split by spaces).
  * @param out   the line.
@@ -29,7 +29,7 @@ const char* noticeLine(const char* text, char (&out)[N], Width width) {
   const char* rest = text;
   while (*text) {
     const char* word = text;
-    while (*text && *text != ' ') ++text;
+    while (*text && *text != ' ' && *text != '\n') ++text;
     const size_t length = size_t(text - word);
     if (used + length + 1 >= N) break;
     memcpy(out + used, word, length);
@@ -39,6 +39,7 @@ const char* noticeLine(const char* text, char (&out)[N], Width width) {
     fit = used;
     while (*text == ' ') ++text;
     rest = text;
+    if (*text == '\n') { ++rest; break; }
     out[used++] = ' ';
   }
   out[fit] = 0;
