@@ -10,9 +10,6 @@
 #include <stdint.h>
 #include <string.h>
 #include "MiniFlashText.h"
-#ifndef PSTR
-#define PSTR(s) (s)   // on a computer (the host tests)
-#endif
 
 namespace uspmini {
 

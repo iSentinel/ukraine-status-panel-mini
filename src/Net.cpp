@@ -232,7 +232,7 @@ static void startAP(const Settings& s) {
     WiFi.softAPdisconnect(true);
     WiFi.mode(WIFI_STA);
     g_apSsid="";
-    g_failText="Invalid AP password; repair required";
+    g_failText=F("Invalid AP password; repair required");
     ++g_failSeq;
     return;
   }
@@ -245,7 +245,7 @@ static void startAP(const Settings& s) {
   if(!started){
     WiFi.softAPdisconnect(true);
     g_apSsid="";
-    g_failText=valid?"AP start failed":"Invalid AP password; repair required";
+    g_failText=valid?F("AP start failed"):F("Invalid AP password; repair required");
     ++g_failSeq;
     return;
   }
@@ -340,7 +340,7 @@ static void netDisable() {
   WiFi.mode(WIFI_OFF);
   g_mode = NET_AP;
   g_apSsid = "";
-  g_failText = "Config integrity unavailable";
+  g_failText = F("Config integrity unavailable");
   ++g_failSeq;
   g_retryAllowed = false;
 }

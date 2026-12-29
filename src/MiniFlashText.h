@@ -36,6 +36,9 @@
 #define USP_SNPRINTF(out, size, format, ...) snprintf(out, size, format, __VA_ARGS__)
 #define USP_TEXT_IS(text, word) (strcmp(text, word) == 0)
 #define USP_FLASH
+#ifndef PSTR
+#define PSTR(s) (s)   // on a computer (the host tests)
+#endif
 #endif
 
 #if defined(ARDUINO) && defined(ARDUINO_ARCH_ESP8266)
