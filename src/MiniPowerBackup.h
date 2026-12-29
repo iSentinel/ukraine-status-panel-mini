@@ -21,9 +21,6 @@
 #include "MiniPowerIds.h"
 #include "MiniPowerKeep.h"
 #include "MiniPowerSnapshot.h"
-#ifndef PSTR
-#define PSTR(s) (s)   // on a computer (the host tests)
-#endif
 
 namespace uspmini {
 
