@@ -1,11 +1,12 @@
 // Host test of the time limits of a download on the ESP32 boards (#341).
-// tests/test_esp32_client.py cuts the lookup and the TLS client out of
+// tests/test_esp32_client.py cuts the lookup and both clients out of
 // src/MiniClient.cpp into client_code.inc; fake_core.h stands in for the
 // network library.
 #include <cassert>
 #include <cstdio>
 
 #include "MiniNameLookup.h"
+#include "MiniPollPolicy.h"
 #include "MiniPowerBudget.h"
 #include "fake_core.h"
 
@@ -149,6 +150,61 @@ void testWriteEndsInTime() {
   assert(stuck.client.write(text, sizeof(text)) == 0 && stuck.took() == kAnswerMs);
 }
 
+// The SvitloBot request (#489): plain HTTP, 2 s to connect and 2 s for the
+// answer. It may start only when kSvitlobotWorstMs are left before the next
+// alert check, so it must never take longer, or the check comes late.
+struct PlainRequest {
+  DeadlineState state;
+  PlainDeadlineClient client{state};
+  uint32_t started = millis();
+
+  PlainRequest() {
+    state.budget = kSvitlobotTimeoutMs;
+    state.httpBudget = kSvitlobotTimeoutMs;
+  }
+  bool open() { return client.connect("server", 80, 5000) != 0; }
+  uint32_t took() const { return millis() - started; }
+};
+
+// A slow answer of the name server does not add to the time to connect.
+void testPlainOneLimitToConnect() {
+  const Network cases[] = {slow(kNever, 0, 0), slow(12000, 0, 0), slow(400, 60000, 0),
+                           slow(1999, 60000, 0), slow(1200, 1200, 0), slow(0, kNever, 0)};
+  for (const Network& next : cases) {
+    net = next;
+    const uint32_t lastCheck = millis() - 4000;   // the next one: in 6 s
+    assert(fitsBeforeCheck(millis(), lastCheck, 10000, kSvitlobotWorstMs));
+    PlainRequest late;
+    assert(!late.open());
+    assert(late.took() >= kSvitlobotTimeoutMs && late.took() <= kSvitlobotTimeoutMs + 5u);
+    assert(millis() - lastCheck < 10000);
+  }
+  net = slow(400, 300, 0);
+  PlainRequest good;
+  assert(good.open() && good.took() >= 700 && good.took() <= 705 && net.handshakes == 0);
+
+  net = slow(50, 0, 0);
+  net.nameExists = false;
+  PlainRequest missing;
+  assert(!missing.open() && missing.took() < 60);
+}
+
+// Many bytes, each of them in time, do not keep the request open.
+void testPlainAnswerEndsInTime() {
+  net = slow(1000, 900, 0);
+  net.answer = "HTTP/1.1 200 OK\n";
+  net.byteMs = 390;
+  PlainRequest slowLine;
+  assert(slowLine.open());
+  slowLine.client.setTimeout(kSvitlobotTimeoutMs);   // as HTTPClient does
+  assert(slowLine.client.readStringUntil('\n').size() < net.answer.size() - 1);
+  assert(!slowLine.client.connected() && slowLine.took() < kSvitlobotWorstMs - 1900);
+
+  net.byteMs = 10;
+  PlainRequest good;
+  assert(good.open() && good.client.readStringUntil('\n') == "HTTP/1.1 200 OK");
+}
+
 void runAll() {
   testOneLimitToConnect();
   testLookupAnswers();
@@ -157,6 +213,8 @@ void runAll() {
   testConnectedAtTheLimit();
   testHeaderLineEndsInTime();
   testWriteEndsInTime();
+  testPlainOneLimitToConnect();
+  testPlainAnswerEndsInTime();
 }
 }  // namespace
 }  // namespace uspmini

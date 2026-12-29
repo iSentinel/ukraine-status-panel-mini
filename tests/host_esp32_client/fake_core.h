@@ -1,5 +1,5 @@
 // Stand-in for the parts of the ESP32 network library (arduino-esp32
-// 3.3.13) that the panel's TLS client uses, for the test of its time limits
+// 3.3.13) that the panel's clients use, with TLS and without, for the test of its time limits
 // (client_cases.cpp). Time is a counter that only the stand-ins move. The
 // waits follow the core's own code: which limit it uses for each step, and
 // that a line of the headers waits for every byte separately.
@@ -125,62 +125,67 @@ class Stream {
   unsigned long _timeout = 1000;
 };
 
+// The client without TLS.
 class NetworkClient : public Stream {
- public:
-  virtual void setConnectionTimeout(uint32_t ms) { _timeout = int(ms); }
-  virtual int connect(const char*, uint16_t, int32_t) = 0;
-
- protected:
-  int _timeout = 0;   // hides the one of Stream, as in the core
-};
-
-class NetworkClientSecure : public NetworkClient {
  public:
   uint32_t address = 0;   // of the last connection
   bool open = false;
 
-  int connect(const char*, uint16_t, int32_t) override { return 0; }
-  int connect(IPAddress ip, uint16_t, const char*, const char*, const char*, const char*) {
+  virtual void setConnectionTimeout(uint32_t ms) { _timeout = int(ms); }
+  virtual int connect(const char*, uint16_t, int32_t) { return 0; }
+  virtual int connect(IPAddress ip, uint16_t, int32_t limit) {
     address = ip.value;
-    const uint32_t limit = _timeout <= 0 ? 30000 : _timeout;
-    sslclient->socket_timeout = limit;
     // A connection made in the very last moment is still good for the core.
-    open = passes(net.tcpMs, limit) || net.tcpMs == limit;
-    if (!_stillinPlainStart) sslclient->last_error = ssl_starttls_handshake(sslclient.get());
+    open = passes(net.tcpMs, uint32_t(limit)) || net.tcpMs == uint32_t(limit);
     got_ = 0;
     answerAt_ = millis();
     return open;
   }
-  void setPlainStart() { _stillinPlainStart = true; }
-  int lastError(char*, size_t) { return sslclient->last_error; }
   virtual void stop() { open = false; }
   virtual int available() { return open && ready() ? 1 : 0; }
   virtual uint8_t connected() { return open; }
   int read() override { return available() ? uint8_t(net.answer[got_++]) : -1; }
   virtual int read(uint8_t* to, size_t) {
-    const int c = NetworkClientSecure::read();
+    const int c = NetworkClient::read();
     if (c < 0) return -1;
     *to = uint8_t(c);
     return 1;
   }
   virtual int peek() { return available() ? uint8_t(net.answer[got_]) : -1; }
-  virtual size_t write(uint8_t) { return 0; }
-  virtual size_t write(const uint8_t*, size_t size) {
-    return passes(net.writeMs, sslclient->socket_timeout) ? size : 0;
-  }
 
  protected:
   bool ready() const {
     return got_ < net.answer.size() && got_ < net.stopsAfter &&
            millis() - answerAt_ >= uint32_t(got_ + 1) * net.byteMs;
   }
+  int _timeout = 0;   // hides the one of Stream, as in the core
+
+ private:
+  size_t got_ = 0;
+  uint32_t answerAt_ = 0;
+};
+
+class NetworkClientSecure : public NetworkClient {
+ public:
+  using NetworkClient::connect;
+  int connect(IPAddress ip, uint16_t port, const char*, const char*, const char*, const char*) {
+    const uint32_t limit = _timeout <= 0 ? 30000 : _timeout;
+    sslclient->socket_timeout = limit;
+    NetworkClient::connect(ip, port, int32_t(limit));
+    if (!_stillinPlainStart) sslclient->last_error = ssl_starttls_handshake(sslclient.get());
+    return open;
+  }
+  void setPlainStart() { _stillinPlainStart = true; }
+  int lastError(char*, size_t) { return sslclient->last_error; }
+  virtual size_t write(uint8_t) { return 0; }
+  virtual size_t write(const uint8_t*, size_t size) {
+    return passes(net.writeMs, sslclient->socket_timeout) ? size : 0;
+  }
+
+ protected:
   std::shared_ptr<sslclient_context> sslclient = std::make_shared<sslclient_context>();
   bool _stillinPlainStart = false;
   const char* _CA_cert = nullptr;
   const char* _cert = nullptr;
   const char* _private_key = nullptr;
-
- private:
-  size_t got_ = 0;
-  uint32_t answerAt_ = 0;
 };
