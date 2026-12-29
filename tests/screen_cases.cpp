@@ -1190,6 +1190,14 @@ const Case kCases[] = {
        show(s, kTimePageMask, "en");
        kharkivAlert(s, RegionalDisplay::ReportedWarning, 0);
      }},
+    // The longest name: it moves to the right, away from the dot.
+    {"region-long-district", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertRegion = 18;
+       strlcpy(s.clock.miniDistrictKey, "білгород-дністровський", sizeof(s.clock.miniDistrictKey));
+       strlcpy(s.clock.miniDistrictName, "Білгород-Дністровський",
+               sizeof(s.clock.miniDistrictName));
+     }},
     {"alert-region-footer-power", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
        s.clock.miniAlertPriority = false;
@@ -1534,6 +1542,44 @@ bool checkSignsComeBack() {
   if (map() == before || !miniClient.alertMapFresh()) return false;
   world.kindsAt = millis();
   return map() == before;
+}
+
+/** The bottom line without an alert: the coloured dot, "NEPTUN" and the
+ *  place. Every region, and the districts with the longest names, must stay
+ *  clear of the dot and of the right edge of the card. */
+bool checkPlaceBesideDot() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  MiniMode mode;
+  // True when columns `from`..`to` have one colour beside the letters.
+  auto empty = [](const std::vector<uint16_t>& all, int from, int to) {
+    const uint16_t card = all[222 * Arduino_GFX::kWidth + from];
+    for (int y = 222; y <= 230; ++y)
+      for (int x = from; x <= to; ++x)
+        if (all[y * Arduino_GFX::kWidth + x] != card) return false;
+    return true;
+  };
+  auto clear = [&](uint16_t region, const char* district) {
+    s.clock.miniAlertRegion = region;
+    strlcpy(s.clock.miniDistrictKey, district, sizeof(s.clock.miniDistrictKey));
+    strlcpy(s.clock.miniDistrictName, district, sizeof(s.clock.miniDistrictName));
+    mode.invalidate(s);
+    mode.service(s);
+    const std::vector<uint16_t> all = picture();
+    if (empty(all, 24, 26) && empty(all, 227, 228)) return true;
+    std::fprintf(stderr, "FAIL the place touches the dot or the edge: %u %s\n",
+                 unsigned(region), district);
+    return false;
+  };
+  bool good = clear(31, "") && clear(9999, "");
+  for (uint16_t region = 3; region <= 28; ++region) good = clear(region, "") && good;
+  good = clear(18, "Білгород-Дністровський") && good;
+  good = clear(3, "Кам'янець-Подільський") && good;
+  return clear(13, "Івано-Франківський") && good;
 }
 
 /** A settings save reconfigures feeds. Idle turns still poll the network. */
@@ -2239,6 +2285,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL threat signs that got old and came again\n");
     return 1;
   }
+  if (!checkPlaceBesideDot()) return 1;   // it has named the place
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
     return 1;

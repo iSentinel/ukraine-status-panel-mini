@@ -305,14 +305,16 @@ void threatIcon(int x,int y,uint8_t bits,uint16_t fg,uint16_t bg) {
   }
 }
 // "NEPTUN" and the place watched: the district when one is chosen
-// (its name and "р-н"), otherwise the region.
-void regionalRegionLine(int y,uint16_t color) {
+// (its name and "р-н"), otherwise the region. Centred, but a long name does
+// not start before `left`: the quiet footer has its dot there.
+void regionalRegionLine(int y,uint16_t color,int left=0) {
   char region[72]="NEPTUN ";
   if(miniClient.alertDistrict()[0])
     USP_SNPRINTF(region,sizeof(region),"NEPTUN %s р-н",miniClient.alertDistrictName());
   else if(!uspmini::regionName(miniClient.alertRegion(),region+7,sizeof(region)-7))
     USP_SNPRINTF(region,sizeof(region),"NEPTUN / %u",unsigned(miniClient.alertRegion()));
-  miniUaCentered(region,y,1,color);
+  const int x=(240-uspmini::centeredWidth(region,1))/2;
+  miniUaText(region,x<left?left:x,y,1,color);
 }
 void regionalWarningLine(Language lang,int y,uint16_t color,int scale=2) {
   using uspmini::RegionalDisplay;
@@ -557,7 +559,7 @@ void footer(Language lang,Alert state,uint8_t threats,bool duration,int agoMinut
         state==Alert::Clear?MINI_LABEL_LITERAL("NO ALERT REPORTED"):MINI_LABEL_LITERAL("ALERT UNKNOWN"),
         kFooterFirstY,2,state==Alert::Clear?C_GREEN:C_YELLOW);
   if(curfew>=0)footerCurfew(lang,curfew);
-  else if(miniClient.regionalMode())regionalRegionLine(kFooterLastY,muted());
+  else if(miniClient.regionalMode())regionalRegionLine(kFooterLastY,muted(),28);
   else footerPlace(lang,agoMinutes);
 }
 // Week day names, Sunday first (as in tm_wday): Ukrainian, Russian, English.
