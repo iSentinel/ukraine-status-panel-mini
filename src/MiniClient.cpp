@@ -2436,7 +2436,7 @@ void MiniClient::serviceTargets() {
   place.lat=latitude_;
   place.lon=longitude_;
   ParserSink<TargetScanner,RegionalTargets> sink(place,found,
-      kTargetsMaxBytes,"target list incomplete or invalid");
+      kTargetsMaxBytes,PSTR("target list incomplete or invalid"));
   const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,tooLarge});
 #if defined(ARDUINO_ARCH_ESP8266)
   alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);

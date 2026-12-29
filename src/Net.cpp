@@ -21,9 +21,17 @@ static char        g_hostname[uspmini::kHostnameCapacity]="usp-mini";
 static String      g_apSsid;
 static const Settings* g_cfg = nullptr;  // for runtime failover between saved networks
 static int8_t      g_curNet = -1;        // settings index of the joined network
-static uspmini::LinkRetry g_link;        // when to join again after a drop
 #if defined(ARDUINO_ARCH_ESP8266)
+static uspmini::LinkRetry g_link;        // when to join again after a drop
 static uspmini::DeadLinkRecovery g_deadLink;
+#else
+static uspmini::SteadyLinkRetry g_link;  // the same, with steady pauses
+#endif
+#if defined(ARDUINO_ARCH_ESP32)
+// Losses of the network, for /api/status. The Wi-Fi event task writes them
+// and the main loop reads them, so every use holds the lock.
+static uspmini::WifiDrops g_drops;
+static portMUX_TYPE g_dropsLock = portMUX_INITIALIZER_UNLOCKED;
 #endif
 
 // Why the last join failed. The driver reports a disconnect reason code from
@@ -65,6 +73,20 @@ static void logEvent(uint8_t type, uint8_t value) {
   if (USP_WIFI_LOG) wifilog::add(g_logStore, millis() / 1000, type, value);
 }
 
+// True when the panel is on the home network and has an address.
+//
+// The ESP32 core keeps the word of WiFi.status() as it was when a connection
+// ends with reason 2 (AUTH_EXPIRE), so that word can say "connected" with no
+// network, and netLoop() would not join again. Its isConnected() asks for
+// the state of the connection itself (core 3.3.13, STA.cpp).
+static bool stationReady() {
+#if defined(ARDUINO_ARCH_ESP32)
+  return WiFi.isConnected();
+#else
+  return WiFi.status() == WL_CONNECTED;
+#endif
+}
+
 // The radio channel now, for the journal only (0 when the journal is off).
 static uint8_t logChannel() { return USP_WIFI_LOG ? uint8_t(WiFi.channel()) : 0; }
 
@@ -104,14 +126,27 @@ static void onApClient(bool joined) { logEvent(wifilog::kApClient, joined ? 1 : 
 #endif
 
 #if defined(ARDUINO_ARCH_ESP32)
+// Every disconnect counts here, also our own ones.
+static void noteDropEvent(WiFiEvent_t e, const WiFiEventInfo_t& info) {
+  const uint32_t now = millis();
+  portENTER_CRITICAL(&g_dropsLock);
+  if (e == ARDUINO_EVENT_WIFI_STA_CONNECTED) g_drops.accepted(now);
+  else if (e == ARDUINO_EVENT_WIFI_STA_GOT_IP) g_drops.gotAddress(now);
+  else if (e == ARDUINO_EVENT_WIFI_STA_LOST_IP) g_drops.addressLost(now);
+  else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+    g_drops.disconnected(now, info.wifi_sta_disconnected.reason);
+  portEXIT_CRITICAL(&g_dropsLock);
+}
+
 // ESP32: one event handler for all Wi-Fi events.
 static void netHookEvents() {
   static bool hooked = false;
   if (hooked) return;
   hooked = true;
   WiFi.onEvent([](WiFiEvent_t e, WiFiEventInfo_t info) {
-    // No journal on the ESP32 (config.h), so only the two events the join
-    // code itself needs.
+    // No journal on the ESP32 (config.h): the join code needs two of the
+    // events, the record of the losses all four.
+    noteDropEvent(e, info);
     if (e == ARDUINO_EVENT_WIFI_STA_CONNECTED) g_assoc = true;
     else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
       onStaDisconnected((uint16_t)info.wifi_sta_disconnected.reason);
@@ -197,7 +232,7 @@ static void startAP(const Settings& s) {
     WiFi.softAPdisconnect(true);
     WiFi.mode(WIFI_STA);
     g_apSsid="";
-    g_failText="Invalid AP password; repair required";
+    g_failText=F("Invalid AP password; repair required");
     ++g_failSeq;
     return;
   }
@@ -210,7 +245,7 @@ static void startAP(const Settings& s) {
   if(!started){
     WiFi.softAPdisconnect(true);
     g_apSsid="";
-    g_failText=valid?"AP start failed":"Invalid AP password; repair required";
+    g_failText=valid?F("AP start failed"):F("Invalid AP password; repair required");
     ++g_failSeq;
     return;
   }
@@ -279,13 +314,13 @@ static bool tryJoin(const WifiCred& n, uint8_t index, uint32_t budgetMs,
   beginJoin(n);
   uspmini::WifiRetryPolicy attempt;
   attempt.start(millis(), budgetMs);
-  while (WiFi.status() != WL_CONNECTED) {
+  while (!stationReady()) {
     const uint32_t now = millis();
     if (attempt.expired(now) && !attempt.extendDhcp(now, g_assoc)) break;
     delay(200);
     yield();
   }
-  if (WiFi.status() != WL_CONNECTED) {
+  if (!stationReady()) {
     recordFailure(n.ssid);
     WiFi.disconnect();
     delay(100);
@@ -305,7 +340,7 @@ static void netDisable() {
   WiFi.mode(WIFI_OFF);
   g_mode = NET_AP;
   g_apSsid = "";
-  g_failText = "Config integrity unavailable";
+  g_failText = F("Config integrity unavailable");
   ++g_failSeq;
   g_retryAllowed = false;
 }
@@ -392,6 +427,18 @@ static void recoverDeadLink(bool connected) {
 }
 #endif
 
+// For the record of the losses: the panel itself starts a new join, `other`
+// with another saved network. The ESP8266 has its Wi-Fi journal instead.
+static inline void noteJoin(bool other) {
+#if defined(ARDUINO_ARCH_ESP32)
+  portENTER_CRITICAL(&g_dropsLock);
+  g_drops.joining(other);
+  portEXIT_CRITICAL(&g_dropsLock);
+#else
+  (void)other;
+#endif
+}
+
 void netLoop() {
   if(g_cfg&&g_cfg->integrityFailed)return;
   if (g_mode == NET_AP) {
@@ -405,7 +452,7 @@ void netLoop() {
     if (!g_retryAllowed || !g_cfg || !g_cfg->wifiCount) return;
     const bool busy = uspmini::hotspotInUse(millis(), WiFi.softAPgetStationNum(),
                                             webPortalUsedAt());
-    switch (g_setup.step(millis(), busy, WiFi.status() == WL_CONNECTED, g_assoc)) {
+    switch (g_setup.step(millis(), busy, stationReady(), g_assoc)) {
       case uspmini::SetupStep::Join:
         g_curNet = (int8_t)g_setup.network();
         logEvent(wifilog::kChannel, logChannel());              // the hotspot's channel now
@@ -434,27 +481,45 @@ void netLoop() {
   // the display loop and the web server; WiFi.begin is fire-and-forget and its
   // status is picked up on later passes.
   platformMdnsUpdate();
-  const bool connected = WiFi.status() == WL_CONNECTED;
+  const bool connected = stationReady();
 #if defined(ARDUINO_ARCH_ESP8266)
   recoverDeadLink(connected);
 #endif
   switch (g_link.step(millis(), connected, g_assoc, g_cfg ? g_cfg->wifiCount : 0)) {
     case uspmini::LinkStep::Again:
+      noteJoin(false);
       g_assoc = false;
       WiFi.reconnect();
       break;
     case uspmini::LinkStep::Next:
+      noteJoin(true);
       g_curNet = (int8_t)((g_curNet + 1) % g_cfg->wifiCount);
+#if defined(ARDUINO_ARCH_ESP32)
+      uspmini::joinOther(WiFi, [] {
+        delay(100);   // the driver ends the join in its own task, as in tryJoin()
+        beginJoin(g_cfg->wifi[g_curNet]);
+      });
+#else
       beginJoin(g_cfg->wifi[g_curNet]);
+#endif
       break;
     case uspmini::LinkStep::None:
       break;
   }
 }
 
+#if defined(ARDUINO_ARCH_ESP32)
+uspmini::WifiDrops netDrops() {
+  portENTER_CRITICAL(&g_dropsLock);
+  const uspmini::WifiDrops copy = g_drops;
+  portEXIT_CRITICAL(&g_dropsLock);
+  return copy;
+}
+#endif
+
 const char* netHostname() { return g_hostname; }
 NetMode netMode()      { return g_mode; }
-bool    netConnected() { return g_mode == NET_STA && WiFi.status() == WL_CONNECTED; }
+bool    netConnected() { return g_mode == NET_STA && stationReady(); }
 
 uint32_t netIPv4() {
   if(g_mode==NET_STA&&!netConnected())return 0;

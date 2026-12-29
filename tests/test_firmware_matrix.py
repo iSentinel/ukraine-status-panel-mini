@@ -74,7 +74,9 @@ class FirmwareMatrixTests(unittest.TestCase):
             with self.subTest(variant=row[0]):
                 self.assertEqual(len(row), len(columns))
                 cells = dict(zip(columns, row))
-                self.assertEqual(cells["monobank"], "Yes")
+                # The ESP8266 builds have no monobank (issue 431).
+                expected = "—" if "esp8266" in row[0] else "Yes"
+                self.assertEqual(cells["monobank"], expected)
                 # Every board has the features of the Ultra.
                 for name in ("AIDA64", "Alert map", "Own alert server", "Widgets",
                              "MQTT in", "MQTT out"):

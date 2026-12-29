@@ -51,18 +51,18 @@ inline bool airUrl(float lat, float lon, char* out, unsigned capacity) {
 
 // Read the answer. The index is needed; PM2.5 is an extra and is left at
 // -1 when the answer has none. Returns "" when the values were taken, or a
-// short English reason (then `out` is unchanged): no index in the answer,
-// or both numbers are zero.
+// short English reason, kept in flash (then `out` is unchanged): no index in
+// the answer, or both numbers are zero.
 inline const char* parseAir(JsonVariantConst root, Air& out) {
   const auto current = root[USP_KEY("current")].as<JsonObjectConst>();
   float index = 0;
   Air next;
-  if (!number(current[USP_KEY("european_aqi")], 0, 2000, index)) return "no air index";
+  if (!number(current[USP_KEY("european_aqi")], 0, 2000, index)) return PSTR("no air index");
   next.index = uint16_t(index + 0.5f);
   if (!number(current[USP_KEY("pm2_5")], 0, 5000, next.pm25)) next.pm25 = -1;
   // For an hour without values the service answers with zeros. Air with no
   // fine dust at all does not exist, so two zeros mean "no data".
-  if (next.index == 0 && next.pm25 == 0) return "air values all zero";
+  if (next.index == 0 && next.pm25 == 0) return PSTR("air values all zero");
   out = next;
   return "";
 }

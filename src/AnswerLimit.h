@@ -65,11 +65,15 @@ class LimitedClient {
   explicit LimitedClient(uint32_t stallMs) : limit_(Clock()), stallMs_(stallMs) {}
   const Limit& limit() const { return limit_; }
   // Waits for room for `count` bytes; false when the answer must be given up.
+  // The clock is read again after every wait: hasRoom() may take a while (up
+  // to 50 ms on the ESP32), and no write may start after a limit (issue 475).
   bool ready(size_t count) {
     const uint32_t start = Clock();
     while (!limit_.over(Clock())) {
-      if (Link::hasRoom(count)) return true;
-      if (Clock() - start >= stallMs_) return false;
+      const bool room = Link::hasRoom(count);
+      const uint32_t now = Clock();
+      if (limit_.over(now) || now - start >= stallMs_) return false;
+      if (room) return true;
     }
     return false;
   }
