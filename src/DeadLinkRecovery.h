@@ -47,7 +47,7 @@ class DeadLinkRecovery {
   void rejoined(bool accepted) { refused_ = !accepted; }
   // The panel has an address again: all is well.
   void online(uint32_t now) {
-    active_ = refused_ = false;
+    active_ = refused_ = low_ = false;
     joining(now);
   }
   // A new join starts or has just ended: the 5 minutes count from here.

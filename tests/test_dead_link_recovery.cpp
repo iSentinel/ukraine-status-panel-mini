@@ -111,6 +111,18 @@ void testShortLowMemory(uint32_t t) {
   assert(recovery.step(t + 202 * kSecond, false, false, 15000) == Step::Restart);
 }
 
+// The panel gets its address and loses the network again between two calls of
+// step(): the 2 seconds start again with the second loss.
+void testLowMemoryInTwoLosses(uint32_t t) {
+  DeadLinkRecovery recovery;
+  assert(recovery.step(t, false, false, 15999) == Step::None);
+  assert(recovery.step(t + 1600, false, false, 15999) == Step::None);
+  recovery.online(t + 1700);
+  assert(recovery.step(t + 2050, false, false, 15999) == Step::None);
+  assert(recovery.step(t + 4049, false, false, 15999) == Step::None);
+  assert(recovery.step(t + 4050, false, false, 15999) == Step::Restart);
+}
+
 }  // namespace
 
 int main() {
@@ -122,6 +134,7 @@ int main() {
     testRefusedJoin(start);
     testMemoryRunsOut(start);
     testShortLowMemory(start);
+    testLowMemoryInTwoLosses(start);
   }
   std::puts("PASS dead link recovery");
 }
