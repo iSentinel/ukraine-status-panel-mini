@@ -24,8 +24,9 @@ enum class Rejoin : uint8_t { NotNow, Refused, Accepted };
 Rejoin netRejoin();
 #endif
 #if defined(ARDUINO_ARCH_ESP32)
-// Losses of the network since the start (WifiDrops.h), for /api/status.
-const uspmini::WifiDrops& netDrops();
+// Losses of the network since the start (WifiDrops.h), for /api/status: a
+// copy, because the Wi-Fi events may add to them at any time.
+uspmini::WifiDrops netDrops();
 #endif
 
 NetMode  netMode();

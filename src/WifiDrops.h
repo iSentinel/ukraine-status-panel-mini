@@ -5,21 +5,16 @@
 // class counts the losses since the start and keeps the last few of them for
 // /api/status. It only watches: no decision of the panel depends on it.
 //
-// The caller gives it numbers in the main loop, so nothing here is shared
-// with the Wi-Fi task. No Arduino code in here: tests/test_wifi_drops.cpp
-// runs it on a computer. No network names and no addresses are kept.
+// The Wi-Fi events feed it with the time of each event, so a loss is also
+// seen when the main loop is busy with a download from its start to its end.
+// The events come from another task: the caller protects every call with a
+// lock and reads a copy (Net.cpp). No Arduino code in here:
+// tests/test_wifi_drops.cpp runs it on a computer. No network names and no
+// addresses are kept.
 #pragma once
 #include <stdint.h>
 
 namespace uspmini {
-
-// What the Wi-Fi library says now.
-struct WifiSeen {
-  bool connected = false;   // the panel has an address
-  bool accepted = false;    // the router accepted the panel, maybe no address yet
-  uint16_t reason = 0;      // reason code of the last disconnect, 0: none yet
-  uint32_t fails = 0;       // disconnects since the start, failed joins included
-};
 
 // One loss of the network that is over.
 struct WifiDrop {
@@ -37,29 +32,36 @@ class WifiDrops {
  public:
   static constexpr uint8_t kKept = 4;
 
-  // Call on every pass of the main loop, once the panel was connected.
-  void step(uint32_t now, const WifiSeen& seen) {
-    if (seen.connected) {
-      if (down_) finish(now);
-      fails_ = seen.fails;
-      return;
-    }
-    if (!down_) {
-      down_ = true;
-      open_ = WifiDrop{};
-      open_.at = now;
-    }
-    open_.fails = seen.fails - fails_;
-    if (open_.fails) {
-      if (!open_.reason) open_.reason = seen.reason;
-      open_.lastReason = seen.reason;
-    }
-    if (seen.accepted && !accepted_) acceptedAt_ = now;
-    accepted_ = seen.accepted;
+  // The connection ended, or a join failed.
+  void disconnected(uint32_t now, uint16_t reason) {
+    accepted_ = false;
+    begin(now);
+    if (!down_) return;
+    if (!open_.fails++) open_.reason = reason;
+    open_.lastReason = reason;
+  }
+
+  // The router accepted the panel; the address comes later.
+  void accepted(uint32_t now) {
+    accepted_ = true;
+    acceptedAt_ = now;
+  }
+
+  // The address is gone, but the router still keeps the panel.
+  void addressLost(uint32_t now) {
+    if (!down_) acceptedAt_ = now;
+    begin(now);
+  }
+
+  // The panel has an address (again).
+  void gotAddress(uint32_t now) {
+    if (down_) finish(now);
+    online_ = true;
   }
 
   // The panel itself starts a new join; `other`: with another saved network.
   void joining(bool other) {
+    if (!down_) return;
     ++open_.joins;
     if (other) ++open_.moves;
   }
@@ -71,22 +73,31 @@ class WifiDrops {
   const WifiDrop& at(uint8_t i) const { return drops_[(count_ - kept() + i) % kKept]; }
 
  private:
+  // A loss begins. The joins before the first address are none.
+  void begin(uint32_t now) {
+    if (!online_) return;
+    online_ = false;
+    down_ = true;
+    open_ = WifiDrop{};
+    open_.at = now;
+  }
+
   void finish(uint32_t now) {
     open_.ms = now - open_.at;
     if (accepted_) open_.addressMs = now - acceptedAt_;
     if (open_.ms > longestMs_) longestMs_ = open_.ms;
     drops_[count_ % kKept] = open_;
     ++count_;
-    down_ = accepted_ = false;
+    down_ = false;
   }
 
   WifiDrop drops_[kKept];
   WifiDrop open_;             // the loss that goes on now
   uint32_t count_ = 0;
   uint32_t longestMs_ = 0;
-  uint32_t fails_ = 0;        // WifiSeen::fails while the panel was connected
   uint32_t acceptedAt_ = 0;   // when the router accepted the panel last
-  bool down_ = false;
+  bool online_ = false;       // the panel has an address
+  bool down_ = false;         // `open_` is running
   bool accepted_ = false;
 };
 

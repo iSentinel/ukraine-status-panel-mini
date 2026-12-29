@@ -20,7 +20,6 @@ static size_t hostStrlcpy(char* dst, const char* src, size_t cap) {
 #include "WifiDrops.h"
 
 using uspmini::WifiDrops;
-using uspmini::WifiSeen;
 
 namespace {
 // Collects what the status writer sends.
@@ -40,10 +39,24 @@ std::string statusOf(const WifiDrops& drops, uint32_t uptime, uint32_t now) {
   return sink.body;
 }
 
-// A panel that stays connected has nothing to show.
+// The panel got its first address at `now`.
+WifiDrops online(uint32_t now) {
+  WifiDrops drops;
+  drops.accepted(now);
+  drops.gotAddress(now);
+  return drops;
+}
+
+// Failed joins before the first address, a new join while connected and a
+// renewed address are no losses.
 void testNoLoss() {
   WifiDrops drops;
-  for (uint32_t now = 0; now < 60000; now += 100) drops.step(now, {true, true, 201, 7});
+  drops.disconnected(1000, 201);
+  drops.joining(false);
+  drops.accepted(4000);
+  drops.gotAddress(5000);
+  drops.gotAddress(60000);
+  drops.joining(false);
   assert(drops.count() == 0 && drops.kept() == 0);
   assert(statusOf(drops, 60, 60000).empty());
 }
@@ -51,15 +64,15 @@ void testNoLoss() {
 // The signal is lost (200), the network is not found twice (201), the panel
 // starts two joins, the router accepts it and gives an address 1.5 s later.
 void testOneLoss() {
-  WifiDrops drops;
-  drops.step(9000, {true, true, 8, 3});   // code and count from before
-  drops.step(10000, {false, false, 200, 4});
-  drops.step(13000, {false, false, 201, 5});
+  WifiDrops drops = online(9000);
+  drops.disconnected(10000, 200);
+  drops.disconnected(13000, 201);
   drops.joining(false);
-  drops.step(16000, {false, false, 201, 6});
+  drops.disconnected(16000, 201);
   drops.joining(true);
-  drops.step(83500, {false, true, 201, 6});
-  drops.step(85000, {true, true, 201, 6});
+  drops.accepted(83500);
+  assert(drops.count() == 0);   // not over yet
+  drops.gotAddress(85000);
   assert(drops.count() == 1 && drops.longestMs() == 75000);
   assert(statusOf(drops, 100, 100000) ==
          ",\"miniWifiDrops\":{\"count\":1,\"longestMs\":75000,\"last\":[{\"at\":10,\"ms\":75000,"
@@ -67,38 +80,56 @@ void testOneLoss() {
          "\"moves\":1}]}");
 }
 
-// The router keeps the panel, only the address is lost: there is no
-// disconnect, so the code of an older one must not show up.
-void testAddressLost() {
-  WifiDrops drops;
-  drops.step(1000, {true, true, 201, 2});
-  drops.step(2000, {false, true, 201, 2});
-  drops.step(32000, {true, true, 201, 2});
+// The main loop was busy the whole time and saw the panel connected before
+// and after. The loss still counts, with the first and the last reason.
+void testLossDuringDownload() {
+  WifiDrops drops = online(0);
+  drops.disconnected(1000, 200);
+  drops.disconnected(1400, 2);
+  drops.disconnected(1900, 201);
+  drops.accepted(2500);
+  drops.gotAddress(3000);
+  assert(drops.count() == 1);
   const auto& drop = drops.at(0);
-  assert(drop.ms == 30000 && drop.addressMs == 30000);
-  assert(drop.reason == 0 && drop.lastReason == 0 && drop.fails == 0);
+  assert(drop.at == 1000 && drop.ms == 2000 && drop.addressMs == 500);
+  assert(drop.reason == 200 && drop.lastReason == 201 && drop.fails == 3 && drop.joins == 0);
 }
 
-// A refused try in between: only the last wait for an address counts.
+// The router keeps the panel, only the address is lost: no disconnect, so
+// no reason. A late "address lost" inside a loss does not start it again.
+void testAddressLost() {
+  WifiDrops drops = online(1000);
+  drops.addressLost(2000);
+  drops.gotAddress(32000);
+  assert(drops.at(0).ms == 30000 && drops.at(0).addressMs == 30000);
+  assert(drops.at(0).reason == 0 && drops.at(0).lastReason == 0 && drops.at(0).fails == 0);
+  drops.disconnected(40000, 8);
+  drops.accepted(159000);
+  drops.addressLost(160000);
+  drops.gotAddress(161000);
+  assert(drops.count() == 2 && drops.at(1).ms == 121000 && drops.at(1).addressMs == 2000);
+}
+
+// Accepted, refused and accepted again: only the last wait for an address
+// counts.
 void testAcceptedTwice() {
-  WifiDrops drops;
-  drops.step(0, {true, true, 0, 0});
-  drops.step(1000, {false, true, 0, 0});
-  drops.step(5000, {false, false, 15, 1});
-  drops.step(8000, {false, true, 15, 1});
-  drops.step(9000, {true, true, 15, 1});
+  WifiDrops drops = online(0);
+  drops.addressLost(1000);
+  drops.disconnected(5000, 15);
+  drops.accepted(8000);
+  drops.gotAddress(9000);
   assert(drops.at(0).ms == 8000 && drops.at(0).addressMs == 1000);
+  assert(drops.at(0).reason == 15 && drops.at(0).fails == 1);
 }
 
 // All losses are counted, the last four are kept, also when millis() starts
 // again from 0 in the middle of one.
 void testManyLosses(uint32_t start) {
-  WifiDrops drops;
+  WifiDrops drops = online(start);
   for (uint32_t i = 0; i < 6; ++i) {
     const uint32_t at = start + i * 10000;
-    drops.step(at, {true, true, uint16_t(i), i});
-    drops.step(at + 1000, {false, false, uint16_t(i + 1), i + 1});
-    drops.step(at + 2000 + i, {true, true, uint16_t(i + 1), i + 1});
+    drops.disconnected(at + 1000, uint16_t(i + 1));
+    drops.gotAddress(at + 2000 + i);
   }
   assert(drops.count() == 6 && drops.kept() == 4 && drops.longestMs() == 1005);
   for (uint8_t i = 0; i < 4; ++i) {
@@ -111,6 +142,7 @@ void testManyLosses(uint32_t start) {
 int main() {
   testNoLoss();
   testOneLoss();
+  testLossDuringDownload();
   testAddressLost();
   testAcceptedTwice();
   for (uint32_t start : {0u, UINT32_MAX - 41500}) testManyLosses(start);
