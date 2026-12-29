@@ -89,7 +89,7 @@ void showSports(Settings& s, SportsView view, const char* lang = "uk") {
 void showEvents(Settings& s, const char* list, const char* lang = "uk") {
   showSports(s, SportsView::Events, lang);
   s.clock.miniEvents = list;
-  g_miniMode.setHomeEvents("");
+  g_miniMode.dropHomeEvents();
 }
 const char* const kEvents =
     "2026-12-16 18:30 n 30 Стоматолог, кабінет 12\n"
@@ -1935,6 +1935,34 @@ bool checkReminderAmongNotices() {
   return walk.passed();
 }
 
+/** An event of every day with a reminder a day before (src/MiniEvents.h):
+ *  the one of tomorrow comes at 9:00 while today's event is not over. */
+bool checkReminderOfNextDay() {
+  NoticeWalk walk;   // 16.12, 14:25: the reminder of the 17th was at 9:00
+  const char* const reminder = "Пт 18.12 Vitamins";
+  walk.plan("2026-12-17 --:-- d 1440 Vitamins", reminder);
+  walk.expect("nothing before its time", 10, nullptr);
+  wait(18 * 3600 + 34 * 60 + 40);   // 17.12, 8:59:50
+  walk.expect("nothing until 9:00", 0, nullptr);
+  walk.expect("tomorrow's reminder", 20, reminder);
+  walk.expect("the usual screen after it", 40, nullptr);
+  return walk.passed();
+}
+
+/** A new list of the home server that finds no memory leaves the old one;
+ *  an empty one drops it also then. */
+bool checkHomeEventsShortOfMemory() {
+  const String first = "2026-12-17 10:00 n - A", second = "2026-12-18 10:00 n - B";
+  MiniMode mode;
+  bool good = mode.setHomeEvents(first) && first == mode.homeEvents();
+  String::copiesFail = true;
+  good = good && !mode.setHomeEvents(second) && first == mode.homeEvents();
+  mode.dropHomeEvents();
+  String::copiesFail = false;
+  good = good && !*mode.homeEvents();
+  return good && mode.setHomeEvents(second) && second == mode.homeEvents();
+}
+
 /** True when a full repaint changes nothing on the screen of `m`. */
 bool repaintsTheSame(MiniMode& m, const Settings& s) {
   const std::vector<uint16_t> drawn = picture();
@@ -2200,7 +2228,11 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (!checkNotices()) return 1;   // it has named the message
-  if (!checkReminderAmongNotices()) return 1;
+  if (!checkReminderAmongNotices() || !checkReminderOfNextDay()) return 1;
+  if (!checkHomeEventsShortOfMemory()) {
+    std::fprintf(stderr, "FAIL a new list of events without memory for it\n");
+    return 1;
+  }
   if (!count && !checkAlertOverCases()) return 1;   // it has named the case
   if (!count && !checkAlertFrames()) return 1;      // it has named the case
   std::printf("%d cases drawn, %d failed\n", drawn, failed);

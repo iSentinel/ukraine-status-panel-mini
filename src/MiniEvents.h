@@ -214,6 +214,19 @@ inline time_t eventStart(const PanelEvent& event, time_t after) {
 }
 
 /**
+ * When the reminder of `event` at its time `start` is due. For a whole day
+ * it is counted by the panel's clock, so "1 day before" is always 9:00 of
+ * the day before, also when the clocks change in between.
+ */
+inline time_t reminderMoment(const PanelEvent& event, time_t start) {
+  if (event.minute >= 0) return start - time_t(event.before) * 60;
+  struct tm day;
+  localtime_r(&start, &day);
+  return eventTime(day.tm_year + 1900, day.tm_mon + 1, day.tm_mday,
+                   kWholeDayHour * 60 - event.before);
+}
+
+/**
  * Collect the next events of two lists into `out`, the nearest first.
  *
  * @param now   the panel's clock, Unix seconds.
@@ -308,15 +321,28 @@ class ReminderSearch {
    *         in its own text.
    */
   bool offer(time_t start, int before, const char* text) {
-    const time_t moment = start - time_t(before) * 60;
-    if (before < 0 || moment > now_ || now_ >= start + time_t(kReminderLateSec)) return false;
-    const time_t shown = time_t(last_.moment);
-    if (moment < shown || (found() && moment >= moment_)) return false;
-    const uint16_t key = reminderKey(start, text);
-    if (moment == shown && last_.holds(key)) return false;
-    moment_ = moment;
-    key_ = key;
-    return true;
+    return before >= 0 && offerAt(start, start - time_t(before) * 60, text);
+  }
+  /**
+   * Offer an event of a list. A whole day counts from 9:00 of that day.
+   *
+   * Several of its times can have a reminder due: with "every day, a day
+   * before" tomorrow's is due while today's event is not over yet. They are
+   * offered one after the other, at most nine: every day, a week before.
+   *
+   * @return its start, when it is the one to show so far; else 0.
+   */
+  time_t offerEvent(const PanelEvent& event) {
+    if (event.before < 0) return 0;
+    PanelEvent timed = event;
+    if (event.minute < 0) timed.minute = kWholeDayHour * 60;
+    time_t start = now_ - time_t(kReminderLateSec);
+    while ((start = eventStart(timed, start)) != 0) {
+      const time_t moment = reminderMoment(event, start);
+      if (moment > now_) return 0;   // and so are all later ones
+      if (offerAt(start, moment, event.text)) return start;
+    }
+    return 0;
   }
   bool found() const { return moment_ != 0; }
   /** The found reminder is on the screen: do not offer it again. */
@@ -327,6 +353,18 @@ class ReminderSearch {
   }
 
  private:
+  // Offer what starts at `start` and has its reminder at `moment`.
+  bool offerAt(time_t start, time_t moment, const char* text) {
+    if (moment > now_ || now_ >= start + time_t(kReminderLateSec)) return false;
+    const time_t shown = time_t(last_.moment);
+    if (moment < shown || (found() && moment >= moment_)) return false;
+    const uint16_t key = reminderKey(start, text);
+    if (moment == shown && last_.holds(key)) return false;
+    moment_ = moment;
+    key_ = key;
+    return true;
+  }
+
   ReminderMark& last_;
   const time_t now_;
   time_t moment_ = 0;

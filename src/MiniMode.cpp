@@ -4763,9 +4763,16 @@ __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
 
 #if USP_MINI_EVENTS
 bool MiniMode::setHomeEvents(const String& list) {
-  homeEvents_.reset(list.length()?new(std::nothrow) HomeEvents{list,millis()}:nullptr);
+  std::unique_ptr<HomeEvents> next(new(std::nothrow) HomeEvents{list,millis()});
+  if(!next||next->list.length()!=list.length())return false;   // the last list stays
+  homeEvents_=std::move(next);
   if(lastPage_==Page::Sports)drawn_=false;   // draw the new events
-  return strlen(homeEvents())==list.length();
+  return true;
+}
+
+void MiniMode::dropHomeEvents() {
+  homeEvents_.reset();
+  if(lastPage_==Page::Sports)drawn_=false;
 }
 
 // A list of a home server that was not renewed for a day is dropped, and
@@ -4774,14 +4781,11 @@ bool MiniMode::setHomeEvents(const String& list) {
 void MiniMode::expireHomeEvents() {
   if(!homeEvents_)return;
   const bool starved=miniClient.alertsEnabled()&&miniClient.alertStarved();
-  if(starved||uint32_t(millis()-homeEvents_->at)>=uspmini::kHomeEventsMs)setHomeEvents(String());
+  if(starved||uint32_t(millis()-homeEvents_->at)>=uspmini::kHomeEventsMs)dropHomeEvents();
 }
 
-// Offer the start of an event to the `search`; its text goes
-// to `best` when it is the one to show so far.
-static void offerReminder(uspmini::ReminderSearch& search,uspmini::Reminder& best,time_t start,
-                          int before,bool wholeDay,const char* text) {
-  if(!search.offer(start,before,text))return;
+// Keep the reminder that is the one to show so far.
+static void keepReminder(uspmini::Reminder& best,time_t start,bool wholeDay,const char* text) {
   best.start=start;
   best.wholeDay=wholeDay;
   strlcpy(best.text,text,sizeof(best.text));
@@ -4792,15 +4796,12 @@ static void offerReminder(uspmini::ReminderSearch& search,uspmini::Reminder& bes
 // and the football matches the panel has.
 void MiniMode::offerReminders(const View& v,uspmini::ReminderSearch& search,uspmini::Reminder& best) {
   using namespace uspmini;
-  const time_t now=time(nullptr);
   const char* const lists[]={v.clock->miniEvents.c_str(),homeEvents()};
   for(const char* at:lists) {
     PanelEvent event;
     while(nextEventLine(at,event)) {
-      const bool wholeDay=event.minute<0;
-      time_t start=eventStart(event,wholeDay?now:now-time_t(kReminderLateSec));
-      if(start&&wholeDay)start+=kWholeDayHour*3600;
-      if(start)offerReminder(search,best,start,event.before,wholeDay,event.text);
+      const time_t start=search.offerEvent(event);
+      if(start)keepReminder(best,start,event.minute<0,event.text);
     }
   }
 #if USP_MINI_SPORTS
@@ -4810,18 +4811,19 @@ void MiniMode::offerReminders(const View& v,uspmini::ReminderSearch& search,uspm
   if(!before)return;
   char text[sizeof(best.text)];
   const SportsSchedule* races=miniClient.sports();
-  const SportsWeekend* weekend=races?sportsShownWeekend(*races,now):nullptr;
+  const SportsWeekend* weekend=races?sportsShownWeekend(*races,time(nullptr)):nullptr;
   for(int i=0;weekend&&i<weekend->count;i++) {
     if(weekend->kind[i]<=uint8_t(SportsSession::Practice3))continue;
     char session[40];
     copyFlashLabel(session,sportsSessionName(v.lang,weekend->kind[i]));
     USP_SNPRINTF(text,sizeof(text),"%s, %s",weekend->name,session);
-    offerReminder(search,best,weekend->start[i],before,false,text);
+    if(search.offer(weekend->start[i],before,text))keepReminder(best,weekend->start[i],false,text);
   }
   const FootballBoard* board=miniClient.football();
   for(int i=0;board&&i<board->count;i++) {
     USP_SNPRINTF(text,sizeof(text),"%s - %s",board->matches[i].home,board->matches[i].away);
-    offerReminder(search,best,board->matches[i].start,before,false,text);
+    const time_t start=board->matches[i].start;
+    if(search.offer(start,before,text))keepReminder(best,start,false,text);
   }
 #endif
 }

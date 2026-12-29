@@ -53,9 +53,10 @@ class MiniMode {
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
 #if USP_MINI_EVENTS
   /** Events from a home server (/api/events, MiniEvents.h): the whole list,
-   *  already checked. "" drops them. They are lost with a restart. False:
-   *  no memory for them. */
+   *  already checked. They are lost with a restart. False: no memory for
+   *  them, the last list stays. */
   bool setHomeEvents(const String& list);
+  void dropHomeEvents();
   const char* homeEvents() const { return homeEvents_?homeEvents_->list.c_str():""; }
 #endif
 #if USP_MINI_MQTT_WIDGETS

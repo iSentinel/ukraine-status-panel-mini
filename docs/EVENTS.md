@@ -115,9 +115,9 @@ curl -X POST http://PANEL/api/events -H "Content-Type: text/plain" \
 
 One space stands between the parts. The answer is `{"ok":true}`, or `400`
 when any line is wrong: then the last list stays. `503` means no free
-memory just now: send it again later. A request of one empty
-line removes the list. With a web password the request needs the login,
-like every other address ([LOCAL_API.md](LOCAL_API.md)).
+memory just now: the last list stays too, send the new one again later. A
+request of one empty line removes the list. With a web password the request
+needs the login, like every other address ([LOCAL_API.md](LOCAL_API.md)).
 
 Home Assistant example (`configuration.yaml`): the next events of a
 calendar, sent every half an hour.

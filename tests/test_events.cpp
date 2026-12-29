@@ -221,6 +221,86 @@ static void testMovedEvent() {
   check("the next day again", ReminderSearch(mark, start + 86400).offer(start + 86400, 0, "Pill"));
 }
 
+/**
+ * Every reminder of the event `line` between two times, as "day hour:minute"
+ * by the panel's clock. The panel looks once a minute, but not in the
+ * `alert` hours of day `alertDay`.
+ */
+static std::string reminded(const char* line, time_t from, time_t until, int alertDay = 0,
+                            int alertFrom = 0, int alertUntil = 0) {
+  const PanelEvent e = event(line);
+  ReminderMark mark;
+  std::string all;
+  for (time_t now = from; now <= until; now += 60) {
+    struct tm local;
+    localtime_r(&now, &local);
+    if (local.tm_mday == alertDay && local.tm_hour >= alertFrom && local.tm_hour < alertUntil)
+      continue;
+    ReminderSearch search(mark, now);
+    const time_t start = search.offerEvent(e);
+    if (!start) continue;
+    struct tm day;
+    localtime_r(&start, &day);
+    char text[48];
+    snprintf(text, sizeof(text), "%d %02d:%02d for %d %02d:%02d; ", local.tm_mday, local.tm_hour,
+             local.tm_min, day.tm_mday, day.tm_hour, day.tm_min);
+    all += text;
+    search.shown();
+  }
+  return all;
+}
+
+/** Check the reminders of one event; name those that came when they differ. */
+static void checkReminded(const char* what, const std::string& came, const char* wanted) {
+  check(what, came == wanted);
+  if (came != wanted) std::printf("  came:   %s\n  wanted: %s\n", came.c_str(), wanted);
+}
+
+// A reminder as long before as the event repeats, or longer: the one of the
+// next time is due while this time is not over yet.
+static void testLongReminders() {
+  checkReminded("a whole day, daily, a day before",
+                reminded("2027-01-02 --:-- d 1440 X", at(2027, 1, 1), at(2027, 1, 4)),
+                "1 09:00 for 2 09:00; 2 09:00 for 3 09:00; 3 09:00 for 4 09:00; ");
+  checkReminded("a time, daily, a day before",
+                reminded("2027-01-02 15:00 d 1440 X", at(2027, 1, 1), at(2027, 1, 4)),
+                "1 15:00 for 2 15:00; 2 15:00 for 3 15:00; 3 15:00 for 4 15:00; ");
+  checkReminded("daily, a week before",
+                reminded("2027-01-02 15:00 d 10080 X", at(2027, 1, 3), at(2027, 1, 5)),
+                "3 15:00 for 10 15:00; 4 15:00 for 11 15:00; ");
+  checkReminded("weekly, a week before",
+                reminded("2027-01-05 --:-- w 10080 X", at(2027, 1, 1), at(2027, 1, 20)),
+                "5 09:00 for 12 09:00; 12 09:00 for 19 09:00; 19 09:00 for 26 09:00; ");
+  checkReminded("two were due during an alert: the one still to come is shown",
+                reminded("2027-01-02 15:00 d 1440 X", at(2027, 1, 1), at(2027, 1, 3), 2, 14, 20),
+                "1 15:00 for 2 15:00; 2 20:00 for 3 15:00; ");
+  checkReminded("not from before the panel was switched on",
+                reminded("2027-01-02 --:-- d 1440 X", at(2027, 1, 5, 9, 1), at(2027, 1, 6, 9)),
+                "6 09:00 for 7 09:00; ");
+  checkReminded("no reminder wanted",
+                reminded("2027-01-02 --:-- d - X", at(2027, 1, 1), at(2027, 1, 4)), "");
+}
+
+// The clocks change on 28.03.2027 and 31.10.2027 in the night: the reminder
+// of a whole day keeps its hour, before the change and after it.
+static void testRemindersOfClockChange() {
+  checkReminded("summer time begins",
+                reminded("2027-03-28 --:-- n 0 X", at(2027, 3, 27), at(2027, 3, 29)),
+                "28 09:00 for 28 09:00; ");
+  checkReminded("summer time ends",
+                reminded("2027-10-31 --:-- n 0 X", at(2027, 10, 30), at(2027, 11, 1)),
+                "31 09:00 for 31 09:00; ");
+  checkReminded("a day before summer time begins",
+                reminded("2027-03-28 --:-- n 1440 X", at(2027, 3, 26), at(2027, 3, 29)),
+                "27 09:00 for 28 09:00; ");
+  checkReminded("a day before summer time ends",
+                reminded("2027-10-31 --:-- n 1440 X", at(2027, 10, 29), at(2027, 11, 1)),
+                "30 09:00 for 31 09:00; ");
+  checkReminded("a week before, daily, over the change",
+                reminded("2027-03-20 --:-- d 10080 X", at(2027, 3, 26), at(2027, 3, 29)),
+                "26 09:00 for 2 09:00; 27 09:00 for 3 09:00; 28 09:00 for 4 09:00; ");
+}
+
 // eventTime() gives what mktime() gives, on every hour of two years. The
 // hours a clock change skips or repeats have no single answer: left out.
 static void testTimeOfZones() {
@@ -260,6 +340,8 @@ int main() {
   testReminders();
   testChangedLists();
   testMovedEvent();
+  testLongReminders();
+  testRemindersOfClockChange();
   testTimeOfZones();
   if (failed) std::printf("%d checks failed\n", failed);
   else std::puts("all checks passed");

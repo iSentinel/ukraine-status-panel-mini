@@ -31,6 +31,12 @@ class String : public std::string {
   using std::string::string;
   String() {}
   String(const std::string& s) : std::string(s) {}
+  /** A test sets this: a copy stays empty, as on a panel short of memory. */
+  static inline bool copiesFail = false;
+  String(const String& other) : std::string(other, copiesFail ? other.size() : 0) {}
+  String(String&&) = default;
+  String& operator=(const String&) = default;
+  String& operator=(String&&) = default;
   unsigned length() const { return unsigned(size()); }
   bool reserve(unsigned n) { std::string::reserve(n); return true; }
   /** Cut the text off from character `from` on. */
