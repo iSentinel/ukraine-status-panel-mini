@@ -42,6 +42,8 @@ struct FakeWorld {
   uspmini::Alert alert = uspmini::Alert::Clear;   // Kyiv
   uspmini::RegionalDisplay regional = uspmini::RegionalDisplay::Clear;   // other regions
   uint8_t threats = 0;                   // uspmini::ThreatBits of the alert
+  uint8_t alertSkips = 0;                // checks in a row without memory; read
+                                         // when the panel takes its settings
   uspmini::NearestTarget nearest{};      // kind 0: no target known
 
   // ---- weather of the main place, the second place and the air ----

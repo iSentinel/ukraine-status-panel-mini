@@ -66,9 +66,9 @@ sprint and the race when "F1: next race" is ticked, and before the matches
 on the screen when "Football: matches" is ticked. The screen itself must be
 on, otherwise the panel does not download the calendar. The panel knows
 only the next two planned matches of the chosen competition. For
-half an hour after an alert check was short of memory it has neither
-([SPORTS.md](SPORTS.md)), and does not remind of them; your own events are
-not touched.
+half an hour after two alert checks in a row were short of memory it has
+neither ([SPORTS.md](SPORTS.md)), and does not remind of them; your own
+events are not touched.
 
 ## From a calendar
 
@@ -95,8 +95,8 @@ secret link of a calendar can read it, so do not publish it.
 The events of the calendar are added to your own ones; both lists have
 their own 8 places. The panel keeps the list of the calendar in memory
 only: after a restart it waits for the next one. It drops the list when
-nobody has renewed it for 24 hours, and at once when a check for alerts is
-short of memory.
+nobody has renewed it for 24 hours, and at once when two checks for alerts
+in a row are short of memory.
 
 ## From Home Assistant or your own program
 

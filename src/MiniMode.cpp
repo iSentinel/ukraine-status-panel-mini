@@ -4776,11 +4776,11 @@ void MiniMode::dropHomeEvents() {
 }
 
 // A list of a home server that was not renewed for a day is dropped, and
-// one is dropped at once when an alert check was short of memory, as the
-// values of the home server screen are: alerts come first.
+// one is dropped at once when two alert checks in a row were short of
+// memory, like the files of the sports screen: alerts come first.
 void MiniMode::expireHomeEvents() {
   if(!homeEvents_)return;
-  const bool starved=miniClient.alertsEnabled()&&miniClient.alertStarved();
+  const bool starved=miniClient.alertsEnabled()&&miniClient.alertStarvedAgain();
   if(starved||uint32_t(millis()-homeEvents_->at)>=uspmini::kHomeEventsMs)dropHomeEvents();
 }
 

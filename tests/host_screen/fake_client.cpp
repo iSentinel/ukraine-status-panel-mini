@@ -25,7 +25,10 @@ uint8_t MiniHistory::statsRevision() const { return 0; }
 #endif
 
 // ---- alerts -------------------------------------------------------------
-void MiniClient::setAlertsEnabled(bool enabled) { alertsEnabled_ = enabled; }
+void MiniClient::setAlertsEnabled(bool enabled) {
+  alertsEnabled_ = enabled;
+  alertRetry_.skips = world.alertSkips;
+}
 void MiniClient::setAlertRegion(uint16_t region) { regional_.select(region); }
 
 void MiniClient::setAlertDistrict(const char* key, const char* name) {

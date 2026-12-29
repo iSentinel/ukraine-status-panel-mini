@@ -1963,6 +1963,27 @@ bool checkHomeEventsShortOfMemory() {
   return good && mode.setHomeEvents(second) && second == mode.homeEvents();
 }
 
+/** Alert checks short of memory: one leaves the list of the home server,
+ *  the second in a row drops it. */
+bool checkHomeEventsGiveWayToAlerts() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniAlertsOn = true;
+  MiniMode mode;
+  mode.setHomeEvents("2026-12-17 10:00 n - A");
+  const auto keptAfter = [&](uint8_t skips) {
+    world.alertSkips = skips;
+    mode.invalidate(s);
+    mode.service(s);
+    return *mode.homeEvents() != 0;
+  };
+  return keptAfter(0) && keptAfter(1) && !keptAfter(2);
+}
+
 /** True when a full repaint changes nothing on the screen of `m`. */
 bool repaintsTheSame(MiniMode& m, const Settings& s) {
   const std::vector<uint16_t> drawn = picture();
@@ -2229,6 +2250,10 @@ int main(int argc, char** argv) {
   }
   if (!checkNotices()) return 1;   // it has named the message
   if (!checkReminderAmongNotices() || !checkReminderOfNextDay()) return 1;
+  if (!checkHomeEventsGiveWayToAlerts()) {
+    std::fprintf(stderr, "FAIL the events of a home server and the memory of alert checks\n");
+    return 1;
+  }
   if (!checkHomeEventsShortOfMemory()) {
     std::fprintf(stderr, "FAIL a new list of events without memory for it\n");
     return 1;
