@@ -2114,17 +2114,35 @@ USP_STEP void MiniClient::serviceFuel(int file) {
 // Its three files (calendar, Formula 1 tables, football) are asked apart
 // from each other, and only while a chosen view needs them.
 
+// Free the memory of what was read from a file.
+void MiniClient::dropSports(SportsFile file) {
+  if(file==SportsFile::Calendar)sports_.reset();
+  else if(file==SportsFile::F1)f1Tables_.reset();
+  else football_.reset();
+  ++sportsRevision_;
+}
+// Alerts come first: an alert check was not sent for lack of memory, so the
+// panel gives up the files it has and asks for them again later. The check
+// itself is tried again in 3 s. A file that is not there keeps its pause.
+void MiniClient::yieldSports() {
+  const bool here[kSportsFileCount]={bool(sports_),bool(f1Tables_),bool(football_)};
+  for(int file=0;file<kSportsFileCount;file++) {
+    if(!here[file])continue;
+    dropSports(SportsFile(file));
+    SportsFeed& feed=sportsFeeds_[file];
+    feed.error=PSTR("paused: alert checks need the memory");
+    feed.at=millis();
+    feed.delay=kSportsYieldMs;
+  }
+}
 // What was read from a file is forgotten and its requests start again. When
 // the file is `wanted`, the first request comes as soon as a low priority
 // one may run.
 void MiniClient::forgetSports(SportsFile file,bool wanted) {
-  if(file==SportsFile::Calendar)sports_.reset();
-  else if(file==SportsFile::F1)f1Tables_.reset();
-  else football_.reset();
+  dropSports(file);
   SportsFeed& feed=sportsFeeds_[int(file)];
   feed=SportsFeed{};
   feed.error=wanted?PSTR("not checked"):PSTR("disabled");
-  ++sportsRevision_;
 }
 void MiniClient::setSports(uint8_t views,uint8_t football) {
   const uint8_t files=sportsFiles(views);
@@ -2589,6 +2607,9 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   alertSkip_.finish(alertAt_,alertError_,seen.free,seen.block);
   networkTried_=true;
   alertDelay_=alertRetryDelay(status,alertError_,alertRetry_);
+#if USP_MINI_SPORTS
+  if(alertStarved())yieldSports();
+#endif
   if(regionalMode())noteAlertServer(status,tooLarge);
 }
 

@@ -180,6 +180,12 @@ the limit of 2048 bytes. The panel keeps its content in memory only while
 one of its views is chosen (about 530 bytes for Formula 1, 330 for
 football).
 
+Alerts come first: when an alert check could not start for lack of memory,
+the panel drops the content of all three files at once and downloads them
+again half an hour later. Until then these views have no data, and a race
+or a match has no reminder. `/api/status` says so in the error fields:
+`paused: alert checks need the memory`.
+
 ## Running it by hand
 
 ```

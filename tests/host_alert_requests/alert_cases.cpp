@@ -139,6 +139,7 @@ bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
 
 // Not looked at here: the age of the target list.
 bool MiniClient::targetsUsable() const { return true; }
+void MiniClient::yieldSports() {}   // the sports files: test_sports_schedule.py
 // The Wi-Fi and the clock always work here.
 RegionalDisplay MiniClient::regionalDisplay() const { return regional_.state(millis()); }
 

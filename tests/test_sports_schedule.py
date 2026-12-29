@@ -12,7 +12,9 @@ all switched on it checks that:
 2. an alert check is never later than an optional download may make it,
    and not late at all while memory is too low for optional downloads;
 3. a download refused for lack of memory is not repeated at once;
-4. without memory for a new table the old one stays.
+4. without memory for a new table the old one stays;
+5. when an alert check was not sent for lack of memory, the panel gives up
+   the content of the files and asks for them again half an hour later.
 
 The clock and the memory are moved by hand: this is not a measurement on
 the panel.
@@ -47,6 +49,8 @@ MEMBERS = (
     "void MiniClient::setFuel(",
     "int MiniClient::fuelDue(",
     "USP_STEP void MiniClient::serviceFuel(",
+    "void MiniClient::dropSports(",
+    "void MiniClient::yieldSports(",
     "void MiniClient::forgetSports(",
     "void MiniClient::setSports(",
     "int MiniClient::sportsDue(",
