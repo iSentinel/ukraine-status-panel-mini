@@ -158,9 +158,14 @@ enum class LinkStep : uint8_t {
 //
 // A new join breaks off the one that is running. So none starts while the
 // router has accepted the panel and only the address is missing, for at
-// most kDhcpGraceMs (issues 42 and 436). The pauses between joins grow, so
-// that a slow join has time to finish.
-class LinkRetry {
+// most kDhcpGraceMs (issues 42 and 436). On the ESP8266 the pauses between
+// joins grow, so that a slow join has time to finish. The ESP32 needs no
+// growing pauses: its driver refuses a join while one is running
+// (ESP_ERR_WIFI_CONN) and carries on with it.
+//
+// `LastPause`: the longest pause, as an index of kPausesMs.
+template <uint8_t LastPause>
+class LinkRetryOf {
  public:
   // Call on every pass of the main loop. `connected`: the panel has an
   // address. `associated`: the router accepted the panel (the address may
@@ -181,14 +186,13 @@ class LinkRetry {
       return LinkStep::Next;
     }
     if (now - tried_ < kPausesMs[pause_]) return LinkStep::None;
-    if (pause_ < kLastPause) ++pause_;
+    if (pause_ < LastPause) ++pause_;
     newJoin(now);
     return LinkStep::Again;
   }
 
  private:
   static constexpr uint32_t kPausesMs[] = {10000, 20000, 30000};
-  static constexpr uint8_t kLastPause = 2;
   // How long one network is tried before the next saved one.
   static constexpr uint32_t kNextNetworkMs = 45000;
 
@@ -219,5 +223,18 @@ class LinkRetry {
   bool down_ = false;         // the panel has no address
   bool accepted_ = false;     // acceptedAt_ is from this join
 };
+
+using LinkRetry = LinkRetryOf<2>;         // ESP8266: 10, 20, then 30 s
+using SteadyLinkRetry = LinkRetryOf<0>;   // ESP32: always 10 s
+
+// ESP32: go to another saved network. While a join is running the driver
+// refuses the settings of another network (ESP_ERR_WIFI_STATE), and after a
+// drop its own tries follow one another. So end the running join first.
+// `radio` is the core's WiFi object, `join` starts the new join.
+template <class Radio, class Join>
+void joinOther(Radio& radio, Join join) {
+  radio.disconnect();
+  join();
+}
 
 }  // namespace uspmini
