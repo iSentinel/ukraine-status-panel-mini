@@ -13,7 +13,8 @@ src/MiniClient.cpp and builds them with a stand-in for the download
    neither the causes nor anything of the alert checks;
 4. an unchanged report is asked for by its time ("If-Modified-Since");
 5. on the ESP8266 only this request asks for the RSA certificate of the server
-   and trusts the root of that certificate.
+   and trusts the root of that certificate;
+6. it neither offers nor changes the saved session of another server.
 
 Run: ARDUINOJSON=<folder> python3 tests/test_ballistic_requests.py
 """

@@ -2516,17 +2516,17 @@ USP_STEP void MiniClient::serviceBallistic() {
 #else
   const char* const trust=alertRoots(AlertServer::Kyiv);
 #endif
-  // The saved session is the one of the alert map: during an alert in Kyiv it
-  // is seldom needed there.
-  FetchRequest rq{kBallisticUrl,trust,kTargetsRx,&neptunSession};
+  // No saved session: this server starts a new one each time, and those of
+  // other servers must not be offered to it.
+  FetchRequest rq{kBallisticUrl,trust,kTargetsRx,nullptr};
   rq.rsaOnly=true;
   rq.handshakeMs=uint16_t{kBallisticConnectMs};
   rq.httpMs=uint16_t{kBallisticHttpMs};
   rq.maxAgeSec=uint32_t{kBallisticMaxAgeSec};
   rq.tag=ballistic_.mark();
   rq.dated=true;
-  if(!fetchBody(rq,sink,FetchReport{diag,error,tooLarge}))neptunSession.clear();
-  else if(diag.status!=HTTP_CODE_NOT_MODIFIED&&!scan.done())error=PSTR("report has another form");
+  if(fetchBody(rq,sink,FetchReport{diag,error,tooLarge})&&
+     diag.status!=HTTP_CODE_NOT_MODIFIED&&!scan.done())error=PSTR("report has another form");
   networkDone_=millis();
   networkTried_=true;
   ballistic_.finish(scan.found(),diag.status,error,networkDone_);

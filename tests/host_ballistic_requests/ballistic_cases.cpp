@@ -34,7 +34,7 @@ constexpr uint32_t kBallisticMaxAgeSec = 60;
 struct SessionCache {
   unsigned cleared = 0;
   void clear() { ++cleared; }
-  int get() const { return 0; }
+  const SessionCache* get() const { return this; }
 } alertSession, neptunSession;
 LinkWatch g_linkWatch;
 uint32_t freeBlock = 20000;
@@ -93,8 +93,9 @@ struct TlsRoots {
 };
 struct DeadlineClient {
   int ciphers = 0;   // 0: all that the TLS library has
+  const SessionCache* session = nullptr;   // the saved session it offers
   void setTrustAnchors(int) {}
-  void setSession(int) {}
+  void setSession(const SessionCache* saved) { session = saved; }
   void setX509Time(time_t) {}
   void setBufferSizes(int, int) {}
   void setTimeout(uint32_t) {}
@@ -120,17 +121,12 @@ template <class Scan> struct ScanSink {
 };
 template <class Sink> bool fetchBody(const FetchRequest& rq, Sink& sink, const FetchReport& out) {
   ++reports;
-  assert(!rq.alertPoll && rq.dated && rq.session == &neptunSession);
+  assert(!rq.alertPoll && rq.dated);
   // The P-384 certificate of this server is too slow for the chip (#457).
   DeadlineClient client;
   TlsRoots roots;
   setupClient(client, rq, roots);
-  assert(rq.trust == kGoogleRsaRoot && client.ciphers == 2);
-  FetchRequest other = rq;
-  other.rsaOnly = false;
-  DeadlineClient usual;
-  setupClient(usual, other, roots);
-  assert(!usual.ciphers);
+  assert(rq.trust == kGoogleRsaRoot && client.ciphers == 2 && !client.session);
   sentMark = rq.tag;
   out.diag.status = reportAnswer.status;
   out.error = reportAnswer.error;
@@ -204,6 +200,28 @@ void testAddedUntilTheEnd() {
   assert(!client.threats());
   check(client, "\"drone\"");         // the next alert starts afresh
   assert(client.threats() == Drone && ask(client, kNothing) && sentMark.empty());
+}
+
+/** A request to NEPTUN, such as the alert map: its own session, all ciphers. */
+void checkMapRequest() {
+  const FetchRequest rq{"map", kAlertRoots, kTargetsRx, &neptunSession};
+  DeadlineClient client;
+  TlsRoots roots;
+  setupClient(client, rq, roots);
+  assert(client.session == &neptunSession && !client.ciphers);
+}
+// The saved session of NEPTUN is never offered to alerts.in.ua (see
+// fetchBody() above), and no report, good or failed, changes it.
+void testSessionsApart() {
+  MiniClient client;
+  const unsigned cleared = neptunSession.cleared + alertSession.cleared;
+  check(client, "\"missile\"");
+  checkMapRequest();
+  assert(ask(client, kNothing));
+  checkMapRequest();
+  assert(ask(client, Answer{-1, "", "", "request deadline"}));
+  checkMapRequest();
+  assert(neptunSession.cleared + alertSession.cleared == cleared);
 }
 
 // Kyiv Digital could not be reached for hours, and the all-clear was missed.
@@ -285,6 +303,7 @@ void testUnchangedReport() {
 int main() {
   using namespace uspmini;
   testAddedUntilTheEnd();
+  testSessionsApart();
   testAfterSilence();
   testWhenItIsAsked();
   testFailuresChangeNothing();
