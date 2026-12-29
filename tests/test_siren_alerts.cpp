@@ -238,6 +238,25 @@ void testDamagedCommunity() {
   assert(shownAfter(one("703", "2026-12-24T09:00:00Z")) == RegionalDisplay::Clear);
   assert(shownAfter(one("1612", "2026-12-24T09:00:00Z")) == RegionalDisplay::Clear);
 
+  // Records that do not count, but name a place outside the question: another
+  // region, a community of another region or district.
+  assert(shownAfter(item("19", "State", "ARTILLERY")) == RegionalDisplay::StaleActive);
+  assert(shownAfter(one("154", "2026-12-01T09:00:00Z")) == RegionalDisplay::StaleActive);
+  assert(shownAfter(item("76", "District", "ARTILLERY")) == RegionalDisplay::StaleActive);
+  // The same when only the place around the alerts is another one.
+  const auto around = [](const char* id, const std::string& alerts) {
+    return std::string("{\"regionId\":\"") + id + "\",\"activeAlerts\":[" + alerts + "]}";
+  };
+  assert(shownAfter(around("19", "")) == RegionalDisplay::StaleActive);
+  assert(shownAfter(around("154", "")) == RegionalDisplay::StaleActive);
+  // The number and the kind of a place have to agree.
+  assert(shownAfter(item("75", "Community", "ARTILLERY")) == RegionalDisplay::StaleActive);
+  // Records of the own place that do not count still allow the clear.
+  assert(shownAfter(item("75", "District", "ARTILLERY")) == RegionalDisplay::Clear);
+  assert(shownAfter(item("14", "State", "ARTILLERY")) == RegionalDisplay::Clear);
+  assert(shownAfter(around("75", "")) == RegionalDisplay::Clear);
+  assert(shownAfter("") == RegionalDisplay::Clear);
+
   const auto good = [&](const std::string& record) {
     RegionalChoice choice(14, "");
     choice.dayAgo = kDayAgo;
