@@ -40,7 +40,7 @@ panel's `uptime` from the same `/api/status` answer: the event happened
 | `disc` | reason code | the connection failed or dropped. Within one attempt only a change of the reason is written |
 | `fail` | number of disconnects in the attempt | the attempt ran out of time (30 s, 8 s for an unseen network) |
 | `ip` | channel | the panel got its IP address: the panel is on the network |
-| `ap` | channel | the setup hotspot started |
+| `ap` | channel | the setup hotspot started: on the channel of the saved network that the boot scan saw best, or on channel 1 when it saw none or that channel is above 11 |
 | `chan` | channel | the radio channel right before a setup-mode retry |
 | `apclient` | 1 joined, 0 left | a phone or computer on the setup hotspot. Retries wait while a person uses the settings page there, and at most 5 minutes after the last use; a device that only sits on the hotspot does not stop them |
 | `found` | number of networks, 255 = the scan failed | how many networks the boot scan heard in all. A normal number without our router points to the router being missing or hidden at that moment. 0 is only a hint that the radio heard nothing: it can also mean a quiet place or a scan cut short, so compare it with the other boots |
@@ -60,8 +60,8 @@ b1 +2s rssi 52
 b1 +2s join 0
 b1 +5s disc 4        no answer to the join request
 b1 +32s fail 9       9 disconnects in 30 s
-b1 +33s ap 1         setup hotspot on channel 1
-b1 +125s chan 1
+b1 +33s ap 3         setup hotspot on the channel of the router
+b1 +125s chan 3
 b1 +125s join 128    setup-mode retry of network 0
 b1 +130s disc 15
 ```

@@ -207,7 +207,9 @@ static void beginJoin(const WifiCred& n) {
   WiFi.begin(n.ssid.c_str(), n.pass.c_str());
 }
 
-static void startAP(const Settings& s) {
+// Start the setup hotspot. `homeChannel`: the radio channel of the saved
+// network that the boot scan saw best, 0 when it saw none.
+static void startAP(const Settings& s, uint8_t homeChannel) {
   g_mode = NET_AP;
   g_setup.begin(millis(), s.wifiCount, g_longJoin);
   // With saved networks keep the station side on, so netLoop can retry them.
@@ -226,8 +228,8 @@ static void startAP(const Settings& s) {
   IPAddress apIP(192, 168, 4, 1);
   WiFi.softAPConfig(apIP, apIP, IPAddress(255, 255, 255, 0));
   const bool valid=uspmini::validApPassword(s.apPass.c_str(),s.apPass.length());
-  const bool started=valid&&(s.apPass.length()?
-      WiFi.softAP(s.apSsid.c_str(),s.apPass.c_str()):WiFi.softAP(s.apSsid.c_str()));
+  const bool started=valid&&WiFi.softAP(s.apSsid.c_str(),
+      s.apPass.length()?s.apPass.c_str():nullptr,uspmini::hotspotChannel(homeChannel));
   if(!started){
     WiFi.softAPdisconnect(true);
     g_apSsid="";
@@ -256,7 +258,9 @@ static void logScan(const Settings& s, const bool* seen, const int32_t* rssi,
   }
 }
 
-static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
+// Returns the radio channel of the first network in the order, 0 when no
+// saved network was seen.
+static uint8_t scanOrder(const Settings& s, uint8_t* order, bool* seen) {
   int32_t rssi[MAX_WIFI_NETS];
   uint8_t channel[MAX_WIFI_NETS] = {0};
   for (uint8_t i = 0; i < s.wifiCount; i++) { rssi[i] = -32768; seen[i] = false; }
@@ -267,7 +271,7 @@ static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
     for (uint8_t i = 0; i < s.wifiCount; i++)
       if (WiFi.SSID(a) == s.wifi[i].ssid && WiFi.RSSI(a) > rssi[i]) {
         rssi[i] = WiFi.RSSI(a);
-        if (USP_WIFI_LOG) channel[i] = uint8_t(WiFi.channel(a));
+        channel[i] = uint8_t(WiFi.channel(a));
         seen[i] = true;
       }
   WiFi.scanDelete();
@@ -284,6 +288,7 @@ static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
     used[best] = true;
     order[k] = (uint8_t)best;
   }
+  return channel[order[0]];
 }
 
 // Join one network and wait up to `budgetMs` for the connection, plus one
@@ -346,7 +351,7 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   netHookEvents();
   if (s.wifiCount == 0) {
     if (onProgress) onProgress("No WiFi saved");
-    startAP(s);
+    startAP(s, 0);
     return;
   }
   WiFi.mode(WIFI_STA);
@@ -357,7 +362,7 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   // With one network the scan still runs (about 2 s at boot): part of the
   // fix for the 203 refusal described in beginJoin(). Its result does not
   // shorten the join of a single network.
-  scanOrder(s, order, seen);
+  const uint8_t homeChannel = scanOrder(s, order, seen);
   if (s.wifiCount == 1) seen[0] = true;
   g_longJoin = 0;
   for (uint8_t i = 0; i < s.wifiCount; i++)
@@ -369,7 +374,7 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
     if (tryJoin(s.wifi[order[k]], order[k], budget, onProgress)) return;
   }
   if (onProgress) onProgress("WiFi failed -> AP");
-  startAP(s);
+  startAP(s, homeChannel);
 }
 
 // Restarts the panel for `why`: planned, so it does not count as a crash.

@@ -25,6 +25,16 @@ inline bool hotspotInUse(uint32_t now, uint8_t clients, uint32_t usedAt) {
   return clients > 0 && usedAt != 0 && now - usedAt < kHotspotUseHoldMs;
 }
 
+// The radio channel for the setup hotspot (issue 42). The panel has one
+// radio for the hotspot and for the tries to join the home network. On the
+// channel of the home network it does not have to leave the hotspot for
+// them. `found`: that channel from the boot scan, 0 when the network was not
+// seen. Some phones do not look for a hotspot on channels 12 to 14, so the
+// panel takes channel 1 then, as it does for a network it did not see.
+constexpr uint8_t hotspotChannel(uint8_t found) {
+  return found >= 1 && found <= 11 ? found : 1;
+}
+
 // Timing rules for joining Wi-Fi. Only arithmetic on millis() values: no
 // SDK calls, no allocation, no flash writes, so it is tested on a computer
 // (tests/test_wifi_retry_policy.cpp). Times are in milliseconds and stay

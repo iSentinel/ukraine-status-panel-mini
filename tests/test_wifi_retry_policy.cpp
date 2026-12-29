@@ -289,6 +289,16 @@ static void hotspotUseRules() {
   assert(hotspotInUse(100, 2, 0xFFFFFF00u));          // used just before the wrap
 }
 
+// The hotspot starts on the channel of the home network, but only on one
+// that every phone looks for.
+static void hotspotOnHomeChannel() {
+  using uspmini::hotspotChannel;
+  for (uint8_t channel = 1; channel <= 11; channel++) assert(hotspotChannel(channel) == channel);
+  assert(hotspotChannel(0) == 1);                     // the scan did not see the network
+  for (uint8_t channel = 12; channel <= 14; channel++) assert(hotspotChannel(channel) == 1);
+  assert(hotspotChannel(255) == 1);
+}
+
 // No saved networks: nothing ever happens.
 static void noNetworks() {
   SetupRetry r;
@@ -448,6 +458,7 @@ static void otherNetworkOnEsp32() {
 }
 
 int main() {
+  hotspotOnHomeChannel();
   otherNetworkOnEsp32();
   attemptAndGrace();
   pausesStayShort();
