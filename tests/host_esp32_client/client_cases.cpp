@@ -205,6 +205,37 @@ void testPlainAnswerEndsInTime() {
   assert(good.open() && good.client.readStringUntil('\n') == "HTTP/1.1 200 OK");
 }
 
+// A server that takes the connection but does not read the request, or reads
+// it in small parts: sending and the answer share one limit.
+void testPlainWriteEndsInTime() {
+  const uint8_t request[200] = {};
+  const size_t rooms[] = {0, 50, 1};         // nothing, one part, byte by byte
+  const uint32_t pauses[] = {kNever, kNever, 100};
+  for (int i = 0; i < 3; ++i) {
+    net = slow(1000, 900, 0);
+    net.sendRoom = rooms[i];
+    net.roomMs = pauses[i];
+    PlainRequest stuck;
+    assert(stuck.open());
+    assert(stuck.client.write(request, sizeof(request)) < sizeof(request));
+    assert(stuck.client.expired() && !stuck.client.connected());
+    assert(stuck.took() <= 2u * kSvitlobotTimeoutMs + 5u && stuck.took() < kSvitlobotWorstMs);
+  }
+
+  net = Network{};
+  net.sendRoom = 50;   // in four parts, 100 ms apart
+  net.roomMs = 100;
+  PlainRequest parts;
+  assert(parts.open() && parts.client.write(request, sizeof(request)) == sizeof(request));
+  assert(net.sentBytes == sizeof(request) && parts.took() <= 310);
+
+  net = Network{};
+  net.sendError = ECONNRESET;   // a broken connection ends at once
+  PlainRequest broken;
+  assert(broken.open() && broken.client.write(request, sizeof(request)) == 0);
+  assert(broken.took() == 0);
+}
+
 void runAll() {
   testOneLimitToConnect();
   testLookupAnswers();
@@ -215,6 +246,7 @@ void runAll() {
   testWriteEndsInTime();
   testPlainOneLimitToConnect();
   testPlainAnswerEndsInTime();
+  testPlainWriteEndsInTime();
 }
 }  // namespace
 }  // namespace uspmini

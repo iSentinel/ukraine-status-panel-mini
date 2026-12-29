@@ -53,6 +53,7 @@
 #if defined(ARDUINO_ARCH_ESP32)
 #include <esp_netif.h>   // esp_netif_tcpip_exec(): call the network library safely
 #include <lwip/dns.h>
+#include <lwip/sockets.h>
 #include "MiniNameLookup.h"
 #endif
 #include <memory>
@@ -480,6 +481,23 @@ class PlainDeadlineClient final : public TimedClient<NetworkClient> {
     const uint32_t started=millis();
     const bool ok=openTcp(host,port);
     return state_.beginHttp(ok,started,millis());
+  }
+  size_t write(uint8_t c) override { return write(&c,1); }
+  /**
+   * Send the request in the time left for the answer. The core's own
+   * write() waits up to 10 s, and again after every part that went out.
+   *
+   * @return how many bytes were sent; HTTPClient gives up when some are left.
+   */
+  size_t write(const uint8_t* p,size_t n) override {
+    size_t done=0;
+    while(done<n&&!expired()){
+      const int sent=::send(fd(),p+done,n-done,MSG_DONTWAIT);
+      if(sent>0)done+=size_t(sent);
+      else if(sent<0&&errno!=EAGAIN)break;   // the connection is gone
+      else delay(2);                         // no room yet
+    }
+    return done;
   }
  private:
   /** Look up the server's address and connect to it. */

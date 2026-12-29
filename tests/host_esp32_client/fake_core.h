@@ -4,6 +4,7 @@
 // waits follow the core's own code: which limit it uses for each step, and
 // that a line of the headers waits for every byte separately.
 #pragma once
+#include <cerrno>
 #include <climits>
 #include <cstddef>
 #include <cstdint>
@@ -30,6 +31,11 @@ struct Network {
   uint32_t tcpMs = 0;
   uint32_t tlsMs = 0;
   uint32_t writeMs = 0;
+  size_t sendRoom = SIZE_MAX;   // without TLS: bytes the connection takes at once
+  uint32_t roomMs = kNever;     // time until it has that much room again
+  uint32_t sentAt = 0;          // when it took bytes last
+  size_t sentBytes = 0;
+  int sendError = 0;            // the connection is broken: this error
   uint32_t handshakes = 0;     // how many were started
   std::string answer;          // the bytes of the answer
   uint32_t byteMs = 0;         // time between two of them
@@ -125,6 +131,20 @@ class Stream {
   unsigned long _timeout = 1000;
 };
 
+// The socket call that sends without waiting: takes what there is room for.
+constexpr int MSG_DONTWAIT = 0x08;
+inline int send(int, const void*, size_t size, int) {
+  const bool full = net.sentBytes && (net.roomMs == kNever || millis() - net.sentAt < net.roomMs);
+  if (net.sendError || full || !net.sendRoom) {
+    errno = net.sendError ? net.sendError : EAGAIN;
+    return -1;
+  }
+  const size_t taken = size < net.sendRoom ? size : net.sendRoom;
+  net.sentAt = millis();
+  net.sentBytes += taken;
+  return int(taken);
+}
+
 // The client without TLS.
 class NetworkClient : public Stream {
  public:
@@ -142,6 +162,9 @@ class NetworkClient : public Stream {
     return open;
   }
   virtual void stop() { open = false; }
+  virtual int fd() const { return open ? 3 : -1; }
+  virtual size_t write(uint8_t) { return 0; }
+  virtual size_t write(const uint8_t*, size_t) { return 0; }
   virtual int available() { return open && ready() ? 1 : 0; }
   virtual uint8_t connected() { return open; }
   int read() override { return available() ? uint8_t(net.answer[got_++]) : -1; }
@@ -177,8 +200,7 @@ class NetworkClientSecure : public NetworkClient {
   }
   void setPlainStart() { _stillinPlainStart = true; }
   int lastError(char*, size_t) { return sslclient->last_error; }
-  virtual size_t write(uint8_t) { return 0; }
-  virtual size_t write(const uint8_t*, size_t size) {
+  size_t write(const uint8_t*, size_t size) override {
     return passes(net.writeMs, sslclient->socket_timeout) ? size : 0;
   }
 
