@@ -58,6 +58,9 @@ static esp_err_t dropWhileLocked(void*) {
 }
 
 void platformDropClosedConnections() {
+  // Networking stays off when the settings could not be read: the library
+  // was never started then, and it must not be called.
+  if (!sys_thread_tcpip(LWIP_CORE_IS_TCPIP_INITIALIZED)) return;
   static uint32_t lastLook = 0;
   const uint32_t now = millis();
   if (now - lastLook < kClosedLookMs) return;
