@@ -3,6 +3,9 @@
 #include <Arduino.h>
 #include "Settings.h"
 #include "config.h"   // USP_WIFI_LOG
+#if defined(ARDUINO_ARCH_ESP32)
+#include "WifiDrops.h"
+#endif
 
 enum NetMode { NET_STA, NET_AP };
 
@@ -19,6 +22,11 @@ void netLoop();           // pump DNS (AP) / mDNS (STA) / reconnect
 // than 5 minutes ago (DeadLinkRecovery.h).
 enum class Rejoin : uint8_t { NotNow, Refused, Accepted };
 Rejoin netRejoin();
+#endif
+#if defined(ARDUINO_ARCH_ESP32)
+// Losses of the network since the start (WifiDrops.h), for /api/status: a
+// copy, because the Wi-Fi events may add to them at any time.
+uspmini::WifiDrops netDrops();
 #endif
 
 NetMode  netMode();

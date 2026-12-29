@@ -25,6 +25,12 @@ static uspmini::LinkRetry g_link;        // when to join again after a drop
 #if defined(ARDUINO_ARCH_ESP8266)
 static uspmini::DeadLinkRecovery g_deadLink;
 #endif
+#if defined(ARDUINO_ARCH_ESP32)
+// Losses of the network, for /api/status. The Wi-Fi event task writes them
+// and the main loop reads them, so every use holds the lock.
+static uspmini::WifiDrops g_drops;
+static portMUX_TYPE g_dropsLock = portMUX_INITIALIZER_UNLOCKED;
+#endif
 
 // Why the last join failed. The driver reports a disconnect reason code from
 // its event task; the boot loop and the setup-mode retry turn it into a short
@@ -104,14 +110,27 @@ static void onApClient(bool joined) { logEvent(wifilog::kApClient, joined ? 1 : 
 #endif
 
 #if defined(ARDUINO_ARCH_ESP32)
+// Every disconnect counts here, also our own ones.
+static void noteDropEvent(WiFiEvent_t e, const WiFiEventInfo_t& info) {
+  const uint32_t now = millis();
+  portENTER_CRITICAL(&g_dropsLock);
+  if (e == ARDUINO_EVENT_WIFI_STA_CONNECTED) g_drops.accepted(now);
+  else if (e == ARDUINO_EVENT_WIFI_STA_GOT_IP) g_drops.gotAddress(now);
+  else if (e == ARDUINO_EVENT_WIFI_STA_LOST_IP) g_drops.addressLost(now);
+  else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+    g_drops.disconnected(now, info.wifi_sta_disconnected.reason);
+  portEXIT_CRITICAL(&g_dropsLock);
+}
+
 // ESP32: one event handler for all Wi-Fi events.
 static void netHookEvents() {
   static bool hooked = false;
   if (hooked) return;
   hooked = true;
   WiFi.onEvent([](WiFiEvent_t e, WiFiEventInfo_t info) {
-    // No journal on the ESP32 (config.h), so only the two events the join
-    // code itself needs.
+    // No journal on the ESP32 (config.h): the join code needs two of the
+    // events, the record of the losses all four.
+    noteDropEvent(e, info);
     if (e == ARDUINO_EVENT_WIFI_STA_CONNECTED) g_assoc = true;
     else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
       onStaDisconnected((uint16_t)info.wifi_sta_disconnected.reason);
@@ -392,6 +411,18 @@ static void recoverDeadLink(bool connected) {
 }
 #endif
 
+// For the record of the losses: the panel itself starts a new join, `other`
+// with another saved network. The ESP8266 has its Wi-Fi journal instead.
+static inline void noteJoin(bool other) {
+#if defined(ARDUINO_ARCH_ESP32)
+  portENTER_CRITICAL(&g_dropsLock);
+  g_drops.joining(other);
+  portEXIT_CRITICAL(&g_dropsLock);
+#else
+  (void)other;
+#endif
+}
+
 void netLoop() {
   if(g_cfg&&g_cfg->integrityFailed)return;
   if (g_mode == NET_AP) {
@@ -440,10 +471,12 @@ void netLoop() {
 #endif
   switch (g_link.step(millis(), connected, g_assoc, g_cfg ? g_cfg->wifiCount : 0)) {
     case uspmini::LinkStep::Again:
+      noteJoin(false);
       g_assoc = false;
       WiFi.reconnect();
       break;
     case uspmini::LinkStep::Next:
+      noteJoin(true);
       g_curNet = (int8_t)((g_curNet + 1) % g_cfg->wifiCount);
       beginJoin(g_cfg->wifi[g_curNet]);
       break;
@@ -451,6 +484,15 @@ void netLoop() {
       break;
   }
 }
+
+#if defined(ARDUINO_ARCH_ESP32)
+uspmini::WifiDrops netDrops() {
+  portENTER_CRITICAL(&g_dropsLock);
+  const uspmini::WifiDrops copy = g_drops;
+  portEXIT_CRITICAL(&g_dropsLock);
+  return copy;
+}
+#endif
 
 const char* netHostname() { return g_hostname; }
 NetMode netMode()      { return g_mode; }

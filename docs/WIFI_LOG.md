@@ -14,6 +14,8 @@ Only the ESP8266 builds (SmallTV Ultra) keep the journal. The ESP32 builds
 have none and no `wifiLog` field: the NM-TV image has no flash to spare,
 and on the ESP32 the Wi-Fi events run at the same time as the main loop,
 which the journal (it has no lock) does not allow (`src/config.h`).
+They count their losses of the network instead: `miniWifiDrops` in
+[LOCAL_API.md](LOCAL_API.md).
 
 The journal only records. It changes nothing in how the panel joins Wi-Fi.
 It is lost when the panel loses power, so do not unplug a panel whose
