@@ -13,8 +13,9 @@ all switched on it checks that:
    and not late at all while memory is too low for optional downloads;
 3. a download refused for lack of memory is not repeated at once;
 4. without memory for a new table the old one stays;
-5. when an alert check was not sent for lack of memory, the panel gives up
-   the content of the files and asks for them again half an hour later.
+5. when two alert checks in a row were not sent for lack of memory, the
+   panel gives up the content of the files and asks for them again half an
+   hour later; one such check alone changes nothing.
 
 The clock and the memory are moved by hand: this is not a measurement on
 the panel.

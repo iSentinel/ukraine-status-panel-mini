@@ -134,9 +134,9 @@ enum class SportsFile : uint8_t { Calendar, F1, Football };
 constexpr int kSportsFileCount = 3;
 // Football results change on a match evening: ask twice as often.
 constexpr uint32_t kFootballPollMs = kSportsPollMs / 2;
-// The files' content was given up because an alert check was short of
-// memory: they are asked again so much later. Long enough that a panel that
-// is always short of memory skips at most one alert check in that time.
+// The files' content was given up because two alert checks in a row were
+// short of memory: they are asked again so much later. Long enough that they
+// do not take the memory of the alert checks again and again.
 constexpr uint32_t kSportsYieldMs = 30UL * 60 * 1000;
 
 /** The files needed for `views`, one bit for each SportsFile. */

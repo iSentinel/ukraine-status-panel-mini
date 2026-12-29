@@ -146,6 +146,9 @@ class MiniClient {
   bool alertsEnabled() const { return alertsEnabled_; }
   /** True when the last alert check was not sent for lack of memory. */
   bool alertStarved() const { return alertRetry_.skips > 0; }
+  /** The same for the last two or more in a row. One alone passes by itself,
+   *  for example when the web page was just opened in several tabs. */
+  bool alertStarvedAgain() const { return alertRetry_.skips > 1; }
   /**
    * True when a home network step that takes at most `worstMs` (even when
    * the other side hangs) ends before the next alert check. Used by the
