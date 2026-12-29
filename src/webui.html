@@ -498,6 +498,7 @@ THEME_MEDIA.onchange=applyTheme;
     <div class="chk"><input id="scrCurrency" type="checkbox"><label for="scrCurrency">Show in rotation / Показувати в ротації / Показывать в ротации</label></div>
     <label for="miniCurrencySource">Source / Джерело / Источник</label>
     <select id="miniCurrencySource"><option value="0">PrivatBank, card rates / ПриватБанк, картка / ПриватБанк, карта</option><option value="1">monobank</option><option value="2">National Bank (official) / НБУ (офіційний) / НБУ (официальный)</option></select>
+    <small class="hint" id="monoOff" hidden>monobank does not work on this panel: there is not enough memory. Choose another source. / monobank на цій панелі не працює: не вистачає пам'яті. Виберіть інше джерело. / monobank на этой панели не работает: не хватает памяти. Выберите другой источник.</small>
     <div class="rateChoices">
      <label><input type="checkbox" id="curUSD" checked>USD</label>
      <label><input type="checkbox" id="curEUR" checked>EUR</label>
@@ -2252,9 +2253,10 @@ function loadConfig(){
  $('otaUnavailable').hidden=c.manualOta!==false;
  var chE=$('chip'); if(chE&&chipName){chE.textContent=chipName;chE.style.display='inline-block';}
  // An ESP8266 build can ask monobank only with its second memory area
- // (USP_MINI_MONO_IRAM, on in the release builds); it then says so.
+ // (USP_MINI_MONO_IRAM, off in the release builds); it then says so.
  var mono=document.querySelector('#miniCurrencySource option[value="1"]');
- if(mono)mono.disabled=c.chip==='esp8266'&&c.monoIram!==true;
+ var noMono=c.chip==='esp8266'&&c.monoIram!==true;
+ if(mono){mono.disabled=noMono; $('monoOff').hidden=!noMono;}
  // clock slice
  fillTz(); var ck=c.clock||{};
  tzSelect('tz',ck.tz||'',ck.tzPosix); zoneClockLoad('clock2',ck.clock2); worldClocksLoad(ck.worldClocks); sv('lang',ck.lang||'en'); applyLang(gv('lang')); sc('nightEnabled',!!ck.nightEnabled);
