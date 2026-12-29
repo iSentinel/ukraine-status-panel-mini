@@ -88,6 +88,10 @@ HOST_SETTINGS_TESTS = (
     "test_power_stats",
 )
 
+# Tests of code that uses the network library (lwIP) itself need the
+# stand-in for its list of connections (tests/host_lwip).
+HOST_LWIP_TESTS = ("test_closed_connections_lwip",)
+
 # Tests of code that depends on how the compiler places calls: built with
 # optimisation, like the firmware.
 OPTIMISED_TESTS = ("test_keep_alive_guard",)
@@ -118,6 +122,8 @@ def run_cpp(source, out_dir, arduinojson, images):
         command += ["-I", str(TESTS / "host_include")]
     if source.stem in HOST_SETTINGS_TESTS:
         command += ["-I", str(TESTS / "host_settings")]
+    if source.stem in HOST_LWIP_TESTS:
+        command += ["-I", str(TESTS / "host_lwip")]
     if source.stem in OPTIMISED_TESTS:
         command.append("-O2")
     if arduinojson:

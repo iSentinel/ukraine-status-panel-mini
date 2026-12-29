@@ -3,14 +3,15 @@
 
 // When to drop a connection that the panel has already closed.
 //
-// After stop() the network library of the ESP8266 (lwIP) keeps a closed
-// connection until the other side confirms the end. When the other side is
-// gone (a phone left the Wi-Fi, a server went down), lwIP repeats the last
-// packets for 20 to 40 minutes and holds up to about 1 KB of memory all that
-// time. An alert check needs that memory.
+// After stop() the network library (lwIP) keeps a closed connection until
+// the other side confirms the end. When the other side is gone (a phone left
+// the Wi-Fi, a server went down), lwIP repeats the last packets for 20 to
+// 40 minutes and holds their memory all that time: up to about 1 KB on the
+// ESP8266, up to about 6 KB on the ESP32 boards, whose send buffer is
+// larger. An alert check needs that memory.
 //
 // Only rules, no network calls: tested on a computer
-// (tests/test_closed_connections.cpp). Platform.cpp runs them.
+// (tests/test_closed_connections.cpp). ClosedConnectionsLwip.h runs them.
 namespace closedconn {
 
 // How long a closed connection may stay without progress. Lost packets are

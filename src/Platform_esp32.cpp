@@ -11,6 +11,7 @@
 #if defined(ARDUINO_ARCH_ESP32)
 #include "Platform.h"
 #include "config.h"
+#include "ClosedConnectionsLwip.h"
 #include "CrashRecord.h"
 #include "LiveHeapLows.h"
 #include "WifiLog.h"
@@ -19,6 +20,7 @@
 
 #include <esp_attr.h>
 #include <esp_heap_caps.h>
+#include <esp_netif.h>   // esp_netif_tcpip_exec(): call the network library safely
 #include <esp_ota_ops.h>
 #include <esp_sntp.h>
 #include <esp_timer.h>
@@ -42,6 +44,25 @@ static void sntpSyncNotify(struct timeval*) {
 void platformOnTimeSync(void (*cb)()) {
   s_syncCb = cb;
   sntp_set_time_sync_notification_cb(sntpSyncNotify);
+}
+
+// ---- closed connections -----------------------------------------------------
+// How often the list of connections is looked at. Each look locks the network
+// library, which may have to finish its own work first, so not in every pass.
+static const uint32_t kClosedLookMs = 1000;
+
+// Runs while the network library is locked: only then its list stands still.
+static esp_err_t dropWhileLocked(void*) {
+  closedconn::dropSilent(millis());
+  return ESP_OK;
+}
+
+void platformDropClosedConnections() {
+  static uint32_t lastLook = 0;
+  const uint32_t now = millis();
+  if (now - lastLook < kClosedLookMs) return;
+  lastLook = now;
+  esp_netif_tcpip_exec(dropWhileLocked, nullptr);
 }
 
 // ---- reset reason ---------------------------------------------------------------
