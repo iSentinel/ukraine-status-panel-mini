@@ -204,6 +204,12 @@ active. Alert scheduling can defer an attempt. Only a usable sensor frame
 resets the delay within a running session. Suspending the monitor releases
 its state and a new monitor starts with an immediate attempt.
 
+On the ESP8266 the PC stream takes memory that downloads need. Before a
+download that is short of memory, except an alert check, the panel closes the
+connection to the PC and opens it again afterwards. The last readings stay on
+the screen meanwhile. After an alert check was put off for lack of memory, the
+connection opens again only when there is room for both.
+
 Read these fields in /api/status during the loss and recovery test.
 
 - `miniAida64RetryInMs` is the remaining delay before another attempt is
