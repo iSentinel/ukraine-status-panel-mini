@@ -329,6 +329,12 @@
   [docs/LOCAL_API.md](docs/LOCAL_API.md)). Another stop inside that
   library, seen once on 24 December ("mac 684"), is not explained by this
   and may still happen.
+- **SmallTV Ultra: back sooner when Wi-Fi stops sending** (issue 431). A test
+  panel lost all its free memory within 45 seconds after it lost the network,
+  crashed and then showed no alerts for 3 minutes. When Wi-Fi sends nothing
+  any more, its library keeps every message in memory. The panel now sees the
+  memory run out and restarts in time, without that pause. Why Wi-Fi stopped
+  sending is not known yet.
 - **A lost alert answer is asked for again sooner.** After a failed alert
   check the next one now comes after 5 seconds, then 10, 20 and 30 (was
   always 30), so one lost answer usually no longer turns the screen to

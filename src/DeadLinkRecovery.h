@@ -8,6 +8,11 @@
 // The alert checks may ask for a new join too (LinkWatch in MiniLinkWatch.h).
 // That one is less urgent: mayRejoin() holds it back for 5 minutes after
 // every join, whoever asked for it, so also while this recovery runs.
+// It also restarts when memory runs out while the panel is off the network
+// (issue 431). Then the Wi-Fi library keeps what it cannot send, about
+// 700 bytes a second, and crashes the panel after 45 seconds. After a crash
+// the panel starts in safe mode and shows no alerts for 3 minutes. After a
+// restart on purpose it is back in seconds.
 // No Arduino code in here: tests/test_dead_link_recovery.cpp runs it on a
 // computer.
 #pragma once
@@ -25,7 +30,9 @@ class DeadLinkRecovery {
  public:
   // Call it often. `now`: milliseconds since the start. `connected`: Wi-Fi
   // says it is connected. `silent`: the router has stopped answering.
-  DeadLinkStep step(uint32_t now, bool connected, bool silent) {
+  // `heap`: free memory, in bytes.
+  DeadLinkStep step(uint32_t now, bool connected, bool silent, uint32_t heap) {
+    if (memoryRunsOut(now, connected, heap)) return DeadLinkStep::Restart;
     if (active_ && now - since_ >= kRestartMs) return DeadLinkStep::Restart;
     if (!connected) return DeadLinkStep::None;   // netLoop() keeps joining
     const bool again = refused_ && now - tried_ >= kRetryMs;
@@ -54,6 +61,16 @@ class DeadLinkRecovery {
   }
 
  private:
+  // Without a network no download runs, and 27 KB or more are free.
+  static constexpr uint32_t kLowHeap = 16000;
+  static constexpr uint32_t kLowMs = 2000;
+  bool memoryRunsOut(uint32_t now, bool connected, uint32_t heap) {
+    const bool low = !connected && heap < kLowHeap;
+    if (low && !low_) lowSince_ = now;
+    low_ = low;
+    return low && now - lowSince_ >= kLowMs;
+  }
+
   static constexpr uint32_t kRestartMs = 180000;
   static constexpr uint32_t kRetryMs = 10000;
   static constexpr uint32_t kJoinPauseMs = 300000;
@@ -61,6 +78,8 @@ class DeadLinkRecovery {
   uint32_t since_ = 0;     // the first try
   uint32_t tried_ = 0;     // the last try
   uint32_t joinedAt_ = 0;  // the last join of any kind
+  uint32_t lowSince_ = 0;  // when memory became low without a network
+  bool low_ = false;       // it is low now
   bool active_ = false;    // tried, and not back yet
   bool refused_ = false;   // the library refused the last try
   bool joined_ = false;    // there was a join since the start
