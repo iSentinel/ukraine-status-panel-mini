@@ -25,6 +25,12 @@ static uspmini::LinkRetry g_link;        // when to join again after a drop
 #if defined(ARDUINO_ARCH_ESP8266)
 static uspmini::DeadLinkRecovery g_deadLink;
 #endif
+#if defined(ARDUINO_ARCH_ESP32)
+static uspmini::WifiDrops g_drops;       // losses of the network, for /api/status
+// Every disconnect, also our own ones. Only the Wi-Fi event task writes these.
+static volatile uint16_t g_dropReason = 0;
+static volatile uint32_t g_dropCount = 0;
+#endif
 
 // Why the last join failed. The driver reports a disconnect reason code from
 // its event task; the boot loop and the setup-mode retry turn it into a short
@@ -113,8 +119,11 @@ static void netHookEvents() {
     // No journal on the ESP32 (config.h), so only the two events the join
     // code itself needs.
     if (e == ARDUINO_EVENT_WIFI_STA_CONNECTED) g_assoc = true;
-    else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+    else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      g_dropReason = info.wifi_sta_disconnected.reason;
+      g_dropCount = g_dropCount + 1;
       onStaDisconnected((uint16_t)info.wifi_sta_disconnected.reason);
+    }
   });
 }
 #else
@@ -392,6 +401,16 @@ static void recoverDeadLink(bool connected) {
 }
 #endif
 
+// For the record of the losses: the panel itself starts a new join, `other`
+// with another saved network. The ESP8266 has its Wi-Fi journal instead.
+static inline void noteJoin(bool other) {
+#if defined(ARDUINO_ARCH_ESP32)
+  g_drops.joining(other);
+#else
+  (void)other;
+#endif
+}
+
 void netLoop() {
   if(g_cfg&&g_cfg->integrityFailed)return;
   if (g_mode == NET_AP) {
@@ -437,13 +456,17 @@ void netLoop() {
   const bool connected = WiFi.status() == WL_CONNECTED;
 #if defined(ARDUINO_ARCH_ESP8266)
   recoverDeadLink(connected);
+#else
+  g_drops.step(millis(), {connected, g_assoc, g_dropReason, g_dropCount});
 #endif
   switch (g_link.step(millis(), connected, g_assoc, g_cfg ? g_cfg->wifiCount : 0)) {
     case uspmini::LinkStep::Again:
+      noteJoin(false);
       g_assoc = false;
       WiFi.reconnect();
       break;
     case uspmini::LinkStep::Next:
+      noteJoin(true);
       g_curNet = (int8_t)((g_curNet + 1) % g_cfg->wifiCount);
       beginJoin(g_cfg->wifi[g_curNet]);
       break;
@@ -451,6 +474,10 @@ void netLoop() {
       break;
   }
 }
+
+#if defined(ARDUINO_ARCH_ESP32)
+const uspmini::WifiDrops& netDrops() { return g_drops; }
+#endif
 
 const char* netHostname() { return g_hostname; }
 NetMode netMode()      { return g_mode; }

@@ -1287,6 +1287,9 @@ __attribute__((noinline)) static bool streamStatus() {
 #if USP_WIFI_LOG
   if (out.sent()) statusWifiLog(out);
 #endif
+#if defined(ARDUINO_ARCH_ESP32)
+  if (out.sent()) smalltv::writeWifiDrops(out, netDrops(), platformUptimeSec(), millis());
+#endif
   if (out.sent()) statusScreen(out);
   if (out.sent()) statusPower(out);
   if (out.sent()) statusAlert(out);
