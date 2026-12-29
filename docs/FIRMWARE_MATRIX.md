@@ -64,9 +64,9 @@ Version in the source: `0.6.2-dev3`.
 
 | Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | Widgets | MQTT in | F1 | AIDA64 | Alert map |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `esp8266-noshelly` | `usp-mini-<v>.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `esp8266` | `usp-mini-<v>-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `esp8266-nopower` | `usp-mini-<v>-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `esp8266-noshelly` | `usp-mini-<v>.bin` | Yes | — | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes |
+| `esp8266` | `usp-mini-<v>-shelly.bin` | Yes | Yes | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes |
+| `esp8266-nopower` | `usp-mini-<v>-nopower.bin` | — | — | — | — | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes |
 | `sdc2-noshelly` | `usp-mini-<v>-sdc2.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `sdc2` | `usp-mini-<v>-sdc2-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `sdc2-nopower` | `usp-mini-<v>-sdc2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
