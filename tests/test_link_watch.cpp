@@ -219,7 +219,7 @@ void testPauseOutlivesTheBadTime(uint32_t start) {
 void testPauseAfterOtherJoins(uint32_t start) {
   Panel panel;
   assert(!panel.miss(start));
-  assert(panel.recovery.step(start + 5000, true, true) == uspmini::DeadLinkStep::Rejoin);
+  assert(panel.recovery.step(start + 5000, true, true, 30000) == uspmini::DeadLinkStep::Rejoin);
   panel.recovery.joining(start + 5000);
   panel.recovery.rejoined(true);
   assert(!panel.miss(start + 10000) && panel.link.joins() == 0);
