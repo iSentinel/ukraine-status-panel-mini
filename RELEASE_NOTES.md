@@ -119,6 +119,13 @@
   chosen, choose PrivatBank or the National Bank: until then the panel shows
   no rates. Checked on two SmallTV Ultra with a good signal; the check on a
   panel that lost its connection is still going on.
+- **SmallTV Ultra: AIDA64 makes room for other downloads** (issue 431). The PC
+  sends its readings all the time, also while the panel downloads the weather
+  or the outage schedule, and they wait in the memory. When memory is short,
+  the panel now closes the connection to the PC for that moment and opens it
+  again; the last readings stay on the screen. When an alert check was put off
+  for lack of memory, the connection comes back only when there is room for
+  both.
 - **SmallTV Ultra: fewer waiting connections to the settings page** (issue
   307). One waits for its turn, before it was five: four unfinished requests
   took so much memory that no alert check could start. When a check that is
