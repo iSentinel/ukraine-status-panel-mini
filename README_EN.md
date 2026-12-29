@@ -84,7 +84,7 @@ The bottom line of every screen shows the alert state for your city or region.
 
 - **Kyiv city**: Kyiv Digital, with the threat type (missiles, ballistic
   missiles, drones and others).
-- **Other regions**: NEPTUN, and siren.pp.ua when it does not answer
+- **Other regions**: siren.pp.ua, and NEPTUN when it does not answer
   ([more](docs/ALERT_SOURCES.md)). The builds without Shelly also show what is
   flying in the region (for example "DRONES" or "BALLISTIC, MISSILES +
   DRONES"), from the NEPTUN target list, updated about every 90 seconds.

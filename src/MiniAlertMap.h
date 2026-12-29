@@ -87,10 +87,12 @@ constexpr uint32_t mapDelay(int status) {
 }
 /**
  * True when the map needs a request of its own. A panel that checks a
- * region other than Kyiv already reads the whole list every ten seconds,
- * and the map takes the levels from that answer.
+ * region other than Kyiv may already read the list of the whole country every
+ * ten seconds, and the map takes the levels from that answer.
+ *
+ * @param onePlace the checks bring only the alerts of the chosen place
  */
-constexpr bool mapAsksItself(bool regionalMode,bool alertsOn) {
-  return !(regionalMode&&alertsOn);
+constexpr bool mapAsksItself(bool regionalMode,bool alertsOn,bool onePlace) {
+  return !(regionalMode&&alertsOn)||onePlace;
 }
 }  // namespace uspmini

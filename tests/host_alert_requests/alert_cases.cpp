@@ -1,6 +1,5 @@
-// Host test of the requests to the two alert servers: the check of Kyiv
-// (Kyiv Digital), the check of a region (NEPTUN, and siren.pp.ua when that
-// fails), the target list and the request of the alert map (both NEPTUN).
+// Host test of the requests to the alert servers: the check of Kyiv
+// (Kyiv Digital), the check of a region (siren.pp.ua and NEPTUN), the target list and the request of the alert map (both NEPTUN).
 // tests/test_alert_requests.py cuts the real functions out of
 // src/MiniClient.cpp into alert_code.inc and builds them together with the
 // stand-ins below. They note the certificate list of each request and give
@@ -19,9 +18,9 @@
 #include "MiniFlashText.h"
 #include "MiniPollPolicy.h"
 #include "MiniRegionalTargets.h"
-#include "MiniSirenAlerts.h"
 #include "TlsGate.h"
 #define private public   // the test starts single requests
+#include "MiniSirenAlerts.h"
 #include "MiniClient.h"
 #undef private
 
@@ -147,7 +146,10 @@ RegionalDisplay MiniClient::regionalDisplay() const { return regional_.state(mil
 namespace {
 const std::string kShort = kAlertGoogleRoots;
 const std::string kFull = kAlertRoots;
-constexpr uint16_t kKyiv = 31, kRegion = 22;
+// Region 22 has a city of its own in the list of siren.pp.ua: NEPTUN is first
+// there. In the other region siren.pp.ua is (sirenUse()).
+constexpr uint16_t kKyiv = 31, kRegion = 22, kSirenRegion = 19;
+const std::string kPlaceUrl = "https://siren.pp.ua/uasiren/v1/regions/19/alerts?scope=all";
 
 // One alert check of the chosen place with the given answer. Returns the
 // certificate list that the request used.
@@ -165,7 +167,7 @@ std::string targets(MiniClient& client, const Answer& next) {
 // Choose a place that only NEPTUN is asked about.
 void chooseNeptun(MiniClient& client, uint16_t place) {
   client.setAlertRegion(place);
-  client.source_.reset(false);
+  client.source_.reset(SirenUse::None);
 }
 
 // Choose a place while NEPTUN does not answer: siren.pp.ua is asked.
@@ -289,7 +291,7 @@ void testBothServersSilent() {
     check(client, kLost);
     assert(usedUrl == kRegionalUrl && rejoins == 0);
     check(client, kGood);
-    client.source_.reset(true);
+    client.source_.reset(SirenUse::StandIn);
   }
   check(client, kLost);
   check(client, kLost);
@@ -388,6 +390,63 @@ void testNeptunThenSiren() {
   check(client, kGood);
   assert(usedUrl == kRegionalUrl && sentTag.empty());
   neptunFails();   // a list of NEPTUN came in between: no old mark is sent
+}
+
+// siren.pp.ua first, with the short request for the place and its mark; NEPTUN
+// after a failed check, and siren.pp.ua again two minutes later.
+void testSirenThenNeptun() {
+  MiniClient client;
+  client.setAlertRegion(kSirenRegion);
+  check(client, kGood);
+  assert(usedUrl == kPlaceUrl && usedPoll && sentTag.empty());
+  for (int i = 0; i < 20; ++i) {   // NEPTUN gets no alert check without need
+    check(client, kGood);
+    assert(usedUrl == kPlaceUrl && sentTag == "\"mark\"" && client.alertDelay_ == 10000);
+  }
+  check(client, Answer{503, 0, "HTTP status"});
+  assert(client.alertServer() == AlertServer::Neptun && client.alertDelay_ == kFirstAlertErrorMs);
+  check(client, kGood);
+  assert(usedUrl == kRegionalUrl && sentTag.empty());
+  client.source_.since_ -= AlertSource::kReturnMs;
+  check(client, kGood);
+  assert(usedUrl == kPlaceUrl && sentTag.empty());
+  client.setAlertDistrict("полтавський", "Полтавський");
+  check(client, kGood);
+  assert(usedUrl != kPlaceUrl && usedUrl.find("/uasiren/v1/regions/") != std::string::npos);
+}
+
+// The short answer has no levels of the other regions: the map asks NEPTUN
+// itself, but takes them from the check while that goes to NEPTUN.
+void testMapBesideThePlace() {
+  constexpr uint16_t kOther = 12;
+  MiniClient client;
+  client.setAlertRegion(kSirenRegion);
+  client.setAlertMap(true);
+  redRegion = kOther;
+  check(client, kGood);
+  assert(client.alertOnePlace() && !client.alertMap());
+  answer = kGood;
+  client.serviceAlertMap();
+  assert(usedUrl == kRegionalUrl && client.alertMap()->whole(mapArea(kOther)) == 2);
+  check(client, kLost);
+  assert(!client.alertOnePlace());
+  redRegion = 0;
+}
+
+// An alert ends only a minute after the place left the good answers; failed
+// checks of both servers in between do not count.
+void testSilenceEndsNothing() {
+  MiniClient client;
+  client.setAlertRegion(kSirenRegion);
+  ownAlert = true;
+  check(client, kGood);
+  ownAlert = false;
+  for (int i = 0; i < 6; ++i) check(client, i % 2 ? kLost : Answer{503, 0, "HTTP status"});
+  assert(client.regional_.misses_ == 0);
+  assert(client.regionalDisplay() == RegionalDisplay::ReportedActive);
+  client.source_.reset(SirenUse::First);
+  check(client, kGood);
+  assert(client.regional_.misses_ == 1 && client.regionalDisplay() == RegionalDisplay::StaleActive);
 }
 
 // The connection loses most lists of NEPTUN: the changes between the servers
@@ -494,9 +553,8 @@ void testPlaceDecides() {
   check(client, kGood);
   assert(usedUrl == kRegionalUrl);
   client.setAlertDistrict("сватівський", "Сватівський");
-  check(client, kLost);
   check(client, kGood);
-  assert(usedUrl == kSirenUrl);
+  assert(client.alertOnePlace() && usedUrl.find("/uasiren/v1/regions/") != std::string::npos);
 }
 }  // namespace
 }  // namespace uspmini
@@ -516,6 +574,9 @@ int main() {
   testBothServersSilent();
   testFailedMapChangesNothing();
   testNeptunThenSiren();
+  testSirenThenNeptun();
+  testMapBesideThePlace();
+  testSilenceEndsNothing();
   testChangesKeepTheAlert();
   testNotChanged();
   testRefusedList();
@@ -525,6 +586,6 @@ int main() {
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
   std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
-            "energy saving keeps the pauses, NEPTUN and then siren.pp.ua, asks the web page "
+            "energy saving keeps the pauses, both orders of the servers, asks the web page "
             "for its memory, a new join in a bad time");
 }

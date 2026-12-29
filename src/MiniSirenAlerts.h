@@ -1,17 +1,20 @@
 #pragma once
-// Reads the alert list of siren.pp.ua, the second source of the alerts of a
-// chosen region (docs/ALERT_SOURCES.md). NEPTUN, the first one, is read by
-// RegionalParser (MiniRegionalEvidence.h).
+// Reads the alerts of siren.pp.ua for a chosen region or district
+// (docs/ALERT_SOURCES.md). NEPTUN is read by RegionalParser
+// (MiniRegionalEvidence.h).
 //
-// The list has one record for each place with an alert: a region ("State"),
+// The service gives the alerts of one place (sirenPlaceUrl()) or a list of the
+// whole country, both in the same form. The list has one record for each place with an alert: a region ("State"),
 // a district or a community, with the kinds of its alerts and their start.
 // Only air alerts ("AIR") count here, as in the list of NEPTUN.
 //
-// Fails closed: a list that is cut off, empty or not in the expected form
-// gives nothing, and the panel then asks NEPTUN again. No network code here, so
+// Fails closed: a list that is cut off or not in the expected form gives
+// nothing, and the panel then asks NEPTUN. So does an empty list of the whole
+// country. No network code here, so
 // tests/test_siren_alerts.cpp builds this file on a computer.
 #include <stdint.h>
 #include <string.h>
+#include "MiniAlertSource.h"   // SirenUse
 #include "MiniFlashText.h"   // USP_TEXT_IS
 #include "MiniPowerCalendar.h"   // parseStamp()
 #include "MiniRegionalEvidence.h"
@@ -83,6 +86,32 @@ inline uint16_t sirenCommunityDistrict(uint32_t community) {
   return found;
 }
 
+/**
+ * How siren.pp.ua is used for a place.
+ *
+ * The answer about one region or district leaves out the three cities that
+ * the service lists next to the regions (kSirenCities). Their regions and
+ * districts need the list of the whole country, so NEPTUN stays first there.
+ *
+ * @param key NEPTUN key of the district, "" for the whole region
+ */
+inline SirenUse sirenUse(uint16_t region,const char* key) {
+  const uint16_t district=key[0]?sirenDistrict(region,key):0;
+  if(key[0]&&!district)return SirenUse::None;
+  for(const auto& stored:kSirenCities) {
+    const uint16_t city=sirenItem(stored).district;
+    if(district?city==district:sirenRegion(city)==region)return SirenUse::StandIn;
+  }
+  return SirenUse::First;
+}
+
+/** Address of the alerts of one place, with those of the districts and
+ *  communities in it. For a district also the alert of its whole region. */
+inline void sirenPlaceUrl(char (&out)[64],uint16_t region,const char* key) {
+  const unsigned id=key[0]?sirenDistrict(region,key):region;
+  USP_SNPRINTF(out,sizeof(out),"https://siren.pp.ua/uasiren/v1/regions/%u/alerts?scope=all",id);
+}
+
 /** Strict reader of the list. It fills the same RegionalFrame as RegionalParser. */
 template<class Reader> class SirenParser : public RegionalParser<Reader> {
  public:
@@ -95,25 +124,29 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
   void setChoice(const RegionalChoice& choice) {
     RegionalParser<Reader>::setChoice(choice);
     dayAgo_=choice.dayAgo;
+    onePlace_=choice.onePlace;
   }
 
   /**
-   * Read the whole list.
+   * Read the list to its end.
    *
    * @param selected region that the panel watches
    * @param output   gets the highest level in that region (or in the chosen
    *                 district); unchanged when the list is refused
-   * @return false for a list that cannot be trusted. An empty list is one
-   *         of them: some regions have had an alert since 2022.
+   * @return false for a list that cannot be trusted. An empty list of the
+   *         whole country is one of them: some regions have had an alert
+   *         since 2022. For one place it means that there is no alert.
    */
   bool parse(uint16_t selected,RegionalFrame& output) {
     chosen_=this->district_?sirenDistrict(selected,this->district_):0;
     if(!validRegion(selected)||(this->district_&&!chosen_)||!this->take('['))return false;
     RegionalFrame frame;
-    do { if(!place(selected,frame))return false; } while(this->take(','));
-    if(!this->take(']'))return false;
+    if(!this->take(']')) {
+      do { if(!place(selected,frame))return false; } while(this->take(','));
+      if(!this->take(']'))return false;
+    }
     this->whitespace();
-    if(this->c_!=-1||this->overflow_||!frame.entries)return false;
+    if(this->c_!=-1||this->overflow_||(!frame.entries&&!onePlace_))return false;
     output=frame;
     return true;
   }
@@ -130,6 +163,7 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
   };
   uint16_t chosen_=0;            // number of the chosen district, 0: all of them
   const char* dayAgo_=nullptr;   // see RegionalChoice::dayAgo
+  bool onePlace_=false;          // see RegionalChoice::onePlace
 
   /** The next text into token_; one that is too long is kept as "". */
   bool word() { return this->text(this->token_,sizeof(this->token_)); }
@@ -264,7 +298,8 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
 #if USP_MINI_ALERT_MAP
     if(this->map_)this->map_->note(region,uint8_t(level),district!=0);
 #endif
-    if(region!=selected||(chosen_&&district&&district!=chosen_))return true;
+    // An answer about one place must not name another one.
+    if(region!=selected||(chosen_&&district&&district!=chosen_))return !onePlace_;
     ++frame.matched;
     if(level>frame.evidence)frame.evidence=level;
     return true;

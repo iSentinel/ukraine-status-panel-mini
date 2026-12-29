@@ -280,9 +280,11 @@ static void testStore() {
 }
 
 static void testRequestRules() {
-  check("outside Kyiv the alert check itself fills the map", !mapAsksItself(true, true));
+  check("outside Kyiv the alert check itself fills the map", !mapAsksItself(true, true, false));
+  check("the map asks itself while the check is about one place", mapAsksItself(true, true, true));
   check("in Kyiv, or with alerts off, the map asks itself",
-        mapAsksItself(false, true) && mapAsksItself(false, false) && mapAsksItself(true, false));
+        mapAsksItself(false, true, false) && mapAsksItself(false, false, false) &&
+            mapAsksItself(true, false, false));
   check("a minute between requests, ten when the server asks to slow down",
         mapDelay(200) == 60000 && mapDelay(-1) == 60000 && mapDelay(500) == 60000 &&
             mapDelay(403) == 600000 && mapDelay(429) == 600000);

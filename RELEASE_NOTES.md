@@ -82,13 +82,15 @@
   older main file did not store them. The notes "Not on NM-TV-154" further
   down describe version 0.6.1.
 
-- **A second source for the alerts of a region or district.** NEPTUN stays the
-  first one. When it does not answer, the panel asks
-  [siren.pp.ua](https://github.com/PaulAnnekov/uasiren) about 5 seconds later
-  and tries NEPTUN again after 2 minutes. When neither answers, the alert is
-  shown as old, never as ended. The settings do not change. The city of Kyiv
-  still uses Kyiv Digital only; the districts of Crimea and four districts of
-  Luhansk region have no second source
+- **Two sources for the alerts of a region or district.** The first one is now
+  [siren.pp.ua](https://github.com/PaulAnnekov/uasiren), whose author made a
+  short request for these panels. When it does not answer, the panel asks
+  NEPTUN about 5 seconds later and tries siren.pp.ua again after 2 minutes. In
+  Zaporizhzhia, Mykolaiv and Kharkiv regions and the districts of these cities
+  NEPTUN stays first. When neither answers, the alert is shown as old, never as
+  ended. The settings do not change. The city of Kyiv still uses Kyiv Digital
+  only; the districts of Crimea and four districts of Luhansk region have only
+  NEPTUN
   ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)). The start and the end of a
   real alert have not been seen with siren.pp.ua yet.
 

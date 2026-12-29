@@ -1368,7 +1368,7 @@ void MiniClient::resetAlerts(const char* reason) {
   alertRetry_=AlertRetry{};   // the new place starts with the short pauses
   alertRx_=4096;
   alertSession.clear();
-  source_.reset(!alertDistrict_[0]||sirenDistrict(alertRegion(),alertDistrict_));
+  source_.reset(sirenUse(alertRegion(),alertDistrict_));
   sirenTag_[0]=0;
   alertDiag_=FetchDiag{};
   alertError_=reason;
@@ -2490,7 +2490,7 @@ void MiniClient::noteAlertMap(const AlertMap& seen,uint32_t version) {
 // it, the wait after the last request is over, the request surely ends
 // before the next alert check, and there is enough free memory.
 bool MiniClient::alertMapDue(uint32_t now) const {
-  if(!mapEnabled_||!mapAsksItself(regionalMode(),alertsEnabled_))return false;
+  if(!mapEnabled_||!mapAsksItself(regionalMode(),alertsEnabled_,alertOnePlace()))return false;
   if(mapTried_&&uint32_t(now-mapAt_)<mapDelay_)return false;
   if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
   return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
@@ -2604,8 +2604,7 @@ void writeDayAgo(char (&out)[20]) {
 }
 }  // namespace
 
-/** One check of the chosen region: NEPTUN or, when it fails, siren.pp.ua
- *  (MiniAlertSource.h). */
+/** One check of the chosen region: siren.pp.ua or NEPTUN (MiniAlertSource.h). */
 USP_STEP void MiniClient::serviceRegionalAlert() {
   const AlertServer server=source_.server();
   const bool siren=server==AlertServer::Siren;
@@ -2621,15 +2620,19 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   // A community stops counting after a day also when the list stays the
   // same: read all of it again then.
   if(sirenOldest_[0]&&strcmp(sirenOldest_,dayAgo)<0)sirenTag_[0]=0;
+  choice.onePlace=alertOnePlace();
+  char placeUrl[64];
+  if(choice.onePlace)sirenPlaceUrl(placeUrl,alertRegion(),alertDistrict_);
 #if USP_MINI_ALERT_MAP
-  AlertMap levels;   // the same answer has the levels of all regions
-  if(mapEnabled_)choice.map=&levels;
+  AlertMap levels;   // the list of the whole country has the levels of all regions
+  if(mapEnabled_&&!choice.onePlace)choice.map=&levels;
   const AlertMap* const seen=choice.map;
 #else
   const AlertMap* const seen=nullptr;
 #endif
   SessionCache& session=siren?alertSession:neptunSession;
-  FetchRequest rq{siren?kSirenUrl:kRegionalUrl,alertRoots(server),alertRx_,&session};
+  const char* const url=choice.onePlace?placeUrl:siren?kSirenUrl:kRegionalUrl;
+  FetchRequest rq{url,alertRoots(server),alertRx_,&session};
   rq.alertPoll=true;
   if(siren) { rq.tag=sirenTag_; rq.maxAgeSec=uint32_t{kSirenMaxAgeSec}; }
   const bool ok=fetchRegional(siren,rq,choice,frame,FetchReport{alertDiag_,alertError_,tooLarge});

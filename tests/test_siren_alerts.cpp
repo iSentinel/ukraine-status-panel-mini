@@ -231,6 +231,51 @@ void testDamagedCommunity() {
   assert(!good(item("65550", "State")));              // not region 14 (65550 = 65536 + 14)
 }
 
+// The answer about one place: it may be empty, but must not name another place.
+void testOnePlace() {
+  const auto one = [](const std::string& items, const char* key, RegionalFrame& frame) {
+    RegionalChoice choice(14, key);
+    choice.dayAgo = kDayAgo;
+    choice.onePlace = true;
+    return read<SirenParser>("[" + items + "]", choice, frame);
+  };
+  const std::string own = item("75", "District");
+  RegionalFrame frame;
+  assert(one("", "", frame) && frame.evidence == RegionalEvidence::Unknown && !frame.entries);
+  assert(one("", "бучанський", frame) && frame.evidence == RegionalEvidence::Unknown);
+  assert(one(own, "", frame) && frame.evidence == RegionalEvidence::Warning);
+  // For a district: also the alert of its region and those of its communities.
+  assert(one(item("14", "State", "AIR", "2026-12-25T09:00:00Z", "Red"), "бучанський", frame));
+  assert(frame.evidence == RegionalEvidence::Active);
+  assert(one(item("703", "Community"), "бучанський", frame));
+  assert(frame.evidence == RegionalEvidence::Warning);
+  // An old community alone is a good answer without an alert.
+  assert(one(item("703", "Community", "AIR", "2026-12-24T09:00:00Z"), "", frame));
+  assert(frame.evidence == RegionalEvidence::Unknown);
+  assert(!one(item("19", "State"), "", frame) && !one(own + "," + item("9999", "State"), "", frame));
+  assert(!one(own, "броварський", frame));   // the alert of another district
+  assert(!one(own + ",", "", frame) && !one("null", "", frame) && !one("]", "", frame));
+  for (size_t cut = 1; cut < own.size(); ++cut) assert(!one(own.substr(0, cut), "", frame));
+}
+
+// Which places siren.pp.ua is asked about first, and with which address.
+void testUse() {
+  for (const uint16_t region : kRegions) {
+    const bool city = region == 12 || region == 17 || region == 22;
+    if (region != 31)
+      assert(sirenUse(region, "") == (city ? SirenUse::StandIn : SirenUse::First));
+  }
+  assert(sirenUse(12, "запорізький") == SirenUse::StandIn);
+  assert(sirenUse(12, "бердянський") == SirenUse::First);
+  assert(sirenUse(14, "бучанський") == SirenUse::First);
+  assert(sirenUse(16, "алчевський") == SirenUse::None);
+  char url[64];
+  sirenPlaceUrl(url, 9999, "");
+  assert(!strcmp(url, "https://siren.pp.ua/uasiren/v1/regions/9999/alerts?scope=all"));
+  sirenPlaceUrl(url, 14, "бучанський");
+  assert(!strcmp(url, "https://siren.pp.ua/uasiren/v1/regions/75/alerts?scope=all"));
+}
+
 // "Not changed" counts like the same list read again.
 void testRepeat() {
   RegionalState state(14);
@@ -257,6 +302,8 @@ int main() {
   testPlaces();
   testOldestCommunity();
   testRefused();
+  testOnePlace();
+  testUse();
   testDamagedCommunity();
   testRepeat();
   std::puts("PASS: siren.pp.ua: same alerts as NEPTUN, damaged lists refused");
