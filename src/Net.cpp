@@ -413,7 +413,7 @@ Rejoin netRejoin() {
 // Wi-Fi still says "connected", but the router confirms nothing: drop the
 // connection and join the same network again (DeadLinkRecovery.h).
 static void recoverDeadLink(bool connected) {
-  switch (g_deadLink.step(millis(), connected, keepalive::connectionDead())) {
+  switch (g_deadLink.step(millis(), connected, keepalive::connectionDead(), ESP.getFreeHeap())) {
     case uspmini::DeadLinkStep::Rejoin:
       g_deadLink.rejoined(joinAgain());
       break;
