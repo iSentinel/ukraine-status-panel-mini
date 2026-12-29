@@ -95,6 +95,17 @@ class Aida64Session {
     if (!port.connected()) retry(now, port, Aida64Problem::Closed);
   }
 
+  /**
+   * Closes the connection for a moment: a download needs its memory. The next
+   * service() opens it again at once. The last readings stay on the screen.
+   */
+  void pause(Aida64Port& port) {
+    if (link_ != Aida64Link::Connecting && link_ != Aida64Link::Streaming) return;
+    port.close();
+    parser_.reset();
+    link_ = Aida64Link::Off;
+  }
+
   Aida64Problem problem() const { return problem_; }
   uint32_t retryInMs(uint32_t now) const {
     if (link_ != Aida64Link::Waiting) return 0;

@@ -44,6 +44,10 @@ void aida64Suspend() {
   monitor = nullptr;
 }
 
+void aida64MakeWay(uint32_t need) {
+  if (monitor && ESP.getFreeHeap() < need) monitor->session.pause(monitor->tcp);
+}
+
 void aida64Service(bool enabled, const IPAddress& address, uint16_t port) {
   const bool starved = miniClient.alertsEnabled() && miniClient.alertStarved();
   if (starved && monitor) makeWay.yielded(millis());

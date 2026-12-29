@@ -213,6 +213,30 @@ static void invalidBulkCount() {
   assert(session.frames() == 0 && !session.fresh(100));
 }
 
+// A pause for a download keeps the readings, opens the connection again at
+// once and does not count as a failure.
+static void pauseForDownload() {
+  Port p;
+  p.result = Aida64Connect::Ready;
+  p.data = headers + "data: X|FPS 60 FPS{|}\n\ndata: X|FPS 6";
+  Aida64Session s;
+  while (p.pos < p.data.size()) s.service(100, true, p);
+  s.pause(p);
+  assert(p.closes == 1 && s.link() == Aida64Link::Off && s.fresh(200));
+  s.pause(p);
+  assert(p.closes == 1);   // closed already
+  p.data += headers + "data: X|FPS 30 FPS{|}\n\n";
+  while (p.pos < p.data.size()) s.service(300, true, p);
+  assert(p.begins == 2 && s.frames() == 2 && s.retries() == 0);
+  assert(s.problem() == Aida64Problem::None && s.fresh(300));
+  // While it waits after a failure there is no connection to close.
+  p.live = false;
+  s.service(400, true, p);
+  const int closes = p.closes;
+  s.pause(p);
+  assert(p.closes == closes && s.link() == Aida64Link::Waiting);
+}
+
 int main() {
   problemJson();
   invalidBulkCount();
@@ -221,6 +245,7 @@ int main() {
   freshnessAfterInvalidFrame();
   profileFrame();
   oversizedRead();
+  pauseForDownload();
   bulkRead();
   backoff();
   outageAndRecovery();
