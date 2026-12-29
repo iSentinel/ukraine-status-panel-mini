@@ -310,6 +310,24 @@ void testRefusedDownloads() {
   checkAlerts(client, 6 * kHour, kPowerAlertSlackMs + kStepMs);
 }
 
+// A download refused for lack of memory: what is on the screen stays, and
+// the file is asked again after the pause, however often it is refused.
+void testRefusedKeepsData() {
+  MiniClient client;
+  begin(client);
+  run(client, 10 * kMinute);
+  const SportsSchedule* calendar = client.sports();
+  assert(calendar && client.f1Tables_ && client.football_);
+  freeHeap = tlsFreeNeed(4096, kTlsShortTrustHeap);   // an alert check fits
+  run(client, 12 * kHour);
+  assert(client.sports() == calendar && client.f1Tables_ && client.football_);
+  assert(!strcmp(client.sportsError(SportsFile::Calendar), "TLS heap before trust"));
+  const uint32_t sent = counts[kCalendarFile].sent;
+  freeHeap = kPlenty;
+  run(client, currencyDelay(false, 0) + kTurnMs);
+  assert(counts[kCalendarFile].sent == sent + 1 && !*client.sportsError(SportsFile::Calendar));
+}
+
 // No memory for a new table: the one on the screen stays.
 void testTableMemory() {
   MiniClient client;
@@ -378,6 +396,7 @@ int main() {
   testRareTurns();
   testLowMemory();
   testRefusedDownloads();
+  testRefusedKeepsData();
   testTableMemory();
   testAlertsNeedMemory();
   testFailedFileKeepsItsPause();
