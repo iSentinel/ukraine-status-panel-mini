@@ -481,7 +481,10 @@ void netLoop() {
       noteJoin(true);
       g_curNet = (int8_t)((g_curNet + 1) % g_cfg->wifiCount);
 #if defined(ARDUINO_ARCH_ESP32)
-      uspmini::joinOther(WiFi, [] { beginJoin(g_cfg->wifi[g_curNet]); });
+      uspmini::joinOther(WiFi, [] {
+        delay(100);   // the driver ends the join in its own task, as in tryJoin()
+        beginJoin(g_cfg->wifi[g_curNet]);
+      });
 #else
       beginJoin(g_cfg->wifi[g_curNet]);
 #endif
