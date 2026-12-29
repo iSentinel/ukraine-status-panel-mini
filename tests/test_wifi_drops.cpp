@@ -128,6 +128,17 @@ void testAddressLost() {
   drops.addressLost(160000);
   drops.gotAddress(161000);
   assert(drops.count() == 2 && drops.at(1).ms == 121000 && drops.at(1).addressMs == 2000);
+  // The panel then leaves by itself to join again: still no reason.
+  for (uint16_t own : {8, 36}) {
+    drops.addressLost(200000);
+    drops.joining(false);
+    drops.disconnected(200100, own);
+    drops.accepted(203000);
+    drops.gotAddress(203600);
+    const auto& last = drops.at(uint8_t(drops.kept() - 1));
+    assert(last.reason == 0 && last.lastReason == 0 && last.fails == 0);
+    assert(last.joins == 1 && last.addressMs == 600);
+  }
 }
 
 // Accepted, refused and accepted again: only the last wait for an address

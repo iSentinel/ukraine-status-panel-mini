@@ -22,8 +22,8 @@ struct WifiDrop {
   uint32_t ms = 0;          // how long the panel had no address
   uint32_t addressMs = 0;   // the part of it after the router accepted the panel
   uint32_t fails = 0;       // failures in it, the first disconnect included
-  uint16_t reason = 0;      // reason code of the first disconnect
-  uint16_t lastReason = 0;  // and of the last one
+  uint16_t reason = 0;      // reason code of the first counted disconnect
+  uint16_t lastReason = 0;  // and of the last counted one; 0: none
   uint16_t joins = 0;       // new joins that the panel itself started
   uint16_t moves = 0;       // how many of them went to another saved network
 };
