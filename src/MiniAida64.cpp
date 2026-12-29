@@ -1,9 +1,11 @@
 #include "MiniAida64.h"
 
 #if USP_MINI_AIDA64
+#include "MiniAida64Yield.h"
 #include "MiniClient.h"
 #include "Net.h"
 #include "WebPortal.h"
+#include "TlsGate.h"
 #include "WifiReserve.h"
 
 namespace uspmini {
@@ -24,8 +26,12 @@ __attribute__((used)) const uint8_t aida_size_fps[sizeof(Aida64FpsHistory)] = {}
 }
 #endif
 Monitor* monitor = nullptr;
+Aida64Yield makeWay;
 uint32_t pastFrames = 0, pastRetries = 0, serviceMax = 0, heapMin = UINT32_MAX;
 constexpr uint32_t kAdmissionHeap = WifiReserveFreeHeap + 6144;
+// What an open connection takes, about: Monitor and the socket of the core.
+// The same figure as for MQTT (MiniMqtt.cpp).
+constexpr uint32_t kOpenHeap = 1024;
 constexpr uint32_t kConnectBudgetMs = 250;
 constexpr uint32_t kReadBudgetMs = 25;
 }
@@ -39,8 +45,9 @@ void aida64Suspend() {
 }
 
 void aida64Service(bool enabled, const IPAddress& address, uint16_t port) {
-  if (!enabled || !port || !netConnected() || webPortalTakingLargeBody() ||
-      (miniClient.alertsEnabled() && miniClient.alertStarved())) {
+  const bool starved = miniClient.alertsEnabled() && miniClient.alertStarved();
+  if (starved && monitor) makeWay.yielded(millis());
+  if (!enabled || !port || !netConnected() || webPortalTakingLargeBody() || starved) {
     aida64Suspend();
     return;
   }
@@ -51,7 +58,9 @@ void aida64Service(bool enabled, const IPAddress& address, uint16_t port) {
   if (monitor && !monitor->tcp.matches(address, port))
     aida64Suspend();
   if (!monitor) {
+    const uint32_t need = tlsFreeNeed(miniClient.alertRx()) + kOpenHeap;
     if (ESP.getFreeHeap() < kAdmissionHeap ||
+        !makeWay.mayOpen(millis(), miniClient.alertSkip().goodSince, ESP.getFreeHeap(), need) ||
         !miniClient.lanStepFits(kConnectBudgetMs)) return;
     monitor = new (std::nothrow) Monitor(address, port);
     if (!monitor) return;
