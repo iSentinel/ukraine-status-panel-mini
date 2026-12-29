@@ -1,5 +1,6 @@
 // Release build: the schedule summary is parsed while it streams in.
 #include "StreamingSummary.h"
+#include "MiniAida64.h"
 #include "MiniClient.h"
 #include "config.h"
 #include "BuildInfo.h"
@@ -792,6 +793,10 @@ struct FetchRequest {
                                 // a body. After 200 it is the mark of the new list.
 };
 
+// Free memory beyond the need of a download that lets the connection to
+// AIDA64 stay open meanwhile (ESP8266): what it can fill, and 1 KB more.
+constexpr uint32_t kAida64Room=3072;
+
 /** Where one HTTPS request reports its outcome (fetchBody()). */
 struct FetchReport {
   FetchDiag& diag;
@@ -1082,6 +1087,12 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   out.diag.status=0;
   out.tooLarge=false;
   if(!netConnected()||!clockSynced()){out.error=PSTR("wifi or NTP");return false;}
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_AIDA64
+  // The PC goes on sending while a download runs, and nobody reads it then:
+  // up to 2 KB wait in memory. The requests with the short certificate list
+  // (alerts, targets, map) come too often to close the connection each time.
+  if(rq.trust!=kAlertGoogleRoots&&!rq.alertPoll)aida64MakeWay(tlsFreeNeed(rq.rx)+kAida64Room);
+#endif
   TlsRoots roots;
   if(!admitTls(rq,roots,out.error))return false;
   DeadlineState deadline;
@@ -2426,7 +2437,7 @@ void MiniClient::serviceTargets() {
   place.lat=latitude_;
   place.lon=longitude_;
   ParserSink<TargetScanner,RegionalTargets> sink(place,found,
-      kTargetsMaxBytes,"target list incomplete or invalid");
+      kTargetsMaxBytes,PSTR("target list incomplete or invalid"));
   const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,tooLarge});
 #if defined(ARDUINO_ARCH_ESP8266)
   alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
