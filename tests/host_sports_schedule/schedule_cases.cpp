@@ -351,8 +351,37 @@ void testTableMemory() {
                 "a table is read in a part of the memory of a connection");
 }
 
-// An alert check is not sent for lack of memory: the panel gives up what it
-// has of the three files, and asks for them again only after the pause.
+/** Take the memory of the alert checks away until one of them is skipped. */
+void skipOneCheck(MiniClient& client) {
+  const uint8_t before = client.alertRetry_.skips;
+  freeHeap = client.alertRoom().free - 1;
+  while (client.alertRetry_.skips == before) run(client, kStepMs);
+}
+
+// One skipped alert check passes by itself, however often it comes with a
+// good one in between: the sports files stay.
+void testOneSkippedCheck() {
+  MiniClient client;
+  begin(client);
+  run(client, 10 * kMinute);
+  const SportsSchedule* calendar = client.sports();
+  const F1Tables* f1 = client.f1Tables_.get();
+  const FootballBoard* football = client.football_.get();
+  assert(calendar && f1 && football);
+  for (int time = 0; time < 3; ++time) {
+    skipOneCheck(client);
+    freeHeap = kPlenty;
+    while (client.alertStarved()) run(client, kStepMs);   // the next one is good
+    assert(client.sports() == calendar && client.f1Tables_.get() == f1 &&
+           client.football_.get() == football);
+    for (int file = 0; file < kSportsFileCount; ++file)
+      assert(!*client.sportsError(SportsFile(file)));
+  }
+}
+
+// Two alert checks in a row are not sent for lack of memory: the panel gives
+// up what it has of the three files, and asks for them again only after the
+// pause.
 void testAlertsNeedMemory() {
   MiniClient client;
   begin(client);
@@ -360,8 +389,9 @@ void testAlertsNeedMemory() {
   assert(client.sports() && client.f1Tables_ && client.football_);
   const uint32_t sent = sportsSent();
   const unsigned revision = client.sportsRevision();
-  freeHeap = client.alertRoom().free - 1;
-  while (!client.alertStarved()) run(client, kStepMs);
+  skipOneCheck(client);
+  assert(client.sports() && client.sportsRevision() == revision);
+  skipOneCheck(client);
   assert(!client.sports() && !client.f1Tables_ && !client.football_);
   assert(client.sportsRevision() != revision);   // the screen is drawn again
   for (int file = 0; file < kSportsFileCount; ++file)
@@ -382,8 +412,8 @@ void testFailedFileKeepsItsPause() {
   run(client, 3 * kHour);
   const auto& calendar = client.sportsFeeds_[kCalendarFile];
   const uint32_t at = calendar.at, delay = calendar.delay;
-  freeHeap = client.alertRoom().free - 1;
-  while (!client.alertStarved()) run(client, kStepMs);
+  skipOneCheck(client);
+  skipOneCheck(client);
   assert(!client.f1Tables_ && calendar.at == at && calendar.delay == delay);
   assert(!strcmp(client.sportsError(SportsFile::Calendar), "HTTP transport"));
 }
@@ -398,6 +428,7 @@ int main() {
   testRefusedDownloads();
   testRefusedKeepsData();
   testTableMemory();
+  testOneSkippedCheck();
   testAlertsNeedMemory();
   testFailedFileKeepsItsPause();
   std::printf("PASS: turns of the sports files, alert checks on time; the files take %u + %u + %u bytes\n",

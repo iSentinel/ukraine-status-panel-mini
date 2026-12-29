@@ -180,9 +180,10 @@ the limit of 2048 bytes. The panel keeps its content in memory only while
 one of its views is chosen (about 530 bytes for Formula 1, 330 for
 football).
 
-Alerts come first: when an alert check could not start for lack of memory,
-the panel drops the content of all three files at once and downloads them
-again half an hour later. Until then these views have no data, and
+Alerts come first: when two alert checks in a row could not start for lack
+of memory, the panel drops the content of all three files at once and
+downloads them again half an hour later. One such check alone, for example
+while the web page is opened in several tabs, changes nothing. Until then these views have no data, and
 `/api/status` says `paused: alert checks need the memory` in their error
 fields. A download that itself found too little memory changes nothing on
 the screen and is tried again in 10 minutes.

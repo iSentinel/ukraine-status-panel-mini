@@ -2121,9 +2121,9 @@ void MiniClient::dropSports(SportsFile file) {
   else football_.reset();
   ++sportsRevision_;
 }
-// Alerts come first: an alert check was not sent for lack of memory, so the
-// panel gives up the files it has and asks for them again later. The check
-// itself is tried again in 3 s. A file that is not there keeps its pause.
+// Alerts come first: two alert checks in a row were not sent for lack of
+// memory, so the panel gives up the files it has and asks for them again
+// later. The check itself is tried again in 3 s. A file that is not there keeps its pause.
 void MiniClient::yieldSports() {
   const bool here[kSportsFileCount]={bool(sports_),bool(f1Tables_),bool(football_)};
   for(int file=0;file<kSportsFileCount;file++) {
@@ -2608,7 +2608,7 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   networkTried_=true;
   alertDelay_=alertRetryDelay(status,alertError_,alertRetry_);
 #if USP_MINI_SPORTS
-  if(alertStarved())yieldSports();
+  if(alertStarvedAgain())yieldSports();
 #endif
   if(regionalMode())noteAlertServer(status,tooLarge);
 }
