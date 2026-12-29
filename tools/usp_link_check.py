@@ -37,6 +37,10 @@ METRICS = (
     "miniAlertLateNowMs", "wifiKeepAliveSkips"
 )
 
+# The losses of the home Wi-Fi that an ESP32 board keeps, and their numbers.
+DROPS_KEPT = 4
+DROP_FIELDS = ("at", "ms", "addressMs", "reason", "lastReason", "fails", "joins", "moves")
+
 
 def parse_args():
     """Accept individual home LAN addresses only."""
@@ -85,6 +89,26 @@ def ping_once(host, size):
     return "no_reply"
 
 
+def whole_numbers(values, names):
+    """Return the entries of `values` in `names` that are whole numbers."""
+    return {name: values[name] for name in names if type(values.get(name)) is int}
+
+
+def wifi_drops(raw):
+    """Return the numbers of miniWifiDrops, or None when the panel sent none.
+
+    The panel leaves the field out before the first loss, and an older
+    version never sends it.
+    """
+    drops = raw.get("miniWifiDrops")
+    if not isinstance(drops, dict):
+        return None
+    last = drops.get("last")
+    last = last[-DROPS_KEPT:] if isinstance(last, list) else []
+    return {**whole_numbers(drops, ("count", "longestMs")),
+            "last": [whole_numbers(drop, DROP_FIELDS) for drop in last if isinstance(drop, dict)]}
+
+
 def selected_metrics(data):
     """Keep only approved fields. Exclude credentials, IPs, SSIDs and raw event text."""
     raw = json.loads(data)
@@ -102,6 +126,9 @@ def selected_metrics(data):
                 fields["miniLink." + key] = link[key]
         if link.get("state") in ("healthy", "suspect", "degraded"):
             fields["miniLink.state"] = link["state"]
+    drops = wifi_drops(raw)
+    if drops is not None:
+        fields["miniWifiDrops"] = drops
     return fields
 
 
