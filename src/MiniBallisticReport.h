@@ -250,8 +250,14 @@ class BallisticWatch {
   // Without a constructor of its own the compiler keeps a ready copy of the
   // values below in RAM.
   BallisticWatch() {}
-  /** Forget everything: the alert is over, or the place has changed. */
-  void forget() { *this=BallisticWatch{}; }
+  /** Forget everything: the alert is over, or the place has changed. Only
+   *  the pause that the server asked for (403 or 429) goes on. */
+  void forget() {
+    const uint32_t at=at_;
+    const bool refused=pauseSec_==kRefusedSec;
+    *this=BallisticWatch{};
+    if(refused){at_=at;pauseSec_=kRefusedSec;}
+  }
 
   /**
    * Called after each good answer of Kyiv Digital.

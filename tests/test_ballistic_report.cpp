@@ -213,6 +213,32 @@ void testMissedAllClear() {
   watch.follow(true, "2026-12-29 09:30:00", 3138);
   assert(!watch.found());
 }
+
+/** A new alert does not shorten the pause after a refusal (403 or 429). */
+void testRefusedPauseStays() {
+  for (const int status : {403, 429})
+    for (const bool missed : {false, true})   // was the all-clear seen?
+      for (const uint32_t refusedAt : {1000u, UINT32_MAX - 5000}) {
+        BallisticWatch watch;
+        watch.follow(true, "2026-12-28 21:23:47", 3137);
+        strcpy(watch.mark(), "Mon, 28 Dec 2026 19:39:04 GMT");
+        watch.finish(true, status, "refused", refusedAt);
+        if (!missed) watch.follow(false, "2026-12-28 22:02:00", 3137);
+        watch.follow(true, "2026-12-28 23:55:14", 3138);
+        assert(!watch.found() && !watch.mark()[0]);
+        assert(watch.start() == at("2026-12-28 23:55:14"));
+        assert(!watch.due(refusedAt + 30000) && !watch.due(refusedAt + 119999));
+        assert(watch.due(refusedAt + 120000));
+      }
+  // After a good report, or a failure of another kind, a new alert asks at once.
+  for (const char* error : {"", "HTTP transport"}) {
+    BallisticWatch watch;
+    watch.follow(true, "2026-12-28 21:23:47", 3137);
+    watch.finish(false, *error ? -1 : 200, error, 1000);
+    watch.follow(true, "2026-12-28 23:55:14", 3138);
+    assert(watch.due(1001));
+  }
+}
 }  // namespace
 
 int main() {
@@ -222,5 +248,6 @@ int main() {
   testTimes();
   testWatch();
   testMissedAllClear();
+  testRefusedPauseStays();
   std::puts("PASS: ballistic missiles over Kyiv in the report of alerts.in.ua");
 }

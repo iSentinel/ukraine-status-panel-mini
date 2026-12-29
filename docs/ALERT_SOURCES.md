@@ -37,7 +37,8 @@ turns purple and names ballistic missiles besides the causes of Kyiv Digital.
 - **The report never starts, ends or delays an alert.** Only Kyiv Digital does
   that. A request starts only when it fits before the next alert check.
 - The panel asks about once in 30 seconds, a minute after a failed request and
-  two minutes after the answer "too many requests" or "forbidden". It stops
+  two minutes after the answer "too many requests" or "forbidden", also when a
+  new alert starts meanwhile. It stops
   asking as soon as ballistic missiles are named, by either service. Without
   an alert in Kyiv it never asks.
 - It names the time of the report it already has (`If-Modified-Since`); an
