@@ -117,8 +117,10 @@
   lost their connection with 0.6.1. The Wi-Fi code now has all of that memory
   back, as in 0.6.0, and the settings page loads faster. When monobank was
   chosen, choose PrivatBank or the National Bank: until then the panel shows
-  no rates. Checked on two SmallTV Ultra with a good signal; the check on a
-  panel that lost its connection is still going on.
+  no rates, and the settings page says why. Checked on two SmallTV Ultra with
+  a good signal and on one panel that lost its connection: in the same place
+  a trial build with this change made 1206 of 1208 alert checks in almost
+  4 hours, a test build without it 55 of 134.
 - **SmallTV Ultra: AIDA64 makes room for other downloads** (issue 431). The PC
   sends its readings all the time, also while the panel downloads the weather
   or the outage schedule, and they wait in the memory. When memory is short,
