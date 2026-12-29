@@ -186,9 +186,10 @@ football).
 
 Alerts come first: when an alert check could not start for lack of memory,
 the panel drops the content of all three files at once and downloads them
-again half an hour later. Until then these views have no data, and a race
-or a match has no reminder. `/api/status` says so in the error fields:
-`paused: alert checks need the memory`.
+again half an hour later. Until then these views have no data, and
+`/api/status` says `paused: alert checks need the memory` in their error
+fields. A download that itself found too little memory changes nothing on
+the screen and is tried again in 10 minutes.
 
 ## Running it by hand
 
