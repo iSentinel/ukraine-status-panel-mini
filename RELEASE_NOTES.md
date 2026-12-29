@@ -111,6 +111,14 @@
   earlier test build (#427; one Ultra run per build, 10 minutes of load and
   3 minutes of recovery) the panel missed 0 of 69 alert checks, before it
   5 of 73.
+- **SmallTV Ultra and the other ESP8266 models: no monobank rates again, for a
+  steadier connection** (issue 431). monobank needed half of the fast memory
+  from which the panel runs its Wi-Fi code. Some panels that worked with 0.6.0
+  lost their connection with 0.6.1. The Wi-Fi code now has all of that memory
+  back, as in 0.6.0, and the settings page loads faster. When monobank was
+  chosen, choose PrivatBank or the National Bank: until then the panel shows
+  no rates. Checked on two SmallTV Ultra with a good signal; the check on a
+  panel that lost its connection is still going on.
 - **SmallTV Ultra: fewer waiting connections to the settings page** (issue
   307). One waits for its turn, before it was five: four unfinished requests
   took so much memory that no alert check could start. When a check that is
