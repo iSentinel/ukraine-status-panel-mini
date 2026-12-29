@@ -136,7 +136,7 @@ switched on in the settings:
 
 | Field | Meaning |
 |---|---|
-| `miniRelayOnline` | the connection to the server is open |
+| `miniRelayOnline` | the connection to the server is open; with a wrong key it is also open for a moment at each new try, until the first message is refused |
 | `miniRelayMessages` | good messages since it was switched on |
 | `miniRelayError` | why the server is not used: `setup`, `connect`, `closed`, `silent`, `key`, `clock`, `no data` or `memory`; empty while all is well |
 

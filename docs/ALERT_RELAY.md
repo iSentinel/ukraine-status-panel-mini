@@ -55,8 +55,14 @@ the usual sources only.
   this district as clear. It then only adds new alerts, and the all-clear
   comes from the usual source, up to 2 minutes later than without the
   server.
-- How much sooner an alert comes and how the panel's memory behaves over a
-  day has not been measured on a real panel yet.
+- How much sooner an alert comes than from the usual sources, and how the
+  panel's memory behaves over a day, has not been measured yet.
+
+On a SmallTV Ultra (29 December 2026, a test server with levels typed by
+hand) an alert was on the panel 0.7 s after the server sent it, 1.8 s at
+worst in 10 tries, and the all-clear came after 61 to 66 s. With the server
+silent, switched off or behind a closed port, all 245 of the panel's own
+alert checks ran in time.
 
 The panel is a reminder. Always follow the official alert signals.
 
@@ -109,7 +115,9 @@ from its own clock, and one that is not newer than the last.
   request within 5 s.
 - Settings: `alertRelay` with `enabled`, `host` (IPv4 address), `port` and
   `key` (32 letters and digits). The page and the usual settings copy only
-  get `keySet`; the full copy holds the key.
+  get `keySet`; the full copy holds the key. As with the passwords, an empty
+  `key` keeps the stored one. A new key replaces it, a factory reset erases
+  it.
 - `/api/status`: see [LOCAL_API.md](LOCAL_API.md).
 - Build flag: `-D USP_MINI_ALERT_RELAY=1` ([BUILD.md](BUILD.md)).
 - Tests: `tests/test_alert_relay.py` (server), `tests/test_alert_relay.cpp`

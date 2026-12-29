@@ -7,7 +7,8 @@
   and tells the panel about an alert at once. The panel keeps asking its usual
   sources: an alert of either one is shown, the all-clear needs both, and
   without the server everything works as before
-  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)). Checked on a computer only.
+  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)). Checked on the SmallTV Ultra
+  for a few hours, not yet for a whole day.
 
 # Next version (not released yet)
 
