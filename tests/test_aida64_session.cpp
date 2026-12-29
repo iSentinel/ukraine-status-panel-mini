@@ -237,6 +237,40 @@ static void pauseForDownload() {
   assert(p.closes == closes && s.link() == Aida64Link::Waiting);
 }
 
+// One reading, then a PC that connects but sends no new one: pauses for
+// downloads do not make the old reading new. `result`: the answer to the
+// new connections, Ready (only headers follow) or Pending.
+static void pausesKeepTheAge(uint32_t start, Aida64Connect result) {
+  constexpr uint32_t kStep = 100, kPauseEvery = 10000;
+  // A connection that does not open is given up, and the readings with it.
+  const uint32_t freshMs = result == Aida64Connect::Ready
+      ? Aida64Session::kStaleMs : kPauseEvery + Aida64Session::kConnectMs;
+  Port p;
+  p.result = Aida64Connect::Ready;
+  p.data = headers + "data: X|CPU_LOAD 42%{|}\n\n";
+  Aida64Session s;
+  while (!s.frames()) s.service(start, true, p);
+  for (uint32_t t = kStep; t <= 60000; t += kStep) {
+    if (t % kPauseEvery == 0) {
+      s.pause(p);
+      p.result = result;
+      if (result == Aida64Connect::Ready) p.data += headers;
+    }
+    s.service(start + t, true, p);
+    const bool fresh = t < freshMs;
+    assert(s.fresh(start + t) == fresh);
+    assert(s.ageMs(start + t) == (fresh ? t : UINT32_MAX));
+  }
+  assert(s.frames() == 1);
+  // A real new reading counts from its own time.
+  uint32_t now = start + 60000 + s.retryInMs(start + 60000);
+  p.result = Aida64Connect::Ready;
+  p.data += headers + "data: X|CPU_LOAD 43%{|}\n\n";
+  for (unsigned i = 0; i < 20 && s.frames() == 1; ++i) s.service(now, true, p);
+  assert(s.frames() == 2 && s.sample().values[0] == 4300);
+  assert(s.fresh(now) && s.ageMs(now + 700) == 700);
+}
+
 int main() {
   problemJson();
   invalidBulkCount();
@@ -246,6 +280,10 @@ int main() {
   profileFrame();
   oversizedRead();
   pauseForDownload();
+  for (uint32_t start : {0u, UINT32_MAX - 5000u}) {
+    pausesKeepTheAge(start, Aida64Connect::Ready);
+    pausesKeepTheAge(start, Aida64Connect::Pending);
+  }
   bulkRead();
   backoff();
   outageAndRecovery();
