@@ -1,15 +1,18 @@
 # monobank on the Ultra (ESP8266): a second heap in IRAM
 
-The ESP8266 panel builds ask monobank with a direct HTTPS request. No
-service, token or change to the settings file format is required.
+**Off in every build since 0.6.2 (issue 431).** The second heap takes half
+of the instruction cache. Some panels lost their connection with 0.6.1, the
+first release that had it; that the cache is the cause is likely, not proven.
+The code and this page stay, so that a trial build can still use it.
+
+With the flags below a panel build asks monobank with a direct HTTPS
+request. No service, token or change to the settings file format is required.
 
 ## Builds
 
-The three panel builds (`usp_mini_release`, `usp_mini_release_noshelly`,
-`usp_mini_release_nopower`) and the test build `usp_mini_ultra_soak` take
-the four flags from the section `[usp_mini_mono_iram_flags]` of
-[platformio.ini](../platformio.ini). The loader does not: it asks no
-bank. The flags only work together (tests/test_build_flags.py).
+For a trial build add `${usp_mini_mono_iram_flags.build_flags}` to the
+`build_flags` of `[env:usp_mini_release]` in
+[platformio.ini](../platformio.ini). The four flags only work together.
 
 ```sh
 pio run -e usp_mini_release
@@ -17,13 +20,7 @@ pio run -e usp_mini_release
 
 A build without the flags never asks monobank: the settings page greys
 the choice out, and a saved monobank choice shows "monobank needs more
-memory than the ESP8266 has". So before going back to a version without
-monobank (0.6.1 or older), select PrivatBank or NBU.
-
-Status: the feature is in the builds of the source by the owner's
-decision of 2026-12-23. The day-long run and the low-memory, lost-network
-and HTTP 429 checks of [issue 146](https://github.com/isentinel/ukraine-status-panel-mini/issues/146)
-are done on the release candidate, before a release is published.
+memory than the ESP8266 has". So on such a build select PrivatBank or NBU.
 
 ## Why a second heap
 
