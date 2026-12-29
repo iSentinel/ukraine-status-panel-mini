@@ -65,7 +65,10 @@ before a race or match": 15, 30 or 60 minutes before the qualifying, the
 sprint and the race when "F1: next race" is ticked, and before the matches
 on the screen when "Football: matches" is ticked. The screen itself must be
 on, otherwise the panel does not download the calendar. The panel knows
-only the next two planned matches of the chosen competition.
+only the next two planned matches of the chosen competition. For
+half an hour after an alert check was short of memory it has neither
+([SPORTS.md](SPORTS.md)), and does not remind of them; your own events are
+not touched.
 
 ## From a calendar
 
