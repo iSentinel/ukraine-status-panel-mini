@@ -21,7 +21,7 @@ struct WifiDrop {
   uint32_t at = 0;          // millis() when it began
   uint32_t ms = 0;          // how long the panel had no address
   uint32_t addressMs = 0;   // the part of it after the router accepted the panel
-  uint32_t fails = 0;       // disconnects in it, the first one included
+  uint32_t fails = 0;       // failures in it, the first disconnect included
   uint16_t reason = 0;      // reason code of the first disconnect
   uint16_t lastReason = 0;  // and of the last one
   uint16_t joins = 0;       // new joins that the panel itself started
@@ -33,8 +33,12 @@ class WifiDrops {
   static constexpr uint8_t kKept = 4;
 
   // The connection ended, or a join failed.
+  // During a loss the core and the panel end every failed join themselves
+  // before the next one. That (8 and 36) is no failure, and it would hide
+  // the reason that the router or the radio gave.
   void disconnected(uint32_t now, uint16_t reason) {
     accepted_ = false;
+    if (down_ && (reason == 8 || reason == 36)) return;
     begin(now);
     if (!down_) return;
     if (!open_.fails++) open_.reason = reason;

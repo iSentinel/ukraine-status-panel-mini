@@ -80,6 +80,26 @@ void testOneLoss() {
          "\"moves\":1}]}");
 }
 
+// Between two joins the core and the panel disconnect by themselves (8 and
+// 36). The count and the last reason are those of the real failures. When
+// the panel itself ends a good connection, that is the reason of the loss.
+void testOwnDisconnects() {
+  WifiDrops drops = online(0);
+  drops.disconnected(1000, 200);
+  drops.disconnected(1100, 36);
+  drops.disconnected(4000, 201);
+  drops.disconnected(4100, 36);
+  drops.accepted(5000);
+  drops.disconnected(5500, 8);
+  drops.gotAddress(9000);
+  assert(drops.at(0).reason == 200 && drops.at(0).lastReason == 201 && drops.at(0).fails == 2);
+  assert(drops.at(0).addressMs == 0);   // the panel left the router again
+  drops.disconnected(20000, 8);
+  drops.disconnected(20100, 36);
+  drops.gotAddress(21000);
+  assert(drops.at(1).reason == 8 && drops.at(1).lastReason == 8 && drops.at(1).fails == 1);
+}
+
 // The main loop was busy the whole time and saw the panel connected before
 // and after. The loss still counts, with the first and the last reason.
 void testLossDuringDownload() {
@@ -142,6 +162,7 @@ void testManyLosses(uint32_t start) {
 int main() {
   testNoLoss();
   testOneLoss();
+  testOwnDisconnects();
   testLossDuringDownload();
   testAddressLost();
   testAcceptedTwice();
