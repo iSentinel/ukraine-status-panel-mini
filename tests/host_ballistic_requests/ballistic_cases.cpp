@@ -23,6 +23,7 @@
 namespace uspmini {
 namespace {
 const char kAlertRoots[] = "alert certificates";
+const char kGoogleRsaRoot[] = "Google RSA root";
 const char kAlertUrl[] = "kyiv", kBallisticUrl[] = "report";
 constexpr int HTTP_CODE_NOT_MODIFIED = 304;
 constexpr uint16_t kTargetsRx = 4096;
@@ -33,6 +34,7 @@ constexpr uint32_t kBallisticMaxAgeSec = 60;
 struct SessionCache {
   unsigned cleared = 0;
   void clear() { ++cleared; }
+  int get() const { return 0; }
 } alertSession, neptunSession;
 LinkWatch g_linkWatch;
 uint32_t freeBlock = 20000;
@@ -42,7 +44,7 @@ struct FetchRequest {
   const char* url;
   const char* trust;
   uint16_t rx;
-  void* session;
+  SessionCache* session;
   uint16_t handshakeMs = 0;
   uint16_t httpMs = 0;
   uint32_t maxAgeSec = 15;
@@ -50,6 +52,7 @@ struct FetchRequest {
   bool alertPoll = false;
   char* tag = nullptr;
   bool dated = false;
+  bool rsaOnly = false;
 };
 struct FetchReport {
   FetchDiag& diag;
@@ -83,8 +86,28 @@ struct FetchHttp {
   Header encoding() const { return ""; }
   Header etag() const { return mark; }
 };
+// The TLS client: it only notes which ciphers it was told to offer.
+constexpr uint16_t kRsaCiphers[] = {0xCCA8, 0xC02F};
+struct TlsRoots {
+  int list() const { return 0; }
+};
+struct DeadlineClient {
+  int ciphers = 0;   // 0: all that the TLS library has
+  void setTrustAnchors(int) {}
+  void setSession(int) {}
+  void setX509Time(time_t) {}
+  void setBufferSizes(int, int) {}
+  void setTimeout(uint32_t) {}
+  void setCiphers(const uint16_t* list, int count) {
+    assert(list == kRsaCiphers);
+    ciphers = count;
+  }
+};
 const char* partError(FetchHttp&, const FetchRequest&, int) { return ""; }
+// These parts are built as for the ESP8266.
+#define ARDUINO_ARCH_ESP8266 1
 #include "request_code.inc"
+#undef ARDUINO_ARCH_ESP8266
 
 // Gives the report to the scan, as the class of the same name in the panel.
 template <class Scan> struct ScanSink {
@@ -98,6 +121,16 @@ template <class Scan> struct ScanSink {
 template <class Sink> bool fetchBody(const FetchRequest& rq, Sink& sink, const FetchReport& out) {
   ++reports;
   assert(!rq.alertPoll && rq.dated && rq.session == &neptunSession);
+  // The P-384 certificate of this server is too slow for the chip (#457).
+  DeadlineClient client;
+  TlsRoots roots;
+  setupClient(client, rq, roots);
+  assert(rq.trust == kGoogleRsaRoot && client.ciphers == 2);
+  FetchRequest other = rq;
+  other.rsaOnly = false;
+  DeadlineClient usual;
+  setupClient(usual, other, roots);
+  assert(!usual.ciphers);
   sentMark = rq.tag;
   out.diag.status = reportAnswer.status;
   out.error = reportAnswer.error;
@@ -127,7 +160,9 @@ void MiniClient::finishAlert(int, bool) {
   alertDelay_ = 10000;
 }
 
+#define ARDUINO_ARCH_ESP8266 1
 #include "client_code.inc"
+#undef ARDUINO_ARCH_ESP8266
 
 namespace {
 const std::string kHead = "(Europe/Kyiv, 2026-12-28T21:34:10+02:00)\n\n## 4. THREAT ACTIVITY\n\n";

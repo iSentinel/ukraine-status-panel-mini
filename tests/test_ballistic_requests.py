@@ -11,7 +11,9 @@ src/MiniClient.cpp and builds them with a stand-in for the download
    until it ends and end with it;
 3. a failed request, a cut off report or one with another form changes
    neither the causes nor anything of the alert checks;
-4. an unchanged report is asked for by its time ("If-Modified-Since").
+4. an unchanged report is asked for by its time ("If-Modified-Since");
+5. on the ESP8266 only this request asks for the RSA certificate of the server
+   and trusts the root of that certificate.
 
 Run: ARDUINOJSON=<folder> python3 tests/test_ballistic_requests.py
 """
@@ -23,7 +25,7 @@ from loguru import logger
 
 from test_data_file_requests import SOURCE, TESTS, cut_function, run_cases
 
-REQUEST_FUNCTIONS = ("bool checkHeaders(",)
+REQUEST_FUNCTIONS = ("bool checkHeaders(", "void setupClient(")
 CLIENT_FUNCTIONS = (
     "void MiniClient::setAlertRegion(",
     "void MiniClient::resetAlerts(",

@@ -217,8 +217,8 @@ static_assert(kTargetsConnectMs+kTargetsHttpMs+500<=kTargetsWorstMs,
 constexpr uint32_t kTargetsMinBlock=12288;   // largest free block needed first
 // The report of alerts.in.ua, read during an alert in Kyiv
 // (MiniBallisticReport.h). It has the same place in the free time between two
-// alert checks as the target list. Its server has slower certificates (P-384),
-// so more of that time is kept for the connection.
+// alert checks as the target list, but more of that time is kept for the
+// connection.
 constexpr char kBallisticUrl[] USP_FLASH="https://api.alerts.in.ua/v3/alerts/active.md";
 constexpr uint32_t kBallisticConnectMs=4500;
 constexpr uint32_t kBallisticHttpMs=2500;
@@ -802,6 +802,7 @@ struct FetchRequest {
   bool dated=false;             // the mark is the time of the last change
                                 // ("Last-Modified") instead of an "ETag", in
                                 // kDateMarkSize characters
+  bool rsaOnly=false;           // ESP8266: ask the server for its RSA certificate
 };
 
 /** Where one HTTPS request reports its outcome (fetchBody()). */
@@ -876,6 +877,12 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
   return true;
 }
 
+#if defined(ARDUINO_ARCH_ESP8266)
+// The ciphers of FetchRequest::rsaOnly. A server that also has a P-384
+// certificate then sends the RSA one, which the chip checks much faster.
+constexpr uint16_t kRsaCiphers[] PROGMEM={BR_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+                                          BR_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256};
+#endif
 /** Give the TLS client its certificates, saved session and buffer sizes. */
 void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) {
 #if defined(ARDUINO_ARCH_ESP32)
@@ -885,6 +892,7 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
   (void)roots;
 #else
   client.setTrustAnchors(roots.list());
+  if(rq.rsaOnly)client.setCiphers(kRsaCiphers,sizeof(kRsaCiphers)/sizeof(kRsaCiphers[0]));
   if(rq.session)client.setSession(rq.session->get());
   client.setX509Time(time(nullptr));
   client.setBufferSizes(rq.rx,512);
@@ -2503,10 +2511,15 @@ USP_STEP void MiniClient::serviceBallistic() {
   FetchDiag diag;
   const char* error="";
   bool tooLarge=false;
-  // The certificates are those of the Kyiv alerts, but a failure here never
-  // changes which of them the alert check loads. The saved session is the one
-  // of the alert map: during an alert in Kyiv it is seldom needed there.
-  FetchRequest rq{kBallisticUrl,alertRoots(AlertServer::Kyiv),kTargetsRx,&neptunSession};
+#if defined(ARDUINO_ARCH_ESP8266)
+  const char* const trust=kGoogleRsaRoot;
+#else
+  const char* const trust=alertRoots(AlertServer::Kyiv);
+#endif
+  // The saved session is the one of the alert map: during an alert in Kyiv it
+  // is seldom needed there.
+  FetchRequest rq{kBallisticUrl,trust,kTargetsRx,&neptunSession};
+  rq.rsaOnly=true;
   rq.handshakeMs=uint16_t{kBallisticConnectMs};
   rq.httpMs=uint16_t{kBallisticHttpMs};
   rq.maxAgeSec=uint32_t{kBallisticMaxAgeSec};

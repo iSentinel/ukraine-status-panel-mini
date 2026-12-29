@@ -43,6 +43,9 @@ turns purple and names ballistic missiles besides the causes of Kyiv Digital.
 - It names the time of the report it already has (`If-Modified-Since`); an
   unchanged report comes back as an empty answer 304. It stops reading after
   section 4.
+- On the ESP8266 the panel asks this server for its RSA certificate. The server
+  has two, and the chip needs more than 5.3 seconds to connect with the other
+  one (P-384), while an alert check runs every 10 seconds.
 - A line counts when it is at most 10 minutes older than the alert. Kyiv
   Digital gives the date and time when the alert began, the report gives its
   own. A line without a date is of the day of the report; a line of an earlier
