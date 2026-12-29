@@ -21,9 +21,11 @@ static char        g_hostname[uspmini::kHostnameCapacity]="usp-mini";
 static String      g_apSsid;
 static const Settings* g_cfg = nullptr;  // for runtime failover between saved networks
 static int8_t      g_curNet = -1;        // settings index of the joined network
-static uspmini::LinkRetry g_link;        // when to join again after a drop
 #if defined(ARDUINO_ARCH_ESP8266)
+static uspmini::LinkRetry g_link;        // when to join again after a drop
 static uspmini::DeadLinkRecovery g_deadLink;
+#else
+static uspmini::SteadyLinkRetry g_link;  // the same, with steady pauses
 #endif
 #if defined(ARDUINO_ARCH_ESP32)
 // Losses of the network, for /api/status. The Wi-Fi event task writes them
@@ -478,7 +480,11 @@ void netLoop() {
     case uspmini::LinkStep::Next:
       noteJoin(true);
       g_curNet = (int8_t)((g_curNet + 1) % g_cfg->wifiCount);
+#if defined(ARDUINO_ARCH_ESP32)
+      uspmini::joinOther(WiFi, [] { beginJoin(g_cfg->wifi[g_curNet]); });
+#else
       beginJoin(g_cfg->wifi[g_curNet]);
+#endif
       break;
     case uspmini::LinkStep::None:
       break;
