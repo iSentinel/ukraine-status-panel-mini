@@ -303,12 +303,13 @@ using uspmini::LinkRetry;
 using uspmini::LinkStep;
 
 // A panel that lost its connection at `start`, stepped 10 times a second.
-struct Drop {
-  LinkRetry link;
+template <class Retry>
+struct DropOf {
+  Retry link;
   uint32_t start;
   uint32_t passed = 0;   // time since the drop
   uint8_t networks;
-  explicit Drop(uint8_t count = 1, uint32_t from = 1000) : start(from), networks(count) {
+  explicit DropOf(uint8_t count = 1, uint32_t from = 1000) : start(from), networks(count) {
     assert(link.step(start - 100, true, true, networks) == LinkStep::None);
   }
   // The first join until `limit` after the drop; None when there is none.
@@ -327,6 +328,9 @@ struct Drop {
   }
 };
 
+using Drop = DropOf<LinkRetry>;
+using SteadyDrop = DropOf<uspmini::SteadyLinkRetry>;
+
 // One network whose router is off: the pauses grow to 30 s and stay there.
 // Also when millis() wraps around in the middle.
 static void routerOff() {
@@ -335,6 +339,23 @@ static void routerOff() {
     for (uint32_t at : {10000u, 30000u, 60000u, 90000u, 120000u})
       drop.expect(LinkStep::Again, at);
   }
+}
+
+// ESP32: the pauses stay at 10 s, also across millis() wrap. The next saved
+// network still gets its turn after 45 s, and a join that waits for its
+// address is still left alone for 30 s.
+static void steadyPauses() {
+  for (uint32_t from : {1000u, 0xffffffffu - 20000u}) {
+    SteadyDrop drop(1, from);
+    for (uint32_t at = 10000; at <= 180000; at += 10000) drop.expect(LinkStep::Again, at);
+  }
+  SteadyDrop two(2);
+  for (uint32_t at : {10000u, 20000u, 30000u, 40000u}) two.expect(LinkStep::Again, at);
+  two.expect(LinkStep::Next, 45000);
+  two.expect(LinkStep::Again, 55000);
+  SteadyDrop late;
+  assert(late.until(9000) == LinkStep::None);
+  late.expect(LinkStep::Again, 39000, true);
 }
 
 // The address comes late: no new join for 30 s after the router accepted
@@ -398,7 +419,36 @@ static void shortDrops() {
   drop.expect(LinkStep::Again, 10000);
 }
 
+// The rules of the ESP32 driver, as esp_wifi.h (ESP-IDF 5.5) describes them:
+// a join and new settings are both refused while a join is running.
+struct Esp32Driver {
+  int network = 0;
+  bool joining = false;
+  bool connect() {
+    if (joining) return false;   // ESP_ERR_WIFI_CONN
+    return joining = true;
+  }
+  bool begin(int other) {
+    if (joining) return false;   // ESP_ERR_WIFI_STATE
+    network = other;
+    return connect();
+  }
+  void disconnect() { joining = false; }
+};
+
+// The panel goes to the other network although the driver is still trying
+// the first one, and a repeated join does not break off the running one.
+static void otherNetworkOnEsp32() {
+  Esp32Driver radio;
+  assert(radio.connect());
+  assert(!radio.begin(1) && radio.network == 0);   // without the fix
+  uspmini::joinOther(radio, [&] { assert(radio.begin(1)); });
+  assert(radio.network == 1 && radio.joining);
+  assert(!radio.connect() && radio.joining);
+}
+
 int main() {
+  otherNetworkOnEsp32();
   attemptAndGrace();
   pausesStayShort();
   timerWrap();
@@ -414,6 +464,7 @@ int main() {
   personTypingIsNotDisturbed();
   hotspotUseRules();
   routerOff();
+  steadyPauses();
   lateLease();
   flappingRouter();
   neverAnAddress();

@@ -389,6 +389,8 @@ class MiniClient {
   bool sportsAllGood() const;
   void serviceSports(int file);
   bool readSportsFile(SportsFile file, JsonVariantConst root);
+  void dropSports(SportsFile file);
+  void yieldSports();
   void forgetSports(SportsFile file, bool wanted);
 #endif
 #if USP_MINI_ALERT_MAP

@@ -14,6 +14,7 @@
 #include "MiniTlsAdmission.h"
 #include "MiniAlertSkip.h"
 #include "MiniLinkWatch.h"
+#include "WifiDrops.h"
 #include "MiniAlertSuccess.h"
 #include "MiniSourceFails.h"
 
@@ -248,6 +249,31 @@ void writeLinkWatch(Out& out, const uspmini::LinkWatch& link, uint32_t uptime, u
   member(out, PSTR(",\"internet\":"), last.internet);
   member(out, PSTR(",\"home\":"), last.home);
   jsonout::raw(out, PSTR("}}"));
+}
+
+// Losses of the Wi-Fi (WifiDrops.h), nothing before the first one.
+// `uptime` and `now` as for writeAlertSkip().
+template <class Out>
+void writeWifiDrops(Out& out, const uspmini::WifiDrops& drops, uint32_t uptime, uint32_t now) {
+  if (!drops.count()) return;
+  using statusout::member;
+  member(out, PSTR(",\"miniWifiDrops\":{\"count\":"), drops.count());
+  member(out, PSTR(",\"longestMs\":"), drops.longestMs());
+  jsonout::raw(out, PSTR(",\"last\":["));
+  for (uint8_t i = 0; i < drops.kept(); ++i) {
+    const auto& drop = drops.at(i);
+    if (i) jsonout::raw(out, PSTR(","));
+    member(out, PSTR("{\"at\":"), uptime - (now - drop.at) / 1000);
+    member(out, PSTR(",\"ms\":"), drop.ms);
+    member(out, PSTR(",\"addressMs\":"), drop.addressMs);
+    member(out, PSTR(",\"reason\":"), drop.reason);
+    member(out, PSTR(",\"lastReason\":"), drop.lastReason);
+    member(out, PSTR(",\"fails\":"), drop.fails);
+    member(out, PSTR(",\"joins\":"), drop.joins);
+    member(out, PSTR(",\"moves\":"), drop.moves);
+    jsonout::raw(out, PSTR("}"));
+  }
+  jsonout::raw(out, PSTR("]}"));
 }
 
 // One number for each source by its name, without the zeros:

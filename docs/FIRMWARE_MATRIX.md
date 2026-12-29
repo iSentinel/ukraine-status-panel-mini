@@ -33,10 +33,10 @@ name points to the Shelly file) counts once.
 | List | Version | Panel files |
 |---|---|---|
 | [beta-c2.json](../firmware/beta-c2.json) | `0.6.1` | 3 |
-| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.2-dev1` | 3 |
+| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.2-dev3` | 3 |
 | [beta-nmtv.json](../firmware/beta-nmtv.json) | `0.6.1` | 2 |
 | [beta-pro.json](../firmware/beta-pro.json) | `0.6.1` | 3 |
-| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.2-dev1` | 3 |
+| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.2-dev3` | 3 |
 | [latest-c2.json](../firmware/latest-c2.json) | `0.6.0` | 3 |
 | [latest-nmtv.json](../firmware/latest-nmtv.json) | `0.6.0` | 3 |
 | [latest-pro.json](../firmware/latest-pro.json) | `0.6.0` | 3 |
@@ -60,7 +60,7 @@ A release of this source uses the version shown here; a stable release is
 published only by the owner's decision.
 
 <!-- BEGIN builds: made by tools/firmware_matrix.py, do not edit -->
-Version in the source: `0.6.2-dev1`.
+Version in the source: `0.6.2-dev3`.
 
 | Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | Widgets | MQTT in | F1 | AIDA64 | Alert map |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

@@ -268,6 +268,7 @@ void testRareTurns() {
   MiniClient client;
   begin(client);
   calendarFails = true;
+  client.alertRx_ = 512;   // the alert check itself always fits
   for (uint32_t turn = 1; turn <= 6; ++turn) {
     freeHeap = kPlenty;
     while (sportsSent() < turn) run(client, kStepMs);
@@ -309,6 +310,24 @@ void testRefusedDownloads() {
   checkAlerts(client, 6 * kHour, kPowerAlertSlackMs + kStepMs);
 }
 
+// A download refused for lack of memory: what is on the screen stays, and
+// the file is asked again after the pause, however often it is refused.
+void testRefusedKeepsData() {
+  MiniClient client;
+  begin(client);
+  run(client, 10 * kMinute);
+  const SportsSchedule* calendar = client.sports();
+  assert(calendar && client.f1Tables_ && client.football_);
+  freeHeap = tlsFreeNeed(4096, kTlsShortTrustHeap);   // an alert check fits
+  run(client, 12 * kHour);
+  assert(client.sports() == calendar && client.f1Tables_ && client.football_);
+  assert(!strcmp(client.sportsError(SportsFile::Calendar), "TLS heap before trust"));
+  const uint32_t sent = counts[kCalendarFile].sent;
+  freeHeap = kPlenty;
+  run(client, currencyDelay(false, 0) + kTurnMs);
+  assert(counts[kCalendarFile].sent == sent + 1 && !*client.sportsError(SportsFile::Calendar));
+}
+
 // No memory for a new table: the one on the screen stays.
 void testTableMemory() {
   MiniClient client;
@@ -331,6 +350,43 @@ void testTableMemory() {
   static_assert(2 * (sizeof(F1Tables) + sizeof(FootballBoard)) < TLS_HANDSHAKE_COST / 4,
                 "a table is read in a part of the memory of a connection");
 }
+
+// An alert check is not sent for lack of memory: the panel gives up what it
+// has of the three files, and asks for them again only after the pause.
+void testAlertsNeedMemory() {
+  MiniClient client;
+  begin(client);
+  run(client, 10 * kMinute);
+  assert(client.sports() && client.f1Tables_ && client.football_);
+  const uint32_t sent = sportsSent();
+  const unsigned revision = client.sportsRevision();
+  freeHeap = client.alertRoom().free - 1;
+  while (!client.alertStarved()) run(client, kStepMs);
+  assert(!client.sports() && !client.f1Tables_ && !client.football_);
+  assert(client.sportsRevision() != revision);   // the screen is drawn again
+  for (int file = 0; file < kSportsFileCount; ++file)
+    assert(!strcmp(client.sportsError(SportsFile(file)), "paused: alert checks need the memory"));
+  freeHeap = kPlenty;
+  run(client, kSportsYieldMs - kMinute);
+  assert(!client.alertStarved() && sportsSent() == sent);
+  run(client, kMinute + 2 * kTurnMs);
+  assert(client.sports() && client.f1Tables_ && client.football_);
+  assert(sportsSent() == sent + kSportsFileCount);
+}
+
+// A file that waits longer after its failures keeps that pause.
+void testFailedFileKeepsItsPause() {
+  MiniClient client;
+  begin(client);
+  calendarFails = true;
+  run(client, 3 * kHour);
+  const auto& calendar = client.sportsFeeds_[kCalendarFile];
+  const uint32_t at = calendar.at, delay = calendar.delay;
+  freeHeap = client.alertRoom().free - 1;
+  while (!client.alertStarved()) run(client, kStepMs);
+  assert(!client.f1Tables_ && calendar.at == at && calendar.delay == delay);
+  assert(!strcmp(client.sportsError(SportsFile::Calendar), "HTTP transport"));
+}
 }  // namespace
 }  // namespace uspmini
 
@@ -340,7 +396,10 @@ int main() {
   testRareTurns();
   testLowMemory();
   testRefusedDownloads();
+  testRefusedKeepsData();
   testTableMemory();
+  testAlertsNeedMemory();
+  testFailedFileKeepsItsPause();
   std::printf("PASS: turns of the sports files, alert checks on time; the files take %u + %u + %u bytes\n",
               unsigned(sizeof(SportsSchedule)), unsigned(sizeof(F1Tables)), unsigned(sizeof(FootballBoard)));
 }
