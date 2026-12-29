@@ -7,6 +7,9 @@ namespace uspmini {
 // Call after alert servicing. Numeric IPv4, zero port disables monitoring.
 void aida64Service(bool enabled, const IPAddress& address, uint16_t port);
 void aida64Suspend();
+// Closes the connection for a moment when less than `need` bytes are free
+// before a download. aida64Service() opens it again.
+void aida64MakeWay(uint32_t need);
 struct Aida64Diagnostics {
   uint32_t frames, retries, ageMs, serviceMaxMs, heapMin;
   uint32_t retryInMs;

@@ -116,6 +116,23 @@
   earlier test build (#427; one Ultra run per build, 10 minutes of load and
   3 minutes of recovery) the panel missed 0 of 69 alert checks, before it
   5 of 73.
+- **SmallTV Ultra and the other ESP8266 models: no monobank rates again, for a
+  steadier connection** (issue 431). monobank needed half of the fast memory
+  from which the panel runs its Wi-Fi code. Some panels that worked with 0.6.0
+  lost their connection with 0.6.1. The Wi-Fi code now has all of that memory
+  back, as in 0.6.0, and the settings page loads faster. When monobank was
+  chosen, choose PrivatBank or the National Bank: until then the panel shows
+  no rates, and the settings page says why. Checked on two SmallTV Ultra with
+  a good signal and on one panel that lost its connection: in the same place
+  a trial build with this change made 1206 of 1208 alert checks in almost
+  4 hours, a test build without it 55 of 134.
+- **SmallTV Ultra: AIDA64 makes room for other downloads** (issue 431). The PC
+  sends its readings all the time, also while the panel downloads the weather
+  or the outage schedule, and they wait in the memory. When memory is short,
+  the panel now closes the connection to the PC for that moment and opens it
+  again; the last readings stay on the screen. When an alert check was put off
+  for lack of memory, the connection comes back only when there is room for
+  both.
 - **SmallTV Ultra: fewer waiting connections to the settings page** (issue
   307). One waits for its turn, before it was five: four unfinished requests
   took so much memory that no alert check could start. When a check that is
@@ -326,6 +343,12 @@
   [docs/LOCAL_API.md](docs/LOCAL_API.md)). Another stop inside that
   library, seen once on 24 December ("mac 684"), is not explained by this
   and may still happen.
+- **SmallTV Ultra: back sooner when Wi-Fi stops sending** (issue 431). A test
+  panel lost all its free memory within 45 seconds after it lost the network,
+  crashed and then showed no alerts for 3 minutes. When Wi-Fi sends nothing
+  any more, its library keeps every message in memory. The panel now sees the
+  memory run out and restarts in time, without that pause. Why Wi-Fi stopped
+  sending is not known yet.
 - **A lost alert answer is asked for again sooner.** After a failed alert
   check the next one now comes after 5 seconds, then 10, 20 and 30 (was
   always 30), so one lost answer usually no longer turns the screen to

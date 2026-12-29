@@ -249,22 +249,22 @@ static void scheduleReboot(uint32_t inMs, RestartWhy why) {
 //     redirect; the network is the device's own, so nothing can rebind to it.
 //   - Origin / Sec-Fetch-Site: checked on anything that is not GET/HEAD/OPTIONS.
 //     A request carrying neither (curl, scripts) passes.
-// guardReject() returns the refusal text, or nullptr when the request may
-// proceed. It answers nothing, so it is safe inside an upload callback.
-static const char* guardReject() {
-  if(S->integrityFailed)return "Configuration integrity unavailable";
-  if(g_reboot)return "Reboot pending";
+// guardReject() returns the refusal text (kept in flash), or nullptr when the
+// request may proceed. It answers nothing, so it is safe inside an upload callback.
+static PGM_P guardReject() {
+  if(S->integrityFailed)return PSTR("Configuration integrity unavailable");
+  if(g_reboot)return PSTR("Reboot pending");
   String host = server.hostHeader();
   if (netMode() != NET_AP) {
     const char* name = netHostname();
-    if (!webguard::hostAllowed(host.c_str(), name)) return "Forbidden: unexpected Host header";
+    if (!webguard::hostAllowed(host.c_str(), name)) return PSTR("Forbidden: unexpected Host header");
   }
   HTTPMethod m = server.method();
   if (m != HTTP_GET && m != HTTP_HEAD && m != HTTP_OPTIONS) {
     String origin = server.header("Origin");
     String site   = server.header("Sec-Fetch-Site");
     if (!webguard::originAllowed(origin.c_str(), site.c_str(), host.c_str()))
-      return "Forbidden: cross-site request";
+      return PSTR("Forbidden: cross-site request");
   }
   return nullptr;
 }
@@ -273,9 +273,9 @@ static bool guardAllowed() { return guardReject() == nullptr; }
 
 // Returns true when the request may proceed; on false it has already answered.
 static bool guardRequest() {
-  const char* why = guardReject();
+  PGM_P why = guardReject();
   if (!why) return true;
-  server.send(403, "text/plain", why);
+  server.send_P(403, "text/plain", why);
   return false;
 }
 
@@ -704,7 +704,7 @@ static void statusDevice(smalltv::StatusData& d, const String& ssid, const Strin
 #else
   d.variant = FW_VARIANT;
 #endif
-  d.repo = REPO_URL;
+  d.repo = PSTR(REPO_URL);   // in flash
   d.mode = (netMode() == NET_AP) ? "ap" : "sta";
   d.connected = netConnected();
   d.ssid = ssid.c_str();
@@ -1289,6 +1289,9 @@ __attribute__((noinline)) static bool streamStatus() {
   if (out.sent()) statusTls(out);
 #if USP_WIFI_LOG
   if (out.sent()) statusWifiLog(out);
+#endif
+#if defined(ARDUINO_ARCH_ESP32)
+  if (out.sent()) smalltv::writeWifiDrops(out, netDrops(), platformUptimeSec(), millis());
 #endif
   if (out.sent()) statusScreen(out);
   if (out.sent()) statusPower(out);
@@ -1975,7 +1978,7 @@ static void handleExport() {
     return;
   }
   server.sendHeader("Cache-Control", "no-store");
-  server.sendHeader("Content-Disposition", "attachment; filename=smalltv-config.json");
+  server.sendHeader(F("Content-Disposition"), F("attachment; filename=smalltv-config.json"));
   if (!secrets) {
     JsonDocument doc;
     settingsToJson(*S, doc.to<JsonObject>(), /*includeSecrets=*/false);
@@ -2121,7 +2124,7 @@ static void handleUpdateDone() {
   if (!g_updateLatch.finish() && !requireAuth()) return;
   if (!hadFile) {
     server.sendHeader("Connection", "close");
-    server.send(400, "text/plain", "No firmware file in the request");
+    server.send_P(400, "text/plain", PSTR("No firmware file in the request"));
     return;
   }
   if (g_updateRefused) {
@@ -2136,7 +2139,8 @@ static void handleUpdateDone() {
   if (!ok) cancelUpload();
   server.sendHeader("Connection", "close");
   if (!ok) {
-    server.send(422, "text/plain", "Update rejected. Check board, layout, app integrity and version.");
+    server.send_P(422, "text/plain",
+                  PSTR("Update rejected. Check board, layout, app integrity and version."));
     return;
   }
   server.send(200, "text/plain", "OK");

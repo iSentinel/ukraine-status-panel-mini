@@ -59,6 +59,7 @@ HOST_INCLUDE_TESTS = (
     "test_alert_success",
     "test_alert_skip",
     "test_link_watch",
+    "test_wifi_drops",
     "test_source_fails",
     "test_place_sun",
     "test_brightness",
@@ -67,6 +68,7 @@ HOST_INCLUDE_TESTS = (
     "test_fuel_status",
     "test_flash_text",
     "test_answer_limit",
+    "test_answer_limit_esp32",
     "test_angle_reduce",
     "test_map_views",
 )

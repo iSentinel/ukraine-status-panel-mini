@@ -213,6 +213,64 @@ static void invalidBulkCount() {
   assert(session.frames() == 0 && !session.fresh(100));
 }
 
+// A pause for a download keeps the readings, opens the connection again at
+// once and does not count as a failure.
+static void pauseForDownload() {
+  Port p;
+  p.result = Aida64Connect::Ready;
+  p.data = headers + "data: X|FPS 60 FPS{|}\n\ndata: X|FPS 6";
+  Aida64Session s;
+  while (p.pos < p.data.size()) s.service(100, true, p);
+  s.pause(p);
+  assert(p.closes == 1 && s.link() == Aida64Link::Off && s.fresh(200));
+  s.pause(p);
+  assert(p.closes == 1);   // closed already
+  p.data += headers + "data: X|FPS 30 FPS{|}\n\n";
+  while (p.pos < p.data.size()) s.service(300, true, p);
+  assert(p.begins == 2 && s.frames() == 2 && s.retries() == 0);
+  assert(s.problem() == Aida64Problem::None && s.fresh(300));
+  // While it waits after a failure there is no connection to close.
+  p.live = false;
+  s.service(400, true, p);
+  const int closes = p.closes;
+  s.pause(p);
+  assert(p.closes == closes && s.link() == Aida64Link::Waiting);
+}
+
+// One reading, then a PC that connects but sends no new one: pauses for
+// downloads do not make the old reading new. `result`: the answer to the
+// new connections, Ready (only headers follow) or Pending.
+static void pausesKeepTheAge(uint32_t start, Aida64Connect result) {
+  constexpr uint32_t kStep = 100, kPauseEvery = 10000;
+  // A connection that does not open is given up, and the readings with it.
+  const uint32_t freshMs = result == Aida64Connect::Ready
+      ? Aida64Session::kStaleMs : kPauseEvery + Aida64Session::kConnectMs;
+  Port p;
+  p.result = Aida64Connect::Ready;
+  p.data = headers + "data: X|CPU_LOAD 42%{|}\n\n";
+  Aida64Session s;
+  while (!s.frames()) s.service(start, true, p);
+  for (uint32_t t = kStep; t <= 60000; t += kStep) {
+    if (t % kPauseEvery == 0) {
+      s.pause(p);
+      p.result = result;
+      if (result == Aida64Connect::Ready) p.data += headers;
+    }
+    s.service(start + t, true, p);
+    const bool fresh = t < freshMs;
+    assert(s.fresh(start + t) == fresh);
+    assert(s.ageMs(start + t) == (fresh ? t : UINT32_MAX));
+  }
+  assert(s.frames() == 1);
+  // A real new reading counts from its own time.
+  uint32_t now = start + 60000 + s.retryInMs(start + 60000);
+  p.result = Aida64Connect::Ready;
+  p.data += headers + "data: X|CPU_LOAD 43%{|}\n\n";
+  for (unsigned i = 0; i < 20 && s.frames() == 1; ++i) s.service(now, true, p);
+  assert(s.frames() == 2 && s.sample().values[0] == 4300);
+  assert(s.fresh(now) && s.ageMs(now + 700) == 700);
+}
+
 int main() {
   problemJson();
   invalidBulkCount();
@@ -221,6 +279,11 @@ int main() {
   freshnessAfterInvalidFrame();
   profileFrame();
   oversizedRead();
+  pauseForDownload();
+  for (uint32_t start : {0u, UINT32_MAX - 5000u}) {
+    pausesKeepTheAge(start, Aida64Connect::Ready);
+    pausesKeepTheAge(start, Aida64Connect::Pending);
+  }
   bulkRead();
   backoff();
   outageAndRecovery();
