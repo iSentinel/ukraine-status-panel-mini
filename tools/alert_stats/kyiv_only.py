@@ -1,6 +1,5 @@
 """Compare the services for the city of Kyiv only. Reads ./data, writes nothing."""
 import re
-import sys
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
