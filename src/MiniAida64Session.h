@@ -37,6 +37,19 @@ class Aida64Port {
   ~Aida64Port() = default;
 };
 
+// The wait after a failed try to reach the PC. It outlives the session, so a
+// connection given up for a moment does not come back before its time.
+struct Aida64Retry {
+  uint32_t since = 0;      // millis() when the wait began
+  uint16_t delayMs = 0;    // how long it is, 0: no try has failed
+  Aida64Problem problem = Aida64Problem::None;
+
+  uint32_t leftMs(uint32_t now) const {
+    const uint32_t elapsed = now - since;
+    return elapsed < delayMs ? delayMs - elapsed : 0;
+  }
+};
+
 class Aida64Session {
  public:
   static constexpr uint32_t kStaleMs = 15000;
@@ -44,6 +57,14 @@ class Aida64Session {
   static constexpr uint32_t kRetryMs = 5000;
   static constexpr uint16_t kMaxRetryMs = 30000;
   static constexpr size_t kReadBudget = 128;
+
+  Aida64Session() = default;
+  /** Goes on after a session that ended with `earlier`. */
+  explicit Aida64Session(const Aida64Retry& earlier)
+      : stateTime_(earlier.since), delayMs_(earlier.delayMs), problem_(earlier.problem) {}
+  /** The wait to keep when this session is given up; a try that is cut off
+   *  or has brought no reading yet counts from its own start. */
+  Aida64Retry retryState() const { return {stateTime_, delayMs_, problem_}; }
 
   void service(uint32_t now, bool enabled, Aida64Port& port, bool connectFits = true, bool readFits = true) {
     if (!enabled) {
@@ -110,9 +131,7 @@ class Aida64Session {
 
   Aida64Problem problem() const { return problem_; }
   uint32_t retryInMs(uint32_t now) const {
-    if (link_ != Aida64Link::Waiting) return 0;
-    const uint32_t elapsed = now - stateTime_;
-    return elapsed < delayMs_ ? delayMs_ - elapsed : 0;
+    return link_ == Aida64Link::Waiting ? retryState().leftMs(now) : 0;
   }
 
   bool fresh(uint32_t now) const {
