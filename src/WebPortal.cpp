@@ -56,9 +56,9 @@
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#include "NetworkSearch.h"
 #include "MiniHistory.h"
 #if USP_MINI_MQTT_WIDGETS
-#include "NetworkSearch.h"
 #include "MiniMqttCommand.h"   // reasons of refused commands in the status
 #endif
 #include "TlsGate.h"
