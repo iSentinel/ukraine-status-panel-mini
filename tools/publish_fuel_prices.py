@@ -161,14 +161,15 @@ def fetch_published(folder, remote):
     return commit_id, {name: published_records(folder, name) for name in nothing}
 
 
-def start_repository(folder):
-    """Make `folder` an empty repository on the branch "fuel-data".
+def start_repository(folder, branch=BRANCH):
+    """Make `folder` an empty repository on `branch` ("fuel-data" here;
+    tools/publish_mono_rates.py names its own).
 
     The repository of the project uses SHA-256 commit ids, so the new
     one must too.
     """
     folder.mkdir()
-    git(folder, "init", "--quiet", "--object-format=sha256", f"--initial-branch={BRANCH}")
+    git(folder, "init", "--quiet", "--object-format=sha256", f"--initial-branch={branch}")
 
 
 def keep_published_chains(folder, published):
@@ -200,12 +201,18 @@ def commit(folder, stamp):
     """Make the one commit of the repository `folder`: it holds the files
     of prices that are there (and nothing else, such as the copies of the
     published files)."""
-    name, email = AUTHOR
     files = [file for file in PRICE_FILES if (folder / file).exists()]
+    commit_files(folder, files, f"Fuel prices of {stamp}", AUTHOR)
+
+
+def commit_files(folder, files, title, author):
+    """Commit `files` of the repository `folder` under the first line
+    `title`, as `author` (name, address). The message also says who
+    published (publisher_provenance)."""
+    name, email = author
     git(folder, "add", *files)
     git(folder, "-c", f"user.name={name}", "-c", f"user.email={email}",
-        "commit", "--quiet", "-m", f"Fuel prices of {stamp}",
-        "-m", publisher_provenance())
+        "commit", "--quiet", "-m", title, "-m", publisher_provenance())
 
 
 def prepare(folder, remote, fresh, average=None):
@@ -236,16 +243,18 @@ def prepare(folder, remote, fresh, average=None):
     return expected
 
 
-def push(folder, remote, expected):
-    """Publish the commit of `folder`, but only in place of `expected`.
+def push(folder, remote, expected, branch=BRANCH):
+    """Publish the commit of `folder` as `branch`, but only in place of
+    `expected`.
 
     Git refuses the push when the branch no longer points at the commit
     `expected` (for "": when the branch exists by now), so the work of
     another run is never overwritten unseen. Returns False when the push
     was refused or failed.
     """
-    lease = f"--force-with-lease={REF}:{expected}"
-    return run_git(folder, "push", "--quiet", lease, remote, f"{BRANCH}:{REF}").returncode == 0
+    ref = f"refs/heads/{branch}"
+    lease = f"--force-with-lease={ref}:{expected}"
+    return run_git(folder, "push", "--quiet", lease, remote, f"{branch}:{ref}").returncode == 0
 
 
 def utc_stamp():

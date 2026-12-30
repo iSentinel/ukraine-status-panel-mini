@@ -357,6 +357,7 @@ class MiniClient {
   uint8_t backgroundTurn(uint32_t now);
   inline bool currencyDue(uint32_t now) const;
   void serviceCurrency();
+  void takeRates(const CurrencyScan& scan,bool fromFile);
   inline bool cryptoDue(uint32_t now) const;
   inline bool airDue(uint32_t now) const;
   void serviceAir();
@@ -382,7 +383,6 @@ class MiniClient {
   void serviceCrypto();
   void expireCrypto(uint32_t now);
   void expireRates(uint32_t now);
-  bool monoTooLarge() const;
   void resetAlerts(const char* reason);   // forget all alert data and fetch again
 #if USP_MINI_SHELLY
   void serviceShelly();
@@ -498,6 +498,7 @@ class MiniClient {
   uint16_t currencyRx_ = 4096;            // grows when a TLS record does not fit
   FetchDiag currencyDiag_;
   const char* currencyError_ = "disabled";
+  DataFileTrustPolicy currencyTrust_;     // certificates for the rates file (ESP8266)
   bool cryptoEnabled_ = false;
   CryptoRates crypto_;
   uint32_t cryptoMask_=kAllCoins;

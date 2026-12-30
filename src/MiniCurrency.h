@@ -9,6 +9,10 @@
 //     [{"currencyCodeA":840,"currencyCodeB":980,"date":...,"rateBuy":45.06,
 //       "rateSell":45.4442}, ...]  (107 items, about 8.5 KB)
 //     PLN (985) has only "rateCross": shown as a cross rate, never as buy/sell.
+//     The ESP8266 has no memory for that answer, which comes in one piece.
+//     It reads this project's own small file with the same three items
+//     and the time of collection (docs/MONOBANK_RATES_FILE.md):
+//     [{"src":"monobank","t":1797480000,"v":1},{"currencyCodeA":840, ...}, ...]
 //   National Bank (NBU)    https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json
 //     [{"r030":840,"txt":"...","rate":45.2412,"cc":"USD",
 //       "exchangedate":"14.12.2026"}, ...]  (45 items, about 5.5 KB)
@@ -91,23 +95,60 @@ constexpr bool kCurrencyOnEsp8266 = true;
 constexpr bool kCurrencyOnEsp8266 = false;
 #endif
 
+// True when the monobank rates come from this project's file and not from
+// the bank itself: on an ESP8266 build without USP_MINI_MONO_IRAM, which
+// lacks room for the bank's large TLS record.
+constexpr bool monoFromFile(bool esp8266) { return esp8266 && !monoiram::enabled; }
+// Where the file is. A fork that collects its own file names its address
+// here or with -D USP_MONO_RATES_URL=... in the build flags.
+#ifndef USP_MONO_RATES_URL
+#define USP_MONO_RATES_URL "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/rates-data/monobank.json"
+#endif
+// GitHub keeps a copy of the file for about five minutes; a copy it has
+// kept longer than this many seconds is refused.
+constexpr uint32_t kMonoFileMaxAgeSec = 600;
+// The file is asked every half hour, the bank itself every hour. The file
+// is made once an hour and GitHub may start that job up to an hour late:
+// a new file is then at most two hours old, and with a request every
+// half hour its rates never reach the three hours after which they are
+// shown as old (kRatesFreshMs) while the collection works.
+constexpr uint32_t kMonoFilePollMs = 30UL * 60 * 1000;
+// The time of collection in the file may be this far ahead of the
+// panel's clock, in seconds; a later time makes the file invalid.
+constexpr uint32_t kRatesFileAheadSec = 300;
+// Rates of a file older than this are shown with this age, in seconds:
+// 30 days, so the age in milliseconds still fits the panel's counter.
+constexpr uint32_t kRatesFileAgeCapSec = 30UL * 86400;
+/**
+ * How old the rates of the project's file are.
+ *
+ * @param now     the panel's clock, Unix seconds.
+ * @param made    the time of collection written in the file (0: none).
+ * @param ageSec  the age in seconds, at most kRatesFileAgeCapSec.
+ * @return false when the file has no time or a time in the future: its
+ *         rates are then not taken, because their age cannot be shown.
+ */
+inline bool ratesFileAge(int64_t now, uint32_t made, uint32_t& ageSec) {
+  if (!made || int64_t(made) > now + kRatesFileAheadSec) return false;
+  const int64_t age = now - int64_t(made);
+  ageSec = age <= 0 ? 0 : age > kRatesFileAgeCapSec ? kRatesFileAgeCapSec : uint32_t(age);
+  return true;
+}
+
 // The currencies a source can give, as bits of "miniCurrency.list"
 // (review CUR-01):
 //   PrivatBank card rates: USD and EUR only, its list has no PLN.
-//   monobank: all three. An ESP8266 build without USP_MINI_MONO_IRAM
-//     lacks room for the large TLS record and gets none.
+//   monobank: all three (on the ESP8266 from the project's file).
 //   National Bank: all three.
-constexpr uint8_t currencySupported(CurrencySource source, bool esp8266) {
-  return source == CurrencySource::Privat ? uint8_t(3)
-         : source == CurrencySource::Mono ? (esp8266 && !monoiram::enabled ? uint8_t(0) : kCurrencyAll)
-                                          : kCurrencyAll;
+constexpr uint8_t currencySupported(CurrencySource source) {
+  return source == CurrencySource::Privat ? uint8_t(3) : kCurrencyAll;
 }
 // The rows the currency screen shows: chosen by the user and given by the
 // source. 0 means none of the chosen currencies can come from this source
 // (for example only PLN with PrivatBank): the screen then says so instead
 // of showing empty rows. The stored choice itself is never changed.
-constexpr uint8_t currencyShown(CurrencySource source, uint8_t list, bool esp8266) {
-  return uint8_t(list & currencySupported(source, esp8266));
+constexpr uint8_t currencyShown(CurrencySource source, uint8_t list) {
+  return uint8_t(list & currencySupported(source));
 }
 // Whether the panel takes a currency choice sent by the web page. A normal
 // save may not leave the currency screen on (`screenOn`) with none of the
@@ -115,8 +156,8 @@ constexpr uint8_t currencyShown(CurrencySource source, uint8_t list, bool esp826
 // (`restoring`), so an old one with only PLN and PrivatBank still loads;
 // the screen then says that the source has none of them.
 constexpr bool currencySaveAllowed(bool restoring, bool screenOn, CurrencySource source,
-                                   uint8_t list, bool esp8266) {
-  return restoring || !screenOn || currencyShown(source, list, esp8266) != 0;
+                                   uint8_t list) {
+  return restoring || !screenOn || currencyShown(source, list) != 0;
 }
 
 // A rate written as text ("45.45455") in 1/10000 of a hryvnia, rounded.
@@ -220,6 +261,9 @@ class CurrencyScan {
     out = rates_;
     return true;
   }
+  /** The time of collection that the project's rates file names in its
+   *  first item (Unix seconds), 0 when the answer had no such item. */
+  uint32_t fileTime() const { return fileTime_; }
 
  private:
   // A byte outside the items: "[", "]", "," or white space.
@@ -267,6 +311,12 @@ class CurrencyScan {
     if (deserializeJson(doc, buffer_, length_)) return false;
     int index = -1;
     const JsonObjectConst o = doc.as<JsonObjectConst>();
+    // The item about the project's rates file: no pair, only its time.
+    if (source_ == CurrencySource::Mono && o[USP_KEY("currencyCodeA")].isNull() &&
+        o[USP_KEY("t")].is<uint32_t>()) {
+      fileTime_ = o[USP_KEY("t")].as<uint32_t>();
+      return true;
+    }
     const ItemResult r = source_ == CurrencySource::Privat ? privatItem(o, rates_, index) :
                          source_ == CurrencySource::Mono ? monoItem(o, rates_, index) :
                                                            nbuItem(o, rates_, index);
@@ -278,6 +328,7 @@ class CurrencyScan {
   CurrencySource source_;
   CurrencyRates rates_;
   char buffer_[kCurrencyItemMax];
+  uint32_t fileTime_ = 0;
   uint16_t length_ = 0, items_ = 0;
   uint8_t depth_ = 0, seen_ = 0;
   bool opened_ = false, closed_ = false, expectItem_ = false;

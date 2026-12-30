@@ -170,7 +170,7 @@ What depends on the model:
 
 | | Ultra, SmallTV, SDPro (ESP8266) | SD PRO (SDC2) | SmallTV (ESP32-C2) | NM-TV-154 | SmallTV Pro |
 |---|:-:|:-:|:-:|:-:|:-:|
-| 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
+| 💱 monobank rates | ✅ ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
@@ -184,7 +184,7 @@ What depends on the model:
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
-¹ Only 0.6.1 has monobank on the ESP8266 models. It was taken out again because it slows down the Wi-Fi code and may cause lost connections: choose PrivatBank or the National Bank.
+¹ From the version after 0.6.2 the ESP8266 models read the monobank rates from this project's hourly file, not from the bank itself ([how](docs/MONOBANK_RATES_FILE.md)). 0.6.2 has no monobank on these models: choose PrivatBank or the National Bank.
 
 ² The Ultra has it. The other ESP8266 models run the same firmware; whether they have the sensor is not checked.
 

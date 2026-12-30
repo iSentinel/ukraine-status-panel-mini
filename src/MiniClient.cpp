@@ -196,10 +196,11 @@ constexpr char kMonoUrl[] USP_FLASH = "https://api.monobank.ua/bank/currency";
 constexpr char kNbuUrl[] USP_FLASH =
     "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json";
 constexpr const char* kCurrencyUrls[]={kPrivatUrl,kMonoUrl,kNbuUrl};
+// The project's own file with the monobank rates, for the ESP8266.
+constexpr char kMonoFileUrl[] USP_FLASH = USP_MONO_RATES_URL;
 // The National Bank's answer comes through a cache (Cloudflare): it may be
 // up to an hour old, which is fine for a rate set once a day.
 constexpr uint32_t kCurrencyMaxAgeSec=3600;
-constexpr char kMonoTooLarge[] USP_FLASH="monobank needs more memory than the ESP8266 has";
 #if USP_MINI_TARGETS
 // NEPTUN target list, read during a regional alert (MiniRegionalTargets.h).
 // It is a "nice to have": it never delays an alert check, never runs when
@@ -2182,18 +2183,38 @@ void MiniClient::setCurrency(bool enabled,uint8_t source) {
   currencyEnabled_=enabled;
   currencyTried_=false;   // a new source or switched on again: ask soon
   sourceFails_.forgetPause(Source::Currency);
-  currencyError_=!enabled?PSTR("disabled"):monoTooLarge()?kMonoTooLarge:PSTR("not checked");
+  currencyError_=enabled?PSTR("not checked"):PSTR("disabled");
 }
 // True when the rates should be asked now: the screen is on, the wait after
 // the last request is over.
 bool MiniClient::currencyDue(uint32_t now) const {
-  if(!currencyEnabled_||monoTooLarge())return false;
+  if(!currencyEnabled_)return false;
   return !currencyTried_||uint32_t(now-currencyAt_)>=currencyDelay_;
+}
+// Take the rates of an answer that was read to its end. Rates of the
+// project's file (`fromFile`) are as old as the file says, not as new as
+// the download: a file that is no longer renewed shows as old rates.
+void MiniClient::takeRates(const CurrencyScan& scan,bool fromFile) {
+  uint32_t ageSec=0;
+  if(fromFile&&!ratesFileAge(int64_t(time(nullptr)),scan.fileTime(),ageSec)) {
+    currencyError_=PSTR("rates file has no valid time");
+    return;
+  }
+  // finish() writes only after the complete response has been validated.
+  if(!scan.finish(rates_)){currencyError_=PSTR("no rates in the answer");return;}
+  const uint32_t ageMs=ageSec*1000UL;
+  ratesKnown_=true;ratesAt_=millis()-ageMs;
+  ratesShownAge_=ratesAge(ageMs);
+  ++currencyRevision_;
+  currencyError_="";
 }
 // Ask the chosen source once. Good rates replace the old ones as a whole.
 void MiniClient::serviceCurrency() {
   const uint8_t index=uint8_t(currencySource_);
-  const char* trust=currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
+  // The ESP8266 reads the monobank rates from the project's small file.
+  const bool fromFile=currencySource_==CurrencySource::Mono&&monoFromFile(kCurrencyOnEsp8266);
+  const char* trust=fromFile?dataFileRoots(currencyTrust_):
+      currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
   std::unique_ptr<CurrencyScan> scan;
   // Currency requests do not reuse TLS sessions.
   bool tooLarge=false;
@@ -2202,19 +2223,13 @@ void MiniClient::serviceCurrency() {
   monoWatchStart();
 #endif
   const uint32_t started=millis();
-  FetchRequest rq{kCurrencyUrls[index],trust,currencyRx_,nullptr};
+  FetchRequest rq{fromFile?kMonoFileUrl:kCurrencyUrls[index],trust,currencyRx_,nullptr};
   useShortDeadline(rq);
-  rq.maxAgeSec=kCurrencyMaxAgeSec;
+  rq.maxAgeSec=fromFile?kMonoFileMaxAgeSec:kCurrencyMaxAgeSec;
   if(CurrencySink sink(currencySource_,scan);
-          fetchBody(rq,sink,FetchReport{currencyDiag_,currencyError_,tooLarge})) {
-    // finish() writes only after the complete response has been validated.
-    if(scan->finish(rates_)) {
-      ratesKnown_=true;ratesAt_=millis();
-      ratesShownAge_=RatesAge::Fresh;
-      ++currencyRevision_;
-      currencyError_="";
-    } else currencyError_=PSTR("no rates in the answer");
-  }
+          fetchBody(rq,sink,FetchReport{currencyDiag_,currencyError_,tooLarge}))
+    takeRates(*scan,fromFile);
+  if(fromFile)currencyTrust_.finish(currencyDiag_.status,currencyDiag_.tls);
 #if USP_MINI_MONO_IRAM
   monoWatchEnd(currencyError_);
 #endif
@@ -2226,7 +2241,7 @@ void MiniClient::serviceCurrency() {
   networkTried_=true;
   const bool good=textEmpty(currencyError_);
   currencyDelay_=sourceFails_.pauseAfter(Source::Currency,good,currencyDiag_.status,
-      currencyDelay(good,currencyDiag_.status));
+      fromFile&&good?kMonoFilePollMs:currencyDelay(good,currencyDiag_.status));
 }
 // Tell the screen when the rates become old. They stay on the screen, and
 // stay old until a new answer, also when millis() wraps around.
@@ -2237,11 +2252,6 @@ void MiniClient::expireRates(uint32_t now) {
   if(age==ratesShownAge_)return;
   ratesShownAge_=age;
   ++currencyRevision_;
-}
-// Same capability as the settings validator and the rates screen.
-bool MiniClient::monoTooLarge() const {
-  return currencySource_==CurrencySource::Mono &&
-         !currencySupported(currencySource_, kCurrencyOnEsp8266);
 }
 
 // Show `version` as the newer firmware ("" shows none).
