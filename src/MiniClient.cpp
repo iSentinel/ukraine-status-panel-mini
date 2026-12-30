@@ -2402,6 +2402,11 @@ bool MiniClient::currencyDue(uint32_t now) const {
   if(!currencyEnabled_)return false;
   return !currencyTried_||uint32_t(now-currencyAt_)>=currencyDelay_;
 }
+// True when the chosen source is read from the project's file: monobank on
+// an ESP8266 panel. Such rates have their own age limit (kRatesFileFreshMs).
+bool MiniClient::ratesFromFile() const {
+  return currencySource_==CurrencySource::Mono&&monoFromFile(kCurrencyOnEsp8266);
+}
 // Take the rates of an answer that was read to its end. Rates of the
 // project's file (`fromFile`) are as old as the file says, not as new as
 // the download: a file that is no longer renewed shows as old rates.
@@ -2415,7 +2420,7 @@ void MiniClient::takeRates(const CurrencyScan& scan,bool fromFile) {
   if(!scan.finish(rates_)){currencyError_=PSTR("no rates in the answer");return;}
   const uint32_t ageMs=ageSec*1000UL;
   ratesKnown_=true;ratesAt_=millis()-ageMs;
-  ratesShownAge_=ratesAge(ageMs);
+  ratesShownAge_=ratesAge(ageMs,fromFile);
   ++currencyRevision_;
   currencyError_="";
 }
@@ -2423,7 +2428,7 @@ void MiniClient::takeRates(const CurrencyScan& scan,bool fromFile) {
 void MiniClient::serviceCurrency() {
   const uint8_t index=uint8_t(currencySource_);
   // The ESP8266 reads the monobank rates from the project's small file.
-  const bool fromFile=currencySource_==CurrencySource::Mono&&monoFromFile(kCurrencyOnEsp8266);
+  const bool fromFile=ratesFromFile();
   TrustRef trust=fromFile?dataFileRoots(currencyTrust_):
       currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
   std::unique_ptr<CurrencyScan> scan;
@@ -2459,7 +2464,7 @@ void MiniClient::serviceCurrency() {
 void MiniClient::expireRates(uint32_t now) {
   ratesAt_=heldDataTime(now,ratesAt_);   // the shown age never starts again
   if(!ratesKnown_||ratesShownAge_!=RatesAge::Fresh)return;
-  const RatesAge age=ratesAge(now-ratesAt_);
+  const RatesAge age=ratesAge(now-ratesAt_,ratesFromFile());
   if(age==ratesShownAge_)return;
   ratesShownAge_=age;
   ++currencyRevision_;

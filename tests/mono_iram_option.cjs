@@ -1,6 +1,6 @@
 // Offline Chromium test of the monobank choice on the rates tab.
 // Every panel offers monobank. An ESP8266 build without the second memory
-// area (the release builds) reads the rates from the project's hourly file
+// area (the release builds) reads the rates from the project's file
 // (docs/MONOBANK_RATES_FILE.md), and a note under the choice says so. A
 // trial build with that area (docs/ULTRA_MONOBANK_IRAM.md) sends
 // "monoIram": true in /api/config and asks the bank itself, like the ESP32

@@ -189,7 +189,7 @@ What depends on the model:
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
-¹ From the version after 0.6.2 the ESP8266 models read the monobank rates from this project's hourly file, not from the bank itself ([how](docs/MONOBANK_RATES_FILE.md)). 0.6.2 has no monobank on these models: choose PrivatBank or the National Bank.
+¹ From the version after 0.6.2 the ESP8266 models read the monobank rates from a file that this project collects several times a day, not from the bank itself ([how](docs/MONOBANK_RATES_FILE.md)). 0.6.2 has no monobank on these models: choose PrivatBank or the National Bank.
 
 ² The Ultra has it. The other ESP8266 models run the same firmware; whether they have the sensor is not checked.
 
