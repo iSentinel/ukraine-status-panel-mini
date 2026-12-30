@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>USP Mini · Девять циферблатов</title>
+<style>
+:root{--paper:#f3f4f7;--ink:#141925;--muted:#556073;--rule:#d8dce3;--brand:#244bdd;--tint:#e8edff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+header,main{max-width:1180px;padding:0 28px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:28px;padding-bottom:22px}
+.identity,.flex,.caption,.modes,.nav{display:flex;align-items:center;gap:8px}
+.identity{font-size:18px;font-weight:750;letter-spacing:-.4px}
+.logo{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:var(--brand)}
+.logo:before{content:"";width:5px;height:5px;background:white;box-shadow:8px 0 white,-8px 0 white,0 8px white,0 -8px white;border-radius:1px}
+.res{border-left:1px solid #c1c7d0;padding-left:12px;margin-left:4px;font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.1px}
+main{display:grid;grid-template-columns:278px 1fr;gap:30px;align-items:start;padding-bottom:45px}
+aside{min-width:0;position:sticky;top:20px;display:grid;gap:12px}
+h1{font-size:32px;line-height:1.05;letter-spacing:-1.3px;margin:3px 0 0}
+.desc,p,small{color:var(--muted);margin:0}p{font-size:14px}
+section{min-width:0;background:#fff;border:1px solid #dfe3ea;border-radius:18px;padding:16px;display:grid;gap:13px}
+.caption,.nav{justify-content:space-between}
+button,select,input{font:inherit;color:inherit;max-width:100%;min-width:0}
+button,select,input[type=date]{background:#fff;border:1px solid var(--rule);border-radius:9px;min-height:36px;padding:6px 10px;font-weight:600;font-size:13px;cursor:pointer}
+button{transition:background .15s,box-shadow .15s,color .15s;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+button:hover,select:hover{border-color:#acb8cd;background:#f7f8fc}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #7c9cff;outline-offset:3px}
+button[aria-pressed=true],.primary{background:var(--brand);border-color:var(--brand);color:white}
+.primary:hover{background:#163abc}
+input[type=range]{width:100%;margin:0;accent-color:var(--brand);cursor:pointer}
+input[type=date],select{width:100%}
+#readout{font-size:35px;letter-spacing:-1.5px;font-weight:700;line-height:1.08}
+#live{border-radius:20px;font-size:12px;white-space:nowrap}
+.modes button{flex:1;min-height:32px;padding:4px 6px}
+.modes{gap:4px}
+label,legend{font-size:12px;font-weight:650;color:var(--muted)}
+label{display:grid;gap:4px;min-width:0}
+fieldset{padding:0;margin:0;border:0;min-width:0}
+legend{margin-bottom:6px;padding:0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#sunInfo{font-size:12px;color:var(--muted)}
+#sunInfo strong{font-size:13px;color:var(--ink)}
+#presets button{background:#f0f3f8;padding:4px 5px;border:0;font-size:12px}
+#presets button:hover{background:var(--tint);color:var(--brand)}
+hr{width:100%;border:0;border-top:1px solid #e4e6eb;margin:0}
+small{font-size:12px;line-height:1.45}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{padding:10px;border:1px solid #e2e5eb;border-radius:18px;box-shadow:0 2px 2px #10234505;font-size:14px;display:block;min-width:0;text-align:left}
+.card:hover{background:white;border-color:#7e94f4;box-shadow:0 5px 20px #27377c11}
+canvas{display:block;width:100%;height:auto;aspect-ratio:1;background:#080b11;border-radius:11px}
+.card .caption{padding:11px 3px 1px;gap:5px}
+.num{font-size:11px;letter-spacing:.08em;margin-right:7px;color:var(--muted);font-weight:500}
+.card .open{font-size:18px;color:#758297;line-height:1}
+dialog{border:0;padding:20px;border-radius:22px;color:var(--ink);width:min(440px,95vw);box-shadow:0 24px 60px #0004}
+dialog::backdrop{background:rgba(12,18,34,.69)}
+dialog h2{font-size:19px;letter-spacing:-.5px;margin:0}
+dialog p{padding:12px 0;min-height:74px}
+dialog canvas{width:min(100%,52vh);margin:12px auto 0;border-radius:14px;image-rendering:pixelated}
+.nav button{width:38px;height:38px;font-size:20px;padding:0}
+#focusTime{font-size:16px}
+.action{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#note{font-size:12px}
+@media(min-width:981px){.card canvas{max-width:240px;margin:auto}}
+@media(max-width:980px){main{grid-template-columns:238px 1fr;gap:18px}header,main{padding-left:18px;padding-right:18px}#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}section{padding:12px}.modes button{font-size:12px}#readout{font-size:30px}}
+@media(max-width:720px){
+ header{padding:16px 14px 14px}main{display:flex;padding:0 14px 28px;flex-direction:column;gap:14px}
+ aside{position:static;width:100%;gap:8px}h1{font-size:27px}.desc{font-size:13px}
+ section{grid-template-columns:1fr 1fr;gap:9px 10px;border-radius:14px}
+ .wide{grid-column:1/-1}#grid{width:100%;gap:9px}
+ #readout{font-size:29px}hr{display:none}.card{padding:6px;border-radius:14px;font-size:12px}
+ .card .caption{padding:8px 2px 3px}.num,.card .open{display:none}
+ #note{font-size:11px}.res{font-size:11px;padding-left:7px;margin-left:0}
+ #saveAll{font-size:12px}.identity{font-size:16px}
+ select,input[type=date]{padding:5px;font-size:13px}
+}
+@media(max-width:370px){.res{display:none}#grid{grid-template-columns:1fr}.card canvas{max-width:240px;margin:auto}section{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+ <div class="identity"><span class="logo"></span>USP Mini <span class="res">240 × 240</span></div>
+ <button id="saveAll">Скачать все ↓ PNG</button>
+</header>
+<main>
+ <aside>
+  <h1>Циферблаты</h1>
+  <p class="desc">Откройте любой из девяти экранов, чтобы рассмотреть детали.</p>
+  <section aria-label="Параметры просмотра">
+   <div class="caption wide"><output id="readout" aria-live="off">10:37:57</output><button id="live" aria-pressed="false">Сейчас</button></div>
+   <input class="wide" id="slider" type="range" min="0" max="1439" aria-label="Минута суток">
+   <div class="modes wide">
+    <button id="minus">−1 мин</button><button id="play">Пауза</button><button id="plus">+1 мин</button>
+   </div>
+   <div class="modes wide" id="presets">
+    <button id="rise">Восход</button><button id="noon">12:00</button><button id="set">Закат</button><button id="night">Ночь</button>
+   </div>
+   <label>Дата<input id="day" type="date" min="2000-01-01" max="2099-12-31" value="2026-12-30"></label>
+   <label>Основной город<select id="city"></select></label>
+   <output class="wide caption" id="sunInfo" aria-live="off"></output>
+   <hr>
+   <label>Второй город<select id="other"></select></label>
+   <label>Язык экрана<select id="lang"><option value="0">Русский</option><option value="1">Українська</option><option value="2">English</option></select></label>
+   <label class="wide">Режим экрана<select id="state">
+    <option value="device">На кубике · демо</option><option value="clean">Только часы</option>
+    <option value="test">Тестовая тревога</option><option value="invalid">Нет синхронизации</option>
+   </select></label>
+  </section>
+  <small id="note">Прототип работает офлайн. IP, точки связи и статус тревог показаны для примера. Солнце рассчитывается для выбранного города и даты.</small>
+ </aside>
+ <div id="grid"></div>
+</main>
+<dialog id="focus">
+ <div class="nav">
+  <button id="back" aria-label="Предыдущие часы">‹</button>
+  <h2 id="name"></h2>
+  <div class="flex"><button id="next" aria-label="Следующие часы">›</button><button id="close" aria-label="Закрыть">×</button></div>
+ </div>
+ <canvas id="zoom" width="240" height="240"></canvas>
+ <p id="detail"></p>
+ <div class="action"><strong id="focusTime"></strong><div class="modes"><button id="prevMin">−1 мин</button><button id="nextMin">+1 мин</button><button id="save" class="primary">PNG ↓</button></div></div>
+</dialog>
+<script src="renderer.js"></script>
+<script>
+'use strict';
+const $ = id=>document.getElementById(id);
+const {names,cities,hm,pad,model,fromWall}=Faces;
+const descriptions=[
+ 'При смене минуты переворачивается только изменившаяся карточка. Нажмите «+1 мин», чтобы увидеть движение.',
+ 'Золотая дуга показывает прошедшую часть дня. Восход и закат относятся к выбранной дате. Ночью месяц служит значком.',
+ 'Часы и минуты написаны словами. Для четверти часа, половины, полудня и полуночи есть отдельные фразы.',
+ 'Крупный аналоговый циферблат с секундной стрелкой. Дата и точное время вынесены вправо.',
+ 'Табло из янтарных точек. Шесть групп по десять огоньков отсчитывают секунды.',
+ 'Внешнее кольцо показывает часы в 12-часовом цикле, среднее — минуты, внутреннее — секунды.',
+ 'Сверху часы, снизу минуты. Сбоку календарь и секунды. Для чтения с большого расстояния.',
+ 'Один момент в двух часовых поясах. Справа указан сдвиг даты, солнце или месяц показывают день и ночь в каждом городе.',
+ 'Семисегментные цифры без мигания и секунд. Для приглушённого вида выберите режим «Только часы».'
+];
+const cards=names.map((name,i)=>{
+  const button=document.createElement('button'),c=document.createElement('canvas');
+  button.className='card';button.type='button';
+  c.width=c.height=240;button.append(c);
+  const cap=document.createElement('span');cap.className='caption';
+  cap.innerHTML='<span><span class="num">'+pad(i+1)+'</span>'+name+'</span><span class="open" aria-hidden="true">↗</span>';
+  button.append(cap);button.onclick=()=>openFace(i);$('grid').append(button);
+  return c;
+});
+cities.forEach(([n],i)=>{for(const id of ['city','other']) $(id).add(new Option(n,i))});
+$('city').value='0';$('other').value='7';
+const state=()=>$('state').value,city=()=>+$('city').value;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let selected=0,mode='run',started=performance.now(),animation=-1;
+let base=fromWall(Date.UTC(2026,11,30),637,57,city()),last=null,stamp=-1;
+const now=()=>mode==='live'?Date.now():base+(mode==='run'?performance.now()-started:0);
+const wall=()=>model(now(),city(),+$('lang').value);
+function move(when,kind='paused',animate=false){
+  base=when;mode=kind;started=performance.now();
+  $('play').textContent=mode==='paused'?'Пуск':'Пауза';
+  $('live').setAttribute('aria-pressed',String(mode==='live'));
+  stamp=-1;animation=-1;render(animate);
+}
+function chooseMinute(min,seconds=0) {
+  move(fromWall(wall().day,min,seconds,city()));
+}
+function step(delta){move(now()+delta*60000,'paused',delta===1)}
+$('slider').oninput=()=>chooseMinute(+$('slider').value);
+$('plus').onclick=$('nextMin').onclick=()=>step(1);
+$('minus').onclick=$('prevMin').onclick=()=>step(-1);
+$('play').onclick=()=>move(now(),mode==='paused'?'run':'paused');
+$('live').onclick=()=>move(Date.now(),'live');
+$('day').onchange=()=>{
+  const value=$('day').valueAsNumber;
+  if(!Number.isFinite(value)||!$('day').validity.valid){$('day').value=new Date(last.day).toISOString().slice(0,10);return}
+  const t=wall();move(fromWall(value,t.min,t.sec,city()));
+};
+$('city').onchange=()=>{
+  if(city()===+$('other').value) $('other').value=String(city()===0?7:0);
+  if(mode==='live') move(Date.now(),'live');
+  else move(fromWall(last.day,last.min,last.sec,city()),mode);
+};
+$('other').onchange=$('state').onchange=$('lang').onchange=()=>render();
+$('noon').onclick=()=>chooseMinute(720);
+$('night').onclick=()=>chooseMinute(1380);
+// Use the offset at the event, even when the morning starts on the other side of a DST switch.
+function sunMinute(key){
+  const t=wall();let a=t.sun[key];if(a==null)return;
+  for(let j=0;j<2;j++) a=model(fromWall(t.day,a,0,city()),city(),0).sun[key]??a;
+  chooseMinute(a);
+}
+$('rise').onclick=()=>sunMinute('rise');
+$('set').onclick=()=>sunMinute('set');
+const modal=$('focus');
+function openFace(i){
+  selected=(i+names.length)%names.length;
+  $('name').textContent=names[selected];$('detail').textContent=descriptions[selected];
+  if(!modal.open)modal.showModal();
+  render();
+}
+$('close').onclick=()=>modal.close();
+$('back').onclick=()=>openFace(selected-1);$('next').onclick=()=>openFace(selected+1);
+modal.onkeydown=e=>{
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();openFace(selected+(e.key==='ArrowRight'?1:-1))}
+};
+modal.onclick=e=>{
+  if(e.target!==modal)return;
+  const b=modal.getBoundingClientRect();
+  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom) modal.close();
+};
+function render(animate=false){
+  const utc=now(),t=model(utc,city(),+$('lang').value),v=model(utc,+$('other').value,t.l);
+  if(animate && last && (t.min-last.min+1440)%1440===1 && !reduce.matches) animation=performance.now();
+  last=t;stamp=Math.floor(utc/1000);
+  $('readout').textContent=$('focusTime').textContent=t.time+':'+t.ss;
+  $('slider').value=t.min;$('slider').setAttribute('aria-valuetext',t.time);
+  const iso=new Date(t.day).toISOString().slice(0,10);
+  if($('day').value!==iso && (document.activeElement!==$('day') || mode==='paused')) $('day').value=iso;
+  const s=t.sun;
+  $('rise').disabled=$('set').disabled=s.kind!=='normal';
+  $('sunInfo').innerHTML=s.kind==='normal'?'<span>Восход <strong>'+hm(s.rise)+'</strong></span><span>Закат <strong>'+hm(s.set)+'</strong></span>':s.kind==='night'?'Полярная ночь':'Полярный день';
+  const opts={state:state(),frame:animation<0?1:0};
+  cards.forEach((c,i)=>Faces.draw(c,i,t,v,opts));
+  if(modal.open){
+    Faces.draw($('zoom'),selected,t,v,opts);
+    $('detail').textContent=state()==='invalid'?'Пока часы не синхронизированы, все варианты показывают прочерки.':descriptions[selected];
+  }
+}
+function tick(){
+  if(mode!=='paused' && Math.floor(now()/1000)!==stamp)render(true);
+  if(animation>=0){
+    const frame=Math.min(1,(performance.now()-animation)/420),opts={state:state(),frame};
+    Faces.draw(cards[0],0,last,null,opts);
+    if(modal.open && selected===0) Faces.draw($('zoom'),0,last,null,opts);
+    if(frame===1)animation=-1;
+  }
+  if(animation>=0)requestAnimationFrame(tick);else setTimeout(tick,50);
+}
+function download(c,suffix){
+  const a=document.createElement('a');a.href=c.toDataURL('image/png');
+  a.download='USP-Mini-'+suffix+'.png';a.click();
+}
+$('save').onclick=()=>download(cards[selected],pad(selected+1));
+$('saveAll').onclick=()=>{
+  const c=document.createElement('canvas');c.width=816;c.height=943;
+  const g=c.getContext('2d');g.fillStyle='#f3f4f7';g.fillRect(0,0,c.width,c.height);
+  g.fillStyle='#141925';g.font='bold 23px Arial, sans-serif';g.fillText('USP Mini   /   240 × 240',24,39);
+  g.font='15px Arial, sans-serif';g.textAlign='right';g.fillText('ДЕМО   ·   '+last.city+'   '+$('day').value+'   '+last.time,792,38);
+  g.textAlign='left';g.font='bold 16px Arial, sans-serif';
+  cards.forEach((card,i)=>{
+    const x=24+264*(i%3),y=65+290*Math.floor(i/3);
+    g.drawImage(card,x,y);g.fillText(pad(i+1)+'   '+names[i],x,y+265);
+  });
+  download(c,'Clock-Faces');
+};
+render();tick();
+</script>
+</body>
+</html>
