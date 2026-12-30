@@ -37,7 +37,7 @@ FUNCTIONS = (
     "void MiniClient::setAlertDistrict(",
     "void MiniClient::resetAlerts(",
     "uint8_t MiniClient::unplacedThreats(",
-    "const char* MiniClient::alertRoots(",
+    "TrustRef MiniClient::alertRoots(",
     "void MiniClient::forgetTargets(",
     "void MiniClient::serviceTargets(",
     "void MiniClient::noteUnplaced(",

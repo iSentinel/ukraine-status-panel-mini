@@ -29,7 +29,7 @@ from test_data_file_requests import SOURCE, TESTS, cut_function, run_cases
 HELPERS = (
     "const char* partError(",
     "bool checkHeaders(",
-    "const char* dataFileRoots(",
+    "TrustRef dataFileRoots(",
 )
 STRUCT = "struct PowerBackup {"
 FUNCTIONS = (

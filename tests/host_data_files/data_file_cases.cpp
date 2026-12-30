@@ -16,6 +16,7 @@
 #include "MiniFlashText.h"
 #include "MiniPollPolicy.h"
 #include "MiniPowerBudget.h"
+#include "MiniTrustDer.h"   // the real numbers of the certificate lists
 #include "MiniWeatherTrust.h"
 #define private public   // the test looks at the state of each source
 #include "MiniClient.h"
@@ -24,14 +25,10 @@
 namespace uspmini {
 namespace {
 
-// Stand-ins for the certificate lists: only the choice is looked at here.
-const char kWeatherRoots[] = "full list";
-const char kWeatherX1[] = "X1";
-
 // The parts of FetchRequest and FetchReport that these requests use.
 struct FetchRequest {
   const char* url;
-  const char* trust;
+  TrustRef trust;
   uint16_t rx;
   void* session;
   uint16_t handshakeMs = 0;
@@ -56,10 +53,10 @@ const Answer kNoMemory{0, 0, "TLS heap after trust"};
 const Answer kNoFile{404, 0, "HTTP status"};
 
 Answer answer;
-std::string usedTrust;   // the certificate list of the last request
+TrustRef usedTrust{};   // the certificate list of the last request
 
 bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
-  usedTrust = rq.trust ? rq.trust : "none";
+  usedTrust = rq.trust;
   out.diag.status = answer.status;
   out.diag.tls = answer.tls;
   out.error = answer.error;
@@ -69,16 +66,16 @@ bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
 
 #include "data_file_code.inc"
 
-const std::string kX1 = kWeatherX1;
-const std::string kFull = kWeatherRoots;
+constexpr TrustRef kX1 = kWeatherX1;
+constexpr TrustRef kFull = kWeatherRoots;
 
 enum Asked { kChains, kAverage, kSports, kSources };
 
 // One request of `source` with the given answer. Returns the certificate
 // list that the request used.
-std::string ask(MiniClient& client, int source, const Answer& next) {
+TrustRef ask(MiniClient& client, int source, const Answer& next) {
   answer = next;
-  usedTrust.clear();
+  usedTrust = TrustRef{};
   if (source == kSports) client.serviceSports();
   else client.serviceFuel(source);
   return usedTrust;

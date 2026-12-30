@@ -20,6 +20,7 @@
 #include "MiniPollPolicy.h"
 #include "MiniRegionalTargets.h"
 #include "MiniSirenAlerts.h"
+#include "MiniTrustDer.h"   // the real numbers of the certificate lists
 #include "TlsGate.h"
 #define private public   // the test starts single requests
 #include "MiniClient.h"
@@ -33,11 +34,13 @@ const TlsGateStats& tlsGateStats() {
 namespace uspmini {
 namespace {
 
-// Stand-ins for the certificate lists: only the choice is looked at here.
-const char kAlertRoots[] = "full list";
-const char kAlertGoogleRoots[] = "short list";
-const char kWeatherRoots[] = "full list";
-const char kWeatherX1[] = "short list";
+// The alert check and the target list have their own lists, but both have a
+// full one and a short one: only this choice is looked at here.
+const char* listName(TrustRef list) {
+  if (list == kAlertRoots || list == kWeatherRoots) return "full list";
+  if (list == kAlertGoogleRoots || list == kWeatherX1) return "short list";
+  return "none";
+}
 
 const char kAlertUrl[] = "kyiv";
 const char kRegionalUrl[] = "region";
@@ -59,7 +62,7 @@ LinkWatch g_linkWatch;   // the record of the real one (tests/test_link_watch.cp
 // The parts of FetchRequest and FetchReport that these requests use.
 struct FetchRequest {
   const char* url;
-  const char* trust;
+  TrustRef trust;
   uint16_t rx;
   void* session;
   uint16_t handshakeMs = 0;
@@ -120,7 +123,7 @@ template<class Sink> bool fetchBody(const FetchRequest& rq, Sink&, const FetchRe
   usedUrl = rq.url;
   sentTag = rq.tag ? rq.tag : "";
   if (rq.tag && answer.status == 200) strcpy(rq.tag, "\"mark\"");
-  usedTrust = rq.trust;
+  usedTrust = listName(rq.trust);
   usedPoll = rq.alertPoll;
   // Also for an answer that breaks off: its first records were read.
   if (listLevels && redRegion && answer.status == 200) listLevels->note(redRegion, 2, false);
@@ -145,8 +148,8 @@ RegionalDisplay MiniClient::regionalDisplay() const { return regional_.state(mil
 #include "alert_code.inc"
 
 namespace {
-const std::string kShort = kAlertGoogleRoots;
-const std::string kFull = kAlertRoots;
+const std::string kShort = listName(kAlertGoogleRoots);
+const std::string kFull = listName(kAlertRoots);
 constexpr uint16_t kKyiv = 31, kRegion = 22;
 
 // One alert check of the chosen place with the given answer. Returns the

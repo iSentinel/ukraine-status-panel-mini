@@ -31,7 +31,7 @@ CASES = TESTS / "host_data_files" / "data_file_cases.cpp"
 # The first words of each function to cut out. It ends at the first line
 # that is only a closing brace.
 FUNCTIONS = (
-    "const char* dataFileRoots(",
+    "TrustRef dataFileRoots(",
     "__attribute__((noinline)) bool fetchDataFile(",
     "void MiniClient::fuelNewest(",
     "int MiniClient::fuelShownFile(",

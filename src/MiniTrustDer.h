@@ -2,9 +2,10 @@
 // Made by tools/make_trust_der.py from MiniTrust.h. Do not edit by hand:
 // change MiniTrust.h and run the tool again (a host test checks this).
 // All tables are in flash (PROGMEM): read them with memcpy_P().
+// ESP8266 only: the other boards use the PEM text of MiniTrust.h.
 #pragma once
 #include <Arduino.h>
-#include "MiniTrust.h"
+#include "TrustRef.h"
 
 namespace uspmini {
 
@@ -16,7 +17,6 @@ struct DerCert {
 
 /** The binary copies of one PEM list of MiniTrust.h. */
 struct DerTrustList {
-  const char* pem;        // the PEM list this replaces
   const DerCert* certs;   // its certificates, in the same order
   uint8_t count;
 };
@@ -501,30 +501,25 @@ static const uint8_t kDerCert8[] PROGMEM = {
 
 static const DerCert kAlertRootsDer[] PROGMEM = {{kDerCert0,675},{kDerCert1,525},{kDerCert2,889}};
 static const DerCert kWeatherRootsDer[] PROGMEM = {{kDerCert3,655},{kDerCert4,656},{kDerCert5,543},{kDerCert6,1391}};
-#if defined(ARDUINO_ARCH_ESP8266)
 static const DerCert kAlertGoogleRootsDer[] PROGMEM = {{kDerCert0,675},{kDerCert1,525}};
-#endif
-#if defined(ARDUINO_ARCH_ESP8266)
 static const DerCert kWeatherX1Der[] PROGMEM = {{kDerCert6,1391}};
-#endif
-#if defined(ARDUINO_ARCH_ESP8266)
 static const DerCert kPowerCompactRootsDer[] PROGMEM = {{kDerCert3,655},{kDerCert5,543}};
-#endif
 static const DerCert kBankRootsDer[] PROGMEM = {{kDerCert7,1122},{kDerCert8,837}};
-// Every PEM list and its binary copy, found by the PEM name.
+// Every list, in the order of its number. The first is 1.
 static const DerTrustList kDerTrustLists[] PROGMEM = {
-  {kAlertRoots,kAlertRootsDer,3},
-  {kWeatherRoots,kWeatherRootsDer,4},
-#if defined(ARDUINO_ARCH_ESP8266)
-  {kAlertGoogleRoots,kAlertGoogleRootsDer,2},
-#endif
-#if defined(ARDUINO_ARCH_ESP8266)
-  {kWeatherX1,kWeatherX1Der,1},
-#endif
-#if defined(ARDUINO_ARCH_ESP8266)
-  {kPowerCompactRoots,kPowerCompactRootsDer,2},
-#endif
-  {kBankRoots,kBankRootsDer,2},
+  {kAlertRootsDer,3},
+  {kWeatherRootsDer,4},
+  {kAlertGoogleRootsDer,2},
+  {kWeatherX1Der,1},
+  {kPowerCompactRootsDer,2},
+  {kBankRootsDer,2},
 };
+constexpr uint8_t kDerTrustListCount = 6;
+constexpr TrustRef kAlertRoots{1};
+constexpr TrustRef kWeatherRoots{2};
+constexpr TrustRef kAlertGoogleRoots{3};
+constexpr TrustRef kWeatherX1{4};
+constexpr TrustRef kPowerCompactRoots{5};
+constexpr TrustRef kBankRoots{6};
 
 }  // namespace uspmini
