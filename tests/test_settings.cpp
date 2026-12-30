@@ -862,6 +862,8 @@ void firstInstall() {
   expect("it is formatted once and gets the default settings",
          LittleFS.formats == 1 && LittleFS.files["/config.json"] == text(fresh(), true) &&
              LittleFS.exists("/usp-mini"));
+  expect("a new panel has no news of an update",
+         uspmini::readNews(LittleFS, FW_VERSION) == uspmini::News::None);
   expect("the next start loads them without formatting",
          settingsBegin() && loadSettings(s) && LittleFS.formats == 1 && !s.apBlocked);
 

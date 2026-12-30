@@ -37,6 +37,7 @@
 #include "Platform.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(), textEmpty(): texts in flash
 #include <Arduino_GFX_Library.h>
+#include <LittleFS.h>
 #include <new>
 
 MiniMode g_miniMode;
@@ -4460,6 +4461,7 @@ bool MiniMode::startNotice(const char* text,uint8_t seconds) {
   if(!notice_)return false;
   strlcpy(notice_.get(),text?text:"",kNoticeSize);
   noticeAt_=millis();noticeMs_=uint32_t(seconds)*1000u;noticeDrawn_=false;
+  noticeNews_=false;   // tellNews() sets it for its own message
   return true;
 }
 
@@ -4979,13 +4981,19 @@ bool reminderQuiet(const MiniMode::View& v) {
 // A screen message covers the screen until its time is over or an alert
 // begins. The update reminder also goes away as soon as anything more
 // important wants the screen, or its version is no longer the newer one.
-// Returns true while a message is shown.
+// So does the message "Updated to ...": it counts as shown only after its
+// whole time, otherwise it comes again. Returns true while a message is shown.
 bool MiniMode::drawNotice(const View& v) {
   if(!notice_)return false;
-  const bool stale=noticeUpdate_&&!updateReminder_.keep(reminderQuiet(v),
-      miniClient.updateVersion()[0]!=0,miniClient.updateRevision());
+  const bool newsStale=noticeNews_&&(news_!=uspmini::News::All||!reminderQuiet(v));
+  const bool stale=newsStale||(noticeUpdate_&&!updateReminder_.keep(reminderQuiet(v),
+      miniClient.updateVersion()[0]!=0,miniClient.updateRevision()));
   // The test alert comes first as well: it shows what an alert looks like.
   if(v.alarm||v.test||stale||uint32_t(millis()-noticeAt_)>=noticeMs_) {
+    if(noticeNews_&&!v.alarm&&!v.test&&!stale) {
+      news_=uspmini::News::Card;   // the message is not shown again
+      uspmini::saveNews(LittleFS,FW_VERSION,news_);
+    }
     notice_.reset();
     drawn_=false;   // draw the usual screen again
     return false;
@@ -4993,6 +5001,26 @@ bool MiniMode::drawNotice(const View& v) {
   if(!noticeDrawn_)noticeScreen(notice_.get());
   noticeDrawn_=true;
   return true;
+}
+
+void MiniMode::loadNews() { news_=uspmini::readNews(LittleFS,FW_VERSION); }
+
+bool MiniMode::closeNews() {
+  if(!uspmini::saveNews(LittleFS,FW_VERSION,uspmini::News::None))return false;
+  news_=uspmini::News::None;
+  return true;
+}
+
+// Once after an update: show the new version and where to read what is new
+// (MiniNews.h). It waits for a quiet moment as the update reminder does.
+// Kept out of render() so that the text takes stack room only here.
+__attribute__((noinline)) void MiniMode::tellNews(const View& v) {
+  if(news_!=uspmini::News::All||!reminderQuiet(v)||notice_||noticesWait())return;
+  const uint32_t ip=netIPv4();
+  if(!ip)return;
+  char text[kNoticeSize];
+  uspmini::newsText(v.lang,FW_VERSION,ip,text,sizeof(text));
+  noticeNews_=showNotice(text,uspmini::kNewsSec);   // no memory: tried again
 }
 
 // From time to time show on the whole screen that a newer firmware is
@@ -5111,6 +5139,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
 #if USP_MINI_MQTT_WIDGETS
   nextNotice(v);
 #endif
+  tellNews(v);
   remindUpdate(v);
   if(drawNotice(v)){remember(v);drawn_=false;return;}
   const bool repaint=needsRepaint(v);

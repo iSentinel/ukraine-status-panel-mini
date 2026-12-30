@@ -389,7 +389,12 @@ class Panel(BaseHTTPRequestHandler):
         elif path == "/api/history/clear":
             Panel.history = b""
             self.reply(OK)
-        elif path in ("/api/reboot", "/api/factory", "/api/crash/clear"):
+        elif path in (
+            "/api/reboot",
+            "/api/factory",
+            "/api/crash/clear",
+            "/api/news/seen",
+        ):
             logger.info("{} (nothing happens in the mock)", path)
             self.reply(OK)
         else:

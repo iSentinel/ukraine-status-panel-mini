@@ -31,6 +31,7 @@
 #include <vector>
 
 #include <Arduino_GFX_Library.h>
+#include <LittleFS.h>
 
 #include "Gfx.h"
 #include "MiniMode.h"
@@ -2196,6 +2197,8 @@ class NoticeWalk {
     updateReminderText(Language::Uk, "0.9.1", netIPv4(), text, sizeof(text));
     sent_.push_back(text);
   }
+  /** `text` is a message the panel shows by itself. */
+  void track(const char* text) { sent_.push_back(text); }
   /** The owner's events are `list`; their reminder has the text `reminder`. */
   void plan(const char* list, const char* reminder) {
     settings_.clock.miniEvents = list;
@@ -2303,6 +2306,44 @@ bool checkReminderAmongNotices() {
   walk.expect("the waiting message after the pause", 10, "Door is open");
   walk.expect("the reminder does not come again", 60, nullptr);
   return walk.passed();
+}
+
+/** The message "Updated to ..." (src/MiniNews.h) comes once after an update,
+ *  gives way to an alert and comes again only when it was cut short. */
+bool checkNews() {
+  char text[MiniMode::kNoticeSize];
+  newsText(Language::Uk, FW_VERSION, netIPv4(), text, sizeof(text));
+  LittleFS.files.erase(USP_NEWS_FILE);   // as after an update from 0.6.2
+  NoticeWalk walk;
+  walk.mode().loadNews();
+  walk.track(text);
+  walk.expect("the news after the start", 1, text);
+  world.alert = Alert::Active;
+  walk.expect("an alert takes the screen at once", 1, nullptr, Page::Alert);
+  walk.expect("no news during the alert", 60, nullptr, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("the all clear stays for ten minutes", 590, nullptr);
+  walk.expect("then the news is back", 15, text);
+  walk.expect("the usual screen after it", 21, nullptr);
+  walk.expect("the news does not come again", 60, nullptr);
+  bool good = walk.mode().newsOpen() && LittleFS.files[USP_NEWS_FILE] == FW_VERSION "+";
+
+  NoticeWalk restarted;
+  restarted.mode().loadNews();
+  restarted.track(text);
+  restarted.expect("not after a restart either", 60, nullptr);
+  good = good && restarted.mode().newsOpen() && restarted.mode().closeNews() &&
+         !restarted.mode().newsOpen() && LittleFS.files[USP_NEWS_FILE] == FW_VERSION;
+
+  LittleFS.files.erase(USP_NEWS_FILE);
+  NoticeWalk read;   // the card is read while the message is on the screen
+  read.mode().loadNews();
+  read.track(text);
+  read.expect("the news once more", 1, text);
+  good = good && read.mode().closeNews();
+  read.expect("a read card takes the message away", 1, nullptr);
+  if (!good) std::fprintf(stderr, "FAIL the news of an update: the card or its file\n");
+  return good && walk.passed() && restarted.passed() && read.passed();
 }
 
 /** An event of every day with a reminder a day before (src/MiniEvents.h):
@@ -2636,6 +2677,7 @@ int main(int argc, char** argv) {
   }
   if (!checkNotices()) return 1;   // it has named the message
   if (!checkReminderAmongNotices() || !checkReminderOfNextDay()) return 1;
+  if (!checkNews()) return 1;
   if (!checkHomeEventsGiveWayToAlerts()) {
     std::fprintf(stderr, "FAIL the events of a home server and the memory of alert checks\n");
     return 1;

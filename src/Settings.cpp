@@ -17,6 +17,7 @@
 #include "MiniSvitlobot.h"
 #include "AtomicJson.h"
 #include "MiniJsonText.h"
+#include "MiniNews.h"
 #include "MiniZoneClockJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
@@ -997,7 +998,11 @@ static bool saveSettingsImpl(const Settings& s);
 static bool saveFirstInstallDefaults(Settings& s) {
   g_firstInstall=false;
   if(chipwifi::read(s.wifi[0]))s.wifiCount=1;
-  if(saveSettingsImpl(s)){chipwifi::forget();return true;}
+  if(saveSettingsImpl(s)){
+    uspmini::saveNews(LittleFS,FW_VERSION,uspmini::News::None);   // new, not updated
+    chipwifi::forget();
+    return true;
+  }
   s.integrityFailed=s.apBlocked=true;
   return false;
 }

@@ -8,6 +8,12 @@
 
 **What is new**
 
+- **The panel tells what is new after an update.** Once the updated panel has
+  started, it shows its new version and its address on the screen for 20
+  seconds, one time. The settings page shows a short list of the changes in the
+  page language until you press "Got it". The list is stored in the firmware
+  and needs no Internet. An alert comes first: the message then waits. A panel
+  installed for the first time shows neither.
 - **Choose which status dots are shown.** The card "Status dots" on the
   Screens tab now has a check box for each dot: Wi-Fi, alerts, weather,
   outage schedule and Shelly. A dot without its tick is shown on no screen,
