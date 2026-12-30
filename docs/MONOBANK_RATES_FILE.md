@@ -111,8 +111,11 @@ under the name monobank.
   days and sends an e-mail first.
 - If the bank stops answering GitHub's servers, run the same program on a
   computer at home once an hour (the crontab line is in
-  `python3 tools/publish_mono_rates.py --help`). Both may run: a push
-  only replaces the commit it has seen.
+  `python3 tools/publish_mono_rates.py --help`). Both may run: before
+  each push the program reads the file published at that moment and
+  leaves it alone when it is as new as its own or newer, and the push
+  only replaces the commit whose file it compared. So newer rates are
+  never replaced by older ones.
 - Try the reader without publishing:
   `python3 tools/mono_rates.py --out /tmp/monobank.json`
   or `python3 tools/publish_mono_rates.py --repo owner/name --dry-run`.

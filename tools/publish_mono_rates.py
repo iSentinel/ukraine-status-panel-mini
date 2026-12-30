@@ -17,9 +17,12 @@ and the panels show its rates as old.
 It is used by GitHub every hour (.github/workflows/mono-rates.yml). It
 may also run on a timer on a computer at home, if the bank stops
 answering GitHub's servers. The two may run at the same moment, so the
-push names the commit it replaces. A refused push means that the other
-one has just published; the program then looks at the branch again and
-tries once more (three tries in all, the bank is not asked again).
+push names the commit it replaces. Before each push the program reads
+the file published at that moment: when that file is as new as its own
+or newer, it publishes nothing, so newer rates are never replaced by
+older ones. A refused push means that the other one has just published;
+the program then looks at the branch again in the same way (three tries
+in all, the bank is not asked again).
 
 Examples:
     python3 tools/publish_mono_rates.py --repo owner/name
@@ -47,7 +50,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from mono_rates import read_rates
+from mono_rates import file_time, read_rates
 # The git steps are the ones of the fuel price publisher.
 from publish_fuel_prices import (MAX_TRIES, NO_SUCH_BRANCH, RETRY_PAUSE_SEC,
                                  GitError, commit_files, git, push,
@@ -61,29 +64,39 @@ FILE_NAME = "monobank.json"
 AUTHOR = ("rates-collector", "rates-collector@users.noreply.github.com")
 
 
-def published_commit(folder, remote):
-    """The id of the commit published now, "" when the branch does not
-    exist yet. Raises GitError when the remote cannot be reached."""
+def fetch_published(folder, remote):
+    """Fetch the commit published now into the repository `folder`.
+
+    Returns the id of that commit and the text of its file. The id is ""
+    when the branch does not exist yet; the text is "" when the commit
+    has no such file. Raises GitError when the remote cannot be reached.
+    """
     listing = run_git(folder, "ls-remote", "--exit-code", remote, REF)
     if listing.returncode == NO_SUCH_BRANCH:
         logger.info("the branch {} does not exist yet", BRANCH)
-        return ""
+        return "", ""
     if listing.returncode != 0:
         raise GitError("git ls-remote failed")
-    return listing.stdout.split()[0]
+    git(folder, "fetch", "--quiet", "--depth=1", remote, REF)
+    shown = run_git(folder, "show", f"FETCH_HEAD:{FILE_NAME}")
+    text = shown.stdout if shown.returncode == 0 else ""
+    return git(folder, "rev-parse", "FETCH_HEAD"), text
 
 
 def prepare(folder, remote, text):
     """Make in the new folder `folder` the commit with the file `text`.
 
     Returns the id of the published commit, which the push must replace
-    ("" when the branch does not exist yet).
+    ("" when the branch does not exist yet), and whether that commit
+    already holds a file as new as `text` or newer. The two belong
+    together: the push replaces exactly the commit whose file was
+    compared, so newer rates published in between are never lost.
     """
     start_repository(folder, BRANCH)
-    expected = published_commit(folder, remote)
+    expected, published = fetch_published(folder, remote)
     (folder / FILE_NAME).write_text(text, encoding="utf-8")
     commit_files(folder, [FILE_NAME], f"monobank rates of {utc_stamp()}", AUTHOR)
-    return expected
+    return expected, file_time(published) >= file_time(text)
 
 
 def add_to_summary(text):
@@ -124,7 +137,10 @@ def push_round(args, work, text):
     refused = None   # the commit the last refused push wanted to replace
     for attempt in range(1, MAX_TRIES + 1):
         folder = work / f"try{attempt}"
-        expected = prepare(folder, remote, text)
+        expected, newer_published = prepare(folder, remote, text)
+        if newer_published:
+            logger.info("a file as new or newer is already published: left as it is")
+            return 0
         if args.dry_run:
             logger.info("dry run: not pushed. The file: {}", text.strip())
             return 0

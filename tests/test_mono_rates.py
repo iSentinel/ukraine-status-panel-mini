@@ -114,6 +114,13 @@ class FileTests(unittest.TestCase):
         with self.assertRaises(rates.PageError):
             rates.file_text(many, NOW)
 
+    def test_time_of_a_file(self):
+        self.assertEqual(rates.file_time(rates.file_text([USD, EUR, PLN], NOW)), NOW)
+        for text in ("", "[]", "{}", "[1]", '[{"t":"5"}]', '[{"t":true}]',
+                     '[{"t":-1}]', '[{"src":"monobank"}]', "<html>"):
+            with self.subTest(text=text):
+                self.assertEqual(rates.file_time(text), 0)
+
     def test_saved_answer_gives_the_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             saved = Path(tmp) / "saved.json"
@@ -159,6 +166,7 @@ class PublishTests(unittest.TestCase):
         self.remote = str(self.work / "remote.git")
         subprocess.run(["git", "init", "--quiet", "--bare", "--object-format=sha256",
                         self.remote], check=True)
+        self.real_push = publisher.push   # kept while a test replaces it
         self.saved = self.work / "saved.json"
         self.saved.write_text(answer(USD, EUR, PLN), encoding="utf-8")
 
@@ -176,7 +184,10 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(self.run_publisher(), 0)
         self.assertEqual(json.loads(self.published())[1:], [USD, EUR, PLN])
         self.saved.write_text(answer(dict(USD, rateBuy=46.0), EUR, PLN), encoding="utf-8")
-        self.assertEqual(self.run_publisher(), 0)
+        first = json.loads(self.published())[0]["t"]
+        # The next run is an hour later.
+        with mock.patch.object(rates.time, "time", return_value=first + 3600):
+            self.assertEqual(self.run_publisher(), 0)
         self.assertEqual(json.loads(self.published())[1]["rateBuy"], 46.0)
         # The branch never grows: one commit with one file.
         self.assertEqual(git_out(self.remote, "rev-list", "--count", publisher.BRANCH), "1")
@@ -196,23 +207,75 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(self.run_publisher("--dry-run"), 0)
         self.assertEqual(git_out(self.remote, "branch", "--list"), "")
 
-    def test_refused_push_tries_again(self):
-        self.assertEqual(self.run_publisher(), 0)
-        real_push, calls = publisher.push, []
+    def publish_as_another(self, text, name):
+        """Another computer publishes the file `text` right now."""
+        other = self.work / name
+        expected, _ = publisher.prepare(other, self.remote, text)
+        self.assertTrue(self.real_push(other, self.remote, expected, publisher.BRANCH))
+
+    def publish_hour_old(self):
+        """The branch starts with a file collected an hour before NOW."""
+        self.publish_as_another(rates.file_text([USD, EUR, PLN], NOW - 3600), "first")
+
+    def run_with_competitor(self, competing_text):
+        """One run during which another computer publishes `competing_text`
+        just before the first push. Returns the exit code and the commits
+        the pushes wanted to replace."""
+        calls = []
 
         def push_after_another(folder, remote, expected, branch):
             calls.append(expected)
-            if len(calls) == 1:   # another computer publishes first
-                other = self.work / "other"
-                real_push(other, remote, publisher.prepare(other, remote, "[]\n"),
-                          branch)
-                return real_push(folder, remote, expected, branch)
-            return real_push(folder, remote, expected, branch)
+            if len(calls) == 1:
+                self.publish_as_another(competing_text, "other")
+            return self.real_push(folder, remote, expected, branch)
 
-        with mock.patch.object(publisher, "push", side_effect=push_after_another):
-            self.assertEqual(self.run_publisher(), 0)
+        with mock.patch.object(publisher, "push", side_effect=push_after_another), \
+                mock.patch.object(publisher, "read_rates",
+                                  return_value=rates.file_text([USD, EUR, PLN], NOW)):
+            code = self.run_publisher()
+        return code, calls
+
+    def test_refused_push_keeps_newer_rates_of_another(self):
+        self.publish_hour_old()
+        newer = rates.file_text([dict(USD, rateBuy=47.0), EUR, PLN], NOW + 60)
+        code, calls = self.run_with_competitor(newer)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 1)          # refused once, then nothing to do
+        self.assertEqual(self.published(), newer.strip())
+
+    def test_refused_push_replaces_older_rates_of_another(self):
+        self.publish_hour_old()
+        older = rates.file_text([dict(USD, rateBuy=44.0), EUR, PLN], NOW - 60)
+        code, calls = self.run_with_competitor(older)
+        self.assertEqual(code, 0)
         self.assertEqual(len(calls), 2)
         self.assertNotEqual(calls[0], calls[1])
+        self.assertEqual(json.loads(self.published())[0]["t"], NOW)
+
+    def test_refused_push_replaces_a_broken_file_of_another(self):
+        self.publish_hour_old()
+        code, calls = self.run_with_competitor("[]\n")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(json.loads(self.published())[0]["t"], NOW)
+
+    def test_newer_rates_published_before_the_first_look_are_kept(self):
+        newer = rates.file_text([dict(USD, rateBuy=47.0), EUR, PLN], NOW + 60)
+        self.publish_as_another(newer, "early")
+        with mock.patch.object(publisher, "push") as pushed, \
+                mock.patch.object(publisher, "read_rates",
+                                  return_value=rates.file_text([USD, EUR, PLN], NOW)):
+            self.assertEqual(self.run_publisher(), 0)
+        pushed.assert_not_called()
+        self.assertEqual(self.published(), newer.strip())
+
+    def test_same_time_is_not_published_again(self):
+        same = rates.file_text([USD, EUR, PLN], NOW)
+        self.publish_as_another(same, "early")
+        with mock.patch.object(publisher, "push") as pushed, \
+                mock.patch.object(publisher, "read_rates", return_value=same):
+            self.assertEqual(self.run_publisher(), 0)
+        pushed.assert_not_called()
 
     def test_push_that_keeps_failing_is_reported(self):
         with mock.patch.object(publisher, "push", return_value=False):

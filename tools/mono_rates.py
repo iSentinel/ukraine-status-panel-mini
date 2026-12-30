@@ -151,6 +151,19 @@ def file_text(pairs, now):
     return text
 
 
+def file_time(text):
+    """The time of collection ("t") written in the file `text`, 0 when
+    the text is not a file of this layout."""
+    try:
+        first = json.loads(text)[0]
+        made = first["t"]
+    except (ValueError, LookupError, TypeError):
+        return 0
+    if isinstance(made, bool) or not isinstance(made, int) or made < 0:
+        return 0
+    return made
+
+
 def read_rates(saved=None, now=None):
     """The text of the file made from the bank's answer, or None when
     the rates cannot be read (the reason goes to the log).
