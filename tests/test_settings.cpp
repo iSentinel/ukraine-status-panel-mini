@@ -109,7 +109,7 @@ const char* const kFull = R"({
     "miniDistrict": {"key": "district-1", "name": "Район"},
     "miniMap": {"views": 3, "kinds": true, "region": 9999},
     "miniTimeFormat": 1, "miniDateFormat": 0, "miniAlertDuration": false,
-    "miniAlertFrame": true, "miniTheme": 2, "miniDotsHidden": 163841, "miniBackground": "#102030", "miniSecondsPosition": 1, "miniClockFace": 1,
+    "miniAlertFrame": true, "miniTheme": 2, "miniDotsOff": 17, "miniBackground": "#102030", "miniSecondsPosition": 1, "miniClockFace": 1,
     "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
     "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
     "miniSports": {"views": 114, "football": 1, "remind": 30},
@@ -260,22 +260,36 @@ void ownScreens() {
 #endif
 }
 
-// Screens without status dots: none on a new panel or after an update from
-// a version without this setting; a wrong value changes nothing.
-void hiddenDots() {
+// Status dots the owner took away: none on a new panel or after an update
+// from a version without this setting; a wrong value changes nothing.
+void dotsTakenAway() {
   Settings a = fresh();
-  expect("every screen has its dots by default", a.clock.miniDotsHidden == 0);
-  expect("the last screen can hide its dots",
-         apply(a, R"({"clock":{"miniDotsHidden":131072}})") && a.clock.miniDotsHidden == 131072);
-  apply(a, R"({"clock":{"miniDotsHidden":262144}})");
-  apply(a, R"({"clock":{"miniDotsHidden":-1}})");
-  apply(a, R"({"clock":{"miniDotsHidden":true}})");
-  expect("a wrong value keeps the choice", a.clock.miniDotsHidden == 131072);
+  expect("every status dot is shown by default", a.clock.miniDotsOff == 0);
+  expect("the last dot can be taken away",
+         apply(a, R"({"clock":{"miniDotsOff":16}})") && a.clock.miniDotsOff == 16);
+  apply(a, R"({"clock":{"miniDotsOff":32}})");
+  apply(a, R"({"clock":{"miniDotsOff":-1}})");
+  apply(a, R"({"clock":{"miniDotsOff":true}})");
+  expect("a wrong value keeps the choice", a.clock.miniDotsOff == 16);
   const std::string file = text(a, true);
   Settings b;
   expect("the choice is kept after a restart",
-         boot(b, file.c_str()) && b.clock.miniDotsHidden == 131072);
-  expect("the page gets the choice back", has(text(b, false), "\"miniDotsHidden\":131072"));
+         boot(b, file.c_str()) && b.clock.miniDotsOff == 16);
+  expect("the page gets the choice back", has(text(b, false), "\"miniDotsOff\":16"));
+}
+
+// 0.6.1 and 0.6.2 kept the screens without dots. Dots hidden on every screen
+// of the rotation stay hidden after the update; another choice is dropped.
+void dotsOfOlderVersions() {
+  Settings all, some, both;
+  expect("no dots on any screen of the rotation: no dots",
+         boot(all, R"({"clock":{"miniScreens":3,"miniDotsHidden":7}})") && all.clock.miniDotsOff == 31);
+  expect("dots hidden on one screen of two: all dots",
+         boot(some, R"({"clock":{"miniScreens":3,"miniDotsHidden":1}})") && some.clock.miniDotsOff == 0);
+  expect("the new setting comes first",
+         boot(both, R"({"clock":{"miniScreens":3,"miniDotsHidden":7,"miniDotsOff":2}})") &&
+             both.clock.miniDotsOff == 2);
+  expect("the old setting is not written again", !has(text(all, true), "miniDotsHidden"));
 }
 
 // The row "Average" of the fuel screen (bit 64 of "miniFuel") is kept by
@@ -1078,7 +1092,8 @@ int main(int argc, char** argv) {
   olderOrder();
   sportsViews();
   ownEvents();
-  hiddenDots();
+  dotsTakenAway();
+  dotsOfOlderVersions();
   fuelAverageChoice();
   secrets();
   mqttSettings();

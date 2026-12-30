@@ -10,6 +10,7 @@
 #include "MiniScreenPlan.h"
 #include "MiniTheme.h"
 #include "MiniRegionalEvidence.h"
+#include "MiniStatusDots.h"
 #include "MiniPowerIds.h"
 #include "MiniPowerLayout.h"
 #include "MiniShelly.h"
@@ -139,7 +140,7 @@ static void defaultLooks(ClockSettings& c) {
   c.miniAlertDuration = true;
   c.miniAlertFrame = false;
   c.miniTheme = 0;
-  c.miniDotsHidden = 0;    // the dots on every screen
+  c.miniDotsOff = 0;       // every status dot is shown
   c.miniBackground = kDefaultBackground;
   c.miniSecondsPosition = 0;   // as before 0.5.3
   c.miniClockFace = 0;
@@ -244,7 +245,7 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   o[USP_KEY("miniDateFormat")] = c.miniDateFormat;
   o[USP_KEY("miniAlertDuration")] = c.miniAlertDuration;
   o[USP_KEY("miniAlertFrame")] = c.miniAlertFrame;
-  o[USP_KEY("miniDotsHidden")] = c.miniDotsHidden;
+  o[USP_KEY("miniDotsOff")] = c.miniDotsOff;
 }
 // Colours, currency, forecast and the look of the Power screen.
 static void lookToJson(const ClockSettings& c, JsonObject o) {
@@ -604,7 +605,10 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   if(uspmini::validOwnScreens(o[USP_KEY("miniOwn")])&&
      !uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniOwnAt))return false;
 #endif
-  readRange(o[USP_KEY("miniDotsHidden")], miniDotsHidden, 0, uspmini::kDotsScreens);
+  // 0.6.1 and 0.6.2 kept the screens without dots instead ("miniDotsHidden").
+  if(o[USP_KEY("miniDotsOff")].isUnbound()&&o[USP_KEY("miniDotsHidden")].is<uint32_t>())
+    miniDotsOff=uspmini::dotsOffFromScreens(o[USP_KEY("miniDotsHidden")].as<uint32_t>(),miniScreens);
+  readRange(o[USP_KEY("miniDotsOff")], miniDotsOff, 0, uspmini::kAllDots);
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
   if(!o[USP_KEY("worldClocks")].isUnbound())worldClocksFromJson(o[USP_KEY("worldClocks")]);

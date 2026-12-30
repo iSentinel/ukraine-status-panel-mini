@@ -100,6 +100,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 /*@if USP_MINI_AIDA64*/
 #aidaLimits input{width:90px;margin:2px 0}#aidaLimits th{font-size:12px;font-weight:400;color:var(--mut);text-align:left}
 /*@endif*/
+#statusDots{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
 #screenOrder{padding:0;margin:10px 0 14px;counter-reset:pos}
 #screenOrder li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--bd);padding:4px 0;counter-increment:pos}
 #screenOrder li:before{content:counter(pos);width:17px;color:var(--mut);font:12px monospace}
@@ -132,7 +133,6 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .ownRow select,.ownRow input{flex:1 1 25%;width:auto;min-width:0;margin:0}.ownRow .ownWhat{flex-basis:40%}.ownRow input{flex-basis:100px}
 #ownPreview{display:block;margin:10px auto;border-radius:10px;max-width:100%}
 /*@endif*/
-#dotScreens{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
 </style>
 <script>
 // Page theme. "auto" follows the phone or computer; "light" and "dark" are
@@ -362,10 +362,17 @@ THEME_MEDIA.onchange=applyTheme;
   </div>
   <!--@endif-->
   <div class="card"><h2>Status dots / Точки стану / Точки состояния</h2>
-    <small class="hint">Dots in the top right corner, from left to right: Wi-Fi, alerts, weather, outage schedule and, when it is set up, Shelly. Green: fine. Yellow: old data or not known yet. Red: no data, or an alert. Grey: off. / Точки у правому верхньому куті, зліва направо: Wi-Fi, тривоги, погода, графік світла і, якщо налаштовано, Shelly. Зелена: все гаразд. Жовта: дані застаріли або ще невідомі. Червона: немає даних або триває тривога. Сіра: вимкнено. / Точки в правом верхнем углу, слева направо: Wi-Fi, тревоги, погода, график света и, если настроена, Shelly. Зелёная: всё в порядке. Жёлтая: данные устарели или ещё неизвестны. Красная: нет данных или идёт тревога. Серая: выключено.</small>
-    <label>Show the dots on these screens / Показувати точки на цих екранах / Показывать точки на этих экранах</label>
-    <div id="dotScreens"></div>
-    <small class="hint">Without the dots an alert is still shown by the bottom line and the colour of the screen. / Без точок тривогу й далі показують нижній рядок і колір екрана. / Без точек тревогу по-прежнему показывают нижняя строка и цвет экрана.</small>
+    <small class="hint">Small dots in the top right corner of every screen, in this order from left to right. Take the tick away, and the dot is shown on no screen. / Маленькі точки у правому верхньому куті кожного екрана, у такому порядку зліва направо. Зніміть галочку, і точки не буде на жодному екрані. / Маленькие точки в правом верхнем углу каждого экрана, в таком порядке слева направо. Снимите галочку, и точки не будет ни на одном экране.</small>
+    <div id="statusDots">
+     <div class="chk"><input id="dot1" type="checkbox" data-dot-bit="1" checked><label for="dot1">Wi-Fi</label></div>
+     <div class="chk"><input id="dot2" type="checkbox" data-dot-bit="2" checked><label for="dot2">Alerts / Тривоги / Тревоги</label></div>
+     <div class="chk"><input id="dot4" type="checkbox" data-dot-bit="4" checked><label for="dot4">Weather / Погода / Погода</label></div>
+     <div class="chk"><input id="dot8" type="checkbox" data-dot-bit="8" checked><label for="dot8">Outage schedule / Графік світла / График света</label></div>
+     <!--@if USP_MINI_SHELLY-->
+     <div class="chk"><input id="dot16" type="checkbox" data-dot-bit="16" checked><label for="dot16">Shelly (when set up) / Shelly (якщо налаштовано) / Shelly (если настроена)</label></div>
+     <!--@endif-->
+    </div>
+    <small class="hint">Green: fine. Yellow: old data or not known yet. Red: no data, or an alert. Grey: off. Without the dots an alert is still shown by the bottom line and the colour of the screen. / Зелена: все гаразд. Жовта: дані застаріли або ще невідомі. Червона: немає даних або триває тривога. Сіра: вимкнено. Без точок тривогу й далі показують нижній рядок і колір екрана. / Зелёная: всё в порядке. Жёлтая: данные устарели или ещё неизвестны. Красная: нет данных или идёт тревога. Серая: выключено. Без точек тревогу по-прежнему показывают нижняя строка и цвет экрана.</small>
   </div>
   <!--@if USP_MINI_SPORTS-->
   <div class="card" id="sportsCard" hidden><h2>Sport and events / Спорт і події / Спорт и события</h2>
@@ -2247,22 +2254,12 @@ function pickWeatherLayout(layout){
  sv('miniWeatherLayout',layout);
  refreshOrder();
 }
-// Screens without status dots: a bit for each number of the order list.
-var dotsHidden=0;
-// One check box for each screen of the order list, under the same name. The
-// full-screen alert (7) never has dots.
-function dotScreensShow(rows){
- $('dotScreens').replaceChildren(...rows.filter(row=>row.dataset.page!=='7').map(function(row){
-  var bit=1<<Number(row.dataset.page),line=document.createElement('div'),
-      box=document.createElement('input'),label=document.createElement('label');
-  line.className='chk';box.type='checkbox';box.id=label.htmlFor='dots'+row.dataset.page;
-  box.checked=!(dotsHidden&bit);
-  box.onchange=function(){dotsHidden=box.checked?dotsHidden&~bit:dotsHidden|bit};
-  label.textContent=T(row.firstElementChild.textContent.trim());
-  line.append(box,label);
-  return line;
- }));
-}
+// Status dots taken away from every screen, a bit for each. The bit of a dot
+// without a check box on this page (Shelly) is kept.
+var dotsOff=0;
+function dotBoxes(){return document.querySelectorAll('[data-dot-bit]')}
+function dotsLoad(off){dotsOff=Number(off)||0;dotBoxes().forEach(b=>{b.checked=!(dotsOff&b.dataset.dotBit)})}
+function dotsRead(){dotBoxes().forEach(b=>{dotsOff=b.checked?dotsOff&~b.dataset.dotBit:dotsOff|b.dataset.dotBit});return dotsOff}
 function refreshOrder(){
  var list=$('screenOrder');
  if(!list)return;
@@ -2270,7 +2267,6 @@ function refreshOrder(){
  if(second)second.hidden=weatherLayoutShow();
  $('orderAlert').hidden=!gc('miniAlerts')||gc('miniAlertPriority')||!gc('miniAlertInRotation');
  var rows=Array.from(list.children).filter(row=>!row.hidden);
- dotScreensShow(rows);
  rows.forEach(function(row,index){
   var name=T(row.firstElementChild.textContent.trim()),id=row.dataset.page;
   if(['5','6','9'].includes(id)){
@@ -2436,7 +2432,7 @@ function loadConfig(){
  //@if USP_MINI_ALERT_MAP
  mapLoad(ck.miniMap||{});
  //@endif
- dotsHidden=Number(ck.miniDotsHidden)||0; setScreenOrder(ck.miniScreenOrder);
+ dotsLoad(ck.miniDotsOff); setScreenOrder(ck.miniScreenOrder);
  //@if USP_MINI_OWN_SCREENS
  ownPlace(ck.miniOwn);
  //@endif
@@ -2522,7 +2518,7 @@ function collect(){
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
-  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniSports=sportsSettings(); o.clock.miniEvents=eventsSettings(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder().filter(n=>n<16); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniDotsHidden=dotsHidden; o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockFace=Number(gv('miniClockFace')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniSports=sportsSettings(); o.clock.miniEvents=eventsSettings(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder().filter(n=>n<16); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniDotsOff=dotsRead(); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockFace=Number(gv('miniClockFace')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
  //@if USP_MINI_OWN_SCREENS
  if(ownScreens.length)o.clock.miniOwn=ownSettings();
  //@endif
