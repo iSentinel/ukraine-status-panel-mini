@@ -502,6 +502,29 @@ void testMapKeepsThePause(int status) {
   assert(!dueAt(mapRefused + 599999) && dueAt(mapRefused + 600000));
 }
 
+// The list of targets during the own alert comes from NEPTUN too and keeps the
+// same pause.
+void testTargetsKeepThePause(int status) {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  const auto dueAt = [&client](uint32_t now) {
+    client.alertAt_ = now - 2000;
+    client.alertDelay_ = 10000;
+    return client.targetsDue(now);
+  };
+  ownAlert = true;
+  check(client, kGood);
+  assert(dueAt(millis()));
+  check(client, Answer{503, 0, "HTTP status"});
+  check(client, Answer{status, 0, "HTTP status"});
+  assert(usedUrl == kRegionalUrl);
+  const uint32_t refused = client.alertAt_;
+  check(client, kGood);
+  assert(!dueAt(refused + 7000) && !dueAt(refused + AlertSource::kRestMs - 1));
+  assert(dueAt(refused + AlertSource::kRestMs));
+  ownAlert = false;
+}
+
 // An alert ends only a minute after the place left the good answers; failed
 // checks of both servers in between do not count.
 void testSilenceEndsNothing() {
@@ -642,6 +665,8 @@ int main() {
   testMapBesideThePlace();
   testMapKeepsThePause(403);
   testMapKeepsThePause(429);
+  testTargetsKeepThePause(403);
+  testTargetsKeepThePause(429);
   testSilenceEndsNothing();
   testChangesKeepTheAlert();
   testNotChanged();

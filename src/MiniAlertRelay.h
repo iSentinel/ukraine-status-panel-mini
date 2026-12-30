@@ -4,7 +4,7 @@
 // The relay (tools/alert_relay) runs in the home network, asks the alert
 // services and tells the panel about an alert at once, over one plain TCP
 // connection that stays open. The panel keeps asking its own sources
-// (Kyiv Digital, NEPTUN) exactly as without a relay:
+// (Kyiv Digital, siren.pp.ua, NEPTUN) exactly as without a relay:
 //   - an alert of either source is shown;
 //   - an all-clear needs both, as long as both answer (AlertBlend);
 //   - without the relay everything works as before.

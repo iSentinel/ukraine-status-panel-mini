@@ -2402,10 +2402,12 @@ function loadConfig(){
  $('otaControls').hidden=c.manualOta===false;
  $('otaUnavailable').hidden=c.manualOta!==false;
  var chE=$('chip'); if(chE&&chipName){chE.textContent=chipName;chE.style.display='inline-block';}
+ //@if USP_MINI_CURRENCY
  // An ESP8266 build asks monobank itself only with its second memory area
  // (USP_MINI_MONO_IRAM, off in the release builds; it then says so).
  // Without it the rates come from the project's file, and a note says so.
  $('monoFile').hidden=!(c.chip==='esp8266'&&c.monoIram!==true);
+ //@endif
  // clock slice
  fillTz(); var ck=c.clock||{};
  tzSelect('tz',ck.tz||'',ck.tzPosix); zoneClockLoad('clock2',ck.clock2); worldClocksLoad(ck.worldClocks); sv('lang',ck.lang||'en'); applyLang(gv('lang')); sc('nightEnabled',!!ck.nightEnabled);

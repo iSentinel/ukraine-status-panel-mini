@@ -110,6 +110,17 @@ class RunWebTests(unittest.TestCase):
             self.assertTrue(runner.page_ok(mixed, {"USP_MINI_A"}))
             self.assertFalse(runner.page_ok(runner.Counts(2, 1, 0), set()))
 
+    def test_off_all_names_page_parts_only(self):
+        """Without the sports screen the events go too, but they have no part
+        of their own on the page: such a flag must not stop the run."""
+        parts = runner.gzip_webui.page_flags("webui.html")
+        for args in (["--off-all"], ["--off", "USP_MINI_SPORTS"]):
+            with self.subTest(args=args):
+                sys.argv = ["run_web_tests.py", *args]
+                (off,) = runner.pages_to_test(runner.parse_args())
+                self.assertIn("USP_MINI_SPORTS", off)
+                self.assertLessEqual(off, parts)
+
     def test_empty_folder_and_bad_timeout(self):
         for args in (["--tests", str(self.folder)], ["--timeout", "0"]):
             with self.subTest(args=args), \

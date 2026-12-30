@@ -2626,6 +2626,7 @@ bool MiniClient::targetsDue(uint32_t now) {
     return false;
   }
   if(targetsTried_&&uint32_t(now-targetsAt_)<targetsDelay_)return false;
+  if(source_.neptunRests(now))return false;
   const uint32_t elapsed=now-alertAt_;
   if(elapsed>=alertDelay_||alertDelay_-elapsed<kTargetsWorstMs)return false;
   return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow

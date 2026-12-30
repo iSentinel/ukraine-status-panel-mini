@@ -64,6 +64,7 @@ FUNCTIONS = (
     "USP_STEP void MiniClient::serviceAlertMap(",
     "bool MiniClient::regionalReported(",
     "bool MiniClient::ownTargets(",
+    "bool MiniClient::targetsDue(",
     "bool MiniClient::mapKindsDue(",
     "void MiniClient::setMapKinds(",
     "USP_STEP void MiniClient::serviceMapKinds(",
