@@ -11,9 +11,12 @@
 #include "MiniAir.h"
 #include "MiniFuel.h"
 #include "MiniSports.h"
+#include "MiniSportsTables.h"
 #include "MiniAlertMapStore.h"
+#include "MiniAlertRelay.h"
 #include "MiniRegionalState.h"
 #include "MiniAlertSource.h"
+#include "MiniBallisticReport.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
 #include "MiniPowerPoll.h"
@@ -103,6 +106,23 @@ class MiniClient {
   }
   RegionalDisplay regionalDisplay() const;
   Alert alert() const;
+  /** The same by the panel's own alert checks only, without the relay. The
+   *  rules that keep the way free for these checks go by it. */
+  Alert ownAlert() const;
+#if USP_MINI_ALERT_RELAY
+  /**
+   * A level from the owner's alert relay for the place watched now. The
+   * state is asked for at once, so that the join sees every alert, also one
+   * that the next frame takes back before the screen is drawn.
+   */
+  void noteRelay(RegionalEvidence level) {
+    if(!relay_)return;
+    relay_->note(level,millis());
+    (void)regionalDisplay();
+  }
+  /** Join what `relay` says with the own checks; nullptr: no relay. */
+  void useRelay(RelayVoice* relay) { relay_=relay; }
+#endif
   /** ThreatBits of the alert shown now: Kyiv causes, or (regional mode,
    *  USP_MINI_TARGETS) kinds of targets inside the region; 0 when unknown. */
   uint8_t threats() const;
@@ -146,6 +166,9 @@ class MiniClient {
   bool alertsEnabled() const { return alertsEnabled_; }
   /** True when the last alert check was not sent for lack of memory. */
   bool alertStarved() const { return alertRetry_.skips > 0; }
+  /** The same for the last two or more in a row. One alone passes by itself,
+   *  for example when the web page was just opened in several tabs. */
+  bool alertStarvedAgain() const { return alertRetry_.skips > 1; }
   /**
    * True when a home network step that takes at most `worstMs` (even when
    * the other side hangs) ends before the next alert check. Used by the
@@ -222,26 +245,39 @@ class MiniClient {
 #endif
 #endif
 #if USP_MINI_SPORTS
-  /** Download the sports calendar file (MiniSports.h) while `enabled`. */
-  void setSports(bool enabled);
+  /**
+   * Download the files of the sports screen that its `views` need
+   * (MiniSportsTables.h); 0: the screen is off.
+   *
+   * @param football the competition of the football views (uspmini::Football).
+   */
+  void setSports(uint8_t views, uint8_t football);
   /** The last calendar read, or nullptr when there is none. How old it is
    *  is told by its own time: see uspmini::sportsAge(). */
-  const SportsSchedule* sports() const { return sportsKnown_?&sports_:nullptr; }
-  /** Grows each time a new calendar comes or goes, so the screen redraws. */
+  const SportsSchedule* sports() const { return sports_.get(); }
+  /** The last Formula 1 tables and football board read, or nullptr. */
+  const F1Tables* f1Tables() const { return f1Tables_.get(); }
+  const FootballBoard* football() const { return football_.get(); }
+  /** Grows each time a file comes or goes, so the screen redraws. */
   uint32_t sportsRevision() const { return sportsRevision_; }
-  /** Why the last request failed ("" after a good one). */
-  const char* sportsError() const { return sportsError_; }
-  /** HTTP code of the last sports request (0: none yet). */
-  int sportsStatus() const { return sportsStatus_; }
+  /** Why the last request of this file failed ("" after a good one,
+   *  "disabled" while no view needs it). */
+  const char* sportsError(SportsFile file=SportsFile::Calendar) const {
+    return sportsFeeds_[int(file)].error;
+  }
+  /** HTTP code of the last request of this file (0: none yet). */
+  int sportsStatus(SportsFile file=SportsFile::Calendar) const {
+    return sportsFeeds_[int(file)].status;
+  }
 #if USP_SPORTS_CUSTOM
   /** Device-check builds only (docs/SPORTS.md): calendar requests that
    *  have ended so far, good or not (a request the memory check refused
    *  counts too), and milliseconds since the last one ended. The second
    *  means nothing while the first is 0. */
   uint32_t sportsTries() const { return sportsTries_; }
-  uint32_t sportsSinceMs() const { return millis()-sportsAt_; }
+  uint32_t sportsSinceMs() const { return millis()-sportsFeeds_[0].at; }
   /** Certificates the next calendar request loads: "x1" or "full". */
-  const char* sportsTrust() const { return weatherTrustName(sportsTrust_.profile()); }
+  const char* sportsTrust() const { return weatherTrustName(sportsFeeds_[0].trust.profile()); }
 #endif
 #endif
 #if USP_MINI_ALERT_MAP
@@ -256,6 +292,15 @@ class MiniClient {
   const char* alertMapError() const { return mapError_; }
   /** HTTP code of the map's own last request (0: none yet). */
   int alertMapStatus() const { return mapStatus_; }
+  /** Collect the kinds of targets of all regions too, for the map, and the
+   *  places of the targets in the area `enlarged` (mapArea(); 0: none). */
+  void setMapKinds(bool enabled,uint8_t enlarged=0);
+  // The last kinds of all regions and their age (MapKindsStore).
+  const AreaKinds* mapKinds() const { return kindsStore_.fresh(millis()); }
+  uint32_t mapKindsAgeMs() const { return kindsStore_.ageMs(millis()); }
+  uint32_t mapKindsRevision() const { return kindsStore_.revision(); }
+  /** Why the last target list gave the map no kinds ("" after a good one). */
+  const char* mapKindsError() const { return kindsError_; }
 #endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
@@ -274,6 +319,8 @@ class MiniClient {
 #endif
 #if USP_MINI_TARGETS
   const char* targetsError() const { return targetsError_; }
+  /** The search for ballistic missiles during an alert in Kyiv. */
+  const BallisticWatch& ballistic() const { return ballistic_; }
 #endif
 #if USP_MINI_NEAREST
   /** The target closest to the weather place among those NEPTUN tracks at
@@ -327,6 +374,7 @@ class MiniClient {
   /** Grows each time updateVersion() changes, so the screen redraws it. */
   uint32_t updateRevision() const { return updateRevision_; }
   uint32_t weatherAgeSec() const { return weatherSeen_ ? (millis()-weatherGood_)/1000 : 0; }
+#if USP_MINI_CURRENCY
   /**
    * Download exchange rates (MiniCurrency.h) while `enabled`, from the
    * CurrencySource number `source`. Another source forgets the old rates.
@@ -343,6 +391,8 @@ class MiniClient {
   uint32_t currencyRevision() const { return currencyRevision_; }
   const char* currencyError() const { return currencyError_; }
   const FetchDiag& currencyDiag() const { return currencyDiag_; }
+#endif
+#if USP_MINI_CRYPTO
   void setCrypto(bool enabled,uint32_t mask);
   const CryptoRates* crypto() const { return cryptoAge_ == RatesAge::Expired ? nullptr : &crypto_; }
   RatesAge cryptoAge() const { return cryptoAge_; }
@@ -350,15 +400,24 @@ class MiniClient {
   uint32_t cryptoRevision() const { return cryptoRevision_; }
   const char* cryptoError() const { return cryptoError_; }
   const FetchDiag& cryptoDiag() const { return cryptoDiag_; }
+#endif
  private:
   bool lowPriorityReady() const;
   uint32_t alertSilentMs() const;
   enum : uint8_t { RunCity2=1,RunUpdate=2,RunCurrency=4,RunCrypto=8,
                    RunAir=16,RunFuel=32,RunSports=64 };
   uint8_t backgroundTurn(uint32_t now);
+#if USP_MINI_CURRENCY
   inline bool currencyDue(uint32_t now) const;
   void serviceCurrency();
+  void takeRates(const CurrencyScan& scan,bool fromFile);
+  void expireRates(uint32_t now);
+#endif
+#if USP_MINI_CRYPTO
   inline bool cryptoDue(uint32_t now) const;
+  void serviceCrypto();
+  void expireCrypto(uint32_t now);
+#endif
   inline bool airDue(uint32_t now) const;
   void serviceAir();
   void expireAir(uint32_t now);
@@ -372,18 +431,22 @@ class MiniClient {
   int fuelShown() const { return kFuelFileCount>1?fuelShownFile():0; }
 #endif
 #if USP_MINI_SPORTS
-  inline bool sportsDue(uint32_t now) const;
-  void serviceSports();
+  int sportsDue(uint32_t now) const;
+  bool sportsAllGood() const;
+  void serviceSports(int file);
+  bool readSportsFile(SportsFile file, JsonVariantConst root);
+  void dropSports(SportsFile file);
+  void yieldSports();
+  void forgetSports(SportsFile file, bool wanted);
 #endif
 #if USP_MINI_ALERT_MAP
   bool alertMapDue(uint32_t now) const;
   void serviceAlertMap();
   void noteAlertMap(const AlertMap& seen,uint32_t version);
+  bool mapKindsDue(uint32_t now) const;
+  void serviceMapKinds();
+  void finishMapKinds(const AreaKinds& seen,const FetchDiag& diag);
 #endif
-  void serviceCrypto();
-  void expireCrypto(uint32_t now);
-  void expireRates(uint32_t now);
-  bool monoTooLarge() const;
   void resetAlerts(const char* reason);   // forget all alert data and fetch again
 #if USP_MINI_SHELLY
   void serviceShelly();
@@ -422,9 +485,12 @@ class MiniClient {
   void showUpdate(const char* version);
 #if USP_MINI_TARGETS
   void forgetTargets();
+  bool ownTargets() const;
   bool targetsDue(uint32_t now);
   void serviceTargets();
   void noteUnplaced(const RegionalTargets& found);
+  bool ballisticDue(uint32_t now) const;
+  void serviceBallistic();
 #endif
   bool targetsRecent() const;   // the last good target list is recent
   bool targetsUsable() const;
@@ -435,6 +501,10 @@ class MiniClient {
   const char* powerError_="disabled";
   AlertState alerts_;
   RegionalState regional_;
+  RegionalDisplay ownDisplay() const;   // by the panel's own checks only
+#if USP_MINI_ALERT_RELAY
+  RelayVoice* relay_=nullptr;   // kept by MiniAlertRelay.cpp while it is on
+#endif
   char alertDistrict_[kDistrictKeySize]={};       // see setAlertDistrict()
   char alertDistrictName_[kDistrictNameSize]={};
   Weather weather_;
@@ -489,6 +559,7 @@ class MiniClient {
   bool updateChecked_ = false;            // a check has worked since the start
   bool betaUpdates_ = false;              // read the test list of this board
   uint16_t updateRx_ = kUpdateRx;         // grows when GitHub's answer does not fit
+#if USP_MINI_CURRENCY
   // Exchange rates (MiniCurrency.h).
   bool currencyEnabled_ = false, currencyTried_ = false, ratesKnown_ = false;
   CurrencySource currencySource_ = CurrencySource::Privat;
@@ -499,6 +570,9 @@ class MiniClient {
   uint16_t currencyRx_ = 4096;            // grows when a TLS record does not fit
   FetchDiag currencyDiag_;
   const char* currencyError_ = "disabled";
+  DataFileTrustPolicy currencyTrust_;     // certificates for the rates file (ESP8266)
+#endif
+#if USP_MINI_CRYPTO
   bool cryptoEnabled_ = false;
   CryptoRates crypto_;
   uint32_t cryptoMask_=kAllCoins;
@@ -507,6 +581,7 @@ class MiniClient {
   uint16_t cryptoRx_ = 4096;
   FetchDiag cryptoDiag_;
   const char* cryptoError_ = "disabled";
+#endif
   // Air quality of the weather place (MiniAir.h).
   Air air_;
   bool airEnabled_ = false, airTried_ = false, airKnown_ = false;
@@ -536,14 +611,27 @@ class MiniClient {
   uint32_t fuelRevision_ = 0;
 #endif
 #if USP_MINI_SPORTS
-  // Sports calendar (MiniSports.h).
-  SportsSchedule sports_;
-  bool sportsEnabled_ = false, sportsTried_ = false, sportsKnown_ = false;
-  int16_t sportsStatus_ = 0;              // HTTP code of the last request
-  uint16_t sportsRx_ = 4096;              // grows when a TLS record does not fit
-  uint32_t sportsAt_ = 0, sportsDelay_ = 0, sportsRevision_ = 0;
-  const char* sportsError_ = "disabled";
-  DataFileTrustPolicy sportsTrust_;       // certificates to load (ESP8266)
+  // Sports screen: the race calendar (MiniSports.h), the tables and the
+  // matches (MiniSportsTables.h). Each takes memory only while a view that
+  // shows it is chosen.
+  struct SportsFeed {                     // the requests of one file
+    uint32_t at = 0, delay = 0;           // last request and the wait after it
+    uint16_t rx = 4096;                   // grows when a TLS record does not fit
+    int16_t status = 0;                   // HTTP code of the last request
+    bool tried = false;
+    DataFileTrustPolicy trust;            // certificates to load (ESP8266)
+    const char* error = "disabled";
+    // Without a constructor of its own the compiler keeps a ready copy of
+    // the values above in RAM, one for each place that sets them.
+    SportsFeed() {}
+  };
+  std::unique_ptr<SportsSchedule> sports_;
+  std::unique_ptr<F1Tables> f1Tables_;
+  std::unique_ptr<FootballBoard> football_;
+  SportsFeed sportsFeeds_[kSportsFileCount];   // in the order of SportsFile
+  uint8_t sportsFiles_ = 0;               // files in use, one bit each
+  uint8_t footballChoice_ = 0;            // uspmini::Football
+  uint32_t sportsRevision_ = 0;
 #if USP_SPORTS_CUSTOM
   uint32_t sportsTries_ = 0;              // requests made (device check)
 #endif
@@ -556,6 +644,13 @@ class MiniClient {
   uint16_t mapRx_ = 4096;                 // grows when a TLS record does not fit
   uint32_t mapAt_ = 0, mapDelay_ = 0;
   const char* mapError_ = "disabled";
+  // Kinds of targets on the map (AreaKinds).
+  MapKindsStore kindsStore_;
+  bool kindsEnabled_ = false, kindsTried_ = false;
+  uint8_t kindsEnlarged_ = 0;             // the area whose targets get marks
+  bool kindsRefused_ = false;             // the last request got "slow down"
+  uint32_t kindsAt_ = 0;
+  const char* kindsError_ = "disabled";
 #endif
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
@@ -564,6 +659,7 @@ class MiniClient {
   bool targetsTried_ = false, targetsKnown_ = false;
   uint32_t targetsAt_ = 0, targetsGood_ = 0, targetsDelay_ = 0;
   const char* targetsError_ = "not checked";
+  BallisticWatch ballistic_;              // Kyiv: the report of alerts.in.ua
 #endif
 #if USP_MINI_NEAREST
   NearestTarget nearest_;                 // of the last good list, see nearestTarget()

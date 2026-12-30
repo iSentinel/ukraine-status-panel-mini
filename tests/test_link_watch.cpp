@@ -240,9 +240,9 @@ void testRefusedJoin() {
 
 // A region with its two servers, checked for an hour as the panel does it.
 // Each check takes 10 s without an answer and 100 ms with one. After every
-// other failure of NEPTUN `unsent` checks of siren.pp.ua are not sent for
+// other failure of siren.pp.ua `unsent` checks of NEPTUN are not sent for
 // lack of memory.
-void checkRegion(Panel& panel, uint32_t now, bool neptunWorks, bool sirenWorks,
+void checkRegion(Panel& panel, uint32_t now, bool sirenWorks, bool neptunWorks,
                  unsigned unsent = 0) {
   using uspmini::AlertServer;
   uspmini::AlertSource source;
@@ -251,18 +251,18 @@ void checkRegion(Panel& panel, uint32_t now, bool neptunWorks, bool sirenWorks,
   for (const uint32_t start = now; now - start < 3600000;) {
     if (!source.ready(now)) { now += 1000; continue; }
     const AlertServer server = source.choose(now);
-    const bool neptun = server == AlertServer::Neptun;
-    if (!neptun && left) {
+    const bool siren = server == AlertServer::Siren;
+    if (!siren && left) {
       --left;
       panel.check(LinkAnswer::None, now, source.servers(), serverBit(server));
       now += source.finish({false, 0, true}, now, 3000);
       continue;
     }
-    const bool ok = neptun ? neptunWorks : sirenWorks;
+    const bool ok = siren ? sirenWorks : neptunWorks;
     now += ok ? 100 : 10000;
     panel.check(ok ? kGood : kFailed, now, source.servers(), serverBit(server));
     now += source.finish({ok, ok ? 200 : -1}, now, 10000);
-    if (neptun && !ok && ++failures % 2) left = unsent;
+    if (siren && !ok && ++failures % 2) left = unsent;
   }
 }
 
@@ -275,7 +275,7 @@ void testOneServerOfTwo(uint32_t start) {
   checkRegion(panel, start, false, true);
   assert(panel.link.last().checks > 10 && panel.link.joins() == 0);
   checkRegion(panel, start + 3600000, true, false);
-  // Also when no check of the other server was sent between two of NEPTUN.
+  // Also when no check of the other server was sent between two of siren.pp.ua.
   checkRegion(panel, start + 7200000, false, true, 2);
   assert(panel.link.last().checks > 10 && panel.link.joins() == 0);
   checkRegion(panel, start + 10800000, false, false);

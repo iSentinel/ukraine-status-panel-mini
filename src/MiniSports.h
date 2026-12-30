@@ -32,7 +32,7 @@
 // A build that sets its own address or wait (below) is not a published
 // build: it says so in /api/status ("miniSportsCustom"), and the release
 // script refuses its image (tools/build_release_set.py).
-#if defined(USP_SPORTS_URL) || defined(USP_SPORTS_POLL_MIN)
+#if defined(USP_SPORTS_URL) || defined(USP_SPORTS_BASE) || defined(USP_SPORTS_POLL_MIN)
 #define USP_SPORTS_CUSTOM 1
 #else
 #define USP_SPORTS_CUSTOM 0
@@ -41,6 +41,11 @@
 // here or with -D USP_SPORTS_URL=... in the build flags.
 #ifndef USP_SPORTS_URL
 #define USP_SPORTS_URL "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/sports-data/sports.json"
+#endif
+// The folder of the other files, the tables and matches
+// (MiniSportsTables.h); in a fork, -D USP_SPORTS_BASE=...
+#ifndef USP_SPORTS_BASE
+#define USP_SPORTS_BASE "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/sports-data/"
 #endif
 // How often the file is asked, in minutes. The calendar changes seldom:
 // every six hours. A device check may set a shorter time with

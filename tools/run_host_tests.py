@@ -55,6 +55,7 @@ def image_files(folder):
 # labels) need the stand-ins for the Arduino headers in tests/host_include.
 HOST_INCLUDE_TESTS = (
     "test_scan_response",
+    "test_network_search",
     "test_status_lows",
     "test_alert_success",
     "test_alert_skip",
@@ -68,8 +69,10 @@ HOST_INCLUDE_TESTS = (
     "test_fuel_status",
     "test_flash_text",
     "test_answer_limit",
+    "test_alert_relay",
     "test_answer_limit_esp32",
     "test_angle_reduce",
+    "test_map_views",
 )
 
 # Tests that build the real settings code (Settings.cpp) or use String
@@ -84,10 +87,15 @@ HOST_SETTINGS_TESTS = (
     "test_settings_diag_off",
     "test_settings_no_mqtt",
     "test_settings_aida64",
+    "test_settings_alert_relay",
     "test_event_log",
     "test_history_service",
     "test_power_stats",
 )
+
+# Tests of code that uses the network library (lwIP) itself need the
+# stand-in for its list of connections (tests/host_lwip).
+HOST_LWIP_TESTS = ("test_closed_connections_lwip",)
 
 # Tests of code that depends on how the compiler places calls: built with
 # optimisation, like the firmware.
@@ -119,6 +127,8 @@ def run_cpp(source, out_dir, arduinojson, images):
         command += ["-I", str(TESTS / "host_include")]
     if source.stem in HOST_SETTINGS_TESTS:
         command += ["-I", str(TESTS / "host_settings")]
+    if source.stem in HOST_LWIP_TESTS:
+        command += ["-I", str(TESTS / "host_lwip")]
     if source.stem in OPTIMISED_TESTS:
         command.append("-O2")
     if arduinojson:

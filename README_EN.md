@@ -82,7 +82,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank or the National Bank |
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine; the web page also counts the cost of running a generator |
 | 🗺️ Alert map (off by default) | all of Ukraine with every region in the colour of its alert, stripes when only some districts have one, and when the list came ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)) |
-| 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)) |
+| 🏎️ Sport and events (off by default) | Formula 1: the next race weekend with a countdown, the last result, drivers and teams. Football: matches and a table ([docs/SPORTS.md](docs/SPORTS.md)). Your own events and those of a calendar, with reminders ([docs/EVENTS.md](docs/EVENTS.md)). |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh |
 | 🖥️ PC sensors (off by default) | processor, graphics, memory, drive, network and FPS of a Windows PC with AIDA64, with the load or the temperature in large digits, from a ready profile to import ([docs/AIDA64.md](docs/AIDA64.md)), or with LibreHardwareMonitor or HWiNFO ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)) |
@@ -93,14 +93,18 @@ The bottom line of every screen shows the alert state for your city or region.
 ## 🚨 Alerts
 
 - **Kyiv city**: Kyiv Digital, with the threat type (missiles, ballistic
-  missiles, drones and others).
-- **Other regions**: NEPTUN, and siren.pp.ua when it does not answer
+  missiles, drones and others). Ballistic missiles also from the public report
+  of alerts.in.ua ([more](docs/ALERT_SOURCES.md)).
+- **Other regions**: siren.pp.ua, and NEPTUN when it does not answer
   ([more](docs/ALERT_SOURCES.md)). The builds without Shelly also show what is
   flying in the region (for example "DRONES" or "BALLISTIC, MISSILES +
   DRONES"), from the NEPTUN target list, updated about every 90 seconds.
   When NEPTUN knows where a target is, the panel also names the nearest
   one: what it is, about how far from your place and on which side (for
   example "DRONES ~23 KM / NE OF YOU").
+- **Your own alert server** (off by default): a small program on a computer at
+  home can tell the panel about an alert as an additional source
+  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)).
 - **Priority alert screen**: during an alert the panel shows a large alert
   page with a timer and "GO TO SHELTER". Switched off, the screens keep
   rotating with a coloured background or a coloured frame.
@@ -170,21 +174,22 @@ What depends on the model:
 
 | | Ultra, SmallTV, SDPro (ESP8266) | SD PRO (SDC2) | SmallTV (ESP32-C2) | NM-TV-154 | SmallTV Pro |
 |---|:-:|:-:|:-:|:-:|:-:|
-| 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
+| 💱 monobank rates | ✅ ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
-| 🏎️ Formula 1 screen | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 🏎️ Sport screen | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 🏠 MQTT report to a broker and Home Assistant | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🗺️ Alert map of Ukraine | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
+| 🖥️ Own alert server as an additional source | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🖥️ PC sensors from AIDA64 | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
-¹ Only 0.6.1 has monobank on the ESP8266 models. It was taken out again because it slows down the Wi-Fi code and may cause lost connections: choose PrivatBank or the National Bank.
+¹ From the version after 0.6.2 the ESP8266 models read the monobank rates from this project's hourly file, not from the bank itself ([how](docs/MONOBANK_RATES_FILE.md)). 0.6.2 has no monobank on these models: choose PrivatBank or the National Bank.
 
 ² The Ultra has it. The other ESP8266 models run the same firmware; whether they have the sensor is not checked.
 
@@ -230,7 +235,7 @@ Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a
 | 📊 Status | the panel state, alerts, weather and memory |
 | 📶 Wi-Fi | up to 4 networks (2.4 GHz only), device name, setup hotspot |
 | 📍 Place | find your city: it sets the weather, sunrise and sunset, and can also set the time zone, the alert region and the power operator; a second weather place with a weather screen of its own (for example Kyiv while you live in Warsaw) |
-| 🖥️ Screens | which screens to show and for how long, time and date format, second clock, the four cities of the world clock; the status dots in the corner can be hidden on any screen |
+| 🖥️ Screens | which screens to show and for how long, time and date format, look of the clock (plain digits or flip cards), second clock, the four cities of the world clock; the status dots in the corner can be hidden on any screen |
 | 🌦️ Weather | forecast for 2–3 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |
@@ -252,8 +257,8 @@ the reasons of a restart mean: [How the panel recovers by itself](docs/SELF_RECO
 
 ## 🌐 Data sources
 
-Kyiv Digital, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren)
-and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
+Kyiv Digital, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren),
+[NEPTUN](https://neptun.in.ua/) and [alerts.in.ua](https://alerts.in.ua/) (alerts), Open-Meteo
 (weather and, when switched on, the air quality: forecast data of the
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power

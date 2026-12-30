@@ -143,6 +143,7 @@ class LivePanel {
     world.ratesAt += sinceRenewed_;
     world.cryptoAt += sinceRenewed_;
     world.mapAt += sinceRenewed_;
+    world.kindsAt += sinceRenewed_;
     world.svitlobotSentAt += sinceRenewed_;
     world.sourceCheckedAt += sinceRenewed_;
     world.power.snapshotAt += sinceRenewed_ / 1000;
@@ -245,7 +246,7 @@ class LivePanel {
     world.airOld = !dataFresh_;
     world.ratesAge = world.cryptoAge = dataFresh_ ? RatesAge::Fresh : RatesAge::Stale;
     world.shellyFails = dataFresh_ ? 0 : 3;
-    world.mapAt = millis() - (dataFresh_ ? 0 : kMapOldMs);
+    world.mapAt = world.kindsAt = millis() - (dataFresh_ ? 0 : kMapOldMs);
     dataChanged();
     return "ok";
   }

@@ -150,7 +150,7 @@ This is an observation of one image, not the approval of the release.
 The release is newer than this run: it has the fix of the Wi-Fi library stop
 (PR #400) and four small changes (PR #406). Its own files had a shorter check
 on the Ultra, written down in
-[firmware/0.6.1/TESTED.json](firmware/0.6.1/TESTED.json). It keeps running
+[firmware/0.6.1/TESTED.json](https://github.com/iSentinel/ukraine-status-panel-mini/blob/a1ca8c55/firmware/0.6.1/TESTED.json). It keeps running
 there until 2026-12-28.
 
 Still open after the release. The run does not replace these points:

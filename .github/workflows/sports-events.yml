@@ -1,19 +1,19 @@
-# Collects the Formula 1 calendar for the panel's "Formula 1" screen
-# (docs/SPORTS.md).
+# Collects the files of the panel's "Sport" screen (docs/SPORTS.md).
 #
-# Every six hours tools/sports_events.py asks the Jolpica F1 service for
-# the races of this year and of the next one and writes one small file,
-# sports.json, with the next two race weekends. The file is published as
-# the only file of the branch "sports-data"; the panels download it from
-# there:
+# Every three hours tools/sports_events.py writes the Formula 1 calendar
+# (sports.json) and tools/sports_tables.py the tables of Formula 1
+# (f1-tables.json) and the football files (football-*.json). They are
+# published as the only files of the branch "sports-data"; the panels
+# download them from there:
 #   https://raw.githubusercontent.com/<owner>/<repository>/sports-data/sports.json
 #
 # The branch "sports-data" always holds one commit: each run replaces it,
 # so the history of the repository does not grow. Do not protect that
 # branch and do not keep anything else in it.
 #
-# When the service cannot be read, nothing is published and the run fails;
-# the old file stays, and the panel marks it as old after two days. GitHub
+# A file that cannot be made now stays as it was published before, the
+# others are renewed, and the run fails, so the failure is seen. The panel
+# marks a file as old after two days. GitHub
 # runs scheduled jobs only from the main branch, and pauses them in a
 # repository without activity for 60 days (it sends an e-mail first; the
 # Actions tab has a button to switch the job back on).
@@ -21,7 +21,7 @@ name: Sports calendar
 
 on:
   schedule:
-    - cron: "37 */6 * * *"   # at 37 minutes past every sixth hour (UTC)
+    - cron: "37 */3 * * *"   # at 37 minutes past every third hour (UTC)
   workflow_dispatch:
 
 permissions:
@@ -49,26 +49,54 @@ jobs:
           git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" code
           git -C code checkout --quiet "$GITHUB_SHA"
 
-      - name: Collect the calendar
+      # Start from the files published now: one that cannot be made this
+      # time stays. The very first run finds no branch (exit code 2) and
+      # starts empty. After any other error the run stops here, so files
+      # that could not be read are never replaced by an incomplete set.
+      - name: Get the published files
+        run: |
+          address="https://github.com/$GITHUB_REPOSITORY.git"
+          mkdir publish
+          found=0
+          git ls-remote --exit-code --heads "$address" sports-data || found=$?
+          if [ "$found" -eq 0 ]; then
+            git clone --quiet --depth 1 --branch sports-data "$address" old
+            cp old/*.json publish/
+          elif [ "$found" -ne 2 ]; then
+            echo "The published files could not be read; nothing is changed."
+            exit 1
+          fi
+
+      - name: Collect the files
+        id: collect
+        continue-on-error: true
         run: |
           pip install --quiet loguru
-          mkdir publish
-          python3 code/tools/sports_events.py --out publish/sports.json
+          failed=0
+          python3 code/tools/sports_events.py --out publish/sports.json || failed=1
+          python3 code/tools/sports_tables.py --out publish || failed=1
+          exit $failed
 
-      # The new file becomes the only commit of the branch "sports-data".
+      # The files become the only commit of the branch "sports-data".
       # Only this job writes that branch, so the commit simply replaces
       # the one published before.
-      - name: Publish the calendar
+      - name: Publish the files
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           cd publish
           git init --quiet --object-format=sha256 --initial-branch=sports-data
-          git add sports.json
+          git add ./*.json
           git -c user.name=sports-calendar-collector \
               -c user.email=sports-calendar-collector@users.noreply.github.com \
-              commit --quiet -m "Formula 1 calendar of $(date -u +%Y-%m-%dT%H:%MZ)"
+              commit --quiet -m "Sports data of $(date -u +%Y-%m-%dT%H:%MZ)"
           git push --quiet --force \
             "https://x-access-token:${GITHUB_TOKEN}@github.com/$GITHUB_REPOSITORY.git" \
             sports-data:refs/heads/sports-data
-          cat sports.json >> "$GITHUB_STEP_SUMMARY"
+          cat ./*.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say that a file could not be made
+        if: steps.collect.outcome == 'failure'
+        run: |
+          echo "A file could not be made; see the step 'Collect the files'."
+          exit 1

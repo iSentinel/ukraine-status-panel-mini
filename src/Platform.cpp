@@ -7,10 +7,9 @@
 #include "config.h"
 #include "CrashRecord.h"
 #include "WifiLog.h"
-#include "ClosedConnections.h"
+#include "ClosedConnectionsLwip.h"
 
 #include <coredecls.h>
-#include <lwip/priv/tcp_priv.h>   // the library's list of connections
 
 static void (*s_syncCb)() = nullptr;
 // settimeofday_cb fires whenever the clock is set; from_sntp distinguishes an
@@ -25,22 +24,9 @@ void platformOnTimeSync(void (*cb)()) {
 }
 
 // ---- closed connections -----------------------------------------------------
-// True when the panel has closed the connection and lwIP waits for the other
-// side. The core clears callback_arg when it lets go of a connection
-// (ClientContext::close(), core 3.1.2), so one still in use is never taken.
-// lwIP itself ends the later states: FIN_WAIT_2 after 20 s, TIME_WAIT when
-// more than five wait.
-static bool waitsForOtherSide(const tcp_pcb& c) {
-  return !c.callback_arg &&
-         (c.state == FIN_WAIT_1 || c.state == CLOSING || c.state == LAST_ACK);
-}
-
 // Runs in the main loop. lwIP works only while the loop waits or yields, so
 // its list does not change here except by tcp_abort().
-void platformDropClosedConnections() {
-  static closedconn::Watch<tcp_pcb> watch;
-  watch.run(tcp_active_pcbs, millis(), waitsForOtherSide, tcp_abort);
-}
+void platformDropClosedConnections() { closedconn::dropSilent(millis()); }
 
 // ---- quick restart counter --------------------------------------------------
 // Two RTC user words at QUICK_BOOT_WORD: a magic value and the count. They lie

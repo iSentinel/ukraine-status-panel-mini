@@ -1,5 +1,5 @@
 // Host test of the requests for the project's own data files: the two fuel
-// files and the sports calendar. tests/test_data_file_requests.py cuts the
+// files and the three sports files. tests/test_data_file_requests.py cuts the
 // real functions out of src/MiniClient.cpp into data_file_code.inc and
 // builds them together with the stand-in for fetch() below. The stand-in
 // notes the certificate list of each request and gives the next answer.
@@ -69,14 +69,14 @@ bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
 constexpr TrustRef kX1 = kWeatherX1;
 constexpr TrustRef kFull = kWeatherRoots;
 
-enum Asked { kChains, kAverage, kSports, kSources };
+enum Asked { kChains, kAverage, kSports, kF1Tables, kFootball, kSources };
 
 // One request of `source` with the given answer. Returns the certificate
 // list that the request used.
 TrustRef ask(MiniClient& client, int source, const Answer& next) {
   answer = next;
   usedTrust = TrustRef{};
-  if (source == kSports) client.serviceSports();
+  if (source >= kSports) client.serviceSports(source - kSports);
   else client.serviceFuel(source);
   return usedTrust;
 }
@@ -135,6 +135,30 @@ void testMixedFuelFiles() {
   assert(average.delay == 10 * kMinute);
 }
 
+// The three sports files share one growing pause too: a file that is not
+// there is asked less and less often while the others work, and the pause
+// ends when no wanted file is left without a good answer.
+void testSportsPause() {
+  constexpr uint32_t kMinute = 60000;
+  const Answer goodF1{200, 0, "", R"({"v":1,"t":1797262400,"race":{"n":"a","rows":[]},)"
+                                  R"("drivers":{"n":"b","rows":[]},"teams":{"n":"c","rows":[]}})"};
+  const Answer goodCalendar{200, 0, "", R"({"v":1,"t":1797262400,"f1":[]})"};
+  MiniClient client;
+  client.sportsFiles_ = 3;   // the calendar and the Formula 1 tables
+  const auto pause = [&client] { return client.sourceFails_.pauseMinutes(uspmini::Source::Sports); };
+  const auto& calendar = client.sportsFeeds_[int(SportsFile::Calendar)];
+  const auto& tables = client.sportsFeeds_[int(SportsFile::F1)];
+  for (uint32_t minutes : {10, 20, 40, 60, 60}) {
+    ask(client, kF1Tables, kNoFile);
+    assert(tables.delay == minutes * kMinute && pause() == minutes);
+    ask(client, kSports, goodCalendar);
+    assert(!*calendar.error && calendar.delay == kSportsPollMs && pause() == minutes);
+  }
+  assert(client.sourceFails_.of(uspmini::Source::Sports) == 5);
+  ask(client, kF1Tables, goodF1);
+  assert(!*tables.error && tables.delay == kSportsPollMs && pause() == 0);
+}
+
 }  // namespace
 }  // namespace uspmini
 
@@ -146,5 +170,6 @@ int main() {
       testOneFullListRequest(source, second);
   testSourcesAreIndependent();
   testMixedFuelFiles();
-  std::puts("PASS: fuel and calendar requests: X1, one full list request, X1");
+  testSportsPause();
+  std::puts("PASS: fuel and sports requests: X1, one full list request, X1");
 }

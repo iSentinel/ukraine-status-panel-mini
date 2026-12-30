@@ -85,10 +85,11 @@ constexpr bool largeRole(ClockRole role) {
   return role == ClockRole::Digits || role == ClockRole::Colon || role == ClockRole::Seconds;
 }
 
-// One number that changes when the seconds place or any colour changes,
+// One number that changes when the look of the clock (uspmini::ClockFace of
+// MiniFlipClock.h), the seconds place or any colour changes,
 // so the screen knows it has to be drawn again (FNV-1a style mixing).
-inline uint32_t clockLookKey(uint8_t position, const uint32_t (&colors)[kClockRoleCount]) {
-  uint32_t key = (2166136261u ^ position) * 16777619u;
+inline uint32_t clockLookKey(uint8_t face, uint8_t position, const uint32_t (&colors)[kClockRoleCount]) {
+  uint32_t key = (2166136261u ^ position ^ uint32_t(face) << 8) * 16777619u;
   for (uint32_t color : colors) key = (key ^ color) * 16777619u;
   return key;
 }

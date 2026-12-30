@@ -26,6 +26,7 @@
 //        screen_cases --live   one running panel (host_screen/live_panel.h)
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@
 
 #include "Gfx.h"
 #include "MiniMode.h"
+#include "MiniOblastOutline.h"
 #include "MiniPowerLayout.h"
 #include "MiniTheme.h"
 #include "Net.h"   // netIPv4()
@@ -77,6 +79,30 @@ void show(Settings& s, uint16_t screens, const char* lang = "uk") {
   s.clock.miniScreens = screens;
   s.clock.lang = lang;
 }
+
+/** The large clock on flip cards in time format `format` (0..2). */
+void flipClock(Settings& s, uint8_t format) {
+  s.clock.miniClockFace = uint8_t(ClockFace::Flip);
+  s.clock.miniTimeFormat = format;
+}
+
+/** One view of the sports screen (src/MiniSportsTables.h). */
+void showSports(Settings& s, SportsView view, const char* lang = "uk") {
+  show(s, kSportsPageMask, lang);
+  s.clock.miniSportsViews = sportsViewBit(view);
+}
+
+/** The events view of the sports screen with the owner's `list`
+ *  (src/MiniEvents.h) and nothing from a home server. */
+void showEvents(Settings& s, const char* list, const char* lang = "uk") {
+  showSports(s, SportsView::Events, lang);
+  s.clock.miniEvents = list;
+  g_miniMode.dropHomeEvents();
+}
+const char* const kEvents =
+    "2026-12-16 18:30 n 30 Стоматолог, кабінет 12\n"
+    "2026-12-17 --:-- w 0 Вивезення сміття\n"
+    "2026-12-19 10:00 n 60 Батьківські збори\n";
 
 /** The owner's first screen (src/MiniOwnScreen.h), pinned. */
 void ownScreen(Settings& s, const char* layout, const char* lang = "uk") {
@@ -123,6 +149,50 @@ void usualAlerts() {
   world.map.note(9, 2, true);
   world.map.note(25, 1, false);    // Chernihiv
   world.map.note(23, 1, true);     // Kherson: some districts, yellow
+}
+
+/** Threat signs on, with drones, missiles and bombs in some regions. */
+void usualThreats(Settings& s) {
+  s.clock.miniMapKinds = true;
+  world.kinds.note(25, Drone);
+  world.kinds.note(20, Drone | Bomb);
+  world.kinds.note(22, Ballistic | Bomb | Drone);
+  world.kinds.note(28, Bomb);
+  world.kinds.note(18, Missile);
+  world.kinds.note(31, Mig);
+  world.kinds.note(4, Other);
+}
+
+struct TargetAt { uint8_t kind; float lat, lon; };
+
+/** Time goes by and the levels come again, but no target list does. */
+void onlyLevelsCome(int seconds) {
+  wait(seconds);
+  world.mapAt = millis() - 5 * 1000;
+}
+
+/** The map screen with `region` enlarged; 0: the watched one. */
+void oblast(Settings& s, uint16_t region, const char* lang) {
+  show(s, kAlertMapPageMask, lang);
+  usualAlerts();
+  usualThreats(s);
+  s.clock.miniMapViews = 2;
+  s.clock.miniMapRegion = region;
+}
+
+/** Targets with a known place in the enlarged region, as the panel reads
+ *  them from the list. */
+void targetsAt(uint16_t region, std::initializer_list<TargetAt> targets) {
+  const uint8_t area = mapArea(region);
+  const AreaKinds others = world.kinds;
+  world.kinds = AreaKinds(area);
+  for (uint16_t id = 3; id <= 28; ++id)
+    if (const uint8_t other = mapArea(id)) world.kinds.note(id, others.of(other));
+  for (const TargetAt& target : targets) {
+    uint8_t x, y;
+    world.kinds.note(region, target.kind);
+    if (oblastPoint(area, target.lat, target.lon, x, y)) world.kinds.marks.add(target.kind, x, y);
+  }
 }
 
 /** The outage plan of group 1.1 on the power screen, in `layout`. */
@@ -232,6 +302,11 @@ CurrencyRates nbuRates() {
 
 // Time zones of the world clock cases.
 const char* const kWarsaw = "CET-1CEST,M3.5.0,M10.5.0/3";
+/** Warsaw as the second clock. */
+void secondClock(Settings& s) {
+  strlcpy(s.clock.clock2Label, "ВАРШАВА", sizeof(s.clock.clock2Label));
+  strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+}
 const char* const kLondon = "GMT0BST,M3.5.0/1,M10.5.0";
 const char* const kNewYork = "EST5EDT,M3.2.0,M11.1.0";
 const char* const kTokyo = "JST-9";
@@ -284,6 +359,44 @@ const Case kCases[] = {
        s.clock.miniClockColors[int(ClockRole::Colon)] = 0xFF7043;
        s.clock.miniClockColors[int(ClockRole::City)] = 0x80DEEA;
        world.updateVersion = "0.9.1";   // an arrow and the version after the address
+     }},
+    // The large clock on flip cards, in every layout.
+    {"clock-flip", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 0);
+     }},
+    {"clock-flip-compact-seconds", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 2);
+     }},
+    {"clock-flip-seconds-second-city-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       flipClock(s, 1);
+       secondClock(s);
+     }},
+    {"clock-flip-second-city-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       flipClock(s, 0);
+       secondClock(s);
+     }},
+    {"clock-flip-second-city-own-colours", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 2);
+       secondClock(s);
+       s.clock.miniBackground = 0x203A5C;   // dark blue
+       s.clock.miniClockColors[int(ClockRole::Digits)] = 0xFFD54F;
+       s.clock.miniClockColors[int(ClockRole::Seconds)] = 0xFF7043;
+     }},
+    {"clock-flip-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 1);
+       world.clockSet = false;
+     }},
+    {"clock-flip-alert-background", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 0);
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Missile);
      }},
     {"clock-no-wifi-no-time", [](Settings& s) {
        show(s, kTimePageMask);
@@ -634,9 +747,68 @@ const Case kCases[] = {
        wait(9 * 86400);   // the sprint weekend, before its first session
        world.sports.at = uint32_t(world.now - 3600);
      }},
+    {"sports-race-uk", [](Settings& s) { showSports(s, SportsView::Race); }},
+    {"sports-drivers-ru", [](Settings& s) { showSports(s, SportsView::Drivers, "ru"); }},
+    {"sports-teams-en", [](Settings& s) { showSports(s, SportsView::Teams, "en"); }},
+    {"sports-matches-uk", [](Settings& s) { showSports(s, SportsView::Matches); }},
+    {"sports-league-ru", [](Settings& s) { showSports(s, SportsView::League, "ru"); }},
+    {"sports-matches-none-en", [](Settings& s) {
+       showSports(s, SportsView::Matches, "en");
+       s.clock.miniFootball = uint8_t(Football::UkraineInEurope);
+       world.football.count = 0;   // no Ukrainian club plays in Europe now
+     }},
+    {"sports-tables-none-uk", [](Settings& s) {
+       showSports(s, SportsView::Drivers);
+       world.sportsKnown = false;   // no file has come yet
+     }},
     {"sports-season-over-ru", [](Settings& s) {
        show(s, kSportsPageMask, "ru");
        world.sports.count = 0;   // no race planned yet
+     }},
+    // ---- events and reminders (src/MiniEvents.h) ----
+    {"events-uk", [](Settings& s) { showEvents(s, kEvents); }},
+    {"events-more-en", [](Settings& s) {
+       showEvents(s, kEvents, "en");
+       // Four places: the later events of both lists stay out.
+       g_miniMode.setHomeEvents("2027-01-01 --:-- y - New Year\n2026-01-01 23:55 d - Lights off");
+     }},
+    {"events-none-ru", [](Settings& s) { showEvents(s, "", "ru"); }},
+    // A reminder comes as a message over any screen, with the date.
+    {"events-reminder-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 Стоматолог, кабінет 12";
+     }},
+    // A short text does not stand beside the date, two words stay together.
+    {"events-reminder-short-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 После работы";
+     }},
+    // The longest text of an event, 24 letters: it has three lines.
+    {"events-reminder-long-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 ЩОМІСЯЧНИЙ ШИНОМОНТАЖ ШШ";
+     }},
+    // The first practice of the race calendar brings none, a sprint does.
+    {"events-race-reminder-en", [](Settings& s) {
+       showSports(s, SportsView::Calendar, "en");
+       s.clock.miniSportsRemind = 30;
+       wait(10 * 86400 + 4 * 3600 + 29 * 60);
+       world.sports.at = uint32_t(world.now - 3600);
+     }},
+    // The longest name of a weekend and of a session: no letter is cut.
+    {"events-race-reminder-long-uk", [](Settings& s) {
+       showSports(s, SportsView::Calendar);
+       s.clock.miniSportsRemind = 30;
+       wait(9 * 86400 + 8 * 3600 + 29 * 60);
+       world.sports.at = uint32_t(world.now - 3600);
+       strlcpy(world.sports.weekend[1].name, "Emilia Romagna Grand GPs",
+               sizeof(world.sports.weekend[1].name));
+     }},
+    // During an alert it waits (SAME_AS in tests/test_screens.py).
+    {"events-reminder-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 Стоматолог";
+       kyivAlert(Ballistic);
      }},
     // ---- alert map (src/MiniAlertMap.h) ----
     {"map-uk", [](Settings& s) {
@@ -684,6 +856,113 @@ const Case kCases[] = {
        s.clock.miniAlertFrame = true;
        kyivAlert(Missile);
      }},
+    // ---- the two views of the alert map (src/MiniMapViews.h) ----
+    {"map-signs-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       usualThreats(s);
+     }},
+    // Every region with every kind: the signs never cover each other.
+    {"map-signs-all-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       usualThreats(s);
+       for (uint16_t region = 3; region <= 28; ++region) world.kinds.note(region, 63);
+       world.kinds.note(31, 63);
+       world.kinds.note(9999, 63);
+     }},
+    // The levels are new, the targets some minutes older: two times.
+    {"map-signs-older-ru", [](Settings& s) {
+       show(s, kAlertMapPageMask, "ru");
+       usualAlerts();
+       usualThreats(s);
+     }, []() { onlyLevelsCome(120); }},
+    // The target list got older than five minutes: the signs go away, the
+    // levels stay, and the bottom line says that the targets are unknown.
+    {"map-signs-gone-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       usualThreats(s);
+     }, []() { onlyLevelsCome(240); }},
+    // Not the same: a new list without targets has a time.
+    {"map-signs-none-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       s.clock.miniMapKinds = true;
+     }, []() {
+       onlyLevelsCome(240);
+       world.kindsAt = millis();
+     }},
+    // The levels are too old and the targets are not, and the other way.
+    {"map-signs-old-levels-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       usualAlerts();
+       usualThreats(s);
+       world.mapAt -= 22 * 60 * 1000;
+     }},
+    {"map-signs-no-levels-ru", [](Settings& s) {
+       show(s, kAlertMapPageMask, "ru");
+       usualThreats(s);
+       world.mapKnown = false;
+     }},
+    {"oblast-targets-gone-ru", [](Settings& s) { oblast(s, 22, "ru"); },
+     []() { onlyLevelsCome(240); }},
+    {"oblast-districts-uk", [](Settings& s) { oblast(s, 20, "uk"); }},
+    {"oblast-all-kinds-ru", [](Settings& s) {
+       oblast(s, 22, "ru");
+       world.kinds.note(22, 63);
+     }},
+    {"oblast-all-kinds-en", [](Settings& s) {
+       oblast(s, 13, "en");
+       world.map.note(13, 1, false);
+       world.kinds.note(13, 63);
+     }},
+    // Targets at their places: near Chernihiv, Snovsk, Nizhyn and Pryluky, two
+    // of them so close that they share a sign.
+    {"oblast-targets-uk", [](Settings& s) {
+       oblast(s, 25, "uk");
+       targetsAt(25, {{Drone, 51.49f, 31.29f}, {Drone, 51.50f, 31.30f}, {Drone, 51.82f, 31.95f},
+                      {Missile, 51.05f, 31.89f}, {Ballistic, 50.59f, 32.39f}});
+     }},
+    // More targets than signs, also at the very border of the region.
+    {"oblast-targets-many-ru", [](Settings& s) {
+       oblast(s, 22, "ru");
+       targetsAt(22, {{Drone, 50.27f, 35.5f}, {Drone, 50.2f, 36.5f}, {Drone, 50.0f, 36.23f},
+                      {Drone, 49.7f, 37.6f}, {Drone, 49.4f, 38.0f}, {Drone, 49.2f, 37.3f},
+                      {Drone, 48.9f, 36.3f}, {Drone, 49.4f, 35.4f}, {Drone, 49.7f, 36.3f},
+                      {Drone, 49.9f, 35.1f}, {Drone, 49.4f, 36.8f}, {Bomb, 50.28f, 36.9f},
+                      {Bomb, 49.98f, 37.9f}, {Ballistic, 50.0f, 36.3f}, {Mig, 48.7f, 37.0f}});
+     }},
+    {"oblast-no-record-en", [](Settings& s) { oblast(s, 27, "en"); }},
+    {"oblast-no-record-uk", [](Settings& s) { oblast(s, 27, "uk"); }},
+    // The city of Kyiv, and the Kyiv region around it with a hole.
+    {"oblast-kyiv-city-uk", [](Settings& s) {
+       oblast(s, 0, "uk");   // 0: the watched region, here the city
+       world.map.note(31, 2, false);
+       world.kinds.note(31, Ballistic);
+       world.kinds.note(14, Drone);
+     }},
+    {"oblast-kyiv-region-ru", [](Settings& s) {
+       oblast(s, 14, "ru");
+       world.map.note(31, 2, false);
+       world.map.note(14, 1, true);
+       world.kinds.note(31, Ballistic);
+       world.kinds.note(14, Drone);
+     }},
+    {"oblast-crimea-ru", [](Settings& s) {
+       oblast(s, 9999, "ru");
+       world.map.note(9999, 2, false);
+     }},
+    // Old levels and no target list: grey, and nothing is claimed.
+    {"oblast-old-uk", [](Settings& s) {
+       oblast(s, 22, "uk");
+       world.mapAt -= 22 * 60 * 1000;
+       world.kindsKnown = false;
+     }},
+    // Both views: the second one comes after the seconds per screen.
+    {"map-both-views-uk", [](Settings& s) {
+       oblast(s, 22, "uk");
+       s.clock.miniMapViews = 3;
+     }, []() { wait(15); }},
     // ---- world clock ----
     {"world-4-uk", [](Settings& s) {
        show(s, kWorldPageMask);
@@ -1037,6 +1316,14 @@ const Case kCases[] = {
        show(s, kTimePageMask, "en");
        kharkivAlert(s, RegionalDisplay::ReportedWarning, 0);
      }},
+    // The longest name: it moves to the right, away from the dot.
+    {"region-long-district", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertRegion = 18;
+       strlcpy(s.clock.miniDistrictKey, "білгород-дністровський", sizeof(s.clock.miniDistrictKey));
+       strlcpy(s.clock.miniDistrictName, "Білгород-Дністровський",
+               sizeof(s.clock.miniDistrictName));
+     }},
     {"alert-region-footer-power", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
        s.clock.miniAlertPriority = false;
@@ -1151,6 +1438,12 @@ const Case kCases[] = {
        world.now = kNewYear - 9 * 3600 - 35 * 60;   // 31.12.2026 14:25
      }},
     // The last second of the year; the seconds stand beside the clock.
+    // The flip cards must leave the trees and the garland whole.
+    {"new-year-eve-flip", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 2);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;   // 31.12.2026 14:25
+     }},
     {"new-year-eve-last-second-en", [](Settings& s) {
        show(s, kTimePageMask, "en");
        s.clock.miniSecondsPosition = uint8_t(SecondsPosition::LowerRight);
@@ -1354,6 +1647,73 @@ bool drawCase(const Case& c, const char* folder) {
   return false;
 }
 
+/** The signs go away when the targets are too old, while the levels stay.
+ *  The very same targets, sent again, bring the same map back. */
+bool checkSignsComeBack() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kAlertMapPageMask);
+  usualAlerts();
+  usualThreats(s);
+  MiniMode mode;
+  // The map without the title and the bottom line, whose times go on.
+  auto map = [&]() {
+    mode.service(s);
+    const std::vector<uint16_t> all = picture();
+    return std::vector<uint16_t>(all.begin() + 26 * Arduino_GFX::kWidth,
+                                 all.begin() + 180 * Arduino_GFX::kWidth);
+  };
+  mode.invalidate(s);
+  const std::vector<uint16_t> before = map();
+  onlyLevelsCome(180);
+  if (map() != before) return false;   // four minutes old: still shown
+  onlyLevelsCome(60);
+  if (map() == before || !miniClient.alertMapFresh()) return false;
+  world.kindsAt = millis();
+  return map() == before;
+}
+
+/** The bottom line without an alert: the coloured dot, "NEPTUN" and the
+ *  place. Every region, and the districts with the longest names, must stay
+ *  clear of the dot and of the right edge of the card. */
+bool checkPlaceBesideDot() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  MiniMode mode;
+  // True when columns `from`..`to` have one colour beside the letters.
+  auto empty = [](const std::vector<uint16_t>& all, int from, int to) {
+    const uint16_t card = all[222 * Arduino_GFX::kWidth + from];
+    for (int y = 222; y <= 230; ++y)
+      for (int x = from; x <= to; ++x)
+        if (all[y * Arduino_GFX::kWidth + x] != card) return false;
+    return true;
+  };
+  auto clear = [&](uint16_t region, const char* district) {
+    s.clock.miniAlertRegion = region;
+    strlcpy(s.clock.miniDistrictKey, district, sizeof(s.clock.miniDistrictKey));
+    strlcpy(s.clock.miniDistrictName, district, sizeof(s.clock.miniDistrictName));
+    mode.invalidate(s);
+    mode.service(s);
+    const std::vector<uint16_t> all = picture();
+    if (empty(all, 24, 26) && empty(all, 227, 228)) return true;
+    std::fprintf(stderr, "FAIL the place touches the dot or the edge: %u %s\n",
+                 unsigned(region), district);
+    return false;
+  };
+  bool good = clear(31, "") && clear(9999, "");
+  for (uint16_t region = 3; region <= 28; ++region) good = clear(region, "") && good;
+  good = clear(18, "Білгород-Дністровський") && good;
+  good = clear(3, "Кам'янець-Подільський") && good;
+  return clear(13, "Івано-Франківський") && good;
+}
+
 /** A settings save reconfigures feeds. Idle turns still poll the network. */
 bool checkFeedSettings() {
   world = FakeWorld();
@@ -1421,6 +1781,32 @@ bool drawStatusCase(const StatusCase& c, const char* folder) {
   gfxApplyColors(s);   // no colour gains left from the last case
   c.draw();
   return save(picture(), folder, c.name, "");
+}
+
+/** A reminder that is due during an alert comes after it, and only once. */
+bool checkReminders() {
+  world = FakeWorld();
+  uspmini::miniClient = uspmini::MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  world.zone = s.clock.tzPosix;
+  gfxApplyColors(s);
+  MiniMode mode;
+  mode.service(s);
+  const auto later = [&](int seconds) { wait(seconds); mode.service(s); return picture(); };
+  s.clock.miniEvents = "2026-12-16 14:30 n 4 Tea";   // reminded at 14:26
+  kyivAlert(Ballistic);
+  later(120);
+  world.alert = Alert::Clear;
+  later(1);
+  const auto reminder = later(10);
+  const auto after = later(40);
+  mode.invalidate(s);
+  mode.service(s);
+  // The usual clock is back and stays: the reminder does not come again.
+  return reminder != after && picture() == after && later(11) != reminder && later(60) != reminder;
 }
 
 /** Check redraw traffic as well as pixels. Rewriting the same glyphs is
@@ -1733,6 +2119,11 @@ class NoticeWalk {
     updateReminderText(Language::Uk, "0.9.1", netIPv4(), text, sizeof(text));
     sent_.push_back(text);
   }
+  /** The owner's events are `list`; their reminder has the text `reminder`. */
+  void plan(const char* list, const char* reminder) {
+    settings_.clock.miniEvents = list;
+    sent_.push_back(reminder);
+  }
   /** `seconds` later the message `text` must be on the screen; nullptr:
    *  no message, but the screen `page` without anything left of one. */
   void expect(const char* what, int seconds, const char* text, Page page = Page::Time) {
@@ -1817,6 +2208,73 @@ bool checkNotices() {
   quiet.expect("the update reminder does not use the pause", 11, nullptr);
   quiet.expect("the message goes before the reminder", 10, "Door is open");
   return walk.passed() && quiet.passed();
+}
+
+/** The reminder of an event (src/MiniEvents.h) waits for the end of the
+ *  message on the screen and then goes before the waiting ones. */
+bool checkReminderAmongNotices() {
+  NoticeWalk walk;   // it is 14:25, the reminder is due at 14:26
+  const char* const reminder = "Ср 16.12 14:56\nDentist";
+  walk.plan("2026-12-16 14:56 n 30 Dentist", reminder);
+  walk.expect("nothing before its time", 55, nullptr);
+  walk.send("Washing is done");
+  walk.send("Door is open");
+  walk.expect("the message stays its time", 9, "Washing is done");
+  walk.expect("then the reminder", 2, reminder);
+  walk.expect("for 30 seconds", 29, reminder);
+  walk.expect("the usual screen after it", 1, nullptr);
+  walk.expect("the waiting message after the pause", 10, "Door is open");
+  walk.expect("the reminder does not come again", 60, nullptr);
+  return walk.passed();
+}
+
+/** An event of every day with a reminder a day before (src/MiniEvents.h):
+ *  the one of tomorrow comes at 9:00 while today's event is not over. */
+bool checkReminderOfNextDay() {
+  NoticeWalk walk;   // 16.12, 14:25: the reminder of the 17th was at 9:00
+  const char* const reminder = "Пт 18.12\nVitamins";
+  walk.plan("2026-12-17 --:-- d 1440 Vitamins", reminder);
+  walk.expect("nothing before its time", 10, nullptr);
+  wait(18 * 3600 + 34 * 60 + 40);   // 17.12, 8:59:50
+  walk.expect("nothing until 9:00", 0, nullptr);
+  walk.expect("tomorrow's reminder", 20, reminder);
+  walk.expect("the usual screen after it", 40, nullptr);
+  return walk.passed();
+}
+
+/** A new list of the home server that finds no memory leaves the old one;
+ *  an empty one drops it also then. */
+bool checkHomeEventsShortOfMemory() {
+  const String first = "2026-12-17 10:00 n - A", second = "2026-12-18 10:00 n - B";
+  MiniMode mode;
+  bool good = mode.setHomeEvents(first) && first == mode.homeEvents();
+  String::copiesFail = true;
+  good = good && !mode.setHomeEvents(second) && first == mode.homeEvents();
+  mode.dropHomeEvents();
+  String::copiesFail = false;
+  good = good && !*mode.homeEvents();
+  return good && mode.setHomeEvents(second) && second == mode.homeEvents();
+}
+
+/** Alert checks short of memory: one leaves the list of the home server,
+ *  the second in a row drops it. */
+bool checkHomeEventsGiveWayToAlerts() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniAlertsOn = true;
+  MiniMode mode;
+  mode.setHomeEvents("2026-12-17 10:00 n - A");
+  const auto keptAfter = [&](uint8_t skips) {
+    world.alertSkips = skips;
+    mode.invalidate(s);
+    mode.service(s);
+    return *mode.homeEvents() != 0;
+  };
+  return keptAfter(0) && keptAfter(1) && !keptAfter(2);
 }
 
 /** True when a full repaint changes nothing on the screen of `m`. */
@@ -2053,6 +2511,15 @@ int main(int argc, char** argv) {
     ++drawn;
     failed += !(drawStatusCase(c, folder) && stayedInside(c.name));
   }
+  if (!checkSignsComeBack()) {
+    std::fprintf(stderr, "FAIL threat signs that got old and came again\n");
+    return 1;
+  }
+  if (!checkPlaceBesideDot()) return 1;   // it has named the place
+  if (!checkReminders()) {
+    std::fprintf(stderr, "FAIL a reminder due during an alert\n");
+    return 1;
+  }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
     return 1;
@@ -2080,6 +2547,15 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (!checkNotices()) return 1;   // it has named the message
+  if (!checkReminderAmongNotices() || !checkReminderOfNextDay()) return 1;
+  if (!checkHomeEventsGiveWayToAlerts()) {
+    std::fprintf(stderr, "FAIL the events of a home server and the memory of alert checks\n");
+    return 1;
+  }
+  if (!checkHomeEventsShortOfMemory()) {
+    std::fprintf(stderr, "FAIL a new list of events without memory for it\n");
+    return 1;
+  }
   if (!count && !checkAlertOverCases()) return 1;   // it has named the case
   if (!count && !checkAlertFrames()) return 1;      // it has named the case
   std::printf("%d cases drawn, %d failed\n", drawn, failed);

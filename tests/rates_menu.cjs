@@ -1,7 +1,8 @@
 // Offline Chromium smoke test. Point WEBUI_HTML at the decompressed build asset.
-// Needs: USP_MINI_POWER
+// Needs: USP_MINI_POWER, USP_MINI_CURRENCY, USP_MINI_CRYPTO
 // (It also sets the power layout and SvitloBot: a page without the Power
-// and SvitloBot tabs is checked by tests/page_parts.cjs.)
+// and SvitloBot tabs is checked by tests/page_parts.cjs, a page without
+// one of the two rates cards by tests/rates_parts.cjs.)
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
@@ -42,7 +43,7 @@ async function check(browser,width,lang,name,chip) {
  await el('navRates').click();
  assert(await el('ratesSettings').isVisible());
  assert(!await el('saveSettings').isVisible());
- assert.equal(await page.locator('#miniCurrencySource option[value="1"]').isDisabled(),chip==='esp8266');
+ assert.equal(await page.locator('#miniCurrencySource option[value="1"]').isDisabled(),false);
  assert(await el('scrCurrency').isChecked() && await el('scrCrypto').isChecked());
  assert.equal(await page.locator('#coinChoices input').count(),24);
  assert(await el('coinSHIB').isDisabled());

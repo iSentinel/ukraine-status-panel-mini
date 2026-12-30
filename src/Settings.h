@@ -15,10 +15,14 @@
 #include "MiniClockLook.h"          // clock screen colours and seconds place
 #include "MiniCurrency.h"           // currency screen choices
 #include "MiniFuel.h"               // fuel screen choices
+#include "MiniSportsTables.h"       // sports screen choices
 #include "MiniOwnScreen.h"
 #include "MiniRotation.h"           // the type of the screen order
+#include "MiniMapViews.h"           // views of the alert map screen
+#include "MiniFlipClock.h"          // look of the large clock
 #include "MiniWorldClock.h"         // clocks of other cities
 #include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
+#include "MiniRelaySettings.h"      // the owner's own alert server
 #include "MiniSaving.h"             // energy saving choices
 #include "MiniAida64Limits.h"       // colour limits of the PC screen
 
@@ -100,6 +104,15 @@ struct ClockSettings {
   char miniDistrictName[uspmini::kDistrictNameSize];
   bool validDistrict(JsonObjectConst o) const;   // what districtFromJson() takes
   bool districtFromJson(JsonObjectConst o);
+  // Alert map screen (MiniMapViews.h). JSON: "miniMap", {"views": 1..3
+  // (1 Ukraine, 2 one region), "kinds": signs of the threats,
+  // "region": region id to enlarge, 0 = the alert region}. The region
+  // here never changes the panel's own alert.
+  uint8_t miniMapViews;
+  bool miniMapKinds;
+  uint16_t miniMapRegion;
+  static bool validMap(JsonObjectConst o);       // what mapFromJson() takes
+  void mapFromJson(JsonObjectConst o);
   uint8_t miniTimeFormat,miniDateFormat;
   bool miniAlertDuration;
   bool miniAlertFrame;    // true: an alert colours only a frame round the screen edges
@@ -113,6 +126,7 @@ struct ClockSettings {
   uint32_t miniBackground;
   // Where the compact seconds go: uspmini::SecondsPosition (0..2).
   uint8_t miniSecondsPosition;
+  uint8_t miniClockFace;   // look of the large clock: uspmini::ClockFace (0 = usual)
   // Own colours of the clock screen parts, by uspmini::ClockRole: 0xRRGGBB,
   // or uspmini::kNoOwnColor (the usual colour). JSON: "miniClockColors",
   // {"digits": "#rrggbb" or "", ...}.
@@ -130,6 +144,16 @@ struct ClockSettings {
   // (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal, 32 Autotrans, 64 the average
   // of Ukraine), one to four.
   uint8_t miniFuelList;
+  // Sports screen (shown when bit 4096 of miniScreens is on). JSON:
+  // "miniSports": {"views": 1..127 (bits of uspmini::SportsView),
+  //                "football": 0..5 (uspmini::Football),
+  //                "remind": 0, 15, 30 or 60 minutes before a race or match}.
+  uint8_t miniSportsViews;
+  uint8_t miniFootball;
+  uint8_t miniSportsRemind;
+  // The owner's events and reminders (MiniEvents.h). JSON: "miniEvents",
+  // the list as text. Takes no memory while it is empty.
+  String miniEvents;
   uint8_t miniForecastDays;
   bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)
   // Lines shown on the weather screen: bits uspmini::kWeatherFeels,
@@ -277,6 +301,9 @@ struct Settings {
 
 #if USP_MINI_AIDA64
   Aida64Settings aida64;
+#endif
+#if USP_MINI_ALERT_RELAY
+  RelaySettingsBox alertRelay;   // optional alert server at home
 #endif
   void setDefaults();
 };

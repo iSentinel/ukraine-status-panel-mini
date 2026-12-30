@@ -107,10 +107,13 @@ const char* const kFull = R"({
     "miniAlertPriority": false, "miniAlertInRotation": true, "miniAlerts": false,
     "miniOffAbroad": 3, "miniAlertRegion": 14,
     "miniDistrict": {"key": "district-1", "name": "Район"},
+    "miniMap": {"views": 3, "kinds": true, "region": 9999},
     "miniTimeFormat": 1, "miniDateFormat": 0, "miniAlertDuration": false,
-    "miniAlertFrame": true, "miniTheme": 2, "miniDotsHidden": 163841, "miniBackground": "#102030", "miniSecondsPosition": 1,
+    "miniAlertFrame": true, "miniTheme": 2, "miniDotsHidden": 163841, "miniBackground": "#102030", "miniSecondsPosition": 1, "miniClockFace": 1,
     "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
     "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
+    "miniSports": {"views": 114, "football": 1, "remind": 30},
+    "miniEvents": "2027-01-05 18:30 n 30 Стоматолог\n2027-03-08 --:-- y 0 Birthday",
     "miniWeatherLines": 5, "miniPowerLayout": 2, "miniPowerLargeCells": true,
     "miniPower": {"operator": "dtek-kyiv", "group": "3.1"},
     "miniShelly": {"host": "192.168.1.50", "type": 1, "phase": 2},
@@ -139,6 +142,7 @@ void defaults() {
   const ClockSettings& c = s.clock;
   expect("default zone is Kyiv", c.tz == "Europe/Kyiv" && c.tzPosix == DEFAULT_TZ_POSIX);
   expect("default language", c.lang == "uk");
+  expect("default clock has plain digits", c.miniClockFace == 0);
   expect("default alerts: Kyiv, on, first", c.miniAlertRegion == 31 && c.miniAlertsOn &&
                                               c.miniAlertPriority && !c.miniDistrictKey[0]);
   expect("default weather is the first city", c.weatherCity == 0 && c.lat != 0 && c.lon != 0);
@@ -155,6 +159,9 @@ void roundTrip() {
   expect("the place abroad is kept", a.clock.weatherCity == 255 &&
                                        !strcmp(a.clock.weatherName, "New York") &&
                                        std::fabs(a.clock.lon + 74.01f) < 0.001f);
+  expect("the look of the clock is kept", a.clock.miniClockFace == 1);
+  expect("an unknown look of the clock is not taken",
+         apply(a, R"({"clock":{"miniClockFace":9}})") && a.clock.miniClockFace == 1);
   expect("the second place is kept", !strcmp(a.clock.weather2Name, "Tokyo"));
   expect("two world clocks are kept", !strcmp(a.clock.worldClocks[1].posix, "IST-5:30") &&
                                         !a.clock.worldClocks[2].posix[0]);
@@ -163,6 +170,52 @@ void roundTrip() {
   expect("the file text is taken", apply(b, file.c_str()));
   expect("file text read back is the same", text(b, true) == file);
   expect("it differs from a new panel", file != text(fresh(), true));
+}
+
+// The views of the sports screen: a new panel, and one with the settings of
+// an older firmware, shows the race calendar as before.
+void sportsViews() {
+  Settings s = fresh();
+  expect("a new panel shows the race calendar", s.clock.miniSportsViews == 1 &&
+                                                s.clock.miniFootball == 0);
+  expect("views and competition are taken",
+         apply(s, R"({"clock":{"miniSports":{"views":48,"football":4}}})") &&
+         s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4);
+  expect("they are saved", has(text(s, false), R"("miniSports":{"views":48,"football":4,"remind":0})"));
+  expect("settings without them change nothing", apply(s, R"({"clock":{"miniRotateSec":20}})") &&
+         s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4);
+  apply(s, R"({"clock":{"miniSports":{"views":0,"football":6}}})");
+  apply(s, R"({"clock":{"miniSports":{"views":128,"football":-1,"remind":5}}})");
+  apply(s, R"({"clock":{"miniSports":"on"}})");
+  expect("wrong values are left out", s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4 &&
+                                      s.clock.miniSportsRemind == 0);
+  expect("a reminder before races and matches is taken",
+         apply(s, R"({"clock":{"miniSports":{"remind":60}}})") && s.clock.miniSportsRemind == 60 &&
+         s.clock.miniSportsViews == 48);
+}
+
+// The owner's events (src/MiniEvents.h): the list is taken whole or not at
+// all; a build without the events keeps none.
+void ownEvents() {
+  Settings s = fresh();
+  expect("a new panel has no events", s.clock.miniEvents.length() == 0);
+  const char* const list = R"({"clock":{"miniEvents":"2027-01-05 18:30 n 30 A\n2027-03-08 --:-- y 0 B"}})";
+  apply(s, list);
+  expect("a list is taken", bool(s.clock.miniEvents.length()) == bool(USP_MINI_EVENTS));
+  expect("and saved", has(text(s, false), "18:30 n 30 A") == bool(USP_MINI_EVENTS));
+  const String kept = s.clock.miniEvents;
+  apply(s, R"({"clock":{"miniEvents":"2027-01-05 18:30 n 30 A\n2027-01-05 25:30 n 30 B"}})");
+  apply(s, R"({"clock":{"miniEvents":7}})");
+  apply(s, R"({"clock":{"miniRotateSec":20}})");
+  expect("a list with a mistake changes nothing", s.clock.miniEvents == kept);
+  // A copy of the settings that lost the list for lack of memory is noticed.
+  Settings copy = s;
+  expect("a copy has the same events", uspmini::sameSettingsStrings(s, copy));
+  copy.clock.miniEvents = "";
+  expect("a lost list is noticed",
+         uspmini::sameSettingsStrings(s, copy) == !bool(USP_MINI_EVENTS));
+  apply(s, R"({"clock":{"miniEvents":""}})");
+  expect("an empty list removes the events", s.clock.miniEvents.length() == 0);
 }
 
 // Own times, the pinned screen and the events ("miniRotation"). A build
@@ -475,6 +528,33 @@ void places() {
   expect("a save without the second place keeps it", !strcmp(s.clock.weather2Name, "Tokyo"));
   apply(s, R"({"clock":{"weather2Location":null}})");
   expect("null removes the second place", !s.clock.weather2Name[0] && s.clock.weather2Id == 0);
+}
+
+// The views of the alert map: Ukraine alone on a new panel and after an
+// update; the enlarged region never changes the alert region.
+void mapViews() {
+  Settings s = fresh();
+  const auto is = [&s](int views, bool kinds, int region) {
+    return s.clock.miniMapViews == views && s.clock.miniMapKinds == kinds &&
+           s.clock.miniMapRegion == region;
+  };
+  expect("the map shows Ukraine without signs by default", is(1, false, 0));
+  apply(s, R"({"clock":{"miniScreens":16385}})");
+  expect("settings from before the views keep the map as it was", is(1, false, 0));
+  apply(s, R"({"clock":{"miniMap":{"views":2,"kinds":true,"region":22}}})");
+  expect("the enlarged region is not the alert region",
+         is(2, true, 22) && s.clock.miniAlertRegion == 31);
+  for (const char* wrong : {R"({"views":0,"kinds":false,"region":0})",
+                            R"({"views":4,"kinds":false,"region":0})",
+                            R"({"views":1,"kinds":1,"region":0})",
+                            R"({"views":1,"kinds":false,"region":7})",
+                            R"({"views":1,"kinds":false,"region":-1})",
+                            R"({"views":1,"kinds":false,"region":65558})",
+                            R"({"views":1,"kinds":false})", "null", "[]", "3"})
+    apply(s, (std::string(R"({"clock":{"miniMap":)") + wrong + "}}").c_str());
+  expect("a wrong or partial object changes nothing", is(2, true, 22));
+  apply(s, R"({"clock":{"miniMap":{"views":3,"kinds":false,"region":0}}})");
+  expect("0 follows the alert region again", is(3, false, 0));
 }
 
 // The alert region and its district.
@@ -980,6 +1060,8 @@ int main(int argc, char** argv) {
   optionalScreensKept();
   optionalScreensOnly();
   olderOrder();
+  sportsViews();
+  ownEvents();
   hiddenDots();
   fuelAverageChoice();
   secrets();
@@ -992,6 +1074,7 @@ int main(int argc, char** argv) {
   energySaving();
   wrongKinds();
   places();
+  mapViews();
   alertPlace();
   otherClocks();
   devices();

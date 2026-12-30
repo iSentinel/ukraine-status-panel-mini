@@ -7,11 +7,12 @@
 #include <memory>
 #include <new>
 #include "FactoryFile.h"
-#include "LoaderBody.h"
 #include "LoaderConfig.h"
 #include "LoaderFactory.h"
+#include "LoaderFetch.h"
 #include "LoaderInstall.h"
 #include "LoaderRelease.h"
+#include "LoaderRetry.h"
 #include "LoaderScreen.h"
 #include "MiniTrust.h"   // kWeatherRoots: the certificates for GitHub
 #include "config.h"      // NTP_SERVER1, NTP_SERVER2
@@ -25,9 +26,6 @@ namespace {
 
 constexpr uint32_t kJoinMs = 30000;        // to join the home Wi-Fi
 constexpr uint32_t kTimeMs = 20000;        // to get the time
-constexpr uint16_t kSilenceMs = 15000;     // longest wait for the next bytes
-constexpr BodyLimits kListLimits = {kSilenceMs, 30000};
-constexpr BodyLimits kFileLimits = {kSilenceMs, 300000};
 constexpr time_t kTimeIsSet = 1700000000;  // any later time came from the net
 // GitHub sends TLS records of up to 16 KB; they must fit whole.
 constexpr int kTlsReceive = 16384, kTlsSend = 512;
@@ -67,52 +65,19 @@ bool waitForTime() {
   return true;
 }
 
-// Ask for `url`. True when the answer is 200 with a size from 1 to `most`.
-bool openUrl(HTTPClient& http, WiFiClient& tls, const char* url, uint32_t most) {
-  http.setTimeout(kSilenceMs);
-  http.useHTTP10(true);   // the plain body, not cut into chunks
-  if (!http.begin(tls, url)) return false;
-  const int status = http.GET();
-  const int size = http.getSize();
-  Serial.printf("[loader] %s: %d, %d bytes\n", url, status, size);
-  return status == HTTP_CODE_OK && size > 0 && uint32_t(size) <= most;
-}
-
-// readBody() with the clock of the chip.
-template <typename Take>
-bool readAnswer(HTTPClient& http, const BodyLimits& limits, Take take) {
-  return readBody(http.getStream(), uint32_t(http.getSize()), limits, take,
-                  [] { return uint32_t(millis()); }, [] { delay(1); });
-}
-
-bool readList(WiFiClient& tls, Release& release) {
-  screenStep("LOOKING FOR", "THE LATEST RELEASE");
-  HTTPClient http;
-  if (!openUrl(http, tls, kListUrl, kListMax)) return false;
-  std::unique_ptr<char[]> text(new (std::nothrow) char[kListMax]);
-  if (!text) return false;
-  size_t length = 0;
-  const bool whole = readAnswer(http, kListLimits, [&](uint8_t* data, size_t n) {
-    memcpy(text.get() + length, data, n);
-    length += n;
-    return true;
-  });
-  http.end();
-  JsonDocument list;
-  return whole && !deserializeJson(list, text.get(), length) && readRelease(list, kRoom, release);
-}
+uint32_t clockMs() { return millis(); }
+void shortWait() { delay(1); }
 
 void downloadRelease(WiFiClient& tls, const Release& release) {
   installBegin(release.sha256);
   if (installFault()) return;
   HTTPClient http;
-  if (!openUrl(http, tls, release.url, kRoom) ||
-      uint32_t(http.getSize()) != release.size ||
-      !readAnswer(http, kFileLimits, [&](uint8_t* data, size_t n) {
-        installPiece(data, n, release.size);
-        return !installFault();
-      }))
-    return installFail("download");   // keeps an earlier reason
+  const auto take = [&](uint8_t* data, size_t n) {
+    installPiece(data, n, release.size);
+    return !installFault();
+  };
+  if (const char* fault = fetchFile(http, tls, release, take, clockMs, shortWait))
+    return installFail(fault);   // keeps an earlier reason
   http.end();
   installFinish();
 }
@@ -170,6 +135,12 @@ bool onlineAsk(const String& name, const String& password) {
 
 bool onlineAsked() { return g_asked; }
 
+// In its own function, so that its connection is closed before the download.
+static const char* readList(WiFiClient& tls, Release& release) {
+  HTTPClient http;
+  return fetchList(http, tls, kRoom, release, clockMs, shortWait);
+}
+
 static void installRelease() {
   if (ESP.getFreeHeap() < kNeedFree || ESP.getMaxFreeBlockSize() < kNeedBlock)
     return installFail("memory");
@@ -180,18 +151,33 @@ static void installRelease() {
   BearSSL::WiFiClientSecure tls;
   tls.setTrustAnchors(&roots);
   tls.setBufferSizes(kTlsReceive, kTlsSend);
-  if (!readList(tls, *release)) return installFail("list");
+  screenStep("LOOKING FOR", "THE LATEST RELEASE");
+  if (const char* fault = readList(tls, *release)) return installFail(fault);
   Serial.printf("[loader] installing %s, free memory %u\n", release->version, ESP.getFreeHeap());
   downloadRelease(tls, *release);
 }
 
-void onlineRun() {
-  g_asked = false;
+// One try, from joining the Wi-Fi to the checked file in the flash. A later
+// one joins again only when the Wi-Fi is gone. The result: installFault().
+static void tryOnce(bool first) {
   installClear();
-  if (!joinHome()) return installFail("wifi");
+  if ((first || WiFi.status() != WL_CONNECTED) && !joinHome()) return installFail("wifi");
   g_saved = g_home;   // it works: this one goes to the panel firmware
   if (!waitForTime()) return installFail("time");
   installRelease();
+}
+
+// Say that another try follows, and wait before it.
+static void pauseBefore(int number) {
+  char next[16];
+  snprintf(next, sizeof(next), "TRY %d OF %d", number, kTries);
+  screenStep("NO CONNECTION", next);
+  delay(kRetryPauseMs);
+}
+
+void onlineRun() {
+  g_asked = false;
+  runTries([](bool first) { tryOnce(first); return installFault(); }, pauseBefore);
   if (!installDone()) return;
   screenDone();
   handOver();

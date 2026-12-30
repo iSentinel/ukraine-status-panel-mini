@@ -28,6 +28,8 @@ dependencies.lock
 !installer_sdc2/sdkconfig.defaults
 # Browser test tools (npm ci), not part of the firmware
 node_modules/
+# Filled-in secrets of the alert server
+tools/alert_relay/alert-relay.env
 # Files of the round trip test (factory_test/README.md). The copy of the
 # flash, the key file and the test program hold the Wi-Fi password.
 /factory_test/ReaderKey.h

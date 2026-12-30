@@ -101,13 +101,13 @@ static int secondsPlaces() {
 static int lookKey() {
   uint32_t colors[kClockRoleCount];
   for (uint32_t& c : colors) c = kNoOwnColor;
-  const uint32_t first = clockLookKey(0, colors);
+  const uint32_t first = clockLookKey(0, 0, colors);
   colors[3] = 0xFFB000;
-  const uint32_t coloured = clockLookKey(0, colors);
+  const uint32_t coloured = clockLookKey(0, 0, colors);
   int failed = 0;
   failed += check("key changes with a colour", first != coloured);
-  failed += check("key changes with the seconds place", coloured != clockLookKey(1, colors));
-  failed += check("key is the same for the same look", coloured == clockLookKey(0, colors));
+  failed += check("key changes with the seconds place", coloured != clockLookKey(0, 1, colors));
+  failed += check("key is the same for the same look", coloured == clockLookKey(0, 0, colors));
   return failed;
 }
 

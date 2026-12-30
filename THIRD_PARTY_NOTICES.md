@@ -22,7 +22,8 @@
 Online services used by the firmware at run time: Kyiv Digital (Kyiv
 alerts), [NEPTUN](https://neptun.in.ua/) (regional alerts, targets and the
 alert map), [siren.pp.ua](https://github.com/PaulAnnekov/uasiren) (regional
-alerts when NEPTUN does not answer),
+alerts), [alerts.in.ua](https://alerts.in.ua/)
+(ballistic missiles during an alert in Kyiv),
 Open-Meteo (weather and, when the owner switches it on, the air quality:
 forecast data of the Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power schedule)

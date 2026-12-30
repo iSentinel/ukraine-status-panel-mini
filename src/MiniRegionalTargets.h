@@ -17,6 +17,7 @@
 // kept (MiniNearest.h).
 #include "MiniFlashText.h"   // USP_TEXT_IS()
 #include "MiniNearest.h"
+#include "MiniOblastOutline.h"   // oblastPoint()
 #include "MiniRegionalEvidence.h"
 #include "MiniThreat.h"
 
@@ -103,14 +104,19 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
   using Base::scalar;
  public:
   explicit TargetScanner(Reader& input):Base(input,kTargetsMaxBytes){}
-#if USP_MINI_NEAREST
-  // The owner's place, for the nearest target. Without it (or with a place
-  // that is not set) no nearest target is looked for.
+  // The owner's place, for the nearest target (without it, or with a place
+  // that is not set, no nearest target is looked for), and where the alert
+  // map wants the kinds of all regions.
   void setChoice(const RegionalChoice& choice) {
+#if USP_MINI_NEAREST
     home_.lat=choice.lat;
     home_.lon=choice.lon;
-  }
 #endif
+#if USP_MINI_ALERT_MAP
+    kinds_=choice.kinds;
+#endif
+    (void)choice;
+  }
   // Same call as RegionalParser::parse, so the download code can use both.
   bool parse(uint16_t region,RegionalTargets& out) {
     out=RegionalTargets{};
@@ -136,6 +142,9 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
   char key_[16]={}, type_[16]={}, region_[64]={}, id_[48]={};
   uint16_t seen_=0;        // fields of the current target read so far
   bool gone_=false;        // NEPTUN no longer tracks the current target
+#if USP_MINI_ALERT_MAP
+  AreaKinds* kinds_=nullptr;   // see RegionalChoice::kinds
+#endif
 #if USP_MINI_NEAREST
   MapPoint home_;          // the owner's place, see setChoice()
   MapPoint point_;         // where the current target is
@@ -236,7 +245,11 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
     if(out.total<0xFFFF)++out.total;
     if(gone_)return true;   // no longer tracked: counted nowhere
     const uint8_t kind=targetBits(type_);
-    if(region_[0] && regionId(region_)==region) {
+    const uint16_t place=region_[0]?regionId(region_):0;   // 0: none, or unknown
+#if USP_MINI_ALERT_MAP
+    if(kinds_)noteOnMap(place,kind);
+#endif
+    if(place==region) {
       if(out.matched<0xFFFF)++out.matched;
       out.bits|=kind;
     } else if(!region_[0] && (kind&(Missile|Ballistic))) {
@@ -250,6 +263,19 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
 #endif
     return true;
   }
+#if USP_MINI_ALERT_MAP
+  // Give the current target to the alert map. In the enlarged region it also
+  // gets a mark at its place, unless only its region is known.
+  void noteOnMap(uint16_t place,uint8_t kind) {
+    kinds_->note(place,kind);
+#if USP_MINI_NEAREST
+    const uint8_t area=mapArea(place);
+    uint8_t x,y;
+    if(area && area==kinds_->enlarged() && !areaOnly_ &&
+       oblastPoint(area,point_.lat,point_.lon,x,y))kinds_->marks.add(kind,x,y);
+#endif
+  }
+#endif
 #if USP_MINI_NEAREST
   // Keep the current target as the nearest one when it is closer than
   // those before it. A target of which only the region is known has no

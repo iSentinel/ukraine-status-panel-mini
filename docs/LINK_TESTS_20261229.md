@@ -27,7 +27,8 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Itests/host_settings -Isrc tools/measu
 /tmp/usp-rx
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc tools/measure_join_timing.cpp -o /tmp/usp-join
 /tmp/usp-join
-node tools/measure_wifi_save.cjs
+git show v0.6.1:src/webui.html > /tmp/old.html
+node tools/measure_wifi_save.cjs /tmp/old.html
 ```
 
 A passing probe reproduces a baseline behavior. Change the expectations when testing a fix.

@@ -12,8 +12,7 @@ Firmware for the GeekMagic SmallTV Ultra (ESP-12F / ESP8266, 4 MiB flash,
 - **Power** – today's planned outage schedule for your group (SvitloPulse,
   with a backup source: [POWER_BACKUP.md](POWER_BACKUP.md)).
 
-An air raid alert (Kyiv Digital, or a region from NEPTUN with siren.pp.ua as the
-second source: [ALERT_SOURCES.md](ALERT_SOURCES.md)) is shown at the
+An air raid alert (Kyiv Digital, or a region from siren.pp.ua and NEPTUN: [ALERT_SOURCES.md](ALERT_SOURCES.md)) is shown at the
 bottom of every screen and can take over the whole screen.
 
 During the alert of a chosen region the panel also shows the nearest target
@@ -65,6 +64,17 @@ settings. A fork that collects its own prices file names its address with
 `-D USP_FUEL_URL=...` (see `src/MiniFuel.h`). No published build leaves
 the screen out.
 
+The currency screen and the crypto screen can each be left out of any
+build, with `-D USP_MINI_CURRENCY=0` and `-D USP_MINI_CRYPTO=0`. The
+screen is then never shown, its prices are not downloaded, its values are
+not in `/api/status`, and the web page has no card for it. The two do not
+need each other: the few functions that the crypto, fuel, sports and air
+quality code shares with the currency screen are in every build. The
+saved choices (`miniCurrency`) and the two screen switches are kept, so
+they are back after an update to a build with the screens. Without the
+currency screen `USP_MINI_MONO_IRAM` does nothing, because monobank is
+one of its sources. No published build uses the two flags.
+
 The home server screen (values sent to `/api/widgets`,
 `docs/LOCAL_API.md`) can be left out of any build with the flag
 `-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not
@@ -76,7 +86,12 @@ builds.
 The alert map (`docs/ALERT_MAP.md`) is built in only with the flag
 `-D USP_MINI_ALERT_MAP=1`. Every build sets it. The flag also decides whether the web page explains the map.
 
-The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
+The own alert server as an additional source (`docs/ALERT_RELAY.md`) is
+built in only with the flag `-D USP_MINI_ALERT_RELAY=1`. Every panel build
+sets it.
+
+The sports screen (`docs/SPORTS.md`), and with it the events and reminders
+(`docs/EVENTS.md`), can be left out of any build with
 the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
 calendar file is not downloaded, and the web page hides its row. A fork
 that collects its own calendar names its address with
@@ -112,6 +127,8 @@ The screens the owner builds ([OWN_SCREENS.md](OWN_SCREENS.md)) can be left
 out of any build with the flag `-D USP_MINI_OWN_SCREENS=0`: the web page
 then hides their editor, and a save on such a build drops the stored ones.
 Every published build has them.
+
+The look of the clock with flip cards: [FLIP_CLOCK.md](FLIP_CLOCK.md).
 
 The colour themes ([THEMES.md](THEMES.md)) can be left out of any build
 with the flag `-D USP_MINI_THEMES=0`: the screens then have the usual

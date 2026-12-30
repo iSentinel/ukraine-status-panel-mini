@@ -57,6 +57,7 @@ int main() {
   printList("kWeatherRoots", kWeatherRoots);
   printList("kAlertGoogleRoots", kAlertGoogleRoots);
   printList("kWeatherX1", kWeatherX1);
+  printList("kGoogleRsaRoot", kGoogleRsaRoot);
   printList("kPowerCompactRoots", kPowerCompactRoots);
   printList("kBankRoots", kBankRoots);
   return 0;
