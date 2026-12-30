@@ -1618,7 +1618,8 @@ function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n||formQuiet)retur
  var tab=n.closest('.tab'),b=tab&&document.querySelector('nav button[data-t="'+tab.id+'"]');
  if(b&&!tab.classList.contains('active'))b.click();
  n.scrollIntoView({block:'center',behavior:'smooth'})}
-function j(url,opt){return fetch(url,opt).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Request failed');return d})})}
+function answer(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Request failed');return d})}
+function j(url,opt){return fetch(url,opt).then(answer)}
 
 // tabs
 document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){
@@ -2203,9 +2204,46 @@ function firstStepsShow(ck){
  $('firstStepsPower').hidden=$('navPower').hidden;
  //@endif
 }
+// One save at a time (#473): settingsBusy(true) before it, settingsBusy(false)
+// after. When the panel is about to restart, the buttons stay off until the
+// page is loaded again.
+var rebootPlanned=false;
+function saveButtons(){
+ ['saveSettings','saveRates','saveFuel','saveWifiBtn'].forEach(function(id){
+  var b=$(id);if(b)b.disabled=settingsSaving||!configReady});
+ // Retry would replace what is typed while it is being saved
+ $('retryConfig').disabled=settingsSaving||!!configRead;
+}
+function settingsBusy(on){settingsSaving=on||rebootPlanned;saveButtons()}
+// Longest wait for the answer to one request of a save.
+var SAVE_MS=20000;
+// The settings as they are now, read just before a save.
+function currentConfig(){
+ return fetchWithin('/api/config',SAVE_MS,answer).catch(function(e){
+  throw e.name==='AbortError'?Error(T('No answer from the panel / Панель не відповіла / Панель не ответила')):e});
+}
+// Sends settings (JSON text) once, never again by itself. Without an answer
+// nobody knows whether the panel took them: the error then has `lost`.
+function sendJson(url,text){
+ var problem=null;
+ return fetchWithin(url,SAVE_MS,function(r){
+  if(!r.ok)problem=Error('Request failed');
+  return r.json().then(function(d){if(problem&&d.error)problem=Error(d.error);return d});
+ },{method:'POST',headers:{'Content-Type':'application/json'},body:text}).catch(function(){
+  if(!problem){problem=Error('No answer');problem.lost=true}
+ }).then(function(d){if(problem)throw problem;return d});
+}
+// Says why a save failed. After a lost answer the form stays as it is, and
+// the owner decides when to read the settings from the panel again.
+function saveFailed(what,e){
+ if(!e.lost){toast(what+e.message,true);return}
+ var text=T('The panel did not answer, so the changes may or may not be saved. Retry reads the settings from the panel and replaces what you typed. / Панель не відповіла, тому зміни могли зберегтися або ні. «Повторити» прочитає налаштування з панелі й замінить те, що ви ввели. / Панель не ответила, поэтому изменения могли сохраниться или нет. «Повторить» прочитает настройки с панели и заменит то, что вы ввели.');
+ $('configMessage').textContent=text;$('configNotice').hidden=false;
+ toast(text,true);
+}
 function loadConfig(){
  if(configRead)return configRead;
- configReady=false; $('saveRates').disabled=true; $('saveSettings').disabled=true; $('saveWifiBtn').disabled=true;
+ configReady=false; saveButtons();
  $('configNotice').hidden=false; $('configMessage').textContent='Loading settings…'; $('retryConfig').disabled=true;
  var ac=new AbortController(),kill=setTimeout(function(){ac.abort()},20000);
  configRead=j('/api/config',{cache:'no-store',signal:ac.signal}).then(function(c){
@@ -2295,13 +2333,13 @@ function loadConfig(){
  var ap=$('apPass'); if(ap){ap.value='';ap.placeholder=c.apPassSet?'(unchanged)':'(open)';}
  sc('apOpen',!c.apPassSet); apOpenChanged();
  formLoaded=formRead();
- configReady=true; $('saveRates').disabled=false; $('saveSettings').disabled=false; $('saveWifiBtn').disabled=false;
+ configReady=true; saveButtons();
  $('configNotice').hidden=true;
  }).catch(function(e){
-  C={};configReady=false; $('saveRates').disabled=true; $('saveSettings').disabled=true; $('saveWifiBtn').disabled=true;
+  C={};configReady=false; saveButtons();
   $('configNotice').hidden=false; $('configMessage').textContent='Settings unavailable — use Retry'; toast('Settings unavailable — use Retry',true);
   throw e;
- }).finally(function(){clearTimeout(kill);configRead=null;$('retryConfig').disabled=false});
+ }).finally(function(){clearTimeout(kill);configRead=null;saveButtons()});
  return configRead;
 }
 
@@ -2546,18 +2584,18 @@ function saveRatesOnly(fuelOnly=false){
  var btn=$(fuelOnly?'saveFuel':'saveRates');
  if(!configReady||settingsSaving||btn.disabled||(!fuelOnly&&!checkRates())||(fuelOnly&&$('miniFuelCard').hidden))return;
  var bits=fuelOnly?(gc('scrFuel')?512:0):rateBits(),rates=fuelOnly?fuelList():currencySettings();
- settingsSaving=true;btn.disabled=true;$('saveSettings').disabled=true;$('saveRates').disabled=true;
- return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
+ settingsBusy(true);
+ return quiet(currentConfig().then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
   var screens=((mask&~(fuelOnly?512:96))|bits)||1;
   var changes={clock:{miniScreens:screens}};
   changes.clock[fuelOnly?'miniFuel':'miniCurrency']=rates;
-  return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
+  return sendJson('/api/config',JSON.stringify(changes));
  })).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
- }).catch(function(e){toast(T('Save failed / Помилка збереження / Ошибка сохранения')+' — '+e.message,true)})
- .finally(function(){settingsSaving=false;btn.disabled=!configReady;$('saveSettings').disabled=!configReady;$('saveRates').disabled=!configReady});
+ }).catch(function(e){saveFailed(T('Save failed / Помилка збереження / Ошибка сохранения')+' — ',e)})
+ .finally(function(){settingsBusy(false)});
 }
 function coinInputs(){return Array.from(document.querySelectorAll('#coinChoices input[data-coin-bit]'))}
 function coinCount(){return coinInputs().filter(function(el){return el.checked}).length}
@@ -2822,7 +2860,9 @@ async function powerLoadOperators(){
 // a second reboot just because a settings save succeeded.
 function configSaved(r){
  if(!r.ok){toast(r.error||'Save failed',true);return false}
+ $('configNotice').hidden=true;   // of an earlier save without an answer
  if(r.reboot){
+  rebootPlanned=true;
   toast('Saved — rebooting...');
   setTimeout(function(){location.reload()},6000);
  }else if(r.deferred){
@@ -2850,19 +2890,19 @@ if(hasMqtt())mqttSettings();
  // What is saved is fixed now: a region lookup still on its way must not
  // change the form afterwards (it would look saved but is not).
  cityForget();
- settingsSaving=true;$('saveSettings').disabled=true;$('saveRates').disabled=true;
- return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
+ settingsBusy(true);
+ return quiet(currentConfig().then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
   keepOthersChanges(changes,c);
   changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|4096|8192|16384|32768))|changes.clock.miniScreens)||1;
-  return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
+  return sendJson('/api/config',JSON.stringify(changes));
  })).then(function(r){
   if(!configSaved(r)||r.reboot)return;
   loadStatus();
   return rereadConfig();
- }).catch(function(e){toast('Save failed: '+e.message,true)})
- .finally(function(){settingsSaving=false;$('saveSettings').disabled=!configReady;$('saveRates').disabled=!configReady})}
+ }).catch(function(e){saveFailed('Save failed: ',e)})
+ .finally(function(){settingsBusy(false)})}
 
 function saveWifi(){
  if(settingsSaving)return;
@@ -2870,9 +2910,11 @@ function saveWifi(){
  // connect: in setup mode the panel restarts and tries the saved networks
  // even when nothing in them changed.
  var o={wifi:collectWifi(),connect:true};
- quiet(j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)})).then(function(r){
+ settingsBusy(true);
+ return quiet(sendJson('/api/config',JSON.stringify(o))).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
- }).catch(function(e){toast('Save failed: '+e.message,true)});
+ }).catch(function(e){saveFailed('Save failed: ',e)})
+ .finally(function(){settingsBusy(false)});
 }
 
 // wifi networks (up to 4)
@@ -3495,14 +3537,17 @@ function exportCfg(secrets){
  if(secrets&&!confirm(T('The file will hold your Wi-Fi passwords, the page password, the SvitloBot key and the MQTT password as plain text. Download it? / У файлі будуть ваші паролі Wi-Fi, пароль сторінки, ключ Світлобота й пароль MQTT відкритим текстом. Завантажити? / В файле будут ваши пароли Wi-Fi, пароль страницы, ключ Світлобота и пароль MQTT открытым текстом. Скачать?')))return;
  location.href='/api/export'+(secrets?'?secrets=1':'');
 }
-function importCfg(){var f=$('cfgFile').files[0];if(!f){toast('Pick a config .json first');return}
+function importCfg(){var f=$('cfgFile').files[0];if(settingsSaving)return;if(!f){toast('Pick a config .json first');return}
  var r=new FileReader();
  r.onload=function(){var txt=r.result;
   try{JSON.parse(txt)}catch(e){toast('Not valid JSON',true);return}
   if(!confirm(T('Apply this configuration and reboot?')))return;
-  quiet(j('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:txt}))
-   .then(function(){toast('Imported, rebooting...');setTimeout(function(){location.reload()},8000)})
-   .catch(function(e){toast(T('Import failed')+' — '+e.message,true)});
+  if(settingsSaving)return;
+  settingsBusy(true);
+  quiet(sendJson('/api/import',txt))
+   .then(function(){rebootPlanned=true;toast('Imported, rebooting...');setTimeout(function(){location.reload()},8000)})
+   .catch(function(e){saveFailed(T('Import failed')+' — ',e)})
+   .finally(function(){settingsBusy(false)});
  };
  r.readAsText(f);}
 
@@ -3661,10 +3706,11 @@ function labelOrder(a,b){
  return x.length===y.length?0:x.length>y.length?1:-1;
 }
 // Downloads `url` and reads its body with `read` (for example r.json());
-// gives up when the whole download, body included, takes over `ms` ms.
-function fetchWithin(url,ms,read){
+// gives up when the whole request, body included, takes over `ms` ms.
+// `opt`: more options for fetch().
+function fetchWithin(url,ms,read,opt){
  var stop=new AbortController(),timer=setTimeout(function(){stop.abort()},ms);
- return fetch(url,{cache:'no-store',signal:stop.signal}).then(read)
+ return fetch(url,Object.assign({cache:'no-store',signal:stop.signal},opt)).then(read)
   .finally(function(){clearTimeout(timer)});
 }
 // True for a usable entry of latest.json for build `v`: exactly the file
