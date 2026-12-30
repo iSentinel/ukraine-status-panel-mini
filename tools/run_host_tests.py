@@ -74,6 +74,7 @@ HOST_INCLUDE_TESTS = (
     "test_answer_limit_esp32",
     "test_angle_reduce",
     "test_map_views",
+    "test_occupied",
 )
 
 # Tests that build the real settings code (Settings.cpp) or use String
@@ -90,6 +91,8 @@ HOST_SETTINGS_TESTS = (
     "test_settings_aida64",
     "test_settings_alert_relay",
     "test_event_log",
+    "test_news",
+    "test_mode_no_widgets",
     "test_history_service",
     "test_power_stats",
 )

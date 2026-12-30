@@ -55,6 +55,32 @@ it draws no borders of districts. "No alert reported" only means that the
 list has no record. It is not an all-clear. The outline is simplified, and
 small islands are left out.
 
+### Occupied territory
+
+"Occupied territory on the alert map" (settings page, tab "Alerts"; off in a
+new panel and after an update) makes the part of Ukraine that Russia has
+occupied darker, on both views:
+
+- **It is not an alert.** Every second point is black. The points between them
+  keep the colour of the alert, or the green-blue of a region without a
+  record. So an occupied region with a red alert is dark red, and one
+  without an alert is dark green-blue.
+- **It changes no alert.** It is a fixed picture in the firmware. The panel
+  asks no server for it, and it looks the same whichever source of alerts
+  answers ([ALERT_SOURCES.md](ALERT_SOURCES.md)). It also stays when the
+  levels are too old and the map is grey.
+- **The small box with "ТОТ" ("ВОТ", "occ.")** in the lower right corner tells
+  what the dark part means. In the enlarged region it is there only when a part
+  of that region is occupied and the list of the threats leaves room.
+
+The territory is that of one day, written beside the check box. Newer data
+comes only with a new firmware. One point of the map of Ukraine is about 5
+kilometres, and land that both sides fight for counts as not occupied, so do
+not use it to find the front line.
+
+![Occupied territory](../tests/screens/map-occupied-uk.png)
+![One region](../tests/screens/oblast-occupied-uk.png)
+
 ### Threat signs
 
 "Signs of the threats" (off in a new panel) adds what NEPTUN says about the
@@ -175,6 +201,38 @@ the signs, and where each region is in the picture (4,539 bytes in the
 firmware). The picture has the same number of points for a degree everywhere,
 so a place on the Earth needs only a multiplication.
 
+## Where the occupied territory comes from
+
+- **Data:** [VIINA 2.0](https://github.com/zhukovyuri/VIINA), the picture
+  `Figures/Maps/map_ctr_latest.png` of 2026-12-28 (commit
+  `767ac4bb452b1c056deec20127b4f5ec8558193b`). It tells for every town
+  and village who controls it, by the majority of several maps (DeepStateMap,
+  ISW, UAControlMap, Wikipedia and reports in the news).
+- **Authors:** Yuri Zhukov and Natalie Ayers (2023). "VIINA 2.0: Violent
+  Incident Information from News Articles on the 2022 Russian Invasion of
+  Ukraine." Washington, DC: Georgetown University.
+- **Licence:** [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It
+  asks to name the source and to keep a changed version under the same
+  licence. So `assets/alert_map/occupied.png` and `src/MiniOccupiedArea.h`
+  are under the ODbL 1.0 too.
+- **Changed:** made smaller, and the white lines between the regions filled in.
+
+The map of DeepState itself is not used: its
+[terms](https://deepstatemap.live/license-en.html) want a permission for the
+use of its data.
+
+The table in the firmware takes 740 bytes. Bring it up to date before a
+release. Download the picture, then give the day that is written on it:
+
+```
+python3 tools/make_occupied_area.py --map map_ctr_latest.png --date 2026-12-28
+python3 tools/make_occupied_area.py --help
+```
+
+Then change the day in the hint of the settings page, make `src/webui.h` again
+and look at the new pictures of the screens (`tests/test_screens.py --update`).
+`tests/alert_map_screen.cjs` fails while the two days differ.
+
 ## In the code
 
 | File | What is in it |
@@ -186,6 +244,8 @@ so a place on the Earth needs only a multiplication.
 | `src/MiniMapViews.h` | the two views and their turns, the order of the kinds |
 | `src/MiniOblastShapes.h` | the outlines of the regions, their place on the Earth and the places of the signs, made by the script |
 | `src/MiniOblastOutline.h`, `src/MiniOblastDraw.cpp` | reading and drawing one region, and the signs |
+| `src/MiniOccupiedArea.h` | the table of the occupied territory, made by the script |
+| `src/MiniOccupied.h`, `src/MiniOccupied.cpp` | reading that table row by row |
 | `src/MiniRegionNames.h` | names of the regions in three languages |
 | `src/MiniClient.cpp` | `serviceAlertMap()` and `serviceMapKinds()`: the map's own requests |
 | `src/MiniNameLookup.h` | ESP32 boards: the wait for the address of a server ends in time |
@@ -197,7 +257,8 @@ back after a change to a build that has it.
 
 Tests: `tests/test_alert_map.cpp` (levels and rules, and that the panel's own
 alert is the same with and without the map), `tests/test_map_views.cpp` (the
-views, the kinds, the outlines and the names), `tests/test_block_reader.cpp`
+views, the kinds, the outlines and the names), `tests/test_occupied.cpp` (the occupied territory),
+`tests/test_block_reader.cpp`
 (a very long list, and answers that break off or come too late),
 `tests/test_alert_feeds.cpp`
 (the alert checks stay on time next to the map's requests),

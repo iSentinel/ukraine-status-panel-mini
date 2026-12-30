@@ -71,7 +71,7 @@ DEFAULT_CONFIG = {
         "miniAlerts": True,
         "miniAlertRegion": 31,
         "miniDistrict": {"key": "", "name": ""},
-        "miniMap": {"views": 1, "kinds": False, "region": 0},
+        "miniMap": {"views": 1, "kinds": False, "region": 0, "occupied": False},
         "miniTimeFormat": 2,
         "miniDateFormat": 2,
         "miniAlertDuration": True,
@@ -389,7 +389,12 @@ class Panel(BaseHTTPRequestHandler):
         elif path == "/api/history/clear":
             Panel.history = b""
             self.reply(OK)
-        elif path in ("/api/reboot", "/api/factory", "/api/crash/clear"):
+        elif path in (
+            "/api/reboot",
+            "/api/factory",
+            "/api/crash/clear",
+            "/api/news/seen",
+        ):
             logger.info("{} (nothing happens in the mock)", path)
             self.reply(OK)
         else:

@@ -269,6 +269,8 @@ void setup() {
   Serial.println(F("[boot] settings"));
   loadSettingsOrRescue();
 
+  if (settingsMounted()) g_miniMode.loadNews();
+
   Serial.println(F("[boot] display"));
   gfxBegin(g_settings);
   if(!gfxDev()){

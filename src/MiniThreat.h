@@ -9,6 +9,7 @@ enum ThreatBits : uint8_t {
 enum class ThreatColor : uint8_t { General, Drones, Missiles, Ballistic };
 // Kinds of threats, the most dangerous first.
 constexpr int kThreatKinds=6;
+constexpr uint8_t kAllThreats=(1<<kThreatKinds)-1;   // the bits of all kinds
 /** The kind (one bit) at the place `rank`: 0 is the most dangerous. Written
  *  as tests, because a table would take RAM on the ESP8266. */
 constexpr uint8_t threatAt(int rank) {

@@ -380,6 +380,8 @@ One test alone: `WEBUI_HTML=src/webui.html node tests/place_search.cjs`.
 alert districts (every district of every region, and that its key and
 name fit the panel's fields), the brightness schedules, the Shelly meter
 and the colours. A new field of one of these tabs gets its check there.
+`tests/page_language.cjs` finds sentences without a Ukrainian or Russian
+text: a new text needs its row in the `I18N` table of the page.
 
 The same tests on the page of every build, also the ones that leave out
 parts of a turned-off feature (CI runs this too):
@@ -537,6 +539,10 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 1. Raise `FW_VERSION` in `src/config.h`, set `FW_VERSION_SUFFIX` there to
    `""` (a test suffix such as `-dev14` goes into the file names and the
    release job refuses it), and add the changes to `RELEASE_NOTES.md`.
+   Write the four to six most important ones, in the three page languages,
+   in the card `newsCard` of `src/webui.html` and run
+   `python tools/gzip_webui.py`: panels show it after the update.
+   `tests/news_card.cjs` fails while the card names another version.
 2. `python tools/build_release_set.py --loader <loader file>`; test the
    images on a panel. The script stops when a build flag sets
    `FW_VERSION` or `FW_VERSION_SUFFIX` (in `PLATFORMIO_BUILD_FLAGS`,

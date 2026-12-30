@@ -176,6 +176,21 @@ THEME_MEDIA.onchange=applyTheme;
  <div id="configNotice" class="req" role="status"><span id="configMessage">Loading settings…</span> <button class="btn sec" id="retryConfig" onclick="loadConfig().catch(function(){})">Retry</button></div>
  <!-- STATUS -->
  <section id="status" class="tab active">
+  <!-- What is new after an update (src/MiniNews.h). Write it anew for every FW_VERSION: tests/news_card.cjs compares the version. -->
+  <div class="card" id="newsCard" hidden><h2>What is new in 0.7.0 / Що нового в 0.7.0 / Что нового в 0.7.0</h2>
+   <ul>
+    <li>Kyiv: the alert screen turns purple when ballistic missiles are reported. / Київ: екран тривоги стає фіолетовим, коли повідомляють про балістику. / Киев: экран тревоги становится фиолетовым, когда сообщают о баллистике.</li>
+    <!--@if USP_MINI_ALERT_MAP-->
+    <li>The alert map shows the kinds of threats and can show one region large (Screens tab). / Мапа тривог показує види загроз і може показати одну область великою (вкладка «Екрани»). / Карта тревог показывает виды угроз и может показать одну область крупно (вкладка «Экраны»).</li>
+    <!--@endif-->
+    <!--@if USP_MINI_SPORTS-->
+    <li>Your own events with reminders, football and more of Formula 1 (Screens tab). / Власні події з нагадуваннями, футбол і більше Формули-1 (вкладка «Екрани»). / Свои события с напоминаниями, футбол и больше Формулы-1 (вкладка «Экраны»).</li>
+    <!--@endif-->
+    <li>A clock with flip cards (Clock tab). / Годинник із перекидними цифрами (вкладка «Годинник»). / Часы с перекидными цифрами (вкладка «Часы»).</li>
+    <li>You choose which status dots are shown (Screens tab). / Можна вибрати, які точки стану показувати (вкладка «Екрани»). / Можно выбрать, какие точки состояния показывать (вкладка «Экраны»).</li>
+   </ul>
+   <div><button class="btn" type="button" onclick="newsSeen()">Got it / Зрозуміло / Понятно</button> <a href="https://github.com/iSentinel/ukraine-status-panel-mini/releases" target="_blank" rel="noopener" style="color:var(--link);margin-left:12px">All changes on GitHub / Усі зміни на GitHub / Все изменения на GitHub</a></div>
+  </div>
   <div class="card" id="firstSteps" hidden><h2>First steps / Перші кроки / Первые шаги</h2>
    <div class="kv"><span>Choose your place for the weather / Виберіть своє місце для погоди / Выберите своё место для погоды</span><button class="btn sec" type="button" onclick="openTab('weatherSettings')">Open / Відкрити / Открыть</button></div>
    <div class="kv"><span>Choose your alert region / Виберіть свій регіон тривог / Выберите свой регион тревог</span><button class="btn sec" type="button" onclick="openTab('alertSettings')">Open / Відкрити / Открыть</button></div>
@@ -474,7 +489,7 @@ THEME_MEDIA.onchange=applyTheme;
   </div>
   <!--@if USP_MINI_WORLD_CLOCK-->
   <div class="card" id="worldClockCard"><h2>World clock / Світовий час / Мировое время</h2>
-    <small class="hint">Up to four cities. +1 / -1: another date there. / До чотирьох міст. +1 / -1: там інша дата. / До четырёх городов. +1 / -1: там другая дата.</small>
+    <small class="hint">Up to four cities. +1, -1: another date there. / До чотирьох міст. +1, -1: там інша дата. / До четырёх городов. +1, -1: там другая дата.</small>
     <div id="worldClocks"></div>
     <template id="zoneClockRow">
      <h3 class="zoneTitle"></h3>
@@ -651,7 +666,7 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint">Average prices of the chains; one station can differ. / Середні ціни мереж; на окремій АЗС може відрізнятися. / Средние цены сетей; на отдельной АЗС может отличаться.</small>
   <!--@endif-->
   <!--@if USP_MINI_FUEL_AVERAGE-->
-    <small class="hint" id="fuelAverageHint">"Average": all stations of Ukraine, a day's average. Source: <a href="https://azs24.com.ua/vidkryti-dani/" target="_blank" rel="noopener">AZS24</a>, CC BY 4.0. / «Середня»: усі АЗС України, середня за день. Джерело: АЗС24, CC BY 4.0. / «Средняя»: все АЗС Украины, средняя за день. Источник: АЗС24, CC BY 4.0.</small>
+    <small class="hint" id="fuelAverageHint">"Average": all stations of Ukraine, the average of a day. Source: <a href="https://azs24.com.ua/vidkryti-dani/" target="_blank" rel="noopener">AZS24</a>, CC BY 4.0.</small>
   <!--@endif-->
   <!--@if USP_MINI_FUEL-->
     <button class="btn sec" id="saveFuel" type="button" onclick="saveRatesOnly(true)">Save fuel / Зберегти пальне / Сохранить топливо</button>
@@ -722,8 +737,10 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint">Elapsed since locally detected, not official start. Resets on reboot, clear or region change.</small>
     <label for="miniAlertRegion">Alert region / Регіон тривог / Регион тревог</label>
     <select id="miniAlertRegion"><option value="31">Kyiv city / м. Київ / г. Киев</option><option value="13">Ivano-Frankivsk region / Івано-Франківська область / Ивано-Франковская область</option><option value="9999">Crimea / Автономна Республіка Крим / Автономная Республика Крым</option><option value="8">Volyn region / Волинська область / Волынская область</option><option value="4">Vinnytsia region / Вінницька область / Винницкая область</option><option value="9">Dnipropetrovsk region / Дніпропетровська область / Днепропетровская область</option><option value="28">Donetsk region / Донецька область / Донецкая область</option><option value="10">Zhytomyr region / Житомирська область / Житомирская область</option><option value="11">Zakarpattia region / Закарпатська область / Закарпатская область</option><option value="12">Zaporizhzhia region / Запорізька область / Запорожская область</option><option value="14">Kyiv region / Київська область / Киевская область</option><option value="15">Kirovohrad region / Кіровоградська область / Кировоградская область</option><option value="16">Luhansk region / Луганська область / Луганская область</option><option value="27">Lviv region / Львівська область / Львовская область</option><option value="17">Mykolaiv region / Миколаївська область / Николаевская область</option><option value="18">Odesa region / Одеська область / Одесская область</option><option value="19">Poltava region / Полтавська область / Полтавская область</option><option value="5">Rivne region / Рівненська область / Ровенская область</option><option value="20">Sumy region / Сумська область / Сумская область</option><option value="21">Ternopil region / Тернопільська область / Тернопольская область</option><option value="22">Kharkiv region / Харківська область / Харьковская область</option><option value="23">Kherson region / Херсонська область / Херсонская область</option><option value="3">Khmelnytskyi region / Хмельницька область / Хмельницкая область</option><option value="24">Cherkasy region / Черкаська область / Черкасская область</option><option value="26">Chernivtsi region / Чернівецька область / Черновицкая область</option><option value="25">Chernihiv region / Чернігівська область / Черниговская область</option></select>
-    <small class="hint">Kyiv city: Kyiv Digital, ballistic missiles also from alerts.in.ua. Other regions: <a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a> and siren.pp.ua (experimental); no confirmed all-clear. Check official notifications.</small>
-    <label for="miniDistrict">District (NEPTUN) / Район (NEPTUN) / Район (NEPTUN)</label>
+    <small class="hint">Kyiv city: the main source is Kyiv Digital, there is no backup. alerts.in.ua only adds the mark of ballistic missiles.</small>
+    <small class="hint">Other regions and districts: the main source is siren.pp.ua, the backup is <a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a>. The districts of Crimea and the Alchevsk, Dovzhansk, Luhansk and Rovenky districts have only NEPTUN.</small>
+    <small class="hint">The panel is not an official warning system: check the official notifications too.</small>
+    <label for="miniDistrict">District / Район / Район</label>
     <select id="miniDistrict"></select>
     <small class="hint">Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region. If NEPTUN ever renames a district, pick it again after a firmware update.</small>
     <div class="chk"><input id="miniAlertPriority" type="checkbox" checked onchange="alertInRotationShown()"><label for="miniAlertPriority">Priority alert screen / Пріоритетний екран тривоги / Приоритетный экран тревоги</label></div>
@@ -732,6 +749,12 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint">During an alert the big alert screen becomes one more screen of the rotation; it is removed after the all-clear. Works only with the priority alert screen off. / Під час тривоги додає великий екран до звичайної ротації. Після відбою прибирає його. Діє лише з вимкненим пріоритетним екраном. / Во время тревоги добавляет большой экран в обычную ротацию. После отбоя убирает его. Действует только с выключенным приоритетным экраном.</small>
     <div class="chk"><input id="miniAlertFrame" type="checkbox"><label for="miniAlertFrame">Alert colour as a frame / Колір тривоги рамкою / Цвет тревоги рамкой</label></div>
     <small class="hint">On: during an alert only a red or yellow frame runs round the screen edges. Off: the whole background takes the alert colour. The alert screen is always fully coloured. / Увімкнено: під час тривоги лише червона або жовта рамка по краях екрана. Вимкнено: колір тривоги на весь фон. Екран тривоги завжди повністю кольоровий. / Включено: во время тревоги только красная или жёлтая рамка по краям экрана. Выключено: цвет тревоги на весь фон. Экран тревоги всегда полностью цветной.</small>
+    <!--@if USP_MINI_ALERT_MAP-->
+    <div id="mapOccupiedBox" hidden>
+     <div class="chk"><input id="mapOccupied" type="checkbox"><label for="mapOccupied">Occupied territory on the alert map / Окуповані території на мапі тривог / Оккупированные территории на карте тревог</label></div>
+     <small class="hint">The occupied part of a region is darker on the map. The colour of the alert stays visible there. It is not an alert and does not change your alerts. Data of 2026-12-28, newer data comes only with a firmware update. / Окупована частина області на мапі темніша. Колір тривоги на ній видно й далі. Це не тривога, і на ваші тривоги це не впливає. Дані за 28.12.2026, новіші надходять лише з оновленням прошивки. / Оккупированная часть области на карте темнее. Цвет тревоги на ней по-прежнему виден. Это не тревога, и на ваши тревоги это не влияет. Данные за 28.12.2026, более новые приходят только с обновлением прошивки. <a href="https://github.com/zhukovyuri/VIINA" target="_blank" rel="noopener">VIINA</a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a></small>
+    </div>
+    <!--@endif-->
     <button id="testAlert" class="btn sec" type="button" onclick="showOnPanel('test=alert')">Show a test alert / Показати пробну тривогу / Показать пробную тревогу</button>
     <small class="hint">The panel shows the alert screen marked "test" for 10 seconds, so you can check its look. Nothing is sent anywhere. / Панель на 10 секунд покаже екран тривоги з позначкою «тест», щоб перевірити його вигляд. Нічого нікуди не надсилається. / Панель на 10 секунд покажет экран тревоги с пометкой «тест», чтобы проверить его вид. Ничего никуда не отправляется.</small>
     <div class="chk"><input id="miniCurfewOn" type="checkbox"><label for="miniCurfewOn">Show the curfew hours / Показувати комендантську годину / Показывать комендантский час</label></div>
@@ -1073,8 +1096,10 @@ var I18N=[
  // Alerts tab
  ['Off: no alert line, colour or alert screen, and no alert downloads (for a panel outside Ukraine).','Вимкнено: без рядка тривоги, кольору й екрана тривоги, і без завантаження тривог (для панелі поза Україною).','Выключено: без строки тревоги, цвета и экрана тревоги, и без загрузки тревог (для панели вне Украины).'],
  ['Elapsed since locally detected, not official start. Resets on reboot, clear or region change.','Час від виявлення тривоги пристроєм, а не від офіційного початку. Скидається після перезавантаження, відбою або зміни регіону.','Время с момента, когда устройство заметило тревогу, а не с официального начала. Сбрасывается при перезагрузке, отбое или смене региона.'],
- ['Kyiv city: Kyiv Digital, ballistic missiles also from alerts.in.ua. Other regions:','Київ: Kyiv Digital, балістика також з alerts.in.ua. Інші регіони:','Киев: Kyiv Digital, баллистика также из alerts.in.ua. Другие регионы:'],
- [' and siren.pp.ua (experimental); no confirmed all-clear. Check official notifications.',' і siren.pp.ua (експериментальні дані), без підтвердженого відбою. Перевіряйте офіційні сповіщення.',' и siren.pp.ua (экспериментальные данные), без подтверждённого отбоя. Проверяйте официальные оповещения.'],
+ ['Kyiv city: the main source is Kyiv Digital, there is no backup. alerts.in.ua only adds the mark of ballistic missiles.','Київ: основне джерело Kyiv Digital, запасного немає. alerts.in.ua лише додає позначку балістики.','Киев: основной источник Kyiv Digital, запасного нет. alerts.in.ua только добавляет отметку о баллистике.'],
+ ['Other regions and districts: the main source is siren.pp.ua, the backup is','Інші області й райони: основне джерело siren.pp.ua, запасне','Другие области и районы: основной источник siren.pp.ua, запасной'],
+ ['. The districts of Crimea and the Alchevsk, Dovzhansk, Luhansk and Rovenky districts have only NEPTUN.','. Для районів Криму та Алчевського, Довжанського, Луганського й Ровеньківського районів є лише NEPTUN.','. Для районов Крыма и Алчевского, Довжанского, Луганского и Ровеньковского районов есть только NEPTUN.'],
+ ['The panel is not an official warning system: check the official notifications too.','Панель не є офіційною системою оповіщення: перевіряйте й офіційні сповіщення.','Панель не является официальной системой оповещения: проверяйте и официальные оповещения.'],
  ['Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region. If NEPTUN ever renames a district, pick it again after a firmware update.','Уся область: показується тривога в будь-якому її районі. Один район: показується лише тривога в цьому районі або на всю область. Типи цілей лишаються для всієї області. Якщо NEPTUN колись перейменує район, виберіть його знову після оновлення прошивки.','Вся область: показывается тревога в любом её районе. Один район: показывается только тревога в этом районе или на всю область. Типы целей остаются для всей области. Если NEPTUN когда-нибудь переименует район, выберите его снова после обновления прошивки.'],
  // Power tab
  //@if USP_MINI_POWER
@@ -1200,6 +1225,9 @@ var I18N=[
  ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
  ['Power source','Джерело графіка','Источник графика'],['backup: outage-data-ua','запасне: outage-data-ua','запасной: outage-data-ua'],
  ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],
+ //@if USP_MINI_FUEL_AVERAGE
+ ['"Average": all stations of Ukraine, the average of a day. Source:','«Середня»: усі АЗС України, середня за день. Джерело:','«Средняя»: все АЗС Украины, средняя за день. Источник:'],
+ //@endif
  ['Air quality','Якість повітря','Качество воздуха'],['Fuel prices','Ціни на пальне','Цены на топливо'],
  ['invalid fuel data','файл цін не прочитано','файл цен не прочитан'],['no data yet','даних ще немає','данных пока нет'],
  ['good','добре','хороший'],['fair','нормальне','нормальный'],['moderate','середнє','средний'],
@@ -1564,10 +1592,10 @@ $('miniAlertRegion').addEventListener('change',function(){fillDistricts('')});
 Array.from($('miniAlertRegion').options).forEach(function(o){$('mapRegion').add(new Option(o.text,o.value))});
 function mapLoad(map){
  var views=map.views||1;
- sc('mapUkraine',views&1); sc('mapOblast',views&2); sc('mapKinds',map.kinds===true); sv('mapRegion',map.region||0);
+ sc('mapUkraine',views&1); sc('mapOblast',views&2); sc('mapKinds',map.kinds===true); sc('mapOccupied',map.occupied===true); sv('mapRegion',map.region||0);
 }
 function mapSettings(){
- return {views:(gc('mapUkraine')?1:0)|(gc('mapOblast')?2:0)||1,kinds:gc('mapKinds'),region:Number(gv('mapRegion'))};
+ return {views:(gc('mapUkraine')?1:0)|(gc('mapOblast')?2:0)||1,kinds:gc('mapKinds'),region:Number(gv('mapRegion')),occupied:gc('mapOccupied')};
 }
 //@endif
 
@@ -2317,6 +2345,13 @@ function firstStepsShow(ck){
  $('firstStepsPower').hidden=$('navPower').hidden;
  //@endif
 }
+// "What is new" card. A page left open while another browser updated the
+// panel has the texts of the old version: it must not show them as news.
+function newsShow(s){var card=$('newsCard');
+ card.hidden=!s.miniNews||card.textContent.match(/\d+\.\d+\.\d+/)[0]!==String(s.version).split('-')[0]}
+// "Got it" on that card: the panel remembers that its button was pressed, so
+// the card is gone in every browser until the next update.
+function newsSeen(){j('/api/news/seen',{method:'POST'}).then(function(){$('newsCard').hidden=true}).catch(function(e){toast(e.message)})}
 // One save at a time (#473): settingsBusy(true) before it, settingsBusy(false)
 // after. When the panel is about to restart, the buttons stay off until the
 // page is loaded again.
@@ -3280,7 +3315,7 @@ function savingShown(s){
 }
 //@endif
 function showStatus(s){
- showHealth(s);
+ showHealth(s); newsShow(s);
  //@if USP_MINI_SAVING
  savingShown(s);
  //@endif
@@ -3307,7 +3342,7 @@ function showStatus(s){
 //@if USP_MINI_TIMER
  featureShown(['timerCard'],s.miniTimer!==undefined); timerShow(s);
 //@endif
- featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined); featureShown(['sportsCard'],s.miniF1TablesError!==undefined); featureShown(['scrMapBox','mapSettings'],s.miniMapError!==undefined);
+ featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined); featureShown(['sportsCard'],s.miniF1TablesError!==undefined); featureShown(['scrMapBox','mapSettings','mapOccupiedBox'],s.miniMapError!==undefined);
 //@if USP_MINI_HISTORY
  $('historyFails').textContent=s.miniHistoryFails?'The memory of the panel did not take the last records / Памʼять панелі не прийняла останні записи / Память панели не приняла последние записи':'';
 //@endif

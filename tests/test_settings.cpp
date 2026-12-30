@@ -107,7 +107,7 @@ const char* const kFull = R"({
     "miniAlertPriority": false, "miniAlertInRotation": true, "miniAlerts": false,
     "miniOffAbroad": 3, "miniAlertRegion": 14,
     "miniDistrict": {"key": "district-1", "name": "Район"},
-    "miniMap": {"views": 3, "kinds": true, "region": 9999},
+    "miniMap": {"views": 3, "kinds": true, "region": 9999, "occupied": true},
     "miniTimeFormat": 1, "miniDateFormat": 0, "miniAlertDuration": false,
     "miniAlertFrame": true, "miniTheme": 2, "miniDotsOff": 17, "miniBackground": "#102030", "miniSecondsPosition": 1, "miniClockFace": 1,
     "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
@@ -605,6 +605,15 @@ void mapViews() {
   expect("a wrong or partial object changes nothing", is(2, true, 22));
   apply(s, R"({"clock":{"miniMap":{"views":3,"kinds":false,"region":0}}})");
   expect("0 follows the alert region again", is(3, false, 0));
+  // The occupied territory: off at first, kept by a save without it (an older
+  // page or backup), and a wrong value changes nothing.
+  expect("the occupied territory is off by default", !s.clock.miniMapOccupied);
+  apply(s, R"({"clock":{"miniMap":{"views":1,"kinds":false,"region":0,"occupied":true}}})");
+  expect("the occupied territory is switched on", s.clock.miniMapOccupied && is(1, false, 0));
+  apply(s, R"({"clock":{"miniMap":{"views":2,"kinds":false,"region":0}}})");
+  expect("a save without it keeps it", s.clock.miniMapOccupied && is(2, false, 0));
+  apply(s, R"({"clock":{"miniMap":{"views":3,"kinds":true,"region":0,"occupied":1}}})");
+  expect("a wrong value changes nothing", s.clock.miniMapOccupied && is(2, false, 0));
 }
 
 // The alert region and its district.
@@ -880,6 +889,8 @@ void firstInstall() {
   expect("it is formatted once and gets the default settings",
          LittleFS.formats == 1 && LittleFS.files["/config.json"] == text(fresh(), true) &&
              LittleFS.exists("/usp-mini"));
+  expect("a new panel has no news of an update",
+         uspmini::readNews(LittleFS, FW_VERSION) == uspmini::News::None);
   expect("the next start loads them without formatting",
          settingsBegin() && loadSettings(s) && LittleFS.formats == 1 && !s.apBlocked);
 
