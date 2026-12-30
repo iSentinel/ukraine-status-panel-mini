@@ -65,6 +65,29 @@ async function newServer(browser) {
   await page.close();
 }
 
+// The box that deletes the key: only there while a key is stored.
+async function removedKey(browser) {
+  const boxHidden = page => page.evaluate(() => document.getElementById('relayRemoveKeyBox').hidden);
+  const server = {enabled: false, host: '192.168.1.10', port: 8642};
+  const empty = await openPage(browser, {...server, keySet: false});
+  assert.equal(await boxHidden(empty), true);
+  await empty.close();
+  const page = await openPage(browser, {...server, keySet: true});
+  assert.equal(await boxHidden(page), false);
+  await page.evaluate(() => { document.getElementById('relayRemoveKey').checked = true; });
+  const off = {on: false, host: server.host, port: '8642', key: ''};
+  assert.deepEqual((await settings(page, off)).saved, {...server, removeKey: true});
+  // The server cannot be used without a key; a new key replaces the old one.
+  assert.match((await settings(page, {...off, on: true})).error, /key/);
+  assert.deepEqual((await settings(page, {...off, on: true, key: KEY})).saved,
+    {...server, enabled: true, key: KEY});
+  // Loaded again after the save: nothing is ticked.
+  await page.evaluate(() => relayLoad({keySet: false}));
+  assert.equal(await boxHidden(page), true);
+  assert.equal(await page.evaluate(() => document.getElementById('relayRemoveKey').checked), false);
+  await page.close();
+}
+
 async function storedServer(browser) {
   const page = await openPage(browser, {enabled: true, host: '192.168.1.10', port: 9000, keySet: true});
   // The stored values are shown; an empty key field keeps the stored key.
@@ -82,6 +105,7 @@ async function storedServer(browser) {
   const browser = await chromium.launch();
   await newServer(browser);
   await storedServer(browser);
+  await removedKey(browser);
   const other = await openPage(browser, undefined);
   assert.equal(await cardHidden(other), true);
   await browser.close();
