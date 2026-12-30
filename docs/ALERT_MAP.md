@@ -104,11 +104,11 @@ drawn in its true size, so it is very small.
 
 The levels come from a list with the alerts of all regions.
 
-- **The panel watches a region and alerts are on:** the map takes all levels
-  from the answer of the usual alert check: NEPTUN, or siren.pp.ua when that
-  does not answer ([ALERT_SOURCES.md](ALERT_SOURCES.md)). There is no extra
-  request.
-- **The panel watches Kyiv, or alerts are off:** the map asks
+- **The alert check reads such a list:** the map takes all levels from its
+  answer, without an extra request. This is so while a region or district is
+  checked with NEPTUN ([ALERT_SOURCES.md](ALERT_SOURCES.md)).
+- **The alert check is about one place only** (Kyiv, or a region or district
+  checked with the short request to siren.pp.ua)**, or alerts are off:** the map asks
   [NEPTUN](https://neptun.in.ua/) for the list itself, once a minute. The list is read as it comes and not kept: at most
   65,535 bytes and 512 records.
 
@@ -126,6 +126,8 @@ The map's own request gives way to everything about the owner's alert:
   there is enough free memory;
 - it waits while the second half of an outage schedule update is due;
 - after the answer "too many requests" or "forbidden" it waits 10 minutes;
+- when NEPTUN gave such an answer to an alert check, the map waits for the end
+  of that pause (2 minutes) too;
 - a request that failed only leaves the map as it was, until it turns grey.
 
 A list that is cut off, too long or not in the expected form is not used at

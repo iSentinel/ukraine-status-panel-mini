@@ -12,8 +12,7 @@ Firmware for the GeekMagic SmallTV Ultra (ESP-12F / ESP8266, 4 MiB flash,
 - **Power** – today's planned outage schedule for your group (SvitloPulse,
   with a backup source: [POWER_BACKUP.md](POWER_BACKUP.md)).
 
-An air raid alert (Kyiv Digital, or a region from NEPTUN with siren.pp.ua as the
-second source: [ALERT_SOURCES.md](ALERT_SOURCES.md)) is shown at the
+An air raid alert (Kyiv Digital, or a region from siren.pp.ua and NEPTUN: [ALERT_SOURCES.md](ALERT_SOURCES.md)) is shown at the
 bottom of every screen and can take over the whole screen.
 
 During the alert of a chosen region the panel also shows the nearest target

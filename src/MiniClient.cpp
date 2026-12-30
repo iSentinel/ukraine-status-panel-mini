@@ -175,7 +175,6 @@ constexpr uint32_t kHttpMs = 6000;
 // secure requests need (#115). sendGet() copies the address it needs.
 constexpr char kAlertUrl[] USP_FLASH = "https://kyiv.digital/open-api/air-alert/state";
 constexpr char kRegionalUrl[] USP_FLASH = "https://neptun.in.ua/api/v1/alerts";
-constexpr char kSirenUrl[] USP_FLASH = "https://siren.pp.ua/api/v3/alerts";
 constexpr char kPowerSummaryUrl[] USP_FLASH = "https://svitlopulse.andrewboyko.name/api/v1/summary";
 constexpr uint32_t kPowerStackGate=1800;
 constexpr uint32_t kPowerHeapGate=24576;
@@ -186,7 +185,6 @@ constexpr uint32_t kPowerFaultHoldMs=900000;
 /** Return true when the last restart came from a watchdog or a crash. */
 bool restartedAfterFault() { return platformRestartedAfterFault(); }
 constexpr size_t kRegionalMax=65535;
-constexpr size_t kSirenMax=98304;
 // siren.pp.ua takes its list from the official service all the time and says
 // how old its copy is. An older copy than this is refused, in seconds.
 constexpr uint32_t kSirenMaxAgeSec=60;
@@ -2733,7 +2731,6 @@ void MiniClient::setAlertMap(bool enabled) {
   if(enabled==mapEnabled_)return;
   mapEnabled_=enabled;
   mapStore_.clear();
-  sirenTag_[0]=0;   // the next check brings the levels of all regions
   mapTried_=false;
   mapStatus_=0;
   mapError_=enabled?PSTR("not checked"):PSTR("disabled");
@@ -2743,11 +2740,13 @@ void MiniClient::noteAlertMap(const AlertMap& seen,uint32_t version) {
   mapError_=mapStore_.accept(seen,version,millis())?"":PSTR("conflicting list");
 }
 // True when the map should ask for the list itself now: nothing else reads
-// it, the wait after the last request is over, the request surely ends
+// it, the wait after the last request is over, NEPTUN did not ask the alert
+// checks for a pause, the request surely ends
 // before the next alert check, and there is enough free memory.
 bool MiniClient::alertMapDue(uint32_t now) const {
-  if(!mapEnabled_||!mapAsksItself(regionalMode(),alertsEnabled_))return false;
+  if(!mapEnabled_||!mapAsksItself(alertServer(),alertsEnabled_))return false;
   if(mapTried_&&uint32_t(now-mapAt_)<mapDelay_)return false;
+  if(source_.neptunRests(now))return false;
   if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
   return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
 }
@@ -2874,9 +2873,6 @@ void MiniClient::acceptRegional(RegionalFrame& frame,const AlertMap* seen) {
   const uint32_t now=millis();
   if(alertDiag_.status==HTTP_CODE_NOT_MODIFIED) {
     if(!regional_.repeat(now))alertError_=PSTR("regional list unknown");
-#if USP_MINI_ALERT_MAP
-    if(seen)mapStore_.repeat(now);
-#endif
     return;
   }
   // siren.pp.ua gives its lists no version: they are counted here.
@@ -2893,12 +2889,12 @@ void MiniClient::acceptRegional(RegionalFrame& frame,const AlertMap* seen) {
 }
 
 namespace {
-/** Read the list of siren.pp.ua or of NEPTUN into `frame`. */
+/** Read the answer of siren.pp.ua or of NEPTUN into `frame`. */
 bool fetchRegional(bool siren,const FetchRequest& rq,const RegionalChoice& choice,
                    RegionalFrame& frame,const FetchReport& out) {
   const char* const failure=PSTR("regional body incomplete or invalid");
   if(siren) {
-    ParserSink<SirenParser,RegionalFrame> sink(choice,frame,kSirenMax,failure);
+    ParserSink<SirenParser,RegionalFrame> sink(choice,frame,kRegionalMax,failure);
     return fetchBody(rq,sink,out);
   }
   ParserSink<RegionalParser,RegionalFrame> sink(choice,frame,kRegionalMax,failure);
@@ -2915,7 +2911,7 @@ void writeDayAgo(char (&out)[20]) {
 }
 }  // namespace
 
-/** One check of the chosen region: NEPTUN or, when it fails, siren.pp.ua
+/** One check of the chosen region: siren.pp.ua or, when it fails, NEPTUN
  *  (MiniAlertSource.h). */
 USP_STEP void MiniClient::serviceRegionalAlert() {
   const AlertServer server=source_.server();
@@ -2932,15 +2928,17 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   // A community stops counting after a day also when the list stays the
   // same: read all of it again then.
   if(sirenOldest_[0]&&strcmp(sirenOldest_,dayAgo)<0)sirenTag_[0]=0;
+  char placeUrl[64];
+  if(siren)sirenPlaceUrl(placeUrl,alertRegion(),alertDistrict_);
 #if USP_MINI_ALERT_MAP
-  AlertMap levels;   // the same answer has the levels of all regions
-  if(mapEnabled_)choice.map=&levels;
+  AlertMap levels;   // the list of NEPTUN has the levels of all regions
+  if(mapEnabled_&&!siren)choice.map=&levels;
   const AlertMap* const seen=choice.map;
 #else
   const AlertMap* const seen=nullptr;
 #endif
   SessionCache& session=siren?alertSession:neptunSession;
-  FetchRequest rq{siren?kSirenUrl:kRegionalUrl,alertRoots(server),alertRx_,&session};
+  FetchRequest rq{siren?placeUrl:kRegionalUrl,alertRoots(server),alertRx_,&session};
   rq.alertPoll=true;
   if(siren) { rq.tag=sirenTag_; rq.maxAgeSec=uint32_t{kSirenMaxAgeSec}; }
   const bool ok=fetchRegional(siren,rq,choice,frame,FetchReport{alertDiag_,alertError_,tooLarge});

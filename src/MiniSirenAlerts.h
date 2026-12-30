@@ -1,14 +1,16 @@
 #pragma once
-// Reads the alert list of siren.pp.ua, the second source of the alerts of a
-// chosen region (docs/ALERT_SOURCES.md). NEPTUN, the first one, is read by
-// RegionalParser (MiniRegionalEvidence.h).
+// Reads the alerts of siren.pp.ua for a chosen region or district
+// (docs/ALERT_SOURCES.md). NEPTUN is read by RegionalParser
+// (MiniRegionalEvidence.h).
 //
-// The list has one record for each place with an alert: a region ("State"),
-// a district or a community, with the kinds of its alerts and their start.
-// Only air alerts ("AIR") count here, as in the list of NEPTUN.
+// The answer is about one place (sirenPlaceUrl()). It has one record for each
+// place in it with an alert: a region ("State"), a district or a community,
+// with the kinds of its alerts and their start. Only air alerts ("AIR") count
+// here, as in the list of NEPTUN.
 //
-// Fails closed: a list that is cut off, empty or not in the expected form
-// gives nothing, and the panel then asks NEPTUN again. No network code here, so
+// Fails closed: a list that is cut off or not in the expected form gives
+// nothing, and the panel then asks NEPTUN. An empty list is a good answer: the
+// place has no alert. No network code here, so
 // tests/test_siren_alerts.cpp builds this file on a computer.
 #include <stdint.h>
 #include <string.h>
@@ -83,14 +85,21 @@ inline uint16_t sirenCommunityDistrict(uint32_t community) {
   return found;
 }
 
+/** Address of the alerts of one place, with those of the districts and
+ *  communities in it. For a district also the alert of its whole region. */
+inline void sirenPlaceUrl(char (&out)[64],uint16_t region,const char* key) {
+  const unsigned id=key[0]?sirenDistrict(region,key):region;
+  USP_SNPRINTF(out,sizeof(out),"https://siren.pp.ua/uasiren/v1/regions/%u/alerts?scope=all",id);
+}
+
 /** Strict reader of the list. It fills the same RegionalFrame as RegionalParser. */
 template<class Reader> class SirenParser : public RegionalParser<Reader> {
  public:
   explicit SirenParser(Reader& input,uint32_t maxBytes=kSirenMaxBytes)
       :RegionalParser<Reader>(input,maxBytes){}
-  /** Longest list that is read. With an alert in every district the list has
-   *  about 50 KB. */
-  static constexpr uint32_t kSirenMaxBytes=98304;
+  /** Longest answer that is read. One place of it takes about 400 bytes, and
+   *  a region has fewer than 100 districts and communities. */
+  static constexpr uint32_t kSirenMaxBytes=65535;
 
   void setChoice(const RegionalChoice& choice) {
     RegionalParser<Reader>::setChoice(choice);
@@ -98,22 +107,23 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
   }
 
   /**
-   * Read the whole list.
+   * Read the list to its end.
    *
    * @param selected region that the panel watches
    * @param output   gets the highest level in that region (or in the chosen
    *                 district); unchanged when the list is refused
-   * @return false for a list that cannot be trusted. An empty list is one
-   *         of them: some regions have had an alert since 2022.
+   * @return false for a list that cannot be trusted
    */
   bool parse(uint16_t selected,RegionalFrame& output) {
     chosen_=this->district_?sirenDistrict(selected,this->district_):0;
     if(!validRegion(selected)||(this->district_&&!chosen_)||!this->take('['))return false;
     RegionalFrame frame;
-    do { if(!place(selected,frame))return false; } while(this->take(','));
-    if(!this->take(']'))return false;
+    if(!this->take(']')) {
+      do { if(!place(selected,frame))return false; } while(this->take(','));
+      if(!this->take(']'))return false;
+    }
     this->whitespace();
-    if(this->c_!=-1||this->overflow_||!frame.entries)return false;
+    if(this->c_!=-1||this->overflow_)return false;
     output=frame;
     return true;
   }
@@ -127,6 +137,12 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
     bool air=false;
     char since[20]={};    // its start, "2026-12-26T20:54:00"
     RegionalEvidence level=RegionalEvidence::Unknown;
+  };
+  /** A place of the service; its number does not change. */
+  struct Place {
+    uint16_t region=0;
+    uint16_t district=0;   // 0: a whole region
+    Kind kind=Kind::Unknown;
   };
   uint16_t chosen_=0;            // number of the chosen district, 0: all of them
   const char* dayAgo_=nullptr;   // see RegionalChoice::dayAgo
@@ -145,13 +161,16 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
     return value<=UINT16_MAX;   // the numbers of regions have 16 bits
   }
 
-  /** One place of the list; only its alerts matter. */
+  /** One place of the list: its number and its alerts matter. */
   bool place(uint16_t selected,RegionalFrame& frame) {
     if(!this->take('{'))return false;
     bool seen=false;
     do {
       if(!word()||!this->take(':'))return false;
-      if(!USP_TEXT_IS(this->token_,"activeAlerts")) {
+      if(USP_TEXT_IS(this->token_,"regionId")) {
+        uint32_t id=0;
+        if(!numberText(id)||foreign(placeOf(id),selected))return false;
+      } else if(!USP_TEXT_IS(this->token_,"activeAlerts")) {
         if(!this->skipValue())return false;
       } else if(seen||!alerts(selected,frame)) return false;
       else seen=true;
@@ -236,35 +255,46 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
     return this->take(']');
   }
 
+  /** What a number of the service stands for. */
+  static Place placeOf(uint32_t id) {
+    Place found;
+    if((found.district=sirenCityDistrict(id)))found.kind=Kind::Region;   // listed as one
+    else if(sirenRegion(id)) { found.district=uint16_t(id); found.kind=Kind::District; }
+    else if((found.district=sirenCommunityDistrict(id)))found.kind=Kind::Community;
+    else if(validRegion(uint16_t(id))) { found.region=uint16_t(id); found.kind=Kind::Region; }
+    if(found.district)found.region=sirenRegion(found.district);
+    return found;
+  }
+
+  /** True for a place that the panel did not ask about. */
+  bool foreign(const Place& found,uint16_t selected) const {
+    return found.kind!=Kind::Unknown&&(found.region!=selected||
+           (chosen_&&found.district&&found.district!=chosen_));
+  }
+
   /**
-   * Count one alert. False when its place is not known: leaving out an alert
-   * could look like an all-clear, so the whole list is refused.
+   * Count one alert. False when its place is not known or is not the one the
+   * panel asked about: leaving out an alert could look like an all-clear, so
+   * the whole answer is refused. The place is checked first, also for an
+   * alert that does not count.
    */
   bool count(const Record& record,uint16_t selected,RegionalFrame& frame) {
+    const Place found=placeOf(record.id);
+    const bool known=found.kind!=Kind::Unknown;
+    if(foreign(found,selected)||(known&&found.kind!=record.kind))return false;
     if(!record.air)return true;
-    uint32_t district=record.id;
     if(record.kind==Kind::Community) {
       // Some communities near the front have had an alert for months. With
       // them the alert of the whole district would never end; NEPTUN leaves
       // them out as well.
       if(dayAgo_&&strcmp(record.since,dayAgo_)<0)return true;
-      district=sirenCommunityDistrict(record.id);
-      if(!district)return false;
       if(!frame.oldest[0]||strcmp(record.since,frame.oldest)<0)
         memcpy(frame.oldest,record.since,sizeof(frame.oldest));
-    } else if(record.kind==Kind::Region) {
-      if(!record.id)return true;   // the test region of the service
-      district=sirenCityDistrict(record.id);
-    } else if(record.kind!=Kind::District) return false;
-    const uint16_t region=district?sirenRegion(district):uint16_t(record.id);
-    if(!validRegion(region))return false;
+    }
+    if(!known)return false;
     // An alert without a known level is taken as the higher one.
     const auto level=record.level==RegionalEvidence::Unknown?RegionalEvidence::Active:record.level;
     ++frame.entries;
-#if USP_MINI_ALERT_MAP
-    if(this->map_)this->map_->note(region,uint8_t(level),district!=0);
-#endif
-    if(region!=selected||(chosen_&&district&&district!=chosen_))return true;
     ++frame.matched;
     if(level>frame.evidence)frame.evidence=level;
     return true;
