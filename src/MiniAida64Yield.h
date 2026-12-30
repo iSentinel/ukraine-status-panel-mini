@@ -36,11 +36,12 @@ class Aida64Yield {
    * @param need free memory for the next alert check with the connection
    *             open, bytes
    */
-  bool mayOpen(uint32_t now, uint8_t good, uint32_t heap, uint32_t need) {
-    if (waiting_ && ((good >= kGoodChecks && heap >= need) || now - at_ >= kLongPauseMs))
-      waiting_ = false;
-    return !waiting_;
+  bool mayOpen(uint32_t now, uint8_t good, uint32_t heap, uint32_t need) const {
+    return !waiting_ || (good >= kGoodChecks && heap >= need) || now - at_ >= kLongPauseMs;
   }
+
+  /** The connection has its memory again: the wait is over. */
+  void opened() { waiting_ = false; }
 
  private:
   uint32_t at_ = 0;

@@ -20,6 +20,8 @@ static void waitsForGoodChecksAndRoom() {
   assert(!rule.mayOpen(11000, 1, 40000, kNeed));       // one good check is too early
   assert(!rule.mayOpen(61000, 6, kNeed - 1, kNeed));   // no room for both
   assert(rule.mayOpen(61000, 6, kNeed, kNeed));
+  assert(!rule.mayOpen(62000, 0, 0, kNeed));           // asking alone changes nothing
+  rule.opened();
   assert(rule.mayOpen(62000, 0, 0, kNeed));            // open until it yields again
 }
 
