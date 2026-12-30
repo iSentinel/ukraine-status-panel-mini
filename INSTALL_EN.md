@@ -46,8 +46,12 @@ On Windows: `certutil -hashfile <file> SHA256`, on macOS or Linux:
 | SDPro Smart Weather Clock (JUZIPi SD PRO on ESP8266, an Ultra clone) | factory firmware `SDPro_V1.x` or `SDP_V1.x` (see the note in step 1). An SD PRO with the **SDC2** board (ESP32‑C2) needs [another guide](INSTALL_SDC2_EN.md) |
 
 **Does not fit:** SmallTV Pro, NM‑TV‑154, SmallTV with ESP32‑C2 / ESP8684.
-If there is a CH340C chip next to the USB‑C socket, or the device is sold
-as "Pro", this firmware is not for it.
+If there is a CH340C chip next to the USB‑C socket, or the device is a
+GeekMagic SmallTV Pro, this firmware is not for it.
+
+The name JUZIPi SD PRO alone does not tell which board is inside. If you no
+longer see the factory version, find out the chip before you choose a loader:
+ESP8266 (this guide) or ESP32‑C2 / ESP8684 (SDC2).
 
 > ⚠️ **We test on SmallTV‑Ultra only.** On an SDPro, version 0.6.2 works
 > for one user, who installed it over Home Assistant Mini-Display. Nobody
