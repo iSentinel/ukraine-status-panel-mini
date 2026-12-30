@@ -53,6 +53,7 @@
 #if defined(ARDUINO_ARCH_ESP32)
 #include <esp_netif.h>   // esp_netif_tcpip_exec(): call the network library safely
 #include <lwip/dns.h>
+#include <lwip/sockets.h>
 #include "MiniNameLookup.h"
 #endif
 #include <memory>
@@ -234,9 +235,9 @@ constexpr uint32_t kShellyWorstMs=5000;
 // HTTP code counts (200: the service took the request).
 constexpr uint16_t kSvitlobotTimeoutMs=2000;
 // Longest a SvitloBot request can take: connect and answer each wait up to
-// kSvitlobotTimeoutMs, plus spare time for the name lookup (usually kept
-// from the last time). It starts only when this much time is left before
-// the next alert check.
+// kSvitlobotTimeoutMs, with some spare time. On the ESP32 the name lookup is
+// part of the connect time (PlainDeadlineClient). It starts only when this
+// much time is left before the next alert check.
 constexpr uint32_t kSvitlobotWorstMs=6000;
 // Ping of a home device (Host mode): every 15 seconds until "no power" is
 // decided, then once a minute until the device answers again.
@@ -372,15 +373,50 @@ bool findAddress(const char* host,IPAddress& ip,uint32_t limit) {
 }
 
 /**
+ * The reading side of a client whose request has a time limit
+ * (DeadlineState). When the time is over, the client gives no more data and
+ * says that it is not connected.
+ *
+ * @tparam Base  the core's client: with TLS or without it.
+ */
+template <class Base>
+class TimedClient : public Base {
+ public:
+  explicit TimedClient(DeadlineState& state) : state_(state) {}
+  bool expired() const { return left()==0; }
+  int available() override { return expired()?0:Base::available(); }
+  uint8_t connected() override { return expired()?0:Base::connected(); }
+  int read() override { return readingOver()?-1:Base::read(); }
+  int read(uint8_t* p,size_t n) override { return readingOver()?-1:Base::read(p,n); }
+  int peek() override { return readingOver()?-1:Base::peek(); }
+ protected:
+  /** Milliseconds left of the current part of the request. */
+  uint32_t left() const {
+    const uint32_t elapsed=millis()-state_.start;
+    return elapsed<state_.budget?state_.budget-elapsed:0;
+  }
+  DeadlineState& state_;
+ private:
+  /**
+   * True when the time for the answer is over. The core reads the header
+   * lines with a wait of its own for every byte; that wait then ends too.
+   */
+  bool readingOver() {
+    if(!expired())return false;
+    this->setTimeout(0);
+    return true;
+  }
+};
+
+/**
  * TLS client of the ESP32 with one time limit for the whole request: first
  * the server's address, the connection and the handshake together, then the
  * HTTP answer (DeadlineState).
  * Certificates are checked against the list given with setCACert().
  */
-class DeadlineClient final : public NetworkClientSecure {
+class DeadlineClient final : public TimedClient<NetworkClientSecure> {
  public:
-  explicit DeadlineClient(DeadlineState& state) : state_(state) {}
-  bool expired() const { return left()==0; }
+  using TimedClient::TimedClient;
   uint32_t handshakeMs() const { return state_.handshakeMs; }
   /** The last TLS error code (0: none). */
   int lastTlsError() { return lastError(nullptr,0); }
@@ -393,13 +429,6 @@ class DeadlineClient final : public NetworkClientSecure {
     setTimeout(state_.httpBudget);
     return ok;
   }
-  int available() override { return expired()?0:NetworkClientSecure::available(); }
-  uint8_t connected() override { return expired()?0:NetworkClientSecure::connected(); }
-  int read() override { return readingOver()?-1:NetworkClientSecure::read(); }
-  int read(uint8_t* p,size_t n) override {
-    return readingOver()?-1:NetworkClientSecure::read(p,n);
-  }
-  int peek() override { return readingOver()?-1:NetworkClientSecure::peek(); }
   size_t write(uint8_t c) override { return write(&c,1); }
   size_t write(const uint8_t* p,size_t n) override {
     const uint32_t ms=left();
@@ -408,20 +437,6 @@ class DeadlineClient final : public NetworkClientSecure {
     return NetworkClientSecure::write(p,n);
   }
  private:
-  /** Milliseconds left of the current part of the request. */
-  uint32_t left() const {
-    const uint32_t elapsed=millis()-state_.start;
-    return elapsed<state_.budget?state_.budget-elapsed:0;
-  }
-  /**
-   * True when the time for the answer is over. The core reads the header
-   * lines with a wait of its own for every byte; that wait then ends too.
-   */
-  bool readingOver() {
-    if(!expired())return false;
-    setTimeout(0);
-    return true;
-  }
   /** Look up the server's address and connect to it, without TLS yet. */
   bool openTcp(const char* host,uint16_t port) {
     IPAddress ip;
@@ -450,8 +465,51 @@ class DeadlineClient final : public NetworkClientSecure {
     stop();
     return false;
   }
-  DeadlineState& state_;
 };
+#if USP_MINI_POWER
+/**
+ * Client without TLS and with a time limit for the whole request: first the
+ * server's address and the connection together, then the HTTP answer. The
+ * core's own client looks the address up with no limit (#489).
+ */
+class PlainDeadlineClient final : public TimedClient<NetworkClient> {
+ public:
+  using TimedClient::TimedClient;
+  using NetworkClient::connect;
+  // HTTPClient connects with this one (host, port, time limit).
+  int connect(const char* host,uint16_t port,int32_t) override {
+    const uint32_t started=millis();
+    const bool ok=openTcp(host,port);
+    return state_.beginHttp(ok,started,millis());
+  }
+  size_t write(uint8_t c) override { return write(&c,1); }
+  /**
+   * Send the request in the time left for the answer. The core's own
+   * write() waits up to 10 s, and again after every part that went out.
+   *
+   * @return how many bytes were sent; HTTPClient gives up when some are left.
+   */
+  size_t write(const uint8_t* p,size_t n) override {
+    size_t done=0;
+    while(done<n&&!expired()){
+      const int sent=::send(fd(),p+done,n-done,MSG_DONTWAIT);
+      if(sent>0)done+=size_t(sent);
+      else if(sent<0&&errno!=EAGAIN)break;   // the connection is gone
+      else delay(2);                         // no room yet
+    }
+    return done;
+  }
+ private:
+  /** Look up the server's address and connect to it. */
+  bool openTcp(const char* host,uint16_t port) {
+    IPAddress ip;
+    uint32_t ms=left();
+    if(!ms||!findAddress(host,ip,ms))return false;
+    ms=left();
+    return ms&&NetworkClient::connect(ip,port,int32_t(ms));
+  }
+};
+#endif
 // The ESP32 has no "record too large" error: its buffer takes any record.
 constexpr int kTlsTooLarge=0x7FFFFFFF;
 #else
@@ -1216,16 +1274,20 @@ inline __attribute__((always_inline)) bool fetchSvitlobot(const char* key,bool o
       status=0;error=PSTR("SvitloBot address");return false;
     }
   }
+#if defined(ARDUINO_ARCH_ESP32)
+  DeadlineState limits;
+  limits.budget=kSvitlobotTimeoutMs;       // the address and the connection
+  limits.httpBudget=kSvitlobotTimeoutMs;   // the answer
+  PlainDeadlineClient client(limits);
+#else
   WiFiClient client;
+#endif
   client.setTimeout(kSvitlobotTimeoutMs);
   HTTPClient http;
   http.setTimeout(kSvitlobotTimeoutMs);
   http.setReuse(false);
   http.useHTTP10(true);   // a plain answer, never chunked
   http.setUserAgent("USP-Mini/" FW_VERSION);
-#if defined(ARDUINO_ARCH_ESP32)
-  http.setConnectTimeout(kSvitlobotTimeoutMs);   // the ESP32 waits 5 s by default
-#endif
   // Move the URL to a temporary so it is released before GET.
   if(!http.begin(client,String(std::move(address)))){
     status=0;error=PSTR("HTTP begin");return false;
