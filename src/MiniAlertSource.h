@@ -1,11 +1,12 @@
 #pragma once
 // Which server the panel asks for the alerts of a chosen region.
 //
-// siren.pp.ua is asked first. When it does not answer, or its answer cannot
-// be used, the next check goes to NEPTUN, and siren.pp.ua gets another try
-// five minutes later, or sooner when NEPTUN fails as well. A failed check is
-// never taken as an all-clear: only the rules of MiniRegionalState.h end an
-// alert, whichever server the lists came from.
+// siren.pp.ua is asked first, or NEPTUN when siren.pp.ua does not know the
+// place. When siren.pp.ua does not answer, or its answer cannot be used, the
+// next check goes to NEPTUN, and siren.pp.ua gets another try two minutes
+// later, or sooner when NEPTUN fails as well.
+// A failed check is never taken as an all-clear: only the rules of
+// MiniRegionalState.h end an alert, whichever server the lists came from.
 //
 // Only plain C++ here: tests/test_alert_source.cpp.
 #include <stdint.h>
@@ -13,6 +14,8 @@
 namespace uspmini {
 /** The servers of the alert checks. Kyiv has a server of its own. */
 enum class AlertServer : uint8_t { Kyiv, Siren, Neptun };
+/** One bit for each server, for a set of servers. */
+constexpr uint8_t serverBit(AlertServer server) { return uint8_t(1u<<uint8_t(server)); }
 
 /** How an alert check ended. */
 struct AlertCheckEnd {
@@ -24,7 +27,7 @@ struct AlertCheckEnd {
 
 class AlertSource {
  public:
-  static constexpr uint32_t kSirenRetryMs=300000;   // on NEPTUN before siren.pp.ua is tried
+  static constexpr uint32_t kReturnMs=120000;       // on NEPTUN before siren.pp.ua is tried
   static constexpr uint32_t kRestMs=120000;         // no check after an answer 403 or 429
   static constexpr uint32_t kSoonMs=5000;           // the pause before the other server
   static constexpr uint8_t kMemorySkips=2;          // checks without memory before the change
@@ -34,12 +37,16 @@ class AlertSource {
    *  our places. */
   void reset(bool sirenKnowsPlace) {
     sirenKnows_=sirenKnowsPlace;
-    server_=sirenKnows_?AlertServer::Siren:AlertServer::Neptun;
+    server_=first();
     failing_=false;
     skips_=0;
   }
   /** The server in use now. */
   AlertServer server() const { return server_; }
+  /** All servers that know the place (serverBit()). */
+  uint8_t servers() const {
+    return uint8_t(serverBit(AlertServer::Neptun)|(sirenKnows_?serverBit(AlertServer::Siren):0));
+  }
 
   /** True when some server may be asked now. Call it on every pass of the
    *  main loop: it also forgets pauses that are over. */
@@ -49,10 +56,14 @@ class AlertSource {
     return usable(AlertServer::Siren)||usable(AlertServer::Neptun);
   }
 
+  /** True while NEPTUN gets no alert check because it asked for a pause. The
+   *  alert map asks the same server and waits too. */
+  bool neptunRests(uint32_t now) const { return neptun_.on&&uint32_t(now-neptun_.at)<kRestMs; }
+
   /** The server for a check that starts now. Only after ready(). */
   AlertServer choose(uint32_t now) {
-    const bool sirenAgain=server_==AlertServer::Neptun&&uint32_t(now-since_)>=kSirenRetryMs;
-    if((sirenAgain||!usable(server_))&&usable(other()))server_=other();
+    const bool firstAgain=server_!=first()&&uint32_t(now-since_)>=kReturnMs;
+    if((firstAgain||!usable(server_))&&usable(other()))server_=other();
     return server_;
   }
 
@@ -97,6 +108,7 @@ class AlertSource {
     void tick(uint32_t now) { if(on&&uint32_t(now-at)>=kRestMs)on=false; }
     uint32_t left(uint32_t now) const { return on?kRestMs-uint32_t(now-at):0; }
   };
+  AlertServer first() const { return sirenKnows_?AlertServer::Siren:AlertServer::Neptun; }
   AlertServer other() const {
     return server_==AlertServer::Siren?AlertServer::Neptun:AlertServer::Siren;
   }

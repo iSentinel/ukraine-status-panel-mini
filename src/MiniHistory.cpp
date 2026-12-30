@@ -29,6 +29,10 @@ constexpr uint32_t kCountWorstMs = 100;
 // Opening a file needs a little memory; alert checks need it more.
 constexpr uint32_t kMinBlock = 4096;
 
+// Asked last, only when a file is about to be opened: finding the largest
+// free piece takes the Ultra a walk through its whole memory.
+bool memoryFits() { return platformMaxFreeBlock() >= kMinBlock; }
+
 // What this start came after.
 EventStart startReason() {
   switch (appRestartWhy()) {
@@ -91,15 +95,14 @@ void MiniHistory::service(const Settings& settings) {
   if (on) log_.note(millis(), epochNow(), stateNow(settings), startReason());
   else if (on_) log_.stop(epochNow());
   on_ = on;
-  if (platformMaxFreeBlock() < kMinBlock) return;
   const bool retryLater = failed_ && uint32_t(millis() - failedAt_) < kRetryMs;
   if (log_.waitingCount() && !retryLater) {
-    if (miniClient.lanStepFits(kWriteWorstMs)) save();
+    if (miniClient.lanStepFits(kWriteWorstMs) && memoryFits()) save();
     return;
   }
 #if USP_MINI_POWER_STATS
   if (settings.clock.miniPowerLayout == uint8_t(PowerLayout::Stats) && clockTrusted() &&
-      miniClient.lanStepFits(kCountWorstMs))
+      miniClient.lanStepFits(kCountWorstMs) && memoryFits())
     stats_.step(LittleFS, uint32_t(time(nullptr)));
 #endif
 }

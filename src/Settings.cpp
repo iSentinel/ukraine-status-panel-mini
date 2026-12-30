@@ -10,12 +10,14 @@
 #include "MiniScreenPlan.h"
 #include "MiniTheme.h"
 #include "MiniRegionalEvidence.h"
+#include "MiniStatusDots.h"
 #include "MiniPowerIds.h"
 #include "MiniPowerLayout.h"
 #include "MiniShelly.h"
 #include "MiniSvitlobot.h"
 #include "AtomicJson.h"
 #include "MiniJsonText.h"
+#include "MiniNews.h"
 #include "MiniZoneClockJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
@@ -88,7 +90,7 @@ bool ClockSettings::validPowerLocation(JsonObjectConst loc) {
   auto op=loc[USP_KEY("operator")].as<JsonString>(), group=loc[USP_KEY("group")].as<JsonString>();
   if(!op.c_str()||!group.c_str()||strlen(op.c_str())!=op.size()||strlen(group.c_str())!=group.size())return false;
   return (op.size()==0&&group.size()==0)||
-      (uspmini::safeId(op.c_str(),false)&&uspmini::safeId(group.c_str(),true));
+      uspmini::validPowerChoice(op.c_str(),group.c_str());
 }
 // A new panel: weather for the first city of the list, the usual screens,
 // no outage group, no Shelly, no SvitloBot, no second clock.
@@ -131,19 +133,28 @@ static void defaultLooks(ClockSettings& c) {
   c.miniAlertsOn = true;
   c.miniOffAbroad = 0;
   c.miniAlertRegion = 31;
+  c.miniMapViews = uspmini::kMapViewUkraine;   // the map as it always was
+  c.miniMapKinds = false;
+  c.miniMapOccupied = false;
+  c.miniMapRegion = 0;
   c.miniTimeFormat = 2;
   c.miniDateFormat = 2;
   c.miniAlertDuration = true;
   c.miniAlertFrame = false;
   c.miniTheme = 0;
-  c.miniDotsHidden = 0;    // the dots on every screen
+  c.miniDotsOff = 0;       // every status dot is shown
   c.miniBackground = kDefaultBackground;
   c.miniSecondsPosition = 0;   // as before 0.5.3
+  c.miniClockFace = 0;
   for (uint32_t& color : c.miniClockColors) color = uspmini::kNoOwnColor;
   c.miniCurrencySource = uint8_t(uspmini::CurrencySource::Privat);
   c.miniCurrencyList = uspmini::kCurrencyDefault;
   c.miniCoinList = uspmini::kAllCoins;
   c.miniFuelList = uspmini::kFuelDefault;
+  c.miniSportsViews = uspmini::kSportsViewsDefault;
+  c.miniFootball = uint8_t(uspmini::Football::ChampionsLeague);
+  c.miniSportsRemind = 0;
+  c.miniEvents = "";
   c.miniForecastDays = 0;
   c.miniAirOn = false;     // one more request an hour: the owner switches it on
   c.miniWeatherLines = uspmini::kWeatherAllLines;
@@ -228,11 +239,16 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   auto district=o[USP_KEY("miniDistrict")].to<JsonObject>();
   district[USP_KEY("key")]=c.miniDistrictKey;
   district[USP_KEY("name")]=c.miniDistrictName;
+  auto map=o[USP_KEY("miniMap")].to<JsonObject>();
+  map[USP_KEY("views")]=c.miniMapViews;
+  map[USP_KEY("kinds")]=c.miniMapKinds;
+  map[USP_KEY("region")]=c.miniMapRegion;
+  map[USP_KEY("occupied")]=c.miniMapOccupied;
   o[USP_KEY("miniTimeFormat")] = c.miniTimeFormat;
   o[USP_KEY("miniDateFormat")] = c.miniDateFormat;
   o[USP_KEY("miniAlertDuration")] = c.miniAlertDuration;
   o[USP_KEY("miniAlertFrame")] = c.miniAlertFrame;
-  o[USP_KEY("miniDotsHidden")] = c.miniDotsHidden;
+  o[USP_KEY("miniDotsOff")] = c.miniDotsOff;
 }
 // Colours, currency, forecast and the look of the Power screen.
 static void lookToJson(const ClockSettings& c, JsonObject o) {
@@ -242,6 +258,7 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
 #endif
   o[USP_KEY("miniBackground")] = colorText(c.miniBackground, color);
   o[USP_KEY("miniSecondsPosition")] = c.miniSecondsPosition;
+  o[USP_KEY("miniClockFace")] = c.miniClockFace;
   auto colors = o[USP_KEY("miniClockColors")].to<JsonObject>();
   for (int i = 0; i < uspmini::kClockRoleCount; i++)
     colors[kClockRoleKeys[i]] = colorText(c.miniClockColors[i], color);
@@ -250,6 +267,13 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
   currency[USP_KEY("list")] = c.miniCurrencyList;
   currency[USP_KEY("crypto")] = c.miniCoinList;
   o[USP_KEY("miniFuel")] = c.miniFuelList;
+  auto sports = o[USP_KEY("miniSports")].to<JsonObject>();
+  sports[USP_KEY("views")] = c.miniSportsViews;
+  sports[USP_KEY("football")] = c.miniFootball;
+  sports[USP_KEY("remind")] = c.miniSportsRemind;
+#if USP_MINI_EVENTS
+  o[USP_KEY("miniEvents")] = c.miniEvents;
+#endif
   o[USP_KEY("miniForecastDays")] = c.miniForecastDays;
   o[USP_KEY("miniAirOn")] = c.miniAirOn;
   o[USP_KEY("miniWeatherLines")] = c.miniWeatherLines;
@@ -505,7 +529,8 @@ bool ClockSettings::sameTexts(const ClockSettings& other) const {
   for (unsigned i = 0; i < uspmini::kOwnScreens; ++i)
     if (!uspmini::sameNetworkText(miniOwn[i].layout, other.miniOwn[i].layout)) return false;
 #endif
-  return uspmini::sameNetworkText(tz, other.tz) &&
+  return uspmini::sameNetworkText(miniEvents, other.miniEvents) &&
+         uspmini::sameNetworkText(tz, other.tz) &&
          uspmini::sameNetworkText(tzPosix, other.tzPosix) &&
          uspmini::sameNetworkText(lang, other.lang);
 }
@@ -546,12 +571,22 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
 #endif
   colorFromJson(o[USP_KEY("miniBackground")], miniBackground);
   readValid(o[USP_KEY("miniSecondsPosition")], miniSecondsPosition, uspmini::validSecondsPosition);
+  readValid(o[USP_KEY("miniClockFace")], miniClockFace, uspmini::validClockFace);
   // Each part on its own: a missing or wrong value keeps that part's colour.
   JsonObjectConst colors=o[USP_KEY("miniClockColors")];
   for(int i=0;i<uspmini::kClockRoleCount;i++)
     colorFromJson(colors[kClockRoleKeys[i]],miniClockColors[i]);
   currencyFromJson(o[USP_KEY("miniCurrency")]);
   readValid(o[USP_KEY("miniFuel")], miniFuelList, uspmini::validFuelList);
+  const JsonObjectConst sports=o[USP_KEY("miniSports")];
+  readValid(sports[USP_KEY("views")], miniSportsViews, uspmini::validSportsViews);
+  readValid(sports[USP_KEY("football")], miniFootball, uspmini::validFootball);
+  readValid(sports[USP_KEY("remind")], miniSportsRemind, uspmini::validSportsRemind);
+#if USP_MINI_EVENTS
+  const char* events=o[USP_KEY("miniEvents")].as<const char*>();
+  if(uspmini::validEventList(events)&&
+     !uspmini::checkedText(miniEvents,events,strlen(events)))return false;
+#endif
   readValid(o[USP_KEY("miniForecastDays")], miniForecastDays, uspmini::validForecastDays);
   readBool(o[USP_KEY("miniAirOn")], miniAirOn);
   readValid(o[USP_KEY("miniWeatherLines")], miniWeatherLines, uspmini::validWeatherLines);
@@ -573,12 +608,29 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   if(uspmini::validOwnScreens(o[USP_KEY("miniOwn")])&&
      !uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniOwnAt))return false;
 #endif
-  readRange(o[USP_KEY("miniDotsHidden")], miniDotsHidden, 0, uspmini::kDotsScreens);
+  readRange(o[USP_KEY("miniDotsOff")], miniDotsOff, 0, uspmini::kAllDots);
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
   if(!o[USP_KEY("worldClocks")].isUnbound())worldClocksFromJson(o[USP_KEY("worldClocks")]);
 #endif
   return true;
+}
+
+// The alert map: a whole object with values in their limits, or nothing.
+bool ClockSettings::validMap(JsonObjectConst o) {
+  const auto views=o[USP_KEY("views")],region=o[USP_KEY("region")],occupied=o[USP_KEY("occupied")];
+  if(!views.is<int>()||!region.is<int>()||!o[USP_KEY("kinds")].is<bool>())return false;
+  if(!occupied.isUnbound()&&!occupied.is<bool>())return false;
+  const int id=region.as<int>();
+  return uspmini::validMapViews(views.as<int>())&&
+         (!id||(id>0&&id<=65535&&uspmini::validRegion(uint16_t(id))));
+}
+void ClockSettings::mapFromJson(JsonObjectConst o) {
+  if(!validMap(o))return;
+  miniMapViews=o[USP_KEY("views")].as<uint8_t>();
+  miniMapKinds=o[USP_KEY("kinds")].as<bool>();
+  miniMapRegion=o[USP_KEY("region")].as<uint16_t>();
+  readBool(o[USP_KEY("occupied")],miniMapOccupied);
 }
 
 // Alert display and the alert region and district.
@@ -599,6 +651,7 @@ void ClockSettings::alertFromJson(JsonObjectConst o) {
     }
   }
   if(!o[USP_KEY("miniDistrict")].isUnbound())districtFromJson(o[USP_KEY("miniDistrict")].as<JsonObjectConst>());
+  mapFromJson(o[USP_KEY("miniMap")].as<JsonObjectConst>());
 }
 
 // Power screen look, the schedule group, the Shelly meter and SvitloBot.
@@ -798,6 +851,9 @@ void Settings::setDefaults() {
 #if USP_MINI_AIDA64
   aida64 = {};
 #endif
+#if USP_MINI_ALERT_RELAY
+  alertRelay.clear();
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -956,6 +1012,7 @@ static bool saveFirstInstallDefaults(Settings& s) {
   g_firstInstall=false;
   takeChipWifi(s);
   if(saveSettingsImpl(s)){
+    uspmini::saveNews(LittleFS,FW_VERSION,uspmini::News::None);   // new, not updated
     if(!s.chipWifiWaits)chipwifi::forget();
     return true;
   }
@@ -1121,6 +1178,9 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
     pair.add(s.aida64.limits.high[kind]);
   }
 #endif
+#if USP_MINI_ALERT_RELAY
+  s.alertRelay.toJson(root[USP_KEY("alertRelay")].to<JsonObject>(), includeSecrets);
+#endif
 }
 
 #if USP_MINI_AIDA64
@@ -1203,6 +1263,29 @@ bool settingsValidApPassword(JsonVariantConst value) {
   return uspmini::validApPassword(text.c_str(),text.size());
 }
 
+// Every screen the owner had switched on, a bit for each by its number in
+// uspmini::Page. Screens this build leaves out do not count: the page of
+// 0.6.1 and 0.6.2 had no check box for their dots.
+static uint32_t dotsScreens(const Settings& s) {
+  const ClockSettings& c = s.clock;
+  uint16_t rotation = c.miniScreens;
+  if (!USP_MINI_SHELLY) rotation &= ~uspmini::kVoltagePageMask;
+  if (!USP_MINI_POWER) rotation &= ~uspmini::kPowerPageMask;
+  rotation = uspmini::weatherRotationMask(uspmini::visibleScreens(rotation), c.miniWeatherLayout);
+  uint32_t screens = rotation | uint32_t(c.ownSlots().on) << 16;
+#if USP_MINI_AIDA64
+  if (s.aida64.enabled && (s.aida64.inRotation || s.aida64.priority)) screens |= 1u << 2;
+#endif
+  return screens;
+}
+// 0.6.1 and 0.6.2 kept the screens without status dots ("miniDotsHidden")
+// and not the dots. Read after all the screens are known.
+static void oldDotsFromJson(Settings& s, JsonObjectConst clock) {
+  const JsonVariantConst hidden = clock[USP_KEY("miniDotsHidden")];
+  if (clock[USP_KEY("miniDotsOff")].isUnbound() && hidden.is<uint32_t>())
+    s.clock.miniDotsOff = uspmini::dotsOffFromScreens(hidden.as<uint32_t>(), dotsScreens(s));
+}
+
 void settingsApplyJson(Settings& s, JsonObjectConst root) {
   if(s.integrityFailed)return;
   if(!uspmini::optionalText(root[USP_KEY("hostname")])||!uspmini::optionalText(root[USP_KEY("apSsid")])||
@@ -1246,6 +1329,10 @@ void settingsApplyJson(Settings& s, JsonObjectConst root) {
 #if USP_MINI_AIDA64
   s.aida64.apply(root[USP_KEY("aida64")]);
 #endif
+#if USP_MINI_ALERT_RELAY
+  s.alertRelay.apply(root[USP_KEY("alertRelay")]);
+#endif
+  oldDotsFromJson(s, root[USP_KEY("clock")]);
 
   // The sun schedule and the light sensor each pick the brightness alone: not
   // both. Whichever this save turned on wins; if both arrive on (or both were

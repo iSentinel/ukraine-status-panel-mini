@@ -2,7 +2,7 @@
 #include "MiniPowerSpan.h"
 namespace uspmini {
 // Checks the power schedule summary byte by byte while it arrives, so the
-// whole reply (about 2.3 KB) never has to be kept in memory. Only the summary
+// whole reply (2 to 9 KB) never has to be kept in memory. Only the summary
 // revision and time are kept (PowerSummary).
 class StreamingSummary {
   enum State:uint8_t {KeyFirst,KeyNext,Colon,ObjValue,ObjAfter,ArrFirst,ArrValue,ArrAfter};
@@ -11,7 +11,12 @@ class StreamingSummary {
   enum Esc:uint8_t {Plain,Slash,Hex,LowSlash,LowU,LowHex};
   struct Frame {State state;uint8_t base;};
  public:
-  static constexpr size_t kCap=8192;
+  // Longest reply that is read. The service repeats the whole text of a notice
+  // about emergency outages for each region it names, about 600 bytes a time:
+  // on 2026-12-30 eleven regions made 8,312 bytes. This has room for two such
+  // notices for all 25 regions. A longer limit takes no more memory, and the
+  // time limit of the request (MiniPowerBudget.h) holds as before.
+  static constexpr size_t kCap=32768;
   bool feed(const char* p,size_t n){
     if(bad_||finished_||(!p&&n)||n>kCap-total_)return fail();
     total_+=n;

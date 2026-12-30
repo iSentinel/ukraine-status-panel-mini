@@ -12,7 +12,7 @@
 
 <table>
 <tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/e546abcc8a520a0e59e7fbe0eb4d7b643d269f7d/docs/public/assets/product-sdc2.jpg" width="160" alt="JUZIPi SD PRO (SDC2)"></td></tr>
-<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b> (ESP8266)<br>✅ проверено · <a href="INSTALL_RU.md">установка</a></td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, первая версия)<br>🟡 не проверено, на свой страх и риск · <a href="INSTALL_RU.md">установка</a></td><td align="center"><b>SDPro Smart Weather Clock</b> (клон Ultra)<br>🟡 не проверено, на свой страх и риск · <a href="INSTALL_RU.md">установка</a></td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (плата SDC2, ESP32-C2)<br>✅ проверено · <a href="INSTALL_SDC2_RU.md">установка</a></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b> (ESP8266)<br>✅ проверено · <a href="INSTALL_RU.md">установка</a></td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, первая версия)<br>🟡 не проверено, на свой страх и риск · <a href="INSTALL_RU.md">установка</a></td><td align="center"><b>SDPro Smart Weather Clock</b> (JUZIPi SD PRO на ESP8266, клон Ultra)<br>🟢 0.6.2 работает у пользователя · <a href="INSTALL_RU.md">установка</a></td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (плата SDC2, ESP32-C2)<br>✅ проверено · <a href="INSTALL_SDC2_RU.md">установка</a></td></tr>
 <tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-c2.png" width="170" alt="GeekMagic SmallTV (ESP32-C2)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-esp32.png" width="170" alt="NM-TV-154"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-pro.png" width="170" alt="GeekMagic SmallTV Pro"></td></tr>
 <tr><td align="center"><b>GeekMagic SmallTV</b> (ESP32-C2, CH340C)<br>🟡 не проверено, на свой страх и риск · <a href="INSTALL_ESP32_RU.md">установка</a></td><td align="center"><b>NM-TV-154</b> (ESP32)<br>🟡 не проверено, на свой страх и риск · <a href="INSTALL_ESP32_RU.md">установка</a></td><td align="center"><b>GeekMagic SmallTV Pro</b> (ESP32, 8 MB)<br>🟡 не проверено, на свой страх и риск · <a href="INSTALL_ESP32_RU.md">установка</a></td></tr>
 </table>
@@ -60,7 +60,17 @@
   <img src="tests/screens/svitlobot-uk.png" width="200" alt="Світлобот как таймер">
   <img src="tests/screens/clock-no-dots.png" width="200" alt="Часы со скрытыми точками состояния">
 </p>
-<p align="center"><sub>Картинки нарисованы на компьютере тем же кодом, что и в прошивке (от 0.5.4 до 0.6.0; три последних ряда: 0.6.1), с выдуманными данными.</sub></p>
+<p align="center">
+  <img src="tests/screens/theme-blue-yellow-weather-uk.png" width="200" alt="Цветовые темы">
+  <img src="tests/screens/own-home-uk.png" width="200" alt="Свой экран">
+  <img src="tests/screens/timer-round-uk.png" width="200" alt="Таймер">
+</p>
+<p align="center">
+  <img src="tests/screens/power-stats-uk.png" width="200" alt="Статистика света">
+  <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Батарея ИБП или зарядной станции">
+  <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Крупные значения с домашнего сервера">
+</p>
+<p align="center"><sub>Картинки нарисованы на компьютере тем же кодом, что и в прошивке (от 0.5.4 до 0.6.2), с выдуманными данными.</sub></p>
 
 | Экран | Что на нём |
 |---|---|
@@ -72,7 +82,7 @@
 | 💱 Курсы валют | USD, EUR и PLN: ПриватБанк (карта), monobank или НБУ |
 | ⛽ Топливо (по умолчанию выключено) | цены на бензин А-95, дизель и газ в сетях на ваш выбор, до четырёх: WOG, OKKO, KLO, BVS, Marshal, Autotrans, а также средняя по Украине; веб-страница также считает стоимость работы генератора |
 | 🗺️ Карта тревог (по умолчанию выключено) | вся Украина, каждая область в цвете своей тревоги, полосы, если тревога только в части районов, и время, когда получен список ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)) |
-| 🏎️ Формула 1 (по умолчанию выключено) | ближайший этап: сколько осталось до следующей сессии, день и время каждой сессии в вашем часовом поясе ([docs/SPORTS.md](docs/SPORTS.md)) |
+| 🏎️ Спорт и события (по умолчанию выключено) | Формула 1: ближайший этап с обратным отсчётом, последний результат, гонщики и команды. Футбол: матчи и таблица ([docs/SPORTS.md](docs/SPORTS.md)). Свои события и события из календаря, с напоминаниями ([docs/EVENTS.md](docs/EVENTS.md)). |
 | 🪙 Криптовалюты (по умолчанию выключено) | до трёх монет из 24, цены в долларах с Kraken |
 | 🏠 Домашний сервер (по умолчанию выключено) | заголовок и до четырёх значений, которые присылает ваш умный дом ([локальный API](docs/LOCAL_API.md)), например заряд ИБП; показывается, только пока они свежие |
 | 🖥️ Датчики ПК (по умолчанию выключено) | процессор, видеокарта, память, диск, сеть и FPS компьютера с Windows и AIDA64, крупно показана загрузка или температура, по готовому профилю для импорта ([docs/AIDA64.md](docs/AIDA64.md)), или с LibreHardwareMonitor или HWiNFO ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)) |
@@ -84,6 +94,8 @@
 ## 🚨 Тревоги
 
 - **Киев**: Киев Цифровой, с типом угрозы (ракеты, баллистика, БПЛА и др.).
+  Баллистику панель узнаёт ещё и из открытой сводки alerts.in.ua
+  ([подробнее, на английском](docs/ALERT_SOURCES.md)).
 - **Другие области**: siren.pp.ua, а если он не отвечает, NEPTUN
   ([подробнее, на английском](docs/ALERT_SOURCES.md)). Сборки без Shelly также показывают, что летит
   в области (например, «БПЛА» или «БАЛЛИСТИКА, РАКЕТЫ И БПЛА»), по списку
@@ -91,6 +103,9 @@
   где цель, панель называет ближайшую: что это, примерно как далеко от
   вашего места и с какой стороны (например, «БПЛА ~23 КМ / НА С-В ОТ
   ВАС»).
+- **Свой сервер тревог** (по умолчанию выключено): небольшая программа на
+  домашнем компьютере может сообщать панели о тревоге как дополнительный
+  источник ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)).
 - **Приоритетный экран тревоги**: во время тревоги панель показывает
   большой экран с таймером и «ПРОЙДИТЕ В УКРЫТИЕ». Если его выключить,
   экраны сменяются дальше с цветным фоном или цветной рамкой.
@@ -169,14 +184,15 @@
 | 📊 Итоги света за сегодня на экране «План и факт» | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🩻 Экран диагностики: прошивка, время работы, Wi-Fi, память, возраст данных тревог, погоды и Shelly | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🏠 Значения с домашнего сервера (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
-| 🏎️ Экран «Формула 1» | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 🏎️ Экран «Спорт» | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 🏠 Отчёт по MQTT брокеру и в Home Assistant | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🗺️ Карта тревог Украины | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
+| 🖥️ Свой сервер тревог как дополнительный источник | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🖥️ Датчики ПК из AIDA64 | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 💡 Датчик света (автояркость) | ✅ ² | — | — | — | — |
 | 👆 Сенсорная кнопка | — | — | — | — ³ | — ³ |
 
-¹ Начиная с версии после 0.6.1. В 0.6.1 и более старых на моделях с ESP8266 monobank нет: ПриватБанк и НБУ работают.
+¹ Начиная с версии после 0.6.2 модели с ESP8266 берут курсы monobank из файла, который этот проект собирает несколько раз в сутки, а не у самого банка ([как это устроено](docs/MONOBANK_RATES_FILE.md)). В 0.6.2 на этих моделях monobank нет: выберите ПриватБанк или НБУ.
 
 ² У Ultra он есть. Остальные модели на ESP8266 работают с той же прошивкой; есть ли у них датчик, не проверялось.
 
@@ -184,9 +200,9 @@
 
 ⁴ На настоящей NM-TV-154 эти функции никто не запускал. Плата получила их в 0.7.0, проверены только пробные сборки и тесты на компьютере. Перед установкой снимите резервную копию и напишите нам, как прошло. Сборки с Shelly для неё нет.
 
-Таблицы описывают код в разработке (после 0.6.1), а не файлы прошлых выпусков: например, в файлах 0.6.1 запасного источника графика ещё нет. Новая функция, которой нет в части сборок, получает здесь строку, когда её добавляют.
+Таблицы описывают 0.6.2 и код в разработке после неё, а не файлы прошлых выпусков: например, в файлах 0.6.1 нет запасного источника графика. Новая функция, которой нет в части сборок, получает здесь строку, когда её добавляют.
 
-Файлы — в разделе [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) или в папке [firmware/0.6.1](firmware/0.6.1/).
+Файлы — в разделе [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) или в папке [firmware/0.6.2](firmware/0.6.2/).
 
 Все файлы обновления текущего кода и версия каждого списка обновлений: [docs/FIRMWARE_MATRIX.md](docs/FIRMWARE_MATRIX.md) (CI следит, чтобы данные были актуальны; страница на английском).
 
@@ -224,7 +240,7 @@
 | 📊 Состояние | состояние панели, тревог, погоды и памяти |
 | 📶 Wi-Fi | до 4 сетей (только 2,4 ГГц), имя устройства, точка доступа для настройки |
 | 📍 Место | поиск города: задаёт погоду, восход и закат, а также может выставить часовой пояс, область тревог и оператора света; второе место погоды со своим экраном (например, Киев, если вы живёте в Варшаве) |
-| 🖥️ Экраны | какие экраны показывать и сколько секунд, формат времени и даты, вторые часы, четыре города мирового времени; точки состояния в углу можно убрать на любом экране |
+| 🖥️ Экраны | какие экраны показывать и сколько секунд, формат времени и даты, вид часов (обычные цифры или перекидные карточки), вторые часы, четыре города мирового времени; любую из точек состояния в углу можно отключить |
 | 🌦️ Погода | прогноз на 2–3 дня; какие строки показывает экран погоды (ощущается, влажность, ветер, предупреждение о гололедице); качество воздуха |
 | 💡 Яркость | яркость, датчик света, ночной режим, рассвет и сумерки |
 | 🚨 Тревоги | тревоги вкл./выкл., область, таймер, приоритетный экран, цвет тревоги рамкой |
@@ -246,8 +262,8 @@
 
 ## 🌐 Источники данных
 
-Киев Цифровой, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren)
-и [NEPTUN](https://neptun.in.ua/) (тревоги), Open-Meteo
+Киев Цифровой, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren),
+[NEPTUN](https://neptun.in.ua/) и [alerts.in.ua](https://alerts.in.ua/) (тревоги), Open-Meteo
 (погода и, если включено, качество воздуха: данные прогноза службы
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (график

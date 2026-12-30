@@ -10,14 +10,15 @@ that sets this flag to 0 gets a page without that part.
 
 | Build | Page |
 | --- | --- |
-| Sets no marked flag to 0 and sets `-D USP_MINI_AIDA64=1` and `-D USP_MINI_ALERT_MAP=1` | `src/webui.h`, the page with every part |
-| Sets one or more marked flags to 0, for example `-D USP_MINI_FUEL=0` in `platformio.ini`, or does not set `USP_MINI_AIDA64` or `USP_MINI_ALERT_MAP` | A page without those parts, made while the firmware is built |
+| Sets no marked flag to 0 and sets `-D USP_MINI_AIDA64=1`, `-D USP_MINI_ALERT_MAP=1` and `-D USP_MINI_ALERT_RELAY=1` | `src/webui.h`, the page with every part |
+| Sets one or more marked flags to 0, for example `-D USP_MINI_FUEL=0` in `platformio.ini`, or does not set `USP_MINI_AIDA64`, `USP_MINI_ALERT_MAP` or `USP_MINI_ALERT_RELAY` | A page without those parts, made while the firmware is built |
 
 Only an explicit 0 in the build flags turns a part off. A flag the build
 does not set keeps its part, even when its default in the code is 0.
-The two exceptions are `USP_MINI_AIDA64` and `USP_MINI_ALERT_MAP`: their
-parts are left out unless the build sets the flag to 1 (`flags_off()` in
-`tools/gzip_webui.py`). Every panel build sets both.
+The exceptions are `USP_MINI_AIDA64`, `USP_MINI_ALERT_MAP` and
+`USP_MINI_ALERT_RELAY`: their parts are left out unless the build sets the
+flag to 1 (`flags_off()` in `tools/gzip_webui.py`). Every panel build sets
+them.
 
 Do not take a flag away with `build_unflags`: real builds left the
 define in place both for `-D USP_MINI_FUEL=0` and for `-D USP_MINI_FUEL`,
@@ -44,14 +45,18 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | --- | --- |
 | `USP_MINI_FUEL` | Fuel prices card with the generator cost calculator (Rates tab), their styles and code, the fuel status text and the four-chain limit |
 | `USP_MINI_FUEL_AVERAGE` | The row "Average" of the fuel card and its source line (two small parts inside the fuel card: every build without the fuel card sets this flag to 0 too) |
+| `USP_MINI_CURRENCY` | Exchange rates card (Rates tab) and its code. "Save rates" then sends the stored source and currencies back |
+| `USP_MINI_CRYPTO` | Crypto card with its list of coins (Rates tab), its style and its code. "Save rates" then sends the stored coins back |
 | `USP_MINI_AIDA64` | The AIDA64 tab with its button and code, and the PC readings on Status. Left out unless the build sets the flag to 1. The row "PC sensors (AIDA64)" of the screen order stays, hidden, as the "Home server" row does |
-| `USP_MINI_ALERT_MAP` | The hint under the screen order that explains the alert map and names the source of its shapes. Left out unless the build sets the flag to 1. The row "Alert map" of the screen order stays, hidden |
+| `USP_MINI_ALERT_MAP` | The hint under the screen order that explains the alert map and names the source of its shapes, and the choice of its views and threat signs. Left out unless the build sets the flag to 1. The row "Alert map" of the screen order stays, hidden |
+| `USP_MINI_ALERT_RELAY` | The card "Own alert server" of the Alerts tab with its code, and its line on Status. Left out unless the build sets the flag to 1 |
 | `USP_MINI_MQTT` | MQTT tab with its button and code (saves 1 700 B) |
 | `USP_MINI_MQTT_WIDGETS` | The field "Topic for the Home server screen" of the MQTT tab and its hint (issue 108); its two lines of code stay and work without it. A part between two MQTT parts: every build without MQTT or without the Home server screen sets this flag to 0 too |
-| `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
+| `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations; the check box of the Shelly dot in the "Status dots" card |
 | `USP_MINI_HISTORY` | Event history card (Status tab), its code and the line about failed writes (docs/EVENT_HISTORY.md). No build sets it to 0 now |
 | `USP_MINI_POWER_STATS` | Power statistics card (Power tab), its style and code. It counts from the event history, so a page without `USP_MINI_HISTORY` leaves it out too. No build sets it to 0 now |
 | `USP_MINI_HOME_DIAG` | Shelly and SvitloBot diagnostics in the Device card and its health line (PR 71) |
+| `USP_MINI_SPORTS` | The cards "Sport and events" and "Events and reminders" (Screens tab): the views of the sports screen, the football competition and the owner's events. Their code stays and works without the cards |
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
 | `USP_MINI_OWN_SCREENS` | The card "Own screens" with its editor and preview, and the two rows it adds to the screen order (Screens tab; saves about 3 900 B) |
 | `USP_MINI_SMART_ROTATION` | Own seconds beside each screen of the screen order, the pinned screen and the events (Screens tab; saves about 1 400 B). A page without the Power part hides the events and sends the stored choice back |
@@ -78,14 +83,17 @@ panel keeps what it stored. A NoPower firmware stores the operator, the
 group and the screen look as before, so they are back after an update to
 a build with the schedule.
 
+On a page without the currency card and the crypto card the "Save rates"
+button is hidden; without the fuel card too, the whole Rates tab is hidden
+(`tests/rates_parts.cjs`).
+
 The rows of the screen order stay on every page: the page hides them when
 the panel does not report the feature, and the saved order keeps them.
 
-`USP_MINI_SPORTS` (Formula 1, docs/SPORTS.md) has no marked part: its only
-piece of the page is its row in the screen order, which stays by the rule
-above. A build with `-D USP_MINI_SPORTS=0` therefore gets the same page as
-before; the row is hidden, and "Save settings" sends back the stored bit
-4096 and the stored place of screen 12 (`tests/page_parts.cjs`).
+In a build with `-D USP_MINI_SPORTS=0` (docs/SPORTS.md) the row of the
+screen order is hidden, "Save settings" sends back the stored bit 4096 and
+the stored place of screen 12 (`tests/page_parts.cjs`), and without the
+card no `miniSports` and no `miniEvents` is sent, so the panel keeps what it has.
 
 Bytes of compressed page saved (gzip, page of 17.12.2026, with the
 generator cost calculator):

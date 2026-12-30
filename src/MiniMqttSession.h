@@ -69,6 +69,9 @@ constexpr uint32_t kMqttSendWorstMs = kMqttCloseMaxMs + 200;
 constexpr uint16_t kMqttKeepAliveSec = 60;
 constexpr uint32_t kMqttPingEveryMs = 30000;
 constexpr uint32_t kMqttPingWaitMs = 10000;
+// A packet that could not go out is built and tried again this often, not
+// on every pass of the main loop.
+constexpr uint32_t kMqttResendMs = 50;
 constexpr uint32_t kMqttConnAckWaitMs = 5000;    // the broker answers CONNECT within this
 constexpr uint32_t kMqttSubAckWaitMs = 10000;    // ... and SUBSCRIBE within this
 constexpr uint32_t kMqttStateEveryMs = 60000;    // one state message a minute
@@ -183,7 +186,9 @@ struct MqttInputs {
   uint32_t noise = 0;         // any changing number, spreads the retries
   uint32_t heap = 0;          // free memory, bytes
   uint32_t dropHeap = 0;      // give an open connection up below this
-  uint32_t block = 0;         // largest free piece of memory, bytes
+  // Finds the largest free piece of memory, bytes. Slow on the Ultra, so it
+  // is asked only when everything else allows an early return.
+  uint32_t (*block)() = [] { return uint32_t(0); };
   uint32_t returnHeap = 0;    // free memory needed to end an alert wait early
   uint32_t returnBlock = 0;   // ... and the largest free piece needed for that
   bool wifi = false;          // the panel has its network
@@ -345,7 +350,7 @@ class MqttSession {
     const int32_t left = int32_t(retryAt_ - in.now);
     return left <= int32_t(yieldWaitMs() - (kMqttEarlyMinMs << shift)) &&
            in.alertsGood >= (kMqttEarlyGoodChecks << shift) && in.heap >= in.returnHeap &&
-           in.block >= in.returnBlock;
+           in.block() >= in.returnBlock;
   }
 
   // Opens the connection and sends CONNECT, when the wait is over, memory
@@ -565,7 +570,7 @@ class MqttSession {
   // line was quiet.
   void serviceOnline(const MqttInputs& in, MqttPort& port) {
     if (in.heap < in.dropHeap) { fail(in, port, MqttProblem::NoMemory); return; }
-    if (!in.sendFits) return;
+    if (!in.sendFits || resendTooSoon(in.now)) return;
     MqttSent got;
     MqttTopicKind kind = MqttTopicKind::Screen;
     if (availabilityDue_) {
@@ -599,10 +604,16 @@ class MqttSession {
     noteSend(in, port, got);
   }
 
+  // True while a packet that could not go out waits for its next try. The
+  // try at the end of kMqttPingWaitMs never waits.
+  bool resendTooSoon(uint32_t now) const {
+    return blocked_ && now - triedAt_ < kMqttResendMs && now - blockedAt_ < kMqttPingWaitMs;
+  }
+
   static MqttSent taken(bool sent) { return sent ? MqttSent::Yes : MqttSent::Busy; }
 
   // After a message was due. Only a sent one moves the report on. One
-  // that was not sent stays due and is tried again on a later call (the
+  // that was not sent stays due and is tried again kMqttResendMs later (the
   // send buffer or the memory may just be busy for a moment). When that
   // lasts kMqttPingWaitMs, or the message can never be built, the
   // connection is given up: the next one, after the usual growing wait,
@@ -613,6 +624,7 @@ class MqttSession {
       lastWriteAt_ = in.now;
       return;
     }
+    triedAt_ = in.now;
     const MqttProblem why =
         got == MqttSent::NoMemory ? MqttProblem::NoMemory : MqttProblem::SendFailed;
     if (got == MqttSent::TooLong) {
@@ -710,6 +722,7 @@ class MqttSession {
   uint32_t sentAt_ = 0;           // time of the last message (pings do not count)
   uint32_t now_ = 0;              // time of the current call
   uint32_t blockedAt_ = 0;        // time of the first refused packet
+  uint32_t triedAt_ = 0;          // time of the last try to send it
   uint32_t sent_ = 0;
   char base_[kMqttTopicSize] = "";
   char id_[kMqttIdSize] = "";

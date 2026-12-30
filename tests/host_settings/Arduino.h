@@ -31,6 +31,12 @@ class String : public std::string {
   using std::string::string;
   String() {}
   String(const std::string& s) : std::string(s) {}
+  /** A test sets this: a copy stays empty, as on a panel short of memory. */
+  static inline bool copiesFail = false;
+  String(const String& other) : std::string(other, copiesFail ? other.size() : 0) {}
+  String(String&&) = default;
+  String& operator=(const String&) = default;
+  String& operator=(String&&) = default;
   unsigned length() const { return unsigned(size()); }
   bool reserve(unsigned n) { std::string::reserve(n); return true; }
   /** Cut the text off from character `from` on. */
@@ -88,8 +94,11 @@ struct HostEsp {
   void restart() { ++restarts; }
   uint32_t getChipId() { return chipId; }
   uint32_t random() { return 4; }
-  uint32_t getFreeHeap() { return 40000; }
-  uint32_t getMaxFreeBlockSize() { return 30000; }
+  uint32_t freeHeap = 40000;  // a test sets the free memory
+  uint32_t getFreeHeap() { return freeHeap; }
+  uint32_t maxFreeBlock = 30000;   // a test may take the memory away
+  uint32_t blockWalks = 0;         // how often it was looked for
+  uint32_t getMaxFreeBlockSize() { ++blockWalks; return maxFreeBlock; }
   uint32_t getFreeContStack() { return 3000; }
   String getResetReason() { return "Power On"; }
   rst_info* getResetInfoPtr() { return nullptr; }

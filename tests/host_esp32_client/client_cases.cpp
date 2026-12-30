@@ -1,11 +1,13 @@
 // Host test of the time limits of a download on the ESP32 boards (#341).
-// tests/test_esp32_client.py cuts the lookup and the TLS client out of
+// tests/test_esp32_client.py cuts the lookup and both clients out of
 // src/MiniClient.cpp into client_code.inc; fake_core.h stands in for the
 // network library.
 #include <cassert>
 #include <cstdio>
 
+#include "MiniFailSteps.h"
 #include "MiniNameLookup.h"
+#include "MiniPollPolicy.h"
 #include "MiniPowerBudget.h"
 #include "fake_core.h"
 
@@ -47,20 +49,23 @@ void testOneLimitToConnect() {
   assert(good.open() && good.took() >= 1600 && good.took() <= 1610);
   assert(good.client.handshakeMs() == good.took());
 
-  const Network cases[] = {
-      slow(kNever, 0, 0),        // no answer from the name server
-      slow(9000, 0, 0),          // it comes much too late
-      slow(100, 60000, 0),       // the server does not take the connection
-      slow(100, 100, 60000),     // it takes it and then says nothing
-      slow(2000, 2000, 2000),    // every step alone would be in time
-      slow(1400, 1400, 1400),
-      slow(2998, 0, 60000),
-      slow(2999, 60000, 0),      // the address comes in the last moment
+  assert(good.state.step == FailStep::Answer);
+
+  struct Case { Network net; FailStep step; };   // and the step that is noted
+  const Case cases[] = {
+      {slow(kNever, 0, 0), FailStep::Name},             // no answer from the name server
+      {slow(9000, 0, 0), FailStep::Name},               // it comes much too late
+      {slow(100, 60000, 0), FailStep::Connection},      // the server does not take the connection
+      {slow(100, 100, 60000), FailStep::Tls},           // it takes it and then says nothing
+      {slow(2000, 2000, 2000), FailStep::Connection},   // every step alone would be in time
+      {slow(1400, 1400, 1400), FailStep::Tls},
+      {slow(2998, 0, 60000), FailStep::Tls},
+      {slow(2999, 60000, 0), FailStep::Connection},     // the address comes in the last moment
   };
-  for (const Network& next : cases) {
-    net = next;
+  for (const Case& next : cases) {
+    net = next.net;
     Request late;
-    assert(!late.open());
+    assert(!late.open() && late.state.step == next.step);
     assert(late.took() >= kConnectMs && late.took() <= kConnectMs + 5);
   }
 }
@@ -75,7 +80,7 @@ void testLookupAnswers() {
   net = slow(50, 0, 0);
   net.nameExists = false;
   Request missing;
-  assert(!missing.open() && missing.took() < 60);
+  assert(!missing.open() && missing.took() < 60 && missing.state.step == FailStep::Name);
 }
 
 // The answer to a question the panel gave up on must not serve the next one.
@@ -149,6 +154,92 @@ void testWriteEndsInTime() {
   assert(stuck.client.write(text, sizeof(text)) == 0 && stuck.took() == kAnswerMs);
 }
 
+// The SvitloBot request (#489): plain HTTP, 2 s to connect and 2 s for the
+// answer. It may start only when kSvitlobotWorstMs are left before the next
+// alert check, so it must never take longer, or the check comes late.
+struct PlainRequest {
+  DeadlineState state;
+  PlainDeadlineClient client{state};
+  uint32_t started = millis();
+
+  PlainRequest() {
+    state.budget = kSvitlobotTimeoutMs;
+    state.httpBudget = kSvitlobotTimeoutMs;
+  }
+  bool open() { return client.connect("server", 80, 5000) != 0; }
+  uint32_t took() const { return millis() - started; }
+};
+
+// A slow answer of the name server does not add to the time to connect.
+void testPlainOneLimitToConnect() {
+  const Network cases[] = {slow(kNever, 0, 0), slow(12000, 0, 0), slow(400, 60000, 0),
+                           slow(1999, 60000, 0), slow(1200, 1200, 0), slow(0, kNever, 0)};
+  for (const Network& next : cases) {
+    net = next;
+    const uint32_t lastCheck = millis() - 4000;   // the next one: in 6 s
+    assert(fitsBeforeCheck(millis(), lastCheck, 10000, kSvitlobotWorstMs));
+    PlainRequest late;
+    assert(!late.open());
+    assert(late.took() >= kSvitlobotTimeoutMs && late.took() <= kSvitlobotTimeoutMs + 5u);
+    assert(millis() - lastCheck < 10000);
+  }
+  net = slow(400, 300, 0);
+  PlainRequest good;
+  assert(good.open() && good.took() >= 700 && good.took() <= 705 && net.handshakes == 0);
+
+  net = slow(50, 0, 0);
+  net.nameExists = false;
+  PlainRequest missing;
+  assert(!missing.open() && missing.took() < 60);
+}
+
+// Many bytes, each of them in time, do not keep the request open.
+void testPlainAnswerEndsInTime() {
+  net = slow(1000, 900, 0);
+  net.answer = "HTTP/1.1 200 OK\n";
+  net.byteMs = 390;
+  PlainRequest slowLine;
+  assert(slowLine.open());
+  slowLine.client.setTimeout(kSvitlobotTimeoutMs);   // as HTTPClient does
+  assert(slowLine.client.readStringUntil('\n').size() < net.answer.size() - 1);
+  assert(!slowLine.client.connected() && slowLine.took() < kSvitlobotWorstMs - 1900);
+
+  net.byteMs = 10;
+  PlainRequest good;
+  assert(good.open() && good.client.readStringUntil('\n') == "HTTP/1.1 200 OK");
+}
+
+// A server that takes the connection but does not read the request, or reads
+// it in small parts: sending and the answer share one limit.
+void testPlainWriteEndsInTime() {
+  const uint8_t request[200] = {};
+  const size_t rooms[] = {0, 50, 1};         // nothing, one part, byte by byte
+  const uint32_t pauses[] = {kNever, kNever, 100};
+  for (int i = 0; i < 3; ++i) {
+    net = slow(1000, 900, 0);
+    net.sendRoom = rooms[i];
+    net.roomMs = pauses[i];
+    PlainRequest stuck;
+    assert(stuck.open());
+    assert(stuck.client.write(request, sizeof(request)) < sizeof(request));
+    assert(stuck.client.expired() && !stuck.client.connected());
+    assert(stuck.took() <= 2u * kSvitlobotTimeoutMs + 5u && stuck.took() < kSvitlobotWorstMs);
+  }
+
+  net = Network{};
+  net.sendRoom = 50;   // in four parts, 100 ms apart
+  net.roomMs = 100;
+  PlainRequest parts;
+  assert(parts.open() && parts.client.write(request, sizeof(request)) == sizeof(request));
+  assert(net.sentBytes == sizeof(request) && parts.took() <= 310);
+
+  net = Network{};
+  net.sendError = ECONNRESET;   // a broken connection ends at once
+  PlainRequest broken;
+  assert(broken.open() && broken.client.write(request, sizeof(request)) == 0);
+  assert(broken.took() == 0);
+}
+
 void runAll() {
   testOneLimitToConnect();
   testLookupAnswers();
@@ -157,6 +248,9 @@ void runAll() {
   testConnectedAtTheLimit();
   testHeaderLineEndsInTime();
   testWriteEndsInTime();
+  testPlainOneLimitToConnect();
+  testPlainAnswerEndsInTime();
+  testPlainWriteEndsInTime();
 }
 }  // namespace
 }  // namespace uspmini

@@ -23,7 +23,7 @@ class ShellyCompactReader {
         if(c<0||c>255||expired())break;
         --left_;return c;
       }
-      if(!client_.connected()){
+      if(!client_.connected()&&client_.available()<=0){   // see MiniBlockReader.h
         if(closeDelimited_&&!expired()){eof_=true;return -1;}
         break;
       }

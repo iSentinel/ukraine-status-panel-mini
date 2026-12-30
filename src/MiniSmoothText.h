@@ -7,6 +7,7 @@
 // letter's edges. So new text over old text of the same width needs no
 // clearing first, and the edges look smooth on the known background.
 #include <stdint.h>
+#include "MiniFlipClock.h"
 #include "MiniSmoothFont.h"
 
 namespace uspmini {
@@ -20,4 +21,13 @@ int smoothText(const SmoothFont& font, const char* text, int x, int y,
 /** Draw `text` centred on the screen; returns its left x. */
 int smoothCentered(const SmoothFont& font, const char* text, int y,
                    uint16_t fg, uint16_t bg);
+/** Colours of a flip card. */
+struct FlipColors {
+  uint16_t digits, card, gap;   // `gap`: between the halves, and the moving edge
+};
+/** Draw picture `step` of a card that turns from the text `from` to `to`, at
+ *  the place where smoothText() puts the standing text. Both texts have the
+ *  same length, and their characters the same width (digits). */
+void smoothFlip(const SmoothFont& font, const char* from, const char* to, int x, int y,
+                FlipStep step, const FlipColors& colors);
 }  // namespace uspmini

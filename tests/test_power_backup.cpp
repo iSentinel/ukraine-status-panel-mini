@@ -5,7 +5,7 @@
 //   g++ -std=c++17 -Wall -Wextra -I src tests/test_power_backup.cpp -o /tmp/test_power_backup
 //   /tmp/test_power_backup
 //
-// tests/samples/outage_backup_kyiv.json is a real file (see the README
+// The files tests/samples/outage_backup_* are real ones (see the README
 // there). The other files are put together here.
 #include <cstdio>
 #include <cstdlib>
@@ -81,8 +81,8 @@ std::string shown(const PowerDay& day) {
   return out;
 }
 
-std::string readSample() {
-  std::ifstream in("tests/samples/outage_backup_kyiv.json", std::ios::binary);
+std::string readSample(const std::string& name = "kyiv.json") {
+  std::ifstream in("tests/samples/outage_backup_" + name, std::ios::binary);
   std::stringstream text;
   text << in.rdbuf();
   return text.str();
@@ -95,6 +95,9 @@ void testOperators() {
                                      !strcmp(region, "ivano-frankivsk"));
   check("the other operator of Dnipro has no file",
         !backupRegion("cek-dnipro", region) && !region[0]);
+  check("Chernivtsi has a file, Chernihiv keeps its own",
+        backupRegion("chernivtsioblenergo", region) && !strcmp(region, "chernivtsi") &&
+            backupRegion("chernihivoblenergo", region) && !strcmp(region, "chernihiv"));
   check("the beginning of a name is not enough", !backupRegion("dtek-ke", region));
   check("nor is a longer name", !backupRegion("dtek-kemm", region));
   check("no operator", !backupRegion("", region));
@@ -117,6 +120,36 @@ void testRealFile() {
   BackupPlanScan late("10.1", kNow + 3 * 86400);
   check("real file, three days later: no plan at all",
         feed(late, text) && late.done() && !late.today().count && !late.tomorrow().count);
+}
+
+// In Chernivtsi a group has one number: "1" is not the beginning of "10".
+void testGroupsWithOneNumber() {
+  const std::string text = readSample("chernivtsi.json");
+  constexpr int64_t kNoon = 1798408800LL + 12 * 3600;   // 2026-12-28 in Kyiv
+  const auto today = [&](const char* group) {
+    BackupPlanScan plan(group, kNoon);
+    return feed(plan, text) ? shown(plan.today()) : "refused";
+  };
+  check("Chernivtsi: today of 1", today("1") ==
+        "on 0-480, off 480-600, maybe 600-630, on 630-960, off 960-1080, maybe 1080-1110, "
+        "on 1110-1440");
+  check("Chernivtsi: today of 10 and 12", today("10") == "on 0-1440" &&
+        today("12") == "on 0-600, off 600-720, maybe 720-750, on 750-1440");
+  check("Chernivtsi: there is no group 1.1", today("1.1").empty());
+  const auto chernivtsi = [](const char* group) {
+    return validPowerChoice("chernivtsioblenergo", group);
+  };
+  check("Chernivtsi has the groups 1 to 12", chernivtsi("1") && chernivtsi("9") &&
+        chernivtsi("10") && chernivtsi("12"));
+  check("Chernivtsi: no other groups", !chernivtsi("0") && !chernivtsi("13") && !chernivtsi("20") &&
+        !chernivtsi("01") && !chernivtsi("112") && !chernivtsi("1.1") && !chernivtsi(""));
+  check("other operators have two numbers",
+        validPowerChoice("dtek-kem", "1.1") && validPowerChoice("dtek-kem", "60.1") &&
+            !validPowerChoice("dtek-kem", "1") && !validPowerChoice("chernihivoblenergo", "12") &&
+            !validPowerChoice("../etc", "1.1"));
+  check("safe in an address: one or two numbers", safeId("1", true) && safeId("12", true) && safeId("60.1", true));
+  check("safe in an address: nothing else", !safeId("", true) && !safeId("1.", true) &&
+        !safeId(".1", true) && !safeId("1.1.1", true) && !safeId("1a", true) && !safeId("1/2", true));
 }
 
 /** The change time that the scan finds in a file that begins with `begin`. */
@@ -255,6 +288,21 @@ void testNote() {
         !scan(note("{\"text\": \"Технічні роботи, \\\"attention\\\": к\"}", "true")).emergency());
   check("a message that begins with a capital letter",
         scan(note("{\"text\": \"Екстрені відключення\"}", "true")).emergency());
+  const auto says = [&](const std::string& message) {
+    return scan(note(("{\"text\": \"" + message + "\"}").c_str(), "true")).emergency();
+  };
+  BackupNoteScan poltava;
+  feed(poltava, readSample("poltava_end.txt"));
+  check("real end of the Poltava file: a schedule of emergency outages",
+        poltava.good() && poltava.emergency());
+  check("Poltava without that schedule: the usual plan",
+        !says("У зв'язку зі складною ситуацією в енергосистемі України, в Полтавській області "
+              "застосовується ГПВ в обсязі 1 черга."));
+  check("Dnipro: the plan may be not in force",
+        says("Повідомлено про аварію або масові відключення. Графік може не діяти."));
+  check("a usual repair or a usual plan is not an emergency",
+        !says("Аварійні роботи на підстанції. Планові та аварійні ремонти.") &&
+            !says("Плановий графік із резервного джерела."));
   check("emergency words after the message do not count",
         !scan(note("null", "true") + "екстрені").emergency());
   check("a cut file has no result", !scan("\"attention\": null, \"lastUpdate").good());
@@ -326,6 +374,7 @@ void testUse() {
 int main() {
   testOperators();
   testRealFile();
+  testGroupsWithOneNumber();
   testChangeTime();
   testPartOfFile();
   testHours();

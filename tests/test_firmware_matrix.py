@@ -44,7 +44,7 @@ class FirmwareMatrixTests(unittest.TestCase):
         all_on = set(matrix.FEATURES.values())
         # The AIDA64 screen and the alert map are off unless a build asks
         # for them.
-        all_on -= {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP"}
+        all_on -= {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_ALERT_RELAY"}
         self.assertEqual(matrix.features_on([]), all_on)
         self.assertEqual(matrix.features_on(["USP_MINI_AIDA64=1"]),
                          all_on | {"USP_MINI_AIDA64"})
@@ -74,19 +74,22 @@ class FirmwareMatrixTests(unittest.TestCase):
             with self.subTest(variant=row[0]):
                 self.assertEqual(len(row), len(columns))
                 cells = dict(zip(columns, row))
-                self.assertEqual(cells["monobank"], "Yes")
+                # The ESP8266 builds have no monobank (issue 431).
+                expected = "File" if "esp8266" in row[0] else "Yes"
+                self.assertEqual(cells["monobank"], expected)
                 # Every board has the features of the Ultra.
-                for name in ("AIDA64", "Alert map", "Widgets", "MQTT in", "MQTT out"):
+                for name in ("AIDA64", "Alert map", "Own alert server", "Widgets",
+                             "MQTT in", "MQTT out"):
                     self.assertEqual(cells[name], "Yes")
 
-    def test_monobank_needs_its_flag_on_esp8266(self):
+    def test_monobank_from_the_file_on_esp8266_without_its_flag(self):
         flag = [matrix.MONOBANK_FLAG]
-        self.assertTrue(matrix.has_monobank("esp8266-noshelly", flag))
-        self.assertFalse(matrix.has_monobank("esp8266-noshelly", []))
-        self.assertFalse(matrix.has_monobank(
-            "esp8266", ["USP_MINI_MONO_IRAM=0"]))
-        self.assertTrue(matrix.has_monobank("pro", []))
-        self.assertTrue(matrix.has_monobank("sdc2-nopower", []))
+        self.assertEqual(matrix.monobank_cell("esp8266-noshelly", flag), "Yes")
+        self.assertEqual(matrix.monobank_cell("esp8266-noshelly", []), "File")
+        self.assertEqual(matrix.monobank_cell(
+            "esp8266", ["USP_MINI_MONO_IRAM=0"]), "File")
+        self.assertEqual(matrix.monobank_cell("pro", []), "Yes")
+        self.assertEqual(matrix.monobank_cell("sdc2-nopower", []), "Yes")
 
     def test_version_is_shown(self):
         self.assertIn(f"`{matrix.source_version()}`", matrix.builds_text())

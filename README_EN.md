@@ -12,7 +12,7 @@ page in Ukrainian, Russian or English.
 
 <table>
 <tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/e546abcc8a520a0e59e7fbe0eb4d7b643d269f7d/docs/public/assets/product-sdc2.jpg" width="160" alt="JUZIPi SD PRO (SDC2)"></td></tr>
-<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b> (ESP8266)<br>✅ tested · <a href="INSTALL_EN.md">install</a></td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 not tested, at your own risk · <a href="INSTALL_EN.md">install</a></td><td align="center"><b>SDPro Smart Weather Clock</b> (Ultra clone)<br>🟡 not tested, at your own risk · <a href="INSTALL_EN.md">install</a></td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (SDC2 board, ESP32-C2)<br>✅ tested · <a href="INSTALL_SDC2_EN.md">install</a></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b> (ESP8266)<br>✅ tested · <a href="INSTALL_EN.md">install</a></td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 not tested, at your own risk · <a href="INSTALL_EN.md">install</a></td><td align="center"><b>SDPro Smart Weather Clock</b> (JUZIPi SD PRO on ESP8266, Ultra clone)<br>🟢 0.6.2 works for a user · <a href="INSTALL_EN.md">install</a></td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (SDC2 board, ESP32-C2)<br>✅ tested · <a href="INSTALL_SDC2_EN.md">install</a></td></tr>
 <tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-c2.png" width="170" alt="GeekMagic SmallTV (ESP32-C2)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-esp32.png" width="170" alt="NM-TV-154"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-pro.png" width="170" alt="GeekMagic SmallTV Pro"></td></tr>
 <tr><td align="center"><b>GeekMagic SmallTV</b> (ESP32-C2, CH340C)<br>🟡 not tested, at your own risk · <a href="INSTALL_ESP32_EN.md">install</a></td><td align="center"><b>NM-TV-154</b> (ESP32)<br>🟡 not tested, at your own risk · <a href="INSTALL_ESP32_EN.md">install</a></td><td align="center"><b>GeekMagic SmallTV Pro</b> (ESP32, 8 MB)<br>🟡 not tested, at your own risk · <a href="INSTALL_ESP32_EN.md">install</a></td></tr>
 </table>
@@ -60,7 +60,17 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
   <img src="tests/screens/svitlobot-uk.png" width="200" alt="SvitloBot as a timer">
   <img src="tests/screens/clock-no-dots.png" width="200" alt="Clock with the status dots hidden">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.0; the last three rows: 0.6.1), with made-up data.</sub></p>
+<p align="center">
+  <img src="tests/screens/theme-blue-yellow-weather-uk.png" width="200" alt="Colour themes">
+  <img src="tests/screens/own-home-uk.png" width="200" alt="A screen of your own">
+  <img src="tests/screens/timer-round-uk.png" width="200" alt="Timer">
+</p>
+<p align="center">
+  <img src="tests/screens/power-stats-uk.png" width="200" alt="Power statistics">
+  <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Battery of a UPS or a power station">
+  <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Large values from the home server">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.2), with made-up data.</sub></p>
 
 | Screen | What you see |
 |---|---|
@@ -72,7 +82,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank or the National Bank |
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine; the web page also counts the cost of running a generator |
 | 🗺️ Alert map (off by default) | all of Ukraine with every region in the colour of its alert, stripes when only some districts have one, and when the list came ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)) |
-| 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)) |
+| 🏎️ Sport and events (off by default) | Formula 1: the next race weekend with a countdown, the last result, drivers and teams. Football: matches and a table ([docs/SPORTS.md](docs/SPORTS.md)). Your own events and those of a calendar, with reminders ([docs/EVENTS.md](docs/EVENTS.md)). |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh |
 | 🖥️ PC sensors (off by default) | processor, graphics, memory, drive, network and FPS of a Windows PC with AIDA64, with the load or the temperature in large digits, from a ready profile to import ([docs/AIDA64.md](docs/AIDA64.md)), or with LibreHardwareMonitor or HWiNFO ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)) |
@@ -83,7 +93,8 @@ The bottom line of every screen shows the alert state for your city or region.
 ## 🚨 Alerts
 
 - **Kyiv city**: Kyiv Digital, with the threat type (missiles, ballistic
-  missiles, drones and others).
+  missiles, drones and others). Ballistic missiles also from the public report
+  of alerts.in.ua ([more](docs/ALERT_SOURCES.md)).
 - **Other regions**: siren.pp.ua, and NEPTUN when it does not answer
   ([more](docs/ALERT_SOURCES.md)). The builds without Shelly also show what is
   flying in the region (for example "DRONES" or "BALLISTIC, MISSILES +
@@ -91,6 +102,9 @@ The bottom line of every screen shows the alert state for your city or region.
   When NEPTUN knows where a target is, the panel also names the nearest
   one: what it is, about how far from your place and on which side (for
   example "DRONES ~23 KM / NE OF YOU").
+- **Your own alert server** (off by default): a small program on a computer at
+  home can tell the panel about an alert as an additional source
+  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)).
 - **Priority alert screen**: during an alert the panel shows a large alert
   page with a timer and "GO TO SHELTER". Switched off, the screens keep
   rotating with a coloured background or a coloured frame.
@@ -167,14 +181,15 @@ What depends on the model:
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
-| 🏎️ Formula 1 screen | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 🏎️ Sport screen | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 🏠 MQTT report to a broker and Home Assistant | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🗺️ Alert map of Ukraine | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
+| 🖥️ Own alert server as an additional source | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🖥️ PC sensors from AIDA64 | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
-¹ From the version after 0.6.1. In 0.6.1 and older the ESP8266 models have no monobank: PrivatBank and the National Bank work.
+¹ From the version after 0.6.2 the ESP8266 models read the monobank rates from a file that this project collects several times a day, not from the bank itself ([how](docs/MONOBANK_RATES_FILE.md)). 0.6.2 has no monobank on these models: choose PrivatBank or the National Bank.
 
 ² The Ultra has it. The other ESP8266 models run the same firmware; whether they have the sensor is not checked.
 
@@ -182,9 +197,9 @@ What depends on the model:
 
 ⁴ Nobody has run these functions on a real NM-TV-154. This board got them in 0.7.0, checked only by trial builds and tests on a computer. Make a backup before installing, and tell us how it went. There is no Shelly build for it.
 
-The tables describe the code in development (after 0.6.1), not the files of an older release: the 0.6.1 files, for example, have no backup source of the outage schedule yet. A new feature that some builds leave out gets its row here when it is added.
+The tables describe 0.6.2 and the code in development after it, not the files of an older release: the 0.6.1 files, for example, have no backup source of the outage schedule. A new feature that some builds leave out gets its row here when it is added.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.1](firmware/0.6.1/) folder.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.2](firmware/0.6.2/) folder.
 
 Every update file of the current source and the version of each update list: [docs/FIRMWARE_MATRIX.md](docs/FIRMWARE_MATRIX.md) (kept current by CI).
 
@@ -220,7 +235,7 @@ Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a
 | 📊 Status | the panel state, alerts, weather and memory |
 | 📶 Wi-Fi | up to 4 networks (2.4 GHz only), device name, setup hotspot |
 | 📍 Place | find your city: it sets the weather, sunrise and sunset, and can also set the time zone, the alert region and the power operator; a second weather place with a weather screen of its own (for example Kyiv while you live in Warsaw) |
-| 🖥️ Screens | which screens to show and for how long, time and date format, second clock, the four cities of the world clock; the status dots in the corner can be hidden on any screen |
+| 🖥️ Screens | which screens to show and for how long, time and date format, look of the clock (plain digits or flip cards), second clock, the four cities of the world clock; any of the status dots in the corner can be switched off |
 | 🌦️ Weather | forecast for 2–3 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |
@@ -242,8 +257,8 @@ the reasons of a restart mean: [How the panel recovers by itself](docs/SELF_RECO
 
 ## 🌐 Data sources
 
-Kyiv Digital, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren)
-and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
+Kyiv Digital, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren),
+[NEPTUN](https://neptun.in.ua/) and [alerts.in.ua](https://alerts.in.ua/) (alerts), Open-Meteo
 (weather and, when switched on, the air quality: forecast data of the
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power

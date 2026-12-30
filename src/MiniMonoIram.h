@@ -1,11 +1,16 @@
 #pragma once
 #include <stdint.h>
 
-// monobank on the ESP8266 (docs/ULTRA_MONOBANK_IRAM.md). On in the panel
-// builds of platformio.ini, which give the chip a second heap in IRAM.
-// A build without the flag never asks monobank. ESP32 keeps its own TLS
-// buffers.
+// monobank on the ESP8266 (docs/ULTRA_MONOBANK_IRAM.md). Only a trial build
+// switches it on, together with a second heap in IRAM. A build without the
+// flag never asks monobank. ESP32 keeps its own TLS buffers.
 #ifndef USP_MINI_MONO_IRAM
+#define USP_MINI_MONO_IRAM 0
+#endif
+// monobank is a source of the currency screen only: a build without that
+// screen (-D USP_MINI_CURRENCY=0) needs none of this code.
+#if defined(USP_MINI_CURRENCY) && !USP_MINI_CURRENCY
+#undef USP_MINI_MONO_IRAM
 #define USP_MINI_MONO_IRAM 0
 #endif
 #if USP_MINI_MONO_IRAM && defined(ARDUINO_ARCH_ESP32)

@@ -2,8 +2,8 @@
 
 The panel takes the outage schedule from
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/). When SvitloPulse
-does not answer, does not know the group or marks its data as old, the
-panel asks [outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua),
+does not answer, does not know the group, marks its data as old or has no
+schedule for today, the panel asks [outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua),
 an independent project that collects the schedules from the pages of the
 operators and keeps them as files on GitHub. There is nothing to set up.
 
@@ -17,14 +17,17 @@ operators and keeps them as files on GitHub. There is nothing to set up.
   before and not changed since is a usual thing, so an old time alone is not
   an error.
 - The status list of the web page has a line "Power source".
-- As soon as SvitloPulse gives a good answer, its schedule comes back.
+- As soon as SvitloPulse gives a schedule for today, that one comes back. A
+  good answer without one does not count as "power all day": the panel asks
+  the backup source, and when it has no schedule for today either, the title
+  stays "ПЛАН НЕПОВНИЙ" ("PLAN INCOMPLETE").
 
 The schedule is a plan of the operator, not the state of the mains.
 
 ## Which operators have a backup
 
-Checked on 24 December 2026, the regions of these operators:
-Cherkasy, Chernihiv, Dnipro (DTEK only), Ivano-Frankivsk, Kharkiv,
+Checked on 24 December 2026 (Chernivtsi: 30 December), the regions of these
+operators: Cherkasy, Chernihiv, Chernivtsi, Dnipro (DTEK only), Ivano-Frankivsk, Kharkiv,
 Khmelnytskyi, Kirovohrad, Kyiv city, Kyiv region, Lviv, Mykolaiv, Odesa,
 Poltava, Rivne, Sumy, Ternopil, Volyn, Zakarpattia, Zaporizhzhia, Zhytomyr.
 
@@ -32,22 +35,28 @@ That evening nine of them had a current plan in both sources. For eight,
 every hour of all 150 groups was the same (all 60 groups of Kyiv among
 them). In Poltava 10 of 12 groups differed by half an hour here and there;
 the backup had as many groups without power at each time as the operator
-had announced. Without a backup:
+had announced.
+
+In Chernivtsi a group is one number, "1" to "12": enter it so in the Power
+tab. SvitloPulse had no groups of that region on 30 December, so its schedule
+comes from the backup source only. Without a backup:
 
 - CEK in Dnipro (`cek-dnipro`): the file has only the groups of DTEK, with
   other hours;
-- Chernivtsi: its groups are numbered "1", not "1.1";
-- Vinnytsia, Kherson and DTEK Donetsk: no file.
+- Vinnytsia: its file is new since 30 December 2026 and has not been compared
+  with the operator's page yet;
+- Kherson and DTEK Donetsk: no file.
 
 ## How it works
 
 | Step | Request | What for |
 |---|---|---|
-| 1 | last 4 KB of the region's file | was the last update good; does the operator's message speak of emergency outages |
+| 1 | last 4 KB of the region's file | was the last update good; does the operator's message say that the schedule is not in force |
 | 2 | first 36 KB | when the file last changed; today's schedule, and tomorrow's in every region but Kyiv |
 | 3 | 40 KB from byte 32,768 | tomorrow's schedule in Kyiv, only when step 2 did not reach it |
 
-- Step 1 comes two seconds after a failed request to SvitloPulse. The steps
+- Step 1 comes two seconds after a request to SvitloPulse that failed or
+  brought no schedule for today. The steps
   are separate requests, so alert checks run between them. Each one starts
   only when it fits before the next alert check, like any request for the
   schedule.
@@ -60,7 +69,9 @@ had announced. Without a backup:
   ("Content-Range"). Any other answer is refused.
 - SvitloPulse is still asked, every 5 minutes at first and every 10 minutes
   when it stays silent ([SELF_RECOVERY.md](SELF_RECOVERY.md)). The backup
-  source is asked after such a request, every 15 to 25 minutes.
+  source is asked after such a request, every 15 to 25 minutes. While
+  SvitloPulse answers but has no schedule for today, both are asked about
+  every 15 minutes.
 - The answer is read byte by byte; nothing of it is kept but the schedule
   of one group.
 - A file without today's date is never used. A missing day, group or hour
@@ -78,8 +89,11 @@ with it ([LOCAL_API.md](LOCAL_API.md)).
   it has for that day, until midnight. The change time on the screen helps
   to notice this. The state of the regions is on the collector's
   [status page](https://github.com/uapowerguardkit/outage-data-ua/blob/main/STATUS.md).
-- Emergency outages are recognised by the word "екстрені" in the operator's
-  message. A message about a part of the region counts for all its groups.
+- That the schedule is not in force is recognised by the words of the
+  message: "екстрені", "аварійних відключень" (Poltava) and "може не діяти"
+  ("may be not in force", also when only an accident was reported). The title
+  is then "АВАРІЙНІ ВІДКЛ." ("EMERGENCY OUTAGES"). Other words are not known
+  to the panel. A message about a part of the region counts for all its groups.
 - The two sources may differ about emergency outages. In Kyiv SvitloPulse
   takes the schedule from Yasno, which reports them too, and at other times,
   it seems, from a copy of the operator's data without its message. So SvitloPulse may say

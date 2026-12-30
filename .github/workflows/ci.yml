@@ -90,7 +90,7 @@ jobs:
 
       - name: Run the host tests
         run: |
-          pip install --quiet loguru zopfli==0.4.3 jinja2==3.1.6
+          pip install --quiet -r tests/requirements.txt
           # For the record: test_world_clock_sets.cpp compares the panel's
           # time zone rules with this computer's zone database
           head -n 1 /usr/share/zoneinfo/tzdata.zi || echo "zone database version unknown"
@@ -145,6 +145,14 @@ jobs:
       # feature left out is skipped, a page where no test ran fails.
       - name: Run the web page tests on the page of each build
         run: python3 tools/run_web_tests.py --each-build
+
+      # No variant leaves out the currency or the crypto card yet, so
+      # their pages are named here.
+      - name: Run the web page tests without the currency and crypto cards
+        run: |
+          python3 tools/run_web_tests.py --off USP_MINI_CURRENCY
+          python3 tools/run_web_tests.py --off USP_MINI_CRYPTO
+          python3 tools/run_web_tests.py --off USP_MINI_CURRENCY --off USP_MINI_CRYPTO --off USP_MINI_FUEL
 
   # Reads the list of firmware variants from platformio.ini, so a new
   # variant is built here without editing this file.
@@ -249,6 +257,42 @@ jobs:
           python3 tools/check_flash_bindings.py --compile-db compile_commands.json \
             --elf ".pio/build/${{ matrix.variant }}/firmware.elf"
 
+      # ESP8266 only: the trusted certificates are in the program in binary
+      # form. The same certificates as text must not come back: they take
+      # more than 15 KB of flash (issue 481). The loader is not checked: it
+      # does use the text.
+      - name: Check that no certificate is in the program as text
+        if: startsWith(matrix.variant, 'usp_mini_release')
+        run: |
+          if grep -aF -m1 -e '-----BEGIN CERTIFICATE-----' \
+              ".pio/build/${{ matrix.variant }}/firmware.elf"; then
+            echo "A certificate text is in the program: see src/TrustRef.h"
+            exit 1
+          fi
+
+      # SDC2, C2 and NM-TV-154: the finished program must have no C++
+      # exceptions, and a request for memory that fails must give nullptr,
+      # not a restart. The internal checks of the Espressif libraries have
+      # no texts (custom_sdkconfig in platformio.ini), but must still be
+      # there (tools/check_no_exceptions.py).
+      - name: Check that the program has no C++ exceptions
+        if: >-
+          startsWith(matrix.variant, 'usp_mini_sdc2') ||
+          startsWith(matrix.variant, 'usp_mini_c2') ||
+          startsWith(matrix.variant, 'usp_mini_nmtv')
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          case "$VARIANT" in
+            usp_mini_nmtv*) tool=xtensa-esp32-elf-objdump; chip=esp32/dio_qspi ;;
+            *) tool=riscv32-esp-elf-objdump; chip=esp32c2/qio_qspi ;;
+          esac
+          objdump=$(find ~/.platformio/packages -name "$tool" -type f -print -quit)
+          libs=~/.platformio/packages/framework-arduinoespressif32-libs
+          python3 tools/check_no_exceptions.py --objdump "$objdump" \
+            --sdkconfig "$libs/$chip/include/sdkconfig.h" \
+            --elf ".pio/build/$VARIANT/firmware.elf"
+
       # SDC2 and C2 only: the Espressif libraries must really have been built
       # without their own messages (custom_sdkconfig in platformio.ini), and
       # the report of a crash must still be in the program. Their internal
@@ -275,20 +319,6 @@ jobs:
       - name: Check the settings page inside the image
         if: matrix.variant != 'usp_mini_loader'
         run: python3 tools/page_builds.py --check "${{ matrix.variant }}"
-
-      # NM-TV-154 only: the internal checks of the Espressif libraries have
-      # no texts (custom_sdkconfig in platformio.ini), but must still be
-      # there: a known function of FreeRTOS checks its arguments, and a
-      # failed check ends in a restart.
-      - name: Check the library checks of the NM-TV-154
-        if: startsWith(matrix.variant, 'usp_mini_nmtv')
-        run: |
-          libs=~/.platformio/packages/framework-arduinoespressif32-libs
-          grep -E '^#define CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT 1$' "$libs/esp32/dio_qspi/include/sdkconfig.h"
-          objdump=$(find ~/.platformio/packages -name xtensa-esp32-elf-objdump -type f -print -quit)
-          "$objdump" -d ".pio/build/${{ matrix.variant }}/firmware.elf" > program.txt
-          sed -n '/<xQueueGenericSend>:$/,/^$/p' program.txt | grep '<__assert_func>'
-          sed -n '/<__assert_func>:$/,/^$/p' program.txt | grep '<esp_system_abort>'
 
       # The build commit (tools/build_commit.py) must be the exact commit of
       # this run, not "-dirty" or "unknown", and must be inside the image.

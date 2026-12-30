@@ -1,4 +1,13 @@
 #pragma once
+// Crypto prices in US dollars for the crypto screen (source: Kraken).
+//
+// A build with -D USP_MINI_CRYPTO=0 has no crypto screen and asks for
+// nothing. The chosen coins are still kept in its settings, so an update
+// can move between builds without losing them. The screen does not need
+// the currency screen: each of the two can be left out alone.
+#ifndef USP_MINI_CRYPTO
+#define USP_MINI_CRYPTO 1
+#endif
 
 #include "MiniCurrency.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash

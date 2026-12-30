@@ -75,8 +75,10 @@ void fullHistory() {
 
 void switchedOff(Settings& settings) {
   LittleFS.opens = 0;
+  ESP.blockWalks = 0;
   run(settings, 60000);
   expect("switched off: no file is touched", LittleFS.opens == 0 && LittleFS.files.empty());
+  expect("and the free memory is not walked through", ESP.blockWalks == 0);
 }
 
 void slowFiles(Settings& settings) {
@@ -167,6 +169,24 @@ void refusedWrites(const Settings& settings) {
   run(settings, 2 * 60000);
   expect("then the waiting records are saved", LittleFS.files[USP_EVENT_FILE].size() > 0);
 }
+
+/** Without memory nothing is written; the record is saved later. */
+void shortMemory(Settings& settings) {
+  settings.clock.miniPowerLayout = uint8_t(PowerLayout::List);
+  run(settings, 5000);
+  ESP.blockWalks = 0;
+  run(settings, 60000);
+  expect("nothing to save: the free memory is not walked through", ESP.blockWalks == 0);
+  const size_t before = LittleFS.files[USP_EVENT_FILE].size();
+  ESP.maxFreeBlock = 4095;
+  settings.clock.miniHistory = false;   // writes a stop
+  run(settings, 30000);
+  expect("no memory: the record waits", LittleFS.files[USP_EVENT_FILE].size() == before);
+  ESP.maxFreeBlock = 4096;
+  run(settings, 15000);
+  expect("memory is back: it is saved, also with the history off",
+         LittleFS.files[USP_EVENT_FILE].size() == before + sizeof(EventRecord));
+}
 }  // namespace
 
 int main() {
@@ -179,6 +199,7 @@ int main() {
   cleared();
   lostRecords(settings);
   refusedWrites(settings);
+  shortMemory(settings);
   std::printf(failures ? "%d checks failed\n" : "All checks passed\n", failures);
   return failures ? 1 : 0;
 }

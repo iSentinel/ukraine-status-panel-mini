@@ -47,13 +47,14 @@ EXPECTED = {
 }
 # monobank on the ESP8266 (docs/ULTRA_MONOBANK_IRAM.md): the flag of the
 # panel and the three flags of the core that give it a second memory area.
-# They only work together, so a build has all four or none.
+# They only work together. No build has them: they take half of the
+# instruction cache (issue 431).
 MONO_IRAM = {"USP_MINI_MONO_IRAM=1",
              "PIO_FRAMEWORK_ARDUINO_MMU_CACHE16_IRAM48_SECHEAP_SHARED",
              "UMM_STATS_FULL", "UMM_INFO"}
-# The ESP8266 panel builds: all of them ask monobank.
-MONO_IRAM_BUILDS = {"usp_mini_release", "usp_mini_release_noshelly",
-                    "usp_mini_release_nopower", "usp_mini_ultra_soak"}
+# The ESP8266 panel builds.
+ULTRA_BUILDS = {"usp_mini_release", "usp_mini_release_noshelly",
+                "usp_mini_release_nopower", "usp_mini_ultra_soak"}
 # Without these two linker flags src/KeepAliveGuard.cpp does nothing, and the
 # Wi-Fi library can stop an Ultra panel again (issue 333).
 KEEP_ALIVE_WRAPS = ("-Wl,--wrap=ieee80211_getmgtframe", "-Wl,--wrap=ppTxPkt")
@@ -66,7 +67,7 @@ BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
 EQUAL_BOARDS = ("sdc2", "c2", "nmtv", "pro")
 # Features that a build has only when it sets their flag to 1: on in every
 # build but the loader.
-SET_FLAGS = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP")
+SET_FLAGS = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_ALERT_RELAY")
 
 
 def defines_of(ini, env):
@@ -106,16 +107,15 @@ class BuildFlagTests(unittest.TestCase):
                 with self.subTest(env=env):
                     self.assertIn("USP_BOARD_" + BOARDS[board], defines_of(self.ini, env))
 
-    def test_monobank_flags_only_in_the_esp8266_panel_builds(self):
-        # The loader asks no bank and the ESP32 boards need no second area.
+    def test_every_build_keeps_the_whole_instruction_cache(self):
         for env in self.envs:
-            wanted = MONO_IRAM if env in MONO_IRAM_BUILDS else set()
             with self.subTest(env=env):
-                found = set(defines_of(self.ini, env)) & MONO_IRAM
-                self.assertEqual(found, wanted)
+                found = [d for d in defines_of(self.ini, env)
+                         if d in MONO_IRAM or "MMU_CACHE16" in d]
+                self.assertEqual(found, [])
 
     def test_keep_alive_guard_is_linked(self):
-        for env in MONO_IRAM_BUILDS:
+        for env in ULTRA_BUILDS:
             flags = build_flags(self.ini, env).split()
             for wrap in KEEP_ALIVE_WRAPS:
                 with self.subTest(env=env, wrap=wrap):
@@ -123,7 +123,7 @@ class BuildFlagTests(unittest.TestCase):
 
     def test_waiting_connections_are_limited(self):
         for env in (*EXPECTED, "usp_mini_loader"):
-            expected = [WAITING_LIMIT + "=1"] if env in MONO_IRAM_BUILDS else []
+            expected = [WAITING_LIMIT + "=1"] if env in ULTRA_BUILDS else []
             with self.subTest(env=env):
                 found = [d for d in defines_of(self.ini, env)
                          if d.startswith(WAITING_LIMIT)]
@@ -135,7 +135,7 @@ class BuildFlagTests(unittest.TestCase):
         def feature_flags(env):
             """The feature flags of a build with their values."""
             return {d for d in defines_of(self.ini, env)
-                    if d.startswith("USP_MINI_")} - MONO_IRAM
+                    if d.startswith("USP_MINI_")}
         for board in EQUAL_BOARDS:
             for kind in ("", "_noshelly", "_nopower"):
                 if board == "nmtv" and not kind:

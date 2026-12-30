@@ -219,7 +219,7 @@ void MiniMqtt::service(const Settings& settings) {
   // with the connection open: in all, and in one piece after the
   // certificates have taken their share of the largest piece.
   const uint32_t rx = miniClient.alertRx();
-  in.block = platformMaxFreeBlock();
+  in.block = platformMaxFreeBlock;
   in.returnHeap = tlsFreeNeed(rx) + kConnectionHeap;
   in.returnBlock = tlsBlockNeed(rx) + kTlsTrustHeap + kConnectionHeap;
   in.wifi = netConnected();

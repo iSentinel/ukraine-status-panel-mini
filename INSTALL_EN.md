@@ -16,7 +16,7 @@ everything is done over Wi‑Fi in a browser, in two steps.
 ## 📦 Files to download
 
 All files are on the [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) page. They are also in the
-repository folder [firmware/0.6.1](firmware/0.6.1/) (open a file and press **Download raw file**).
+repository folder [firmware/0.6.2](firmware/0.6.2/) (open a file and press **Download raw file**).
 
 | File | What it is |
 |---|---|
@@ -43,14 +43,19 @@ On Windows: `certutil -hashfile <file> SHA256`, on macOS or Linux:
 |---|---|
 | GeekMagic **SmallTV‑Ultra** (ESP‑12F / ESP8266, 4 MB) | factory firmware says "Ultra", for example `Ultra-V9.0.50` |
 | GeekMagic **SmallTV**, first version (ESP8266) | the same ESP‑12F module, no USB chip, USB‑C for power only |
-| SDPro Smart Weather Clock (an Ultra clone) | factory firmware `SDPro_V1.x` (see the note in step 1) |
+| SDPro Smart Weather Clock (JUZIPi SD PRO on ESP8266, an Ultra clone) | factory firmware `SDPro_V1.x` or `SDP_V1.x` (see the note in step 1). An SD PRO with the **SDC2** board (ESP32‑C2) needs [another guide](INSTALL_SDC2_EN.md) |
 
 **Does not fit:** SmallTV Pro, NM‑TV‑154, SmallTV with ESP32‑C2 / ESP8684.
-If there is a CH340C chip next to the USB‑C socket, or the device is sold
-as "Pro", this firmware is not for it.
+If there is a CH340C chip next to the USB‑C socket, or the device is a
+GeekMagic SmallTV Pro, this firmware is not for it.
 
-> ⚠️ **Tested on SmallTV‑Ultra only.** Nobody has tested the first
-> SmallTV and SDPro yet. You install on them at your own risk: the
+The name JUZIPi SD PRO alone does not tell which board is inside. If you no
+longer see the factory version, find out the chip before you choose a loader:
+ESP8266 (this guide) or ESP32‑C2 / ESP8684 (SDC2).
+
+> ⚠️ **We test on SmallTV‑Ultra only.** On an SDPro, version 0.6.2 works
+> for one user, who installed it over Home Assistant Mini-Display. Nobody
+> has tested the first SmallTV yet. You install on both at your own risk: the
 > authors accept no claims if the device stops working or is damaged.
 
 ## 🔁 Coming from another (not factory) firmware
@@ -61,6 +66,20 @@ settings holds foreign data without a LittleFS file system (this is the
 case after the factory firmware). If the previous firmware left its own
 LittleFS file system with files there, the panel does not erase it and
 shows `CONFIG OFF`. Then only a UART recovery helps (end of this guide).
+
+**SDPro with [Home Assistant Mini-Display](https://github.com/piotrkochan/homeassistant-minidisplay)**
+(the screen says "WAITING FOR DASHBOARD"). Version 0.3.0 keeps its files in
+another place, so they do not get in the way. This holds if the cube had only
+the factory firmware before it. A reset in Mini-Display does not clear what an
+older firmware left.
+
+1. Open `http://<cube-address>/update`, choose the loader under **Upload
+   manually** and press **Upload firmware**. The file need not be renamed.
+2. Go on with step 2 below. Until the panel firmware is installed, the
+   loader can also put the Mini-Display file back; the panel itself accepts
+   only its own files.
+3. The user's screen had the right colours at once. If red and blue are
+   swapped on yours, choose **System** → **Colour order** → **BGR** and save.
 
 ## ❓ Why two steps
 
@@ -87,8 +106,8 @@ factory firmware and try again.
 
 ## 2️⃣ Step 2. The panel firmware through the loader
 
-**By itself, if the cube was on your Wi‑Fi** (Ultra, a loader newer than
-0.6.1). Right after step 1 the loader finds the network of the factory
+**By itself, if the cube was on your Wi‑Fi** (Ultra, loader 0.6.2 or
+newer). Right after step 1 the loader finds the network of the factory
 firmware, downloads the latest release and installs it; no phone is needed. Do
 not unplug the power until the panel screen appears. If there is no network or
 something fails, **USP-mini-Loader** opens and you go on as described below.
@@ -96,7 +115,7 @@ Do you want another file? While the download runs (not after "Done,
 restarting"), switch the cube off and on: the loader then opens its page and
 downloads nothing by itself.
 
-**Without a file on the phone** (loaders newer than 0.6.1). Do steps 2 and 3
+**Without a file on the phone** (loader 0.6.2 or newer). Do steps 2 and 3
 below, choose the home Wi-Fi (2.4 GHz) in the list on the page or type its
 name, enter the password and press **Download and install**. The panel takes the latest release from GitHub
 itself (the full build, with the Shelly screen), checks it and installs
@@ -106,7 +125,7 @@ reason and the **USP-mini-Loader** network opens again.
 > ⚠️ The loader's network is open: someone nearby could read the Wi-Fi
 > password you type. If that matters, install a file (below). If the panel
 > already knows your network, its name is filled in: leave the password empty.
-> A loader newer than 0.6.1 finds the network saved by the factory firmware of
+> Loader 0.6.2 or newer finds the network saved by the factory firmware of
 > the Ultra.
 
 **With a file:**
@@ -147,8 +166,8 @@ browser drops the upload (`ERR_CONNECTION_RESET`), try another browser.
 
 ## 3️⃣ Step 3. First setup
 
-If a loader newer than 0.6.1 downloaded the release over your Wi‑Fi, the
-panel (also newer than 0.6.1) joins that network by itself: skip points 1 to
+If loader 0.6.2 or newer downloaded the release over your Wi‑Fi, the
+panel (also 0.6.2 or newer) joins that network by itself: skip points 1 to
 3. After an installation with a file from the phone you enter the network. If
 the panel cannot join, it opens **USP-mini-Setup**.
 

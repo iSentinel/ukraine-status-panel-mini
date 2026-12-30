@@ -2,9 +2,8 @@
 
 // Reads the body of an answer from the connection in small blocks. Asking the
 // TLS connection for each byte takes about a tenth of a millisecond, which is
-// too slow for a list of 40 KB. Used for the crypto prices, the bank
-// rates, the schedule summary, the alert list and the target list.
-// Tests: tests/test_block_reader.cpp.
+// too slow for a list of 40 KB. Every HTTPS answer is read with it.
+// Tests: tests/test_block_reader.cpp, tests/test_body_buffer.py.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -33,7 +32,9 @@ template<class Client> class BlockReader {
         }
         if (count < 0 || count > int(want)) return -1;
       }
-      if (!client_.connected()) return -1;
+      // connected() is already false when the last bytes and the end of the
+      // connection came together after available(): so ask once more.
+      if (!client_.connected() && client_.available() <= 0) return -1;
       idle_();
     }
     return -1;

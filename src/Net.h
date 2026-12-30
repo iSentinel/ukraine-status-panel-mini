@@ -3,6 +3,9 @@
 #include <Arduino.h>
 #include "Settings.h"
 #include "config.h"   // USP_WIFI_LOG
+#if defined(ARDUINO_ARCH_ESP32)
+#include "WifiDrops.h"
+#endif
 
 enum NetMode { NET_STA, NET_AP };
 
@@ -12,6 +15,19 @@ enum NetMode { NET_STA, NET_AP };
 // strings so the display can show what's happening during the boot connect.
 void netBegin(const Settings& s, void (*onProgress)(const char*) = nullptr);
 void netLoop();           // pump DNS (AP) / mDNS (STA) / reconnect
+
+#if defined(ARDUINO_ARCH_ESP8266)
+// Drop the connection and join the same network again, for the alert checks.
+// NotNow: nothing was done. There is no connection, or the last join was less
+// than 5 minutes ago (DeadLinkRecovery.h).
+enum class Rejoin : uint8_t { NotNow, Refused, Accepted };
+Rejoin netRejoin();
+#endif
+#if defined(ARDUINO_ARCH_ESP32)
+// Losses of the network since the start (WifiDrops.h), for /api/status: a
+// copy, because the Wi-Fi events may add to them at any time.
+uspmini::WifiDrops netDrops();
+#endif
 
 NetMode  netMode();
 bool     netConnected();  // STA associated with an IP

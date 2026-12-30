@@ -12,7 +12,9 @@ src/MiniClient.cpp and builds them with a stand-in for the server
 3. after such a change the parts are read again from the first one, once,
    and then the main source has its turn;
 4. an answer without a version mark is refused;
-5. a refused answer leaves the schedule on the screen as it was.
+5. a refused answer leaves the schedule on the screen as it was;
+6. a good answer of the main source without a plan for today is no failure:
+   the backup source gives the plan, and the next such answer keeps it.
 
 Run: ARDUINOJSON=<folder> python3 tests/test_backup_requests.py
 """
@@ -29,10 +31,11 @@ from test_data_file_requests import SOURCE, TESTS, cut_function, run_cases
 HELPERS = (
     "const char* partError(",
     "bool checkHeaders(",
-    "const char* dataFileRoots(",
+    "TrustRef dataFileRoots(",
 )
 STRUCT = "struct PowerBackup {"
 FUNCTIONS = (
+    "bool MiniClient::acceptPower(",
     "USP_STEP static bool fetchBackupPart(",
     "USP_STEP static bool fetchBackupNote(",
     "USP_STEP static bool fetchBackupPlan(",

@@ -3,9 +3,16 @@
 //
 // Wi-Fi can say "connected" while longer messages to the panel are lost.
 // Such a bad time takes 5 to 10 minutes, and most alert checks in it still
-// succeed. This record only counts bad times, so that /api/status can tell
-// how often they come and whether the home network was affected too. The
-// panel does nothing about them yet.
+// succeed. This record counts bad times, so that /api/status can tell how
+// often they come and whether the home network was affected too.
+//
+// The SmallTV Ultra joins the network again in a bad time (wantsJoin()): in
+// the measured ones the loss ended with a new join, but could come back.
+// Only the alert checks decide this, because they are what the panel is for.
+// Two checks in a row must stay without an answer, and every server of the
+// alert place must be among those that did not answer (MiniAlertSource.h).
+// So one server that is down costs no join in a region with two. In the city
+// of Kyiv, with its only server, it costs one, about 2 seconds without Wi-Fi.
 //
 // Three ways are told apart: the alert server, every other server on the
 // Internet, and the Shelly in the home network. A request counts as
@@ -74,6 +81,27 @@ class LinkWatch {
     }
   }
 
+  /** The next alert checks ask this server (one bit, see serverBit()). */
+  void asks(uint8_t server) { asked_ = server; }
+
+  /** True when the panel should join the network again: no answer to the last
+   *  two alert checks or more, and none from any of `servers` (their bits).
+   *  A check that was not sent counts neither way. After a join a check has
+   *  to be answered first: a server that is down costs one join. netRejoin()
+   *  in Net.h keeps the pause between two joins. */
+  bool wantsJoin(uint32_t now, uint8_t servers) const {
+    return state(now) != LinkState::Healthy && misses_ >= kChecks && answered_ &&
+           (silent_ & servers) == servers;
+  }
+
+  /** The panel tried to join again, and the Wi-Fi library said yes or no. */
+  void joined(bool accepted) {
+    uint16_t& count = accepted ? joins_ : refused_;
+    if (count < UINT16_MAX) ++count;
+    answered_ = false;
+    startCount();
+  }
+
   /** The alert place changed or alerts were switched: the bad time ends. */
   void forget() { state_ = LinkState::Healthy; }
 
@@ -85,9 +113,11 @@ class LinkWatch {
   uint16_t degraded() const { return degraded_; }   // those that became Degraded
   const BadTime& last() const { return bad_; }      // the last one or the one now
   uint32_t longestMs() const { return longest_; }
+  uint16_t joins() const { return joins_; }         // new joins since the start
+  uint16_t refusedJoins() const { return refused_; }   // those the library refused
 
  private:
-  static constexpr uint8_t kChecks = 2;   // unanswered checks before Degraded
+  static constexpr uint8_t kChecks = 2;   // unanswered checks before Degraded or a join
   // A bad time is over when no check went unanswered for so long. In the
   // measured ones up to 4 minutes passed between two of them.
   static constexpr uint32_t kQuietMs = 300000;
@@ -96,13 +126,22 @@ class LinkWatch {
     if (count < UINT8_MAX) ++count;
   }
 
+  // Count the unanswered checks from here.
+  void startCount() { misses_ = silent_ = 0; }
+
   void noteAlert(bool answered, uint32_t now) {
     if (!answered) {
       if (state_ == LinkState::Healthy) startBadTime(now);
       countUp(bad_.checks);
+      countUp(misses_);
+      silent_ |= asked_;
       bad_.ms = 0;
       lastMiss_ = now;
-    } else if (state_ != LinkState::Healthy && !bad_.ms) {
+      return;
+    }
+    answered_ = true;
+    startCount();
+    if (state_ != LinkState::Healthy && !bad_.ms) {
       bad_.ms = now - bad_.at;
       if (bad_.ms > longest_) longest_ = bad_.ms;
     }
@@ -112,6 +151,7 @@ class LinkWatch {
     state_ = LinkState::Suspect;
     bad_ = BadTime{};
     bad_.at = now;
+    startCount();
     if (times_ < UINT16_MAX) ++times_;
   }
 
@@ -127,7 +167,13 @@ class LinkWatch {
   uint32_t lastMiss_ = 0;     // millis() of the last unanswered check
   uint16_t times_ = 0;
   uint16_t degraded_ = 0;
+  uint16_t joins_ = 0;
+  uint16_t refused_ = 0;
   LinkState state_ = LinkState::Healthy;
+  uint8_t misses_ = 0;        // unanswered checks in a row since the last join
+  uint8_t asked_ = 0;         // the server that the checks ask now
+  uint8_t silent_ = 0;        // the servers of those unanswered checks
+  bool answered_ = true;      // a check was answered since the last join
   bool homeWorked_ = false;   // the Shelly answered the last time
 };
 

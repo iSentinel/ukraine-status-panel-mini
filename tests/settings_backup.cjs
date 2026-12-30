@@ -34,14 +34,17 @@ const FULL_BACKUP = '{"mode":"mini","wifi":[{"ssid":"Home","pass":"x"}]}\n';
 const TEXT = {
   en: {warn: 'The file will hold your Wi-Fi passwords', pick: 'Pick a config',
     notJson: 'Not valid JSON', done: 'Imported, rebooting',
-    failed: 'Import failed', needPass: 'First set a page password', reboot: 'Apply this configuration and reboot?'},
+    failed: 'Import failed',
+    lost: 'The panel did not answer', needPass: 'First set a page password', reboot: 'Apply this configuration and reboot?'},
   uk: {warn: 'У файлі будуть ваші паролі Wi-Fi', pick: 'Спершу виберіть файл',
     notJson: 'Файл не є правильним JSON', done: 'Імпортовано',
-    failed: 'Не вдалося імпорт', needPass: 'Спершу задайте нижче пароль',
+    failed: 'Не вдалося імпорт',
+    lost: 'Панель не відповіла', needPass: 'Спершу задайте нижче пароль',
     reboot: 'Застосувати ці налаштування й перезавантажити?'},
   ru: {warn: 'В файле будут ваши пароли Wi-Fi', pick: 'Сначала выберите файл',
     notJson: 'Файл не является правильным JSON', done: 'Импортировано',
-    failed: 'Не удалось импорт', needPass: 'Сначала задайте ниже пароль',
+    failed: 'Не удалось импорт',
+    lost: 'Панель не ответила', needPass: 'Сначала задайте ниже пароль',
     reboot: 'Применить эти настройки и перезагрузить?'},
 };
 
@@ -266,7 +269,9 @@ async function checkFailedImport(browser, lang) {
     await pickFile(page, BACKUP);
     await importButton(page).click();
     const text = await note(page);
-    assert.ok(text.startsWith(TEXT[lang].failed), lang + ': ' + text);
+    // Without an answer the panel may still have taken the file (#473).
+    const start = importAnswer === 'fail' ? TEXT[lang].lost : TEXT[lang].failed;
+    assert.ok(text.startsWith(start), lang + ': ' + text);
     if (importAnswer === 'refuse') {
       assert.ok(text.endsWith('Wrong board'), lang + ': reason ' + text);
     }

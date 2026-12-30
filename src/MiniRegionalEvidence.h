@@ -96,6 +96,7 @@ struct RegionalChoice {
   const char* dayAgo=nullptr;
 #if USP_MINI_ALERT_MAP
   AlertMap* map=nullptr;   // gets the levels of all regions; nullptr: not needed
+  AreaKinds* kinds=nullptr;   // gets the kinds of targets of all regions, likewise
 #endif
 };
 inline bool validRegion(uint16_t id) {

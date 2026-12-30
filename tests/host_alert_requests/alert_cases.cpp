@@ -1,12 +1,12 @@
-// Host test of the requests to the two alert servers: the check of Kyiv
-// (Kyiv Digital), the check of a region (siren.pp.ua, and NEPTUN when that
-// fails), the target list and the request of the alert map (both NEPTUN).
+// Host test of the requests to the alert servers: the check of Kyiv
+// (Kyiv Digital), the check of a region (siren.pp.ua and NEPTUN), the target list and the request of the alert map (both NEPTUN).
 // tests/test_alert_requests.py cuts the real functions out of
 // src/MiniClient.cpp into alert_code.inc and builds them together with the
 // stand-ins below. They note the certificate list of each request and give
 // the next answer.
 #define USP_MINI_TARGETS 1
 #define USP_MINI_ALERT_MAP 1
+#define USP_MINI_ALERT_RELAY 1
 #include <Arduino.h>
 
 #include <cassert>
@@ -15,13 +15,14 @@
 
 #include <ArduinoJson.h>
 
+#define private public   // the test starts single requests
 #include "MiniData.h"
 #include "MiniFlashText.h"
 #include "MiniPollPolicy.h"
 #include "MiniRegionalTargets.h"
 #include "MiniSirenAlerts.h"
+#include "MiniTrustDer.h"   // the real numbers of the certificate lists
 #include "TlsGate.h"
-#define private public   // the test starts single requests
 #include "MiniClient.h"
 #undef private
 
@@ -30,26 +31,33 @@ const TlsGateStats& tlsGateStats() {
   return none;
 }
 
+// The Wi-Fi and the clock always work here.
+bool netConnected() { return true; }
+bool clockSynced() { return true; }
+
 namespace uspmini {
 namespace {
 
-// Stand-ins for the certificate lists: only the choice is looked at here.
-const char kAlertRoots[] = "full list";
-const char kAlertGoogleRoots[] = "short list";
-const char kWeatherRoots[] = "full list";
-const char kWeatherX1[] = "short list";
+// The alert check and the target list have their own lists, but both have a
+// full one and a short one: only this choice is looked at here.
+const char* listName(TrustRef list) {
+  if (list == kAlertRoots || list == kWeatherRoots) return "full list";
+  if (list == kAlertGoogleRoots || list == kWeatherX1) return "short list";
+  return "none";
+}
 
 const char kAlertUrl[] = "kyiv";
 const char kRegionalUrl[] = "region";
-const char kSirenUrl[] = "siren";
 const char kTargetsUrl[] = "targets";
-constexpr size_t kRegionalMax = 65535, kSirenMax = 98304;
+constexpr size_t kRegionalMax = 65535;
 constexpr uint32_t kSirenMaxAgeSec = 60;
 constexpr int HTTP_CODE_NOT_MODIFIED = 304;
 constexpr uint16_t kTargetsRx = 4096;
 constexpr uint32_t kTargetsPollMs = 90000, kUnplacedWaitMs = 60000;
 constexpr uint32_t kTargetsRetryMs = 180000, kTargetsConnectMs = 3000;
 constexpr uint32_t kTargetsHttpMs = 4000;
+constexpr uint32_t kTargetsWorstMs = 7500, kTargetsMinBlock = 12288;
+uint32_t platformMaxFreeBlock() { return 20000; }
 
 struct SessionCache {
   void clear() {}
@@ -59,7 +67,7 @@ LinkWatch g_linkWatch;   // the record of the real one (tests/test_link_watch.cp
 // The parts of FetchRequest and FetchReport that these requests use.
 struct FetchRequest {
   const char* url;
-  const char* trust;
+  TrustRef trust;
   uint16_t rx;
   void* session;
   uint16_t handshakeMs = 0;
@@ -81,9 +89,11 @@ void fillFrame(RegionalFrame& frame) {
 }
 void fillFrame(RegionalTargets&) {}
 AlertMap* listLevels = nullptr;   // where the request puts the levels it reads
+AreaKinds* listKinds = nullptr;   // the same for the kinds of targets
 template<template<class> class Parser, class Out> struct ParserSink {
   ParserSink(RegionalChoice choice, Out& out, size_t, const char*) {
     listLevels = choice.map;
+    listKinds = choice.kinds;
     fillFrame(out);
   }
 };
@@ -106,7 +116,14 @@ std::string usedTrust;   // the certificate list of the last request
 bool usedPoll = false;   // the last request may start with less memory
 waitingclients::Room askedRoom;   // what the last check asked the web page for
 void webPortalMakeRoom(const waitingclients::Room& need) { askedRoom = need; }
+bool pageBusy = false;   // the web page needs the connection now
+bool webPortalNeedsNetwork() { return pageBusy; }
+enum class Rejoin : uint8_t { NotNow, Refused, Accepted };   // as in Net.h
+Rejoin rejoin = Rejoin::Accepted;
+unsigned rejoins = 0;    // how often the panel was asked to join again
+Rejoin netRejoin() { ++rejoins; return rejoin; }
 uint16_t redRegion = 0;  // the list has this region in red (0: none)
+uint16_t droneRegion = 0;   // the target list has a drone there (0: none)
 
 // As in the firmware, a request refused before it starts sets only the
 // HTTP code to 0 and leaves the TLS error of the request before.
@@ -114,10 +131,13 @@ template<class Sink> bool fetchBody(const FetchRequest& rq, Sink&, const FetchRe
   usedUrl = rq.url;
   sentTag = rq.tag ? rq.tag : "";
   if (rq.tag && answer.status == 200) strcpy(rq.tag, "\"mark\"");
-  usedTrust = rq.trust;
+  usedTrust = listName(rq.trust);
   usedPoll = rq.alertPoll;
   // Also for an answer that breaks off: its first records were read.
   if (listLevels && redRegion && answer.status == 200) listLevels->note(redRegion, 2, false);
+  if (listKinds && droneRegion && answer.status == 200) listKinds->note(droneRegion, Drone);
+  if (rq.alertPoll)
+    g_linkWatch.note(LinkWay::Alert, linkAnswer(answer.status, answer.tls, false), millis());
   out.diag.status = answer.status;
   if (answer.status) out.diag.tls = answer.tls;
   out.error = answer.error;
@@ -125,21 +145,23 @@ template<class Sink> bool fetchBody(const FetchRequest& rq, Sink&, const FetchRe
   return !*answer.error;
 }
 bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
+  deserializeJson(doc, "{\"current\":{\"state\":0,\"created_at\":\"\",\"causes\":[]}}");
   return fetchBody(rq, doc, out);
 }
 }  // namespace
 
-// Not looked at here: the age of the target list.
+// Not looked at here: the age of the target list, the free memory.
 bool MiniClient::targetsUsable() const { return true; }
-// The Wi-Fi and the clock always work here.
-RegionalDisplay MiniClient::regionalDisplay() const { return regional_.state(millis()); }
+void MiniClient::yieldSports() {}   // the sports files: test_sports_schedule.py
+bool MiniClient::lowPriorityReady(uint32_t) const { return true; }
 
 #include "alert_code.inc"
 
 namespace {
-const std::string kShort = kAlertGoogleRoots;
-const std::string kFull = kAlertRoots;
+const std::string kShort = listName(kAlertGoogleRoots);
+const std::string kFull = listName(kAlertRoots);
 constexpr uint16_t kKyiv = 31, kRegion = 22;
+const std::string kSirenUrl = "https://siren.pp.ua/uasiren/v1/regions/22/alerts?scope=all";
 
 // One alert check of the chosen place with the given answer. Returns the
 // certificate list that the request used.
@@ -158,6 +180,12 @@ std::string targets(MiniClient& client, const Answer& next) {
 void chooseNeptun(MiniClient& client, uint16_t place) {
   client.setAlertRegion(place);
   client.source_.reset(false);
+}
+
+// Choose a place that siren.pp.ua knows: it is asked first.
+void chooseSiren(MiniClient& client, uint16_t place) {
+  client.setAlertRegion(place);
+  assert(client.alertServer() == AlertServer::Siren);
 }
 
 // One failed check at most, then the full list for good.
@@ -234,6 +262,53 @@ void testAsksForItsRoom(uint16_t place) {
   assert(asksFor(kGood, kFullNeed) && asksFor(kGood, kFullNeed));
 }
 
+// After two unanswered checks in a row the panel joins the network
+// again, not at every next one, and not while the web page needs the
+// connection. When it was not the time for a join, the next check asks again (#436).
+void testJoinsAgainOnce() {
+  MiniClient client;
+  g_linkWatch = LinkWatch();
+  rejoins = 0;
+  const auto lost = [&client] {
+    check(client, kLost);
+    return rejoins;
+  };
+  assert(lost() == 0);
+  pageBusy = true;
+  assert(lost() == 0);
+  pageBusy = false;
+  rejoin = Rejoin::NotNow;
+  assert(lost() == 1 && !g_linkWatch.joins() && !g_linkWatch.refusedJoins());
+  rejoin = Rejoin::Refused;
+  assert(lost() == 2 && !g_linkWatch.joins() && g_linkWatch.refusedJoins() == 1);
+  rejoin = Rejoin::Accepted;
+  assert(lost() == 2);   // a check has to be answered first
+  check(client, kGood);
+  assert(lost() == 2 && lost() == 3 && g_linkWatch.joins() == 1);
+}
+
+// A region with two servers: both have to stay silent. siren.pp.ua alone is not
+// enough, also when the checks of the other one were not sent for lack of
+// memory or broke off for another reason.
+void testBothServersSilent() {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  g_linkWatch = LinkWatch();
+  rejoins = 0;
+  for (const Answer& between : {kNoMemory, kUntrusted}) {
+    check(client, kLost);
+    assert(usedUrl == kSirenUrl);
+    while (client.source_.server() == AlertServer::Neptun) check(client, between);
+    check(client, kLost);
+    assert(usedUrl == kSirenUrl && rejoins == 0);
+    check(client, kGood);
+    client.source_.reset(true);
+  }
+  check(client, kLost);
+  check(client, kLost);
+  assert(usedUrl == kRegionalUrl && rejoins == 1);
+}
+
 // The memory is that of the server which the check goes to, also when this
 // check is the one that returns to siren.pp.ua.
 void testRoomFollowsTheServer() {
@@ -243,7 +318,7 @@ void testRoomFollowsTheServer() {
   assert(usedUrl == kSirenUrl && askedRoom.free == kShortNeed);
   check(client, kGood);
   assert(usedUrl == kRegionalUrl && askedRoom.free == kShortNeed);
-  client.source_.since_ -= AlertSource::kSirenRetryMs;
+  client.source_.since_ -= AlertSource::kReturnMs;
   client.alertRx_ = 8192;      // for a long record of NEPTUN
   check(client, kGood);
   assert(usedUrl == kSirenUrl && askedRoom.free == kFullNeed && client.alertRx_ == 4096);
@@ -282,6 +357,50 @@ void testFailedMapChangesNothing() {
   redRegion = 0;
 }
 
+// The kinds of threats on the map: from a request of the map itself, which
+// leaves everything about the own alert alone, or from the target list of
+// the own alert. A request that fails or breaks off keeps the last kinds.
+void testMapKinds() {
+  constexpr uint16_t kFirst = 12, kSecond = 20;
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  client.setMapKinds(true);
+  droneRegion = kFirst;
+  answer = kGood;
+  const uint32_t checkedAt = client.alertAt_, nextCheck = client.alertDelay_;
+  client.serviceMapKinds();
+  assert(client.mapKinds() && client.mapKinds()->of(mapArea(kFirst)) == Drone);
+  assert(!*client.mapKindsError() && !client.kindsRefused_);
+  assert(!client.targetsTried_ && !client.targetsKnown_ && !client.targets_);
+  assert(client.alertAt_ == checkedAt && client.alertDelay_ == nextCheck);
+
+  droneRegion = kSecond;
+  const Answer kBrokenOff{200, 0, "target list incomplete or invalid"};
+  const Answer kSlowDown{429, 0, "HTTP status"};
+  for (const Answer& next : {kBrokenOff, kLost, kNoMemory, kSlowDown}) {
+    answer = next;
+    client.serviceMapKinds();
+    assert(*client.mapKindsError());
+    assert(client.mapKinds()->of(mapArea(kFirst)) == Drone);
+    assert(!client.mapKinds()->of(mapArea(kSecond)));
+    assert(client.kindsRefused_ == (next.status == 429));
+  }
+  assert(targets(client, kLost) != "" && !client.mapKinds()->of(mapArea(kSecond)));
+  targets(client, kGood);   // the list of the own alert brings the kinds too
+  assert(client.mapKinds()->of(mapArea(kSecond)) == Drone && !*client.mapKindsError());
+  client.setMapKinds(true, mapArea(kFirst));   // another region is enlarged
+  assert(!client.mapKinds() && !client.kindsTried_);
+  client.serviceMapKinds();
+  assert(client.mapKinds()->enlarged() == mapArea(kFirst));
+  client.setMapKinds(true, mapArea(kFirst));   // the same settings again: all is kept
+  assert(client.mapKinds());
+  client.setMapKinds(false);
+  assert(!client.mapKinds());
+  targets(client, kGood);   // switched off: nothing is kept
+  assert(!client.mapKinds());
+  droneRegion = 0;
+}
+
 // Energy saving (MiniSaving.h) never changes when the alerts, the targets
 // and the map are asked again: two panels get the same answers, and only
 // one of them saves.
@@ -302,40 +421,159 @@ void testSavingKeepsAlertPauses(uint16_t place) {
   }
 }
 
-// siren.pp.ua first; after a failed check NEPTUN, soon and without its mark.
+// siren.pp.ua first, with the short request for the place and its mark; NEPTUN
+// after a failed check, and siren.pp.ua again two minutes later.
 void testSirenThenNeptun() {
   MiniClient client;
   client.setAlertRegion(kRegion);
   check(client, kGood);
   assert(usedUrl == kSirenUrl && usedPoll && sentTag.empty());
-  assert(client.alertServer() == AlertServer::Siren && client.alertDelay_ == 10000);
-  check(client, Answer{429, 0, "rate limited"});
-  assert(usedUrl == kSirenUrl && sentTag == "\"mark\"");
+  for (int i = 0; i < 20; ++i) {   // NEPTUN gets no alert check without need
+    check(client, kGood);
+    assert(usedUrl == kSirenUrl && sentTag == "\"mark\"" && client.alertDelay_ == 10000);
+  }
+  check(client, Answer{503, 0, "HTTP status"});
   assert(client.alertServer() == AlertServer::Neptun && client.alertDelay_ == kFirstAlertErrorMs);
   check(client, kGood);
-  assert(usedUrl == kRegionalUrl && sentTag.empty() && client.alertDelay_ == 10000);
-  client.source_.since_ -= AlertSource::kSirenRetryMs;   // five minutes later
-  client.source_.siren_.at -= AlertSource::kSirenRetryMs;
-  assert(client.source_.ready(millis()));
-  check(client, kGood);   // a list of NEPTUN came in between: read all of it again
+  assert(usedUrl == kRegionalUrl && sentTag.empty());
+  client.source_.since_ -= AlertSource::kReturnMs;
+  check(client, kGood);
   assert(usedUrl == kSirenUrl && sentTag.empty());
+  client.setAlertDistrict("ізюмський", "Ізюмський");
+  check(client, kGood);
+  assert(usedUrl.find("/regions/" + std::to_string(sirenDistrict(kRegion, "ізюмський")) + "/alerts") !=
+         std::string::npos);
 }
 
-// "Not changed" keeps the alert and the levels of the map; without a list
+// The short answer has no levels of the other regions: the map asks NEPTUN
+// itself, but takes them from the check while that goes to NEPTUN.
+void testMapBesideThePlace() {
+  constexpr uint16_t kOther = 12;
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  client.setAlertMap(true);
+  redRegion = kOther;
+  check(client, kGood);
+  assert(!client.alertMap());
+  answer = kGood;
+  client.serviceAlertMap();
+  assert(usedUrl == kRegionalUrl && client.alertMap()->whole(mapArea(kOther)) == 2);
+  check(client, kLost);   // from here on the checks go to NEPTUN
+  redRegion = 16;
+  client.mapStore_.clear();
+  check(client, kGood);
+  assert(client.alertMap()->whole(mapArea(16)) == 2);
+  redRegion = 0;
+}
+
+// The map asks the same server as the second alert check. After an answer 403
+// or 429 to that check the map waits for the end of the pause too, with both of
+// its requests (levels and threat signs), while the checks go on with
+// siren.pp.ua.
+void testMapKeepsThePause(int status) {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  client.setAlertMap(true);
+  client.setMapKinds(true);
+  // Two seconds after a good alert check: the best moment for the map.
+  const auto dueAt = [&client](uint32_t now) {
+    client.alertAt_ = now - 2000;
+    client.alertDelay_ = 10000;
+    return client.alertMapDue(now);
+  };
+  const auto kindsDueAt = [&client](uint32_t now) {
+    client.alertAt_ = now - 2000;
+    client.alertDelay_ = 10000;
+    return client.mapKindsDue(now);
+  };
+  check(client, kGood);
+  assert(dueAt(millis()) && kindsDueAt(millis()));
+  check(client, Answer{503, 0, "HTTP status"});
+  check(client, Answer{status, 0, "HTTP status"});
+  assert(usedUrl == kRegionalUrl && client.alertServer() == AlertServer::Siren);
+  const uint32_t refused = client.alertAt_;
+  assert(!dueAt(refused + 7000) && !dueAt(refused + AlertSource::kRestMs - 1));
+  assert(!kindsDueAt(refused + 7000) && !kindsDueAt(refused + AlertSource::kRestMs - 1));
+  check(client, kGood);
+  assert(usedUrl == kSirenUrl);
+  assert(dueAt(refused + AlertSource::kRestMs));
+  assert(kindsDueAt(refused + AlertSource::kRestMs));
+  // The map's own refusal keeps its longer pause.
+  answer = Answer{status, 0, "HTTP status"};
+  client.serviceAlertMap();
+  const uint32_t mapRefused = client.mapAt_;
+  assert(!dueAt(mapRefused + 599999) && dueAt(mapRefused + 600000));
+}
+
+// The list of targets during the own alert comes from NEPTUN too and keeps the
+// same pause.
+void testTargetsKeepThePause(int status) {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  const auto dueAt = [&client](uint32_t now) {
+    client.alertAt_ = now - 2000;
+    client.alertDelay_ = 10000;
+    return client.targetsDue(now);
+  };
+  ownAlert = true;
+  check(client, kGood);
+  assert(dueAt(millis()));
+  check(client, Answer{503, 0, "HTTP status"});
+  check(client, Answer{status, 0, "HTTP status"});
+  assert(usedUrl == kRegionalUrl);
+  const uint32_t refused = client.alertAt_;
+  check(client, kGood);
+  assert(!dueAt(refused + 7000) && !dueAt(refused + AlertSource::kRestMs - 1));
+  assert(dueAt(refused + AlertSource::kRestMs));
+  ownAlert = false;
+}
+
+// An alert ends only a minute after the place left the good answers; failed
+// checks of both servers in between do not count.
+void testSilenceEndsNothing() {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  ownAlert = true;
+  check(client, kGood);
+  ownAlert = false;
+  for (int i = 0; i < 6; ++i) check(client, i % 2 ? kLost : Answer{503, 0, "HTTP status"});
+  assert(client.regional_.misses_ == 0);
+  assert(client.regionalDisplay() == RegionalDisplay::ReportedActive);
+  client.source_.reset(true);
+  check(client, kGood);
+  assert(client.regional_.misses_ == 1 && client.regionalDisplay() == RegionalDisplay::StaleActive);
+}
+
+// The connection loses most answers of siren.pp.ua: the changes between the servers
+// never end an alert that both still have.
+void testChangesKeepTheAlert() {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  ownAlert = true;
+  check(client, kGood);
+  const Answer kCut{200, 0, "regional body incomplete or invalid"};
+  for (const Answer& next : {kCut, kGood, kCut, kLost, kCut, kLost, kCut, kGood, kLost, kGood}) {
+    ownAlert = textEmpty(next.error);   // a failed list says nothing
+    client.source_.since_ -= AlertSource::kReturnMs / 2;
+    check(client, next);
+    const auto shown = client.regional_.state(millis());
+    assert(shown == RegionalDisplay::ReportedActive || shown == RegionalDisplay::StaleActive);
+    assert(client.regional_.misses_ == 0);
+  }
+  ownAlert = false;
+}
+
+// "Not changed" keeps the alert; without a list
 // known to the panel it is an error, never an all-clear.
 void testNotChanged() {
   const Answer kSame{304, 0, ""};
   MiniClient client;
-  client.setAlertRegion(kRegion);
-  client.setAlertMap(true);
+  chooseSiren(client, kRegion);
   ownAlert = true;
-  redRegion = kRegion;
   check(client, kGood);
   ownAlert = false;       // what the stand-in would say now is not looked at
-  redRegion = 0;
   for (int i = 0; i < 20; ++i) check(client, kSame);
   assert(client.regionalDisplay() == RegionalDisplay::ReportedActive);
-  assert(client.alertMap()->whole(mapArea(kRegion)) == 2);
   assert(textEmpty(client.alertError_) && client.alertDelay_ == 10000);
   client.regional_.clear();
   check(client, kSame);
@@ -344,10 +582,10 @@ void testNotChanged() {
 }
 
 // A list that was refused has the code 200. It ends nothing, its mark is
-// forgotten and NEPTUN is asked soon.
+// forgotten and NEPTUN is asked.
 void testRefusedList() {
   MiniClient client;
-  client.setAlertRegion(kRegion);
+  chooseSiren(client, kRegion);
   ownAlert = true;
   check(client, kGood);
   assert(client.sirenTag_[0]);
@@ -356,7 +594,7 @@ void testRefusedList() {
   assert(client.regionalDisplay() == RegionalDisplay::ReportedActive && !client.sirenTag_[0]);
   assert(client.alertServer() == AlertServer::Neptun && client.alertDelay_ == kFirstAlertErrorMs);
   check(client, kGood);
-  assert(usedUrl == kRegionalUrl);
+  assert(usedUrl == kRegionalUrl && sentTag.empty());
 }
 
 // Both servers ask for a pause: the next check waits for the first of them,
@@ -378,7 +616,7 @@ void testBothServersRefuse() {
 // again although it has not changed.
 void testDayOverReadsAgain() {
   MiniClient client;
-  client.setAlertRegion(kRegion);
+  chooseSiren(client, kRegion);
   check(client, kGood);
   strcpy(client.sirenOldest_, "2999-01-01T00:00:00");
   check(client, Answer{304, 0, ""});
@@ -390,26 +628,26 @@ void testDayOverReadsAgain() {
   assert(!sentTag.empty());
 }
 
-// A new place, a district that siren.pp.ua does not know, the map.
+// A new place, a district that siren.pp.ua does not know.
 void testPlaceDecides() {
   MiniClient client;
-  client.setAlertRegion(kRegion);
+  chooseSiren(client, kRegion);
   check(client, kGood);
   assert(client.sirenTag_[0]);
-  client.setAlertMap(true);
-  assert(!client.sirenTag_[0]);
-  check(client, kGood);
   client.setAlertRegion(16);
   assert(!client.sirenTag_[0]);
   client.setAlertDistrict("алчевський", "Алчевський");
+  check(client, kLost);
   check(client, kGood);
   assert(usedUrl == kRegionalUrl);
   client.setAlertDistrict("сватівський", "Сватівський");
   check(client, kGood);
-  assert(usedUrl == kSirenUrl);
+  assert(usedUrl.find("/uasiren/v1/regions/") != std::string::npos);
 }
 }  // namespace
 }  // namespace uspmini
+
+#include "relay_cases.h"
 
 int main() {
   using namespace uspmini;
@@ -422,8 +660,18 @@ int main() {
   testAsksForItsRoom(kKyiv);
   testAsksForItsRoom(kRegion);
   testRoomFollowsTheServer();
+  testJoinsAgainOnce();
+  testBothServersSilent();
   testFailedMapChangesNothing();
+  testMapKinds();
   testSirenThenNeptun();
+  testMapBesideThePlace();
+  testMapKeepsThePause(403);
+  testMapKeepsThePause(429);
+  testTargetsKeepThePause(403);
+  testTargetsKeepThePause(429);
+  testSilenceEndsNothing();
+  testChangesKeepTheAlert();
   testNotChanged();
   testRefusedList();
   testBothServersRefuse();
@@ -431,7 +679,11 @@ int main() {
   testPlaceDecides();
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
+  testRelayLeavesTheChecks(kKyiv);
+  testRelayLeavesTheChecks(kRegion);
+  testRelayGivesWay();
   std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
+             "map kinds, "
             "energy saving keeps the pauses, siren.pp.ua and then NEPTUN, asks the web page "
-            "for its memory");
+            "for its memory, a new join in a bad time, an own alert server changes none of it");
 }

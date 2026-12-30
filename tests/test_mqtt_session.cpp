@@ -37,7 +37,9 @@ using mqtttest::incoming;
 // The session asks for its message buffers with new (std::nothrow). This
 // replacement lets a test take the memory away to see what happens then.
 static bool g_noMemory = false;
+static int g_buffers = 0;   // how many buffers were asked for
 void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
+  ++g_buffers;
   return g_noMemory ? nullptr : std::malloc(size);
 }
 void operator delete[](void* block) noexcept { std::free(block); }
@@ -547,6 +549,74 @@ int testShortMemory() {
   return failed;
 }
 
+// Runs the session every 5 ms from `from`, until the connection is closed or
+// `ms` are over. Returns how long that took.
+uint32_t runUntilClosed(MqttSession& s, FakePort& port, uint32_t from, uint32_t ms) {
+  uint32_t passed = 0;
+  for (; passed < ms && port.up; passed += 5) s.service(healthy(from + passed), port);
+  return passed;
+}
+
+// A session whose first discovery message is due at the returned time.
+uint32_t untilDiscovery(MqttSession& s, FakePort& port, uint32_t start) {
+  run(s, port, healthy(0), start, 20);
+  port.say({0x20, 2, 0, 0});
+  run(s, port, healthy(0), start + 30, 0);
+  return start + 40;
+}
+
+// A message that cannot go out is built again 20 times a second, not on
+// every pass, and the 10 seconds until giving up stay the same.
+int testResendPace() {
+  int failed = 0;
+  for (uint32_t start : {1000u, UINT32_MAX - 5000u}) {
+    for (bool noMemory : {false, true}) {
+      MqttSession s;
+      FakePort port;
+      const uint32_t due = untilDiscovery(s, port, start);
+      port.takes = noMemory;
+      g_noMemory = noMemory;
+      g_buffers = 0;
+      const uint32_t took = runUntilClosed(s, port, due, 20000);
+      g_noMemory = false;
+      failed += check(noMemory ? "no memory: tried again 20 times a second"
+                               : "busy broker: tried again 20 times a second",
+                      g_buffers >= 190 && g_buffers <= 201);
+      failed += check("... and given up after 10 s", took == 10005);
+    }
+    MqttSession s;
+    FakePort port;
+    const uint32_t due = untilDiscovery(s, port, start);
+    port.takes = false;
+    runUntilClosed(s, port, due, 9995);
+    port.takes = true;
+    s.service(healthy(due + 10000), port);
+    failed += check("broker ready at the last moment: the message goes out",
+                    port.up && configsSince(port, 2) == 1);
+    s.service(healthy(due + 10005), port);
+    failed += check("... and the next one follows at once", configsSince(port, 2) == 2);
+  }
+  return failed;
+}
+
+// The answer to a ping is read while another message cannot go out.
+int testPingAnswerWhileBusy() {
+  MqttSession s;
+  FakePort port;
+  bringOnline(s, port);
+  MqttInputs alertSoon = healthy(0);
+  alertSoon.sendFits = false;
+  run(s, port, alertSoon, 1300, 54000);   // the ping has to wait
+  run(s, port, healthy(0), 55310, 20);
+  int failed = check("the late ping went out", uint8_t(port.sent.back()[0]) == kMqttPingReq);
+  port.takes = false;
+  run(s, port, healthy(0), 55340, 7000);   // the state is due and refused
+  port.say({0xD0, 0});
+  run(s, port, healthy(0), 62350, 4000);
+  failed += check("ping answered while a message waits: stays connected", port.up);
+  return failed;
+}
+
 int testMessageDoesNotFit() {
   int failed = 0;
   {
@@ -1050,12 +1120,15 @@ int testAlertsFirst() {
   return failed;
 }
 
+int blockQuestions = 0;   // how often the largest free piece was looked for
+
 // Inputs after a skipped alert check that was only a short moment: checks
 // succeed again and there is memory to spare.
 MqttInputs recovered(uint32_t now) {
   MqttInputs in = healthy(now);
   in.returnHeap = in.heap;
-  in.block = in.returnBlock = 11520;
+  in.returnBlock = 11520;
+  in.block = [] { return blockQuestions++, uint32_t(11520); };
   in.alertsGood = kMqttEarlyGoodChecks;
   return in;
 }
@@ -1246,7 +1319,7 @@ int testLaterReturnNeedsProof() {
                   secondWait([](uint32_t now) {
                     MqttInputs in = recovered(now);
                     in.alertsGood = enough;
-                    in.block = in.returnBlock - 1;
+                    in.block = [] { return uint32_t(11519); };
                     return in;
                   }) == 2 * kMqttYieldMs);
   failed += check("second close, 12 good checks and memory: back after 2 minutes",
@@ -1279,6 +1352,19 @@ int testEarlyReturn() {
                     earlyWaitsAre(s, port, expected, 6));
   }
   failed += testLaterReturnNeedsProof();
+  failed += testResendPace();
+  failed += testPingAnswerWhileBusy();
+  {
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    blockQuestions = 0;
+    msUntilOpenWith(s, port, 2000, kMqttEarlyMinMs - 1000, recovered);
+    const bool none = blockQuestions == 0;
+    msUntilOpenWith(s, port, 1000 + kMqttEarlyMinMs, 5000, recovered);
+    failed += check("the largest free piece is looked for once, at the return",
+                    none && blockQuestions == 1);
+  }
   {
     MqttSession s;
     FakePort port;
@@ -1307,7 +1393,7 @@ int testEarlyReturn() {
     onlineThenStarved(s, port, 1000);
     const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs + 5000, [](uint32_t now) {
       MqttInputs in = recovered(now);
-      in.block = in.returnBlock - 1;
+      in.block = [] { return uint32_t(11519); };
       return in;
     });
     failed += check("enough memory, but in small pieces: the full wait", waited == kMqttYieldMs);

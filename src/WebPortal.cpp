@@ -27,9 +27,6 @@
 #include <MD5Builder.h>
 #if defined(ARDUINO_ARCH_ESP32)
 #include <lwip/sockets.h>           // select(), for AnswerLink
-#include <mbedtls/sha256.h>         // mbedTLS's hash, already linked for TLS
-#else
-#include <bearssl/bearssl_hash.h>   // br_sha256_*: BearSSL's hash, already linked for TLS
 #endif
 #include <ArduinoJson.h>
 #include <LittleFS.h>
@@ -41,6 +38,7 @@
 #include "webui.h"
 #endif
 #include "StatusJson.h"
+#include "Sha256Stream.h"
 #include "BoardImageIdentity.h"
 #include "MiniClient.h"
 #include "MiniFuelStatus.h"   // fuel prices in the status reply
@@ -56,6 +54,7 @@
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#include "NetworkSearch.h"
 #include "MiniHistory.h"
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniMqttCommand.h"   // reasons of refused commands in the status
@@ -249,22 +248,22 @@ static void scheduleReboot(uint32_t inMs, RestartWhy why) {
 //     redirect; the network is the device's own, so nothing can rebind to it.
 //   - Origin / Sec-Fetch-Site: checked on anything that is not GET/HEAD/OPTIONS.
 //     A request carrying neither (curl, scripts) passes.
-// guardReject() returns the refusal text, or nullptr when the request may
-// proceed. It answers nothing, so it is safe inside an upload callback.
-static const char* guardReject() {
-  if(S->integrityFailed)return "Configuration integrity unavailable";
-  if(g_reboot)return "Reboot pending";
+// guardReject() returns the refusal text (kept in flash), or nullptr when the
+// request may proceed. It answers nothing, so it is safe inside an upload callback.
+static PGM_P guardReject() {
+  if(S->integrityFailed)return PSTR("Configuration integrity unavailable");
+  if(g_reboot)return PSTR("Reboot pending");
   String host = server.hostHeader();
   if (netMode() != NET_AP) {
     const char* name = netHostname();
-    if (!webguard::hostAllowed(host.c_str(), name)) return "Forbidden: unexpected Host header";
+    if (!webguard::hostAllowed(host.c_str(), name)) return PSTR("Forbidden: unexpected Host header");
   }
   HTTPMethod m = server.method();
   if (m != HTTP_GET && m != HTTP_HEAD && m != HTTP_OPTIONS) {
     String origin = server.header("Origin");
     String site   = server.header("Sec-Fetch-Site");
     if (!webguard::originAllowed(origin.c_str(), site.c_str(), host.c_str()))
-      return "Forbidden: cross-site request";
+      return PSTR("Forbidden: cross-site request");
   }
   return nullptr;
 }
@@ -273,9 +272,9 @@ static bool guardAllowed() { return guardReject() == nullptr; }
 
 // Returns true when the request may proceed; on false it has already answered.
 static bool guardRequest() {
-  const char* why = guardReject();
+  PGM_P why = guardReject();
   if (!why) return true;
-  server.send(403, "text/plain", why);
+  server.send_P(403, "text/plain", why);
   return false;
 }
 
@@ -308,30 +307,11 @@ static void digestMd5Hex(const digestauth::Piece* parts, size_t count, char out[
   md5.getChars(out);
 }
 
-// The streaming SHA-256 that digestauth::hmac16Sha256() runs on: BearSSL's own
-// hash (already linked for TLS), called directly. The context lives in the caller's frame.
-#if defined(ARDUINO_ARCH_ESP32)
-// ESP32: the same, with mbedTLS's hash (is224 = 0: SHA-256).
-struct DigestSha256 {
-  mbedtls_sha256_context ctx;
-  void begin() { mbedtls_sha256_init(&ctx); mbedtls_sha256_starts(&ctx, 0); }
-  void add(const void* p, size_t n) { mbedtls_sha256_update(&ctx, static_cast<const uint8_t*>(p), n); }
-  void finish(uint8_t out[32]) { mbedtls_sha256_finish(&ctx, out); mbedtls_sha256_free(&ctx); }
-};
-#else
-struct DigestSha256 {
-  br_sha256_context ctx;
-  void begin() { br_sha256_init(&ctx); }
-  void add(const void* p, size_t n) { br_sha256_update(&ctx, p, n); }
-  void finish(uint8_t out[32]) { br_sha256_out(&ctx, out); }
-};
-#endif
-
 // The crypto policy of DigestAuth.h. Direct calls only, so the stack tools can follow them.
 struct DigestCrypto {
   void md5Hex(const digestauth::Piece* parts, size_t count, char out[33]) const { digestMd5Hex(parts, count, out); }
   void hmac16(const uint8_t key[digestauth::kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) const {
-    DigestSha256 sha;
+    Sha256Stream sha;
     digestauth::hmac16Sha256(sha, key, msg, len, out);
   }
 };
@@ -423,6 +403,7 @@ static uint32_t g_usedAt = 0;   // webPortalUsedAt()
 static bool repeatedRequest() {
   const String& uri = server.uri();
   return uri == F("/api/status") || uri == F("/api/notify") || uri == F("/api/widgets") ||
+         uri == F("/api/events") ||
          uri == F("/api/screen");
 }
 
@@ -704,7 +685,7 @@ static void statusDevice(smalltv::StatusData& d, const String& ssid, const Strin
 #else
   d.variant = FW_VARIANT;
 #endif
-  d.repo = REPO_URL;
+  d.repo = PSTR(REPO_URL);   // in flash
   d.mode = (netMode() == NET_AP) ? "ap" : "sta";
   d.connected = netConnected();
   d.ssid = ssid.c_str();
@@ -782,6 +763,8 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   if (uspmini::miniHistory.failures())
     member(out, PSTR(",\"miniHistoryFails\":"), unsigned(uspmini::miniHistory.failures()));
 #endif
+  // The page shows the card "What is new" (MiniNews.h).
+  member(out, PSTR(",\"miniNews\":"), g_miniMode.newsOpen());
   // Newer firmware of this build on GitHub ("" when none) and the last error.
   member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
   member(out, PSTR(",\"imageTarget\":"), targetid::record);
@@ -855,6 +838,8 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
 #if USP_MINI_TARGETS
   // NEPTUN target list (regional alerts): last error, "" after a good read.
   memberReason(out, PSTR(",\"miniAlertTargetsError\":"), c.targetsError());
+  // The report of alerts.in.ua (alert in Kyiv): the same.
+  memberReason(out, PSTR(",\"miniAlertBallisticError\":"), c.ballistic().error());
 #endif
 #if USP_MINI_NEAREST
   // The nearest target NEPTUN tracks at a known point (MiniNearest.h), sent
@@ -885,7 +870,29 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   smalltv::writeAlertSkip(out, c.alertSkip(), platformUptimeSec(), millis());
   smalltv::writeLinkWatch(out, c.linkWatch(), platformUptimeSec(), millis());
   smalltv::writeSourceFails(out, c.sourceFails());
+  smalltv::writeFailSteps(out, c.failSteps());
 }
+
+#if USP_MINI_ALERT_RELAY
+// Why the alert relay is not used ("" while all is well), for
+// "miniRelayError". The texts stay in flash.
+static PGM_P relayProblemText(uspmini::RelayProblem problem) {
+  static const char kWords[][8] PROGMEM = {
+      "", "setup", "connect", "closed", "silent", "key", "clock", "no data", "memory"};
+  static_assert(sizeof(kWords) / sizeof(kWords[0]) == size_t(uspmini::RelayProblem::Memory) + 1,
+                "one word for each problem");
+  return kWords[uint8_t(problem)];
+}
+
+// The owner's own alert server (MiniAlertRelay.h).
+__attribute__((noinline)) static void statusRelay(StatusOut& out) {
+  if (!S->alertRelay.enabled()) return;
+  member(out, PSTR(",\"miniRelayOnline\":"), uspmini::relayOnline());
+  member(out, PSTR(",\"miniRelayMessages\":"), uspmini::relayFrames());
+  memberReason(out, PSTR(",\"miniRelayError\":"),
+               relayProblemText(uspmini::relayProblem(S->alertRelay.get())));
+}
+#endif
 
 // Weather place, freshness and the last weather request.
 __attribute__((noinline)) static void statusWeather(StatusOut& out) {
@@ -1150,18 +1157,22 @@ __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
 // answer), age and the details of the last request.
 __attribute__((noinline)) static void statusRates(StatusOut& out) {
   const auto& c = uspmini::miniClient;
+#if USP_MINI_CRYPTO
   memberReason(out, PSTR(",\"miniCryptoError\":"), c.cryptoError());
   member(out, PSTR(",\"miniCryptoAgeSec\":"), c.cryptoAgeSec());
   const DiagKeys crypto{PSTR(",\"miniCryptoHttp\":"), PSTR(",\"miniCryptoTls\":"), nullptr,
                         PSTR(",\"miniCryptoBytes\":"), nullptr, PSTR(",\"miniCryptoMs\":"),
                         PSTR(",\"miniCryptoHandshakeMs\":")};
   statusDiag(out, crypto, c.cryptoDiag());
+#endif
+#if USP_MINI_CURRENCY
   memberReason(out, PSTR(",\"miniCurrencyError\":"), c.currencyError());
   member(out, PSTR(",\"miniCurrencyAgeSec\":"), c.currencyAgeSec());
   const DiagKeys currency{PSTR(",\"miniCurrencyHttp\":"), PSTR(",\"miniCurrencyTls\":"), nullptr,
                           PSTR(",\"miniCurrencyBytes\":"), nullptr, PSTR(",\"miniCurrencyMs\":"),
                           PSTR(",\"miniCurrencyHandshakeMs\":")};
   statusDiag(out, currency, c.currencyDiag());
+#endif
 #if USP_MINI_MONO_IRAM
   member(out, PSTR(",\"miniCurrencyRx\":"), uint32_t(c.currencyDiag().rx));
   member(out, PSTR(",\"miniMonoIramBlock\":"), uspmini::monoiram::lastBlock);
@@ -1216,6 +1227,16 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
     member(out, PSTR(",\"miniSportsTime\":"), sports->at);
     member(out, PSTR(",\"miniSportsWeekends\":"), unsigned(sports->count));
   }
+  // The tables of Formula 1 and the football file (MiniSportsTables.h), in
+  // the same way: why the last request failed, its HTTP code, when the
+  // file was made.
+  using uspmini::SportsFile;
+  memberReason(out, PSTR(",\"miniF1TablesError\":"), c.sportsError(SportsFile::F1));
+  member(out, PSTR(",\"miniF1TablesHttp\":"), c.sportsStatus(SportsFile::F1));
+  if (c.f1Tables()) member(out, PSTR(",\"miniF1TablesTime\":"), c.f1Tables()->at);
+  memberReason(out, PSTR(",\"miniFootballError\":"), c.sportsError(SportsFile::Football));
+  member(out, PSTR(",\"miniFootballHttp\":"), c.sportsStatus(SportsFile::Football));
+  if (c.football()) member(out, PSTR(",\"miniFootballTime\":"), c.football()->at);
 #endif
 #if USP_MINI_ALERT_MAP
   // Alert map (MiniAlertMap.h): "disabled" while its screen is off, "" after
@@ -1226,6 +1247,9 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
     member(out, PSTR(",\"miniMapAgeSec\":"), c.alertMapAgeMs() / 1000);
     member(out, PSTR(",\"miniMapAlerts\":"), unsigned(map->alerts()));
   }
+  // The kinds of targets on the map: the same, "disabled" while they are off.
+  memberReason(out, PSTR(",\"miniMapKindsError\":"), c.mapKindsError());
+  if (c.mapKinds()) member(out, PSTR(",\"miniMapKindsAgeSec\":"), c.mapKindsAgeMs() / 1000);
 #endif
 }
 
@@ -1287,9 +1311,15 @@ __attribute__((noinline)) static bool streamStatus() {
 #if USP_WIFI_LOG
   if (out.sent()) statusWifiLog(out);
 #endif
+#if defined(ARDUINO_ARCH_ESP32)
+  if (out.sent()) smalltv::writeWifiDrops(out, netDrops(), platformUptimeSec(), millis());
+#endif
   if (out.sent()) statusScreen(out);
   if (out.sent()) statusPower(out);
   if (out.sent()) statusAlert(out);
+#if USP_MINI_ALERT_RELAY
+  if (out.sent()) statusRelay(out);
+#endif
   if (out.sent()) statusWeather(out);
 #if USP_MINI_AIDA64
   if (out.sent()) statusAida64(out);
@@ -1418,6 +1448,8 @@ static bool validMiniLooks(JsonObjectConst clock) {
 #endif
   if(!validNumber(clock[USP_KEY("miniSecondsPosition")],uspmini::validSecondsPosition))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
+  if(!validNumber(clock[USP_KEY("miniClockFace")],uspmini::validClockFace))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid clock look"})"));
 #if USP_MINI_SAVING
   if(!validNumber(clock[USP_KEY("miniSaveBattery")],uspmini::validSavingCharge)||
      !validNumber(clock[USP_KEY("miniSaveLevel")],uspmini::validSavingLevel))
@@ -1430,16 +1462,17 @@ static bool validMiniLooks(JsonObjectConst clock) {
 // uspmini::currencySaveAllowed). A request without one, such as a save of
 // other settings, is not checked, so a panel restored with only PLN and
 // PrivatBank can still save everything else. Values missing from the
-// request are the saved ones.
+// request are the saved ones. A build without the currency screen shows no
+// rates, so it takes every choice: its page sends the saved one back
+// together with the coins.
 static bool currencyGiven(JsonObjectConst clock,bool restoring) {
   const ClockSettings& stored=S->clock;
   const auto currency=clock[USP_KEY("miniCurrency")];
-  if(currency.isUnbound())return true;
+  if(!USP_MINI_CURRENCY||currency.isUnbound())return true;
   const int screens=clock[USP_KEY("miniScreens")]|int(stored.miniScreens);
   const auto source=uspmini::CurrencySource(currency[USP_KEY("source")]|int(stored.miniCurrencySource));
   const uint8_t list=uint8_t(currency[USP_KEY("list")]|int(stored.miniCurrencyList));
-  return uspmini::currencySaveAllowed(restoring,screens&uspmini::kCurrencyPageMask,source,list,
-                                      uspmini::kCurrencyOnEsp8266);
+  return uspmini::currencySaveAllowed(restoring,screens&uspmini::kCurrencyPageMask,source,list);
 }
 
 // Where the data comes from: outage group, currency (source 0..2 and a
@@ -1482,6 +1515,9 @@ static bool validMiniObjects(JsonObjectConst clock) {
   if(!clock[USP_KEY("miniDistrict")].isUnbound()&&
      !stored.validDistrict(clock[USP_KEY("miniDistrict")].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid district"})"));
+  if(!clock[USP_KEY("miniMap")].isUnbound()&&
+     !ClockSettings::validMap(clock[USP_KEY("miniMap")].as<JsonObjectConst>()))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid alert map settings"})"));
   if(!clock[USP_KEY("miniShelly")].isUnbound()&&
      !ClockSettings::validShelly(clock[USP_KEY("miniShelly")].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid Shelly settings"})"));
@@ -1516,6 +1552,10 @@ static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
   auto endpoint = S->aida64;
   if (!endpoint.apply(doc[USP_KEY("aida64")]))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid AIDA64 settings"})"));
+#endif
+#if USP_MINI_ALERT_RELAY
+  if (!S->alertRelay.check(doc[USP_KEY("alertRelay")]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid alert server settings"})"));
 #endif
   if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc[USP_KEY("clock")].as<JsonObjectConst>();
@@ -1628,23 +1668,21 @@ __attribute__((noinline)) static bool sendScan(const JsonDocument& doc) {
   return smalltv::sendDocument(doc, stream.out, stream.sink) && stream.needsLastChunk();
 }
 
-__attribute__((noinline)) static void collectScan(JsonDocument& doc) {
-  const int n = std::min<int>(WiFi.scanNetworks(), 25);
-  JsonArray arr = doc.to<JsonArray>();
-  for (int i = 0; i < n && !doc.overflowed(); i++) {
-    JsonObject o = arr.add<JsonObject>();
-    o[USP_KEY("ssid")] = WiFi.SSID(i);
-    o[USP_KEY("rssi")] = WiFi.RSSI(i);
-    o[USP_KEY("enc")] = !platformScanIsOpen(i);
-  }
-  WiFi.scanDelete();
+__attribute__((noinline)) static bool collectScan(JsonDocument& doc) {
+#if defined(ARDUINO_ARCH_ESP32)
+  WiFi.setScanTimeout(uspmini::kNetworkSearchMs);
+#endif
+  return uspmini::findNetworks(WiFi, doc, platformScanIsOpen);
 }
 
 // The Wi-Fi temporaries and the chunk writer use separate stack frames.
 static void handleScan() {
   if (!requireAuth()) return;
   JsonDocument doc;
-  collectScan(doc);
+  if (!collectScan(doc)) {
+    server.send_P(503, "application/json", PSTR("{\"error\":\"the search failed, try again\"}"));
+    return;
+  }
   if (doc.overflowed()) {
     doc.clear();
     sendJsonMemoryError();
@@ -1895,6 +1933,40 @@ static void handleWidgetsGet() {
 }
 #endif  // USP_MINI_WIDGETS
 
+#if USP_MINI_EVENTS
+// The text of a request; "" when it has none.
+static String requestText() {
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  const String* plain = server.plainBody();
+  return plain ? *plain : String();
+#else
+  return server.arg("plain");
+#endif
+}
+
+// POST /api/events: the list of events of a home server (MiniEvents.h,
+// docs/EVENTS.md). It replaces the last one whole; an empty line drops it.
+// A list with any mistake is refused and the last one stays.
+static void handleEventsPost() {
+  if (!requireAuth()) return;
+  bodyrelease::ReleaseOnExit<PortalServer> release(server);
+  const String body = requestText();
+  server.releaseBody();   // the copy above is enough
+  if (!body.length()) {
+    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"no body\"}"));
+    return;
+  }
+  const bool drop = body == F("\n");
+  if (!drop && !uspmini::validEventList(body.c_str())) {
+    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"up to 8 lines: 2027-01-05 18:30 n 30 Text\"}"));
+    return;
+  }
+  if (drop) g_miniMode.dropHomeEvents();
+  if (drop || g_miniMode.setHomeEvents(body)) sendOk();
+  else server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"no memory\"}"));
+}
+#endif  // USP_MINI_EVENTS
+
 #if USP_MINI_HISTORY
 // The largest answer of /api/history. The page asks again for the next
 // part, so an alert check can run between two of them.
@@ -1928,6 +2000,13 @@ static void handleHistoryClear() {
   else server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"History not deleted\"}"));
 }
 #endif  // USP_MINI_HISTORY
+
+// POST /api/news/seen: the owner has read the card "What is new" (MiniNews.h).
+static void handleNewsSeen() {
+  if (!requireAuth()) return;
+  if (g_miniMode.closeNews()) sendOk();
+  else server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"Not saved\"}"));
+}
 
 static void handleCrashClear() {
   if (!requireAuth()) return;
@@ -1969,7 +2048,7 @@ static void handleExport() {
     return;
   }
   server.sendHeader("Cache-Control", "no-store");
-  server.sendHeader("Content-Disposition", "attachment; filename=smalltv-config.json");
+  server.sendHeader(F("Content-Disposition"), F("attachment; filename=smalltv-config.json"));
   if (!secrets) {
     JsonDocument doc;
     settingsToJson(*S, doc.to<JsonObject>(), /*includeSecrets=*/false);
@@ -2018,7 +2097,7 @@ static UploadLatch g_updateLatch;
 static bool g_updateHadFile = false;
 
 static targetid::Reader g_target;
-static DigestSha256 g_uploadSha;
+static Sha256Stream g_uploadSha;
 static bool g_started = false, g_complete = false, g_rejected = false;
 static size_t g_room = 0, g_received = 0;
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -2115,7 +2194,7 @@ static void handleUpdateDone() {
   if (!g_updateLatch.finish() && !requireAuth()) return;
   if (!hadFile) {
     server.sendHeader("Connection", "close");
-    server.send(400, "text/plain", "No firmware file in the request");
+    server.send_P(400, "text/plain", PSTR("No firmware file in the request"));
     return;
   }
   if (g_updateRefused) {
@@ -2130,7 +2209,8 @@ static void handleUpdateDone() {
   if (!ok) cancelUpload();
   server.sendHeader("Connection", "close");
   if (!ok) {
-    server.send(422, "text/plain", "Update rejected. Check board, layout, app integrity and version.");
+    server.send_P(422, "text/plain",
+                  PSTR("Update rejected. Check board, layout, app integrity and version."));
     return;
   }
   server.send(200, "text/plain", "OK");
@@ -2251,11 +2331,15 @@ static const PortalRoute kRoutes[] PROGMEM = {
     {"/api/reboot", HTTP_POST, handleReboot, kMaxButtonBytes},
     {"/api/factory", HTTP_POST, handleFactory, kMaxButtonBytes},
     {"/api/crash/clear", HTTP_POST, handleCrashClear, kMaxButtonBytes},
+    {"/api/news/seen", HTTP_POST, handleNewsSeen, kMaxButtonBytes},
     {"/api/screen", HTTP_POST, handleScreen, kMaxScreenBytes},
     {"/api/notify", HTTP_POST, handleNotify, kMaxNotifyBytes},
 #if USP_MINI_WIDGETS
     {"/api/widgets", HTTP_POST, handleWidgetsPost, uspmini::kWidgetMaxBytes},
     {"/api/widgets", HTTP_GET, handleWidgetsGet, 0},
+#endif
+#if USP_MINI_EVENTS
+    {"/api/events", HTTP_POST, handleEventsPost, uspmini::kEventListBytes},
 #endif
 #if USP_MINI_HISTORY
     {"/api/history", HTTP_GET, handleHistoryGet, 0},
@@ -2814,6 +2898,10 @@ bool webPortalTakingLargeBody() {
 #else
   return false;
 #endif
+}
+
+bool webPortalNeedsNetwork() {
+  return webPortalTakingLargeBody() || Update.isRunning() || g_reboot;
 }
 
 uint32_t webPortalUsedAt() { return g_usedAt; }

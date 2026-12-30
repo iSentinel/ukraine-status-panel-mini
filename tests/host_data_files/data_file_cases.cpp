@@ -1,5 +1,5 @@
 // Host test of the requests for the project's own data files: the two fuel
-// files and the sports calendar. tests/test_data_file_requests.py cuts the
+// files and the three sports files. tests/test_data_file_requests.py cuts the
 // real functions out of src/MiniClient.cpp into data_file_code.inc and
 // builds them together with the stand-in for fetch() below. The stand-in
 // notes the certificate list of each request and gives the next answer.
@@ -16,6 +16,7 @@
 #include "MiniFlashText.h"
 #include "MiniPollPolicy.h"
 #include "MiniPowerBudget.h"
+#include "MiniTrustDer.h"   // the real numbers of the certificate lists
 #include "MiniWeatherTrust.h"
 #define private public   // the test looks at the state of each source
 #include "MiniClient.h"
@@ -24,14 +25,10 @@
 namespace uspmini {
 namespace {
 
-// Stand-ins for the certificate lists: only the choice is looked at here.
-const char kWeatherRoots[] = "full list";
-const char kWeatherX1[] = "X1";
-
 // The parts of FetchRequest and FetchReport that these requests use.
 struct FetchRequest {
   const char* url;
-  const char* trust;
+  TrustRef trust;
   uint16_t rx;
   void* session;
   uint16_t handshakeMs = 0;
@@ -56,10 +53,10 @@ const Answer kNoMemory{0, 0, "TLS heap after trust"};
 const Answer kNoFile{404, 0, "HTTP status"};
 
 Answer answer;
-std::string usedTrust;   // the certificate list of the last request
+TrustRef usedTrust{};   // the certificate list of the last request
 
 bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
-  usedTrust = rq.trust ? rq.trust : "none";
+  usedTrust = rq.trust;
   out.diag.status = answer.status;
   out.diag.tls = answer.tls;
   out.error = answer.error;
@@ -69,17 +66,17 @@ bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
 
 #include "data_file_code.inc"
 
-const std::string kX1 = kWeatherX1;
-const std::string kFull = kWeatherRoots;
+constexpr TrustRef kX1 = kWeatherX1;
+constexpr TrustRef kFull = kWeatherRoots;
 
-enum Asked { kChains, kAverage, kSports, kSources };
+enum Asked { kChains, kAverage, kSports, kF1Tables, kFootball, kSources };
 
 // One request of `source` with the given answer. Returns the certificate
 // list that the request used.
-std::string ask(MiniClient& client, int source, const Answer& next) {
+TrustRef ask(MiniClient& client, int source, const Answer& next) {
   answer = next;
-  usedTrust.clear();
-  if (source == kSports) client.serviceSports();
+  usedTrust = TrustRef{};
+  if (source >= kSports) client.serviceSports(source - kSports);
   else client.serviceFuel(source);
   return usedTrust;
 }
@@ -138,6 +135,30 @@ void testMixedFuelFiles() {
   assert(average.delay == 10 * kMinute);
 }
 
+// The three sports files share one growing pause too: a file that is not
+// there is asked less and less often while the others work, and the pause
+// ends when no wanted file is left without a good answer.
+void testSportsPause() {
+  constexpr uint32_t kMinute = 60000;
+  const Answer goodF1{200, 0, "", R"({"v":1,"t":1797262400,"race":{"n":"a","rows":[]},)"
+                                  R"("drivers":{"n":"b","rows":[]},"teams":{"n":"c","rows":[]}})"};
+  const Answer goodCalendar{200, 0, "", R"({"v":1,"t":1797262400,"f1":[]})"};
+  MiniClient client;
+  client.sportsFiles_ = 3;   // the calendar and the Formula 1 tables
+  const auto pause = [&client] { return client.sourceFails_.pauseMinutes(uspmini::Source::Sports); };
+  const auto& calendar = client.sportsFeeds_[int(SportsFile::Calendar)];
+  const auto& tables = client.sportsFeeds_[int(SportsFile::F1)];
+  for (uint32_t minutes : {10, 20, 40, 60, 60}) {
+    ask(client, kF1Tables, kNoFile);
+    assert(tables.delay == minutes * kMinute && pause() == minutes);
+    ask(client, kSports, goodCalendar);
+    assert(!*calendar.error && calendar.delay == kSportsPollMs && pause() == minutes);
+  }
+  assert(client.sourceFails_.of(uspmini::Source::Sports) == 5);
+  ask(client, kF1Tables, goodF1);
+  assert(!*tables.error && tables.delay == kSportsPollMs && pause() == 0);
+}
+
 }  // namespace
 }  // namespace uspmini
 
@@ -149,5 +170,6 @@ int main() {
       testOneFullListRequest(source, second);
   testSourcesAreIndependent();
   testMixedFuelFiles();
-  std::puts("PASS: fuel and calendar requests: X1, one full list request, X1");
+  testSportsPause();
+  std::puts("PASS: fuel and sports requests: X1, one full list request, X1");
 }

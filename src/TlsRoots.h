@@ -5,13 +5,13 @@
 // that grows step by step (about two to three times the largest
 // certificate) and leaves gaps in the memory. So the binary (DER) copies
 // made by tools/make_trust_der.py (MiniTrustDer.h) are loaded instead: each
-// certificate is copied in one piece. A list without a binary copy is still
-// loaded from its PEM text.
+// certificate is copied in one piece.
 //
-// Include this file in one source file only: a list is found by the
-// address of its PEM text, and each source file has its own copy of it.
+// Include this file in one source file only: every file that includes it
+// gets its own copy of the certificates.
 #pragma once
 #include <Arduino.h>
+#include "TrustRef.h"
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <WiFiClientSecureBearSSL.h>
 #include "MiniTrustDer.h"
@@ -22,16 +22,19 @@ namespace uspmini {
 class TlsRoots {
  public:
   /**
-   * Load the list whose PEM text is `pem`.
+   * Load the certificates of `list`.
    *
-   * @return how many certificates are loaded; 0 when memory ran out
+   * @return how many certificates are loaded; 0 when there is no such list
+   *         or memory ran out: the request must not start then
    */
-  size_t load(const char* pem) {
+  size_t load(TrustRef list) {
+    const uint8_t number = uint8_t(list);   // the first list has number 1
+    if (!number || number > kDerTrustListCount) return 0;
     DerTrustList entry;
-    if (!find(pem, entry)) return list_.append(pem) ? list_.getCount() : 0;
+    memcpy_P(&entry, kDerTrustLists + number - 1, sizeof(entry));  // the table is in flash
     for (uint8_t i = 0; i < entry.count; ++i) {
       DerCert cert;
-      memcpy_P(&cert, entry.certs + i, sizeof(cert));  // the table is in flash
+      memcpy_P(&cert, entry.certs + i, sizeof(cert));
       if (!list_.append(cert.data, cert.size)) return 0;
     }
     return list_.getCount();
@@ -40,19 +43,12 @@ class TlsRoots {
   const BearSSL::X509List* list() const { return &list_; }
 
  private:
-  /** Find the binary copy of the list `pem`; false when there is none. */
-  static bool find(const char* pem, DerTrustList& out) {
-    for (const auto& item : kDerTrustLists) {
-      memcpy_P(&out, &item, sizeof(out));  // the table is in flash
-      if (out.pem == pem) return true;
-    }
-    return false;
-  }
   BearSSL::X509List list_;
 };
 
 }  // namespace uspmini
 #else
+#include "MiniTrust.h"
 namespace uspmini {
 // The ESP32 TLS library reads the PEM text itself: nothing to load here.
 struct TlsRoots {};

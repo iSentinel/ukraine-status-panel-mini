@@ -43,8 +43,12 @@ always starts with the page.
    The loader closes its own network, joins the home Wi‑Fi, reads
    `firmware/latest.json` from GitHub and installs the full ESP8266 build of
    that release (with the Shelly screen), with the checks below. The
-   screen shows every step. If something fails, nothing is installed, the
-   screen shows the reason, and **USP-mini-Loader** opens again.
+   screen shows every step. When the time, the list or the file does not
+   arrive, the loader waits 5 seconds and tries again, three times in all.
+   An answer that arrives whole but is wrong is not asked for again.
+   If it still fails, nothing is installed, the screen shows the reason, and
+   **USP-mini-Loader** opens again: join it and press **Download and
+   install** once more.
 
    **The loader's network is open**, so a typed password can be read by
    someone nearby; the page says so. To avoid it, send a file (step 4), or
@@ -72,7 +76,8 @@ network to another channel and drop the phone.
 
 Limits of the download: 30 s to join the Wi‑Fi, 20 s to get the time (the
 certificate check needs it), 15 s without data, 5 minutes for the file, 30 s and
-2 KB for the list, 34 KB of free memory. Known limit: the headers of an
+2 KB for the list, 34 KB of free memory. These hold for each of the three
+tries, so a very slow connection can take about 20 minutes to give up. Known limit: the headers of an
 answer are read by the library, which only stops after 15 s without data,
 so a server that sends them very slowly could hold the loader longer. The file must have exactly the
 name of the full build of that version. GitHub's certificate is checked with the list of the panel
@@ -105,7 +110,13 @@ very first start and then removes it from the chip (`src/ChipWifi.h`). A
 panel that already has settings keeps its own networks. When the Wi‑Fi cannot
 be joined, the panel opens **USP-mini-Setup** as usual.
 
-The password is never shown or sent: the page gets only the name.
+The loader sends only the saved network name to the page. A password
+typed into the form travels over the loader's open setup network.
+
+Automatic handover requires a release that can import the network on first
+start. Check the loader together with the image selected by the public
+release list. See the [Wi-Fi and installation review](../../docs/WIFI_LOADER_REVIEW_20261228.md)
+for the compatibility checks and interrupted download tests.
 
 The loader writes nothing else: the settings of the panel firmware and its
 storage stay as they are. It accepts any
@@ -119,6 +130,8 @@ whole ESP8266 firmware file, the factory one included.
 | `LoaderInstall.cpp/.h` | checks a file piece by piece and installs it; used by both ways |
 | `LoaderUpload.cpp/.h` | receives the file from the phone |
 | `LoaderOnline.cpp/.h` | downloads the latest release |
+| `LoaderFetch.h` | asks GitHub for the list and the file and names what went wrong, tried on a computer: `tests/test_loader_fetch.cpp` |
+| `LoaderRetry.h` | which failures are tried again, tried on a computer: `tests/test_loader_retry.cpp` |
 | `LoaderFactory.h` | takes the Wi‑Fi from the settings of the factory firmware, tried on a computer: `tests/test_loader_factory.cpp` |
 | `FactoryFile.c/.h` | reads one file of the factory firmware's storage |
 | `LoaderBody.h` | reads an answer within its limits, tried on a computer: `tests/test_loader_body.cpp` |

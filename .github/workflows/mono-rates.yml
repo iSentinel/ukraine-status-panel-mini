@@ -1,0 +1,66 @@
+# Collects the monobank exchange rates for the SmallTV Ultra and the other
+# ESP8266 panels (docs/MONOBANK_RATES_FILE.md).
+#
+# tools/publish_mono_rates.py asks the bank's public list of rates once
+# and writes one small file, monobank.json, with the pairs the panel
+# shows. The file is published as the only file of the branch
+# "rates-data"; the panels download it from there:
+#   https://raw.githubusercontent.com/<owner>/<repository>/rates-data/monobank.json
+#
+# The branch "rates-data" always holds one commit: each run replaces it, so
+# the history of the repository does not grow. Do not protect that branch
+# and do not keep anything else in it.
+#
+# When the bank cannot be read, the run fails and the file stays as it is;
+# the panels show its rates as old when they are a day old.
+#
+# GitHub starts scheduled jobs when it has free servers and skips most of
+# the planned starts: in December 2026 the fuel job, planned 6 times a
+# day, started about 3 times a day. So this collection is asked for in
+# three ways, and each start that does happen renews the file:
+#   - its own schedule below, four times an hour;
+#   - the fuel job and the sports job call it in each of their runs
+#     ("workflow_call");
+#   - by hand: Actions, "monobank rates", "Run workflow".
+# GitHub runs scheduled jobs only from the main branch and pauses them in
+# a repository without activity for 60 days (it sends an e-mail first;
+# the Actions tab has a button to switch the job back on).
+name: monobank rates
+
+on:
+  schedule:
+    - cron: "11,26,41,56 * * * *"   # four times an hour (UTC)
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: write   # to publish the branch "rates-data"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    # One collection at a time, also when another job calls this one; a
+    # running one is allowed to finish.
+    concurrency:
+      group: mono-rates
+      cancel-in-progress: false
+    # A normal run takes well under a minute; a stuck one is stopped here.
+    timeout-minutes: 5
+    steps:
+      # This repository uses SHA-256 commit ids, which actions/checkout
+      # cannot fetch, so the code is cloned with plain git instead.
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" code
+          git -C code checkout --quiet "$GITHUB_SHA"
+
+      - name: Collect and publish the rates
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          pip install --quiet loguru
+          python3 code/tools/publish_mono_rates.py

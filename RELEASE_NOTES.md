@@ -1,4 +1,156 @@
-# Next version (not released yet)
+# Next version (0.7.0)
+
+**Known problems**
+
+- **SDC2 and SmallTV ESP32-C2:** the program for these boards is built in a new
+  way, without C++ exceptions, so that all functions fit. It was checked by
+  tests on a computer only, not yet on a real board (issue 532).
+
+**What is new**
+
+- **The panel tells what is new after an update.** Once the updated panel has
+  started, it shows its new version and its address on the screen for 20
+  seconds, one time. The settings page shows a short list of the changes in the
+  page language until you press "Got it". The list is stored in the firmware
+  and needs no Internet. An alert comes first: the message then waits. A panel
+  installed for the first time shows neither.
+- **Choose which status dots are shown.** The card "Status dots" on the
+  Screens tab now has a check box for each dot: Wi-Fi, alerts, weather,
+  outage schedule and Shelly. A dot without its tick is shown on no screen,
+  and the others close up. This replaces the check boxes for each screen of
+  0.6.1 and 0.6.2. If you had hidden the dots on every screen of the
+  rotation, they stay hidden after the update. If you had hidden them only
+  on some screens, they are shown there again.
+- **Two views of the alert map.** The map can show signs of the reported
+  threats (drones, missiles and others), and it can show one region large,
+  with the signs where the targets are. The page sets which views take turns
+  ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)). Checked on the SmallTV Ultra.
+- **Occupied territory on the alert map.** A check box on the Alerts tab makes
+  the occupied part of Ukraine darker on the map. The colour of the alert stays
+  visible there, and nothing changes in the alerts themselves. Off until you
+  switch it on. The data is of 2026-12-28 and comes from VIINA
+  ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)). Checked by tests on a computer
+  only, not yet on a real panel.
+- **Ballistic missiles in Kyiv.** Kyiv Digital often names only "missile"
+  when the Air Force warns of ballistic missiles. During an alert in Kyiv the
+  panel now also reads the public report of alerts.in.ua about every 30
+  seconds, and the alert screen turns purple when it names ballistic missiles
+  over Kyiv. Only Kyiv Digital starts and ends an alert, as before
+  ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)). Checked by tests with real
+  reports. A real panel read the report for 30 minutes without delaying the
+  alert checks; the purple screen has not been seen on it in a real alert yet.
+- **siren.pp.ua is the first source for the alerts of a region or district.**
+  Its author made a short request for these panels. When it does not answer,
+  the panel asks NEPTUN about 5 seconds later and tries siren.pp.ua again
+  after 2 minutes. The settings do not change. The city of Kyiv still uses
+  Kyiv Digital; the districts of Crimea and four districts of Luhansk region
+  have only NEPTUN ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)).
+- **Your own alert server as an additional source.** Off by default. A small
+  program on a computer at home asks several alert services every few seconds
+  and tells the panel about an alert at once. The panel keeps asking its usual
+  sources: an alert of either one is shown, the all-clear needs both, and
+  without the server everything works as before
+  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)). Checked on the SmallTV Ultra
+  in a short test, not yet over a whole day.
+- **Sport screen: more of Formula 1, and football.** Besides the next race
+  weekend the screen can show the result of the last race, the standings of
+  drivers and teams, football matches and a league table. Football
+  competitions: Champions League, Ukrainian clubs in the European cups, Europa
+  League, Conference League, the Premier League of England and the Bundesliga.
+  Choose the views in the Screens tab. Results are not live: they come some
+  hours after the race or the match ([docs/SPORTS.md](docs/SPORTS.md)). Works
+  on every board; checked on the SmallTV Ultra.
+- **Your own events and reminders.** Enter up to 8 events in the Screens tab,
+  or let a small program on your computer send them from Google Calendar,
+  Outlook, iCloud or another calendar. The panel shows the next events and
+  reminds of each with a message on the whole screen for 30 seconds. It can
+  also remind of races and football matches 15, 30 or 60 minutes before. An
+  alert always comes first ([docs/EVENTS.md](docs/EVENTS.md)). Works on every
+  board; checked on the SmallTV Ultra.
+- **monobank rates are back on the SmallTV Ultra and the other ESP8266
+  models.** The bank sends its whole list of rates in one piece of 8.5 KB,
+  which these panels cannot receive. So the project asks the bank several times
+  a day and publishes a small file with the US dollar, the euro and the Polish
+  zloty; the panel reads that file. The rates can be several hours older than
+  the bank's; the bottom line shows when they were collected, and they are
+  marked as old after a day. The ESP32 boards keep
+  asking the bank themselves
+  ([docs/MONOBANK_RATES_FILE.md](docs/MONOBANK_RATES_FILE.md)).
+- **Flip cards for the clock.** The Clock tab lets you put the large clock on
+  split cards, as on a split-flap clock. They work with every time format, the
+  second clock and your own colours ([docs/FLIP_CLOCK.md](docs/FLIP_CLOCK.md)).
+  Seen on the SmallTV Ultra with compact seconds and a second clock; the other
+  layouts were checked on a computer only.
+- **The backup outage schedule helps in more cases.** Chernivtsi region has a
+  schedule now: enter your group as one number, 1 to 12 (a group such as 1.1
+  saved for this region before is cleared). When SvitloPulse
+  answers but has no schedule for today, the panel asks the backup source for
+  it. The backup source also recognises more messages about emergency outages
+  (Poltava and Dnipro)
+  ([docs/POWER_BACKUP.md](docs/POWER_BACKUP.md)). Checked by tests with real
+  files, not yet on a real panel.
+- **SmallTV Ultra: more room for new functions** (issue 481). The program no
+  longer carries a second, unused copy of the certificates it trusts. The
+  certificates and the checks of a connection are the same.
+
+**Fixed**
+
+- **The page confirms an update only after a real restart** (issue 511). A
+  change of the computer's clock during the update, or an update started before
+  the page had read the status, could give "Done" for a panel that had not
+  restarted.
+- **After an update the page waits for a slow panel** (issue 491). A panel that
+  needed more than 3 seconds for an answer was reported as not come back,
+  although it was running. The page now waits up to 8 seconds for each answer.
+- **One save at a time** (issue 473). A double tap on "Save & connect" sent the
+  settings twice. When the panel's answer to a save is lost, the page no longer
+  hangs: after 20 seconds it says that the outcome is not known and keeps what
+  you typed.
+- **A failed Wi-Fi search says so** (issue 476). It looked like a search that
+  found no networks. On the ESP32 boards a search now ends after 15 seconds at
+  most.
+- **A long region or district name** at the bottom of the screen no longer runs
+  into the green dot.
+- **SmallTV Ultra: an answer that stops in the middle** (issue 488) no longer
+  holds the panel up to twice the allowed time. Its page and the next alert
+  check come sooner.
+- **The loader tries three times** (issue 527). One short loss of the
+  connection ended the installation from the Internet, and it had to be started
+  again by hand.
+- **ESP32 boards: memory of vanished connections comes back sooner** (issue
+  421). The same change that the SmallTV Ultra got in 0.6.2, for the SDC2,
+  SmallTV ESP32-C2, NM-TV-154 and Pro. In a computer test with their network
+  library one such connection held up to about 6 KB for 32 minutes, now about
+  11 seconds. Not yet tried on a real board.
+- **ESP32 boards: SvitloBot no longer delays an alert check** (issue 489). When
+  the home router was slow to look up the address of SvitloBot, the request
+  could take longer than planned and the next alert check came late. Looking up
+  the address now has a time limit too. Not yet tried on a real board.
+- **ESP32 boards: the record of a lost Wi-Fi connection keeps the real reason**
+  (issue 436). Disconnections made by the panel itself no longer replace it.
+
+# 0.6.2
+
+**Known problems**
+
+- **After an update the panel may take long to come back to Wi-Fi** (issue 42).
+  It then shows the QR code of its setup hotspot and keeps trying by itself,
+  usually for a few minutes, once for half an hour. The settings are kept.
+- **No answer from the network for up to about a minute.** Seen a few times a
+  night on both of our SmallTV Ultra. The panel notices it, joins the network
+  again by itself and goes on; no alert was missed.
+- **A rare restart by itself on the Ultra is not explained** (issue 333,
+  "mac 684"): seen three times, on 24, 27 and 29 December. The panel starts
+  again by itself.
+- **When several programs load the settings page of the Ultra without a
+  pause,** an alert check can be put off for lack of memory. The next one
+  comes a few seconds later. MQTT then pauses too and may come back only after
+  about 10 minutes.
+- **SDC2:** the changes for coming back to the home Wi-Fi and the settings
+  page were checked by tests on a computer only. The PC sensors screen
+  together with MQTT has not been tried there.
+- **C2, NM-TV-154 and Pro** were not tried on a real panel. They get 0.6.2
+  only as a test version ("Get test versions" on the System tab).
 
 **What is new**
 
@@ -82,18 +234,24 @@
   older main file did not store them. The notes "Not on NM-TV-154" further
   down describe version 0.6.1.
 
-- **Alerts of a region or district from siren.pp.ua, with NEPTUN as the second
-  source.** The panel asks siren.pp.ua first. After a failed check it asks
-  NEPTUN about 5 seconds later, and returns after 5 minutes. When neither
-  answers, the alert is shown as old, never as ended. The settings do not
-  change. The city of Kyiv still uses Kyiv Digital, the kinds of targets still
-  come from NEPTUN, and so do the alerts of a chosen district of Crimea and of
-  four districts of Luhansk region ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)). Checked on
-  the SmallTV Ultra, with two server faults made on purpose; the start and the
-  end of a real alert have not been seen with it yet.
+- **A second source for the alerts of a region or district.** NEPTUN stays the
+  first one. When it does not answer, the panel asks
+  [siren.pp.ua](https://github.com/PaulAnnekov/uasiren) about 5 seconds later
+  and tries NEPTUN again after 2 minutes. When neither answers, the alert is
+  shown as old, never as ended. The settings do not change. The city of Kyiv
+  still uses Kyiv Digital only; the districts of Crimea and four districts of
+  Luhansk region have no second source
+  ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)). The start and the end of a
+  real alert have not been seen with siren.pp.ua yet.
 
 **Fixes and smaller changes**
 
+- **The outage schedule works again during wide emergency outages.** With
+  emergency outages in many regions the first answer of SvitloPulse became
+  longer than the 8 KB the panel accepted. The panel refused it as "stale or
+  oversized" and showed no current schedule; 0.6.0 and 0.6.1 do the same.
+  Now it accepts up to 32 KB. Checked on the SmallTV Ultra with an answer
+  of 10 KB.
 - **A backup source for the outage schedule.** When SvitloPulse does
   not answer or its data is old, the panel takes the schedule from
   outage-data-ua, for 20 operators, Kyiv among them. The title of the Power
@@ -111,6 +269,29 @@
   earlier test build (#427; one Ultra run per build, 10 minutes of load and
   3 minutes of recovery) the panel missed 0 of 69 alert checks, before it
   5 of 73.
+- **SmallTV Ultra and the other ESP8266 models: no monobank rates again, for a
+  steadier connection** (issue 431). monobank needed half of the fast memory
+  from which the panel runs its Wi-Fi code. Some panels that worked with 0.6.0
+  lost their connection with 0.6.1. The Wi-Fi code now has all of that memory
+  back, as in 0.6.0, and the settings page loads faster. When monobank was
+  chosen, choose PrivatBank or the National Bank: until then the panel shows
+  no rates, and the settings page says why. Checked on two SmallTV Ultra with
+  a good signal and on one panel that lost its connection: in the same place
+  a trial build with this change made 1206 of 1208 alert checks in almost
+  4 hours, a test build without it 55 of 134.
+- **SmallTV Ultra: AIDA64 makes room for other downloads** (issue 431). The PC
+  sends its readings all the time, also while the panel downloads the weather
+  or the outage schedule, and they wait in the memory. When memory is short,
+  the panel now closes the connection to the PC for that moment and opens it
+  again; the last readings stay on the screen. When an alert check was put off
+  for lack of memory, the connection comes back only when there is room for
+  both.
+- **SmallTV Ultra: back sooner when Wi-Fi stops sending** (issue 431). A test
+  panel lost all its free memory within 45 seconds after it lost the network,
+  crashed and then showed no alerts for 3 minutes. When Wi-Fi sends nothing
+  any more, its library keeps every message in memory. The panel now sees the
+  memory run out and restarts in time, without that pause. Why Wi-Fi stopped
+  sending is not known yet.
 - **SmallTV Ultra: fewer waiting connections to the settings page** (issue
   307). One waits for its turn, before it was five: four unfinished requests
   took so much memory that no alert check could start. When a check that is
@@ -171,10 +352,16 @@
   30 seconds for the address, and the pauses between joins grow from 10 to
   30 seconds. The next saved network still gets its turn. A normal join on
   the SmallTV Ultra is as fast as before; a slow router was not at hand.
-- **The panel counts times without an answer although Wi-Fi is connected**
-  (issue 436). `miniLink` in `/api/status` tells how often the alert checks
-  got no answer, for how long, and whether the home network failed too. It
-  only counts and does not act on it ([docs/LOCAL_API.md](docs/LOCAL_API.md)).
+- **Wi-Fi is connected, but answers stay away** (issues 431 and 436). For
+  some minutes longer messages to the panel can be lost, and alert checks
+  end without an answer. The SmallTV Ultra now joins the network again after
+  two such checks in a row, which takes a few seconds, and at most every
+  5 minutes when the trouble comes back. All boards count these
+  times: `miniLink` in `/api/status` ([docs/LOCAL_API.md](docs/LOCAL_API.md)).
+- **The end of an answer is no longer lost** (issue 445). When a server
+  closed the connection right after its last bytes, the panel could miss
+  them. The answer then counted as incomplete, for example an alert check,
+  and was asked for again. Also for the Shelly.
 - **Wi-Fi journal for slow joins** (issue 42). The SmallTV Ultra now
   keeps its last 31 Wi-Fi events in memory that survives a restart, but not a
   power cut. They cover the boot scan, each join try, the disconnect reasons,
@@ -194,8 +381,8 @@
   something fails, the loader's page or **USP-mini-Setup** opens as before.
 - **SDC2 and SmallTV ESP32-C2: about 66 KB more room for functions.** After a
   fault inside an Espressif library the serial port now shows an address
-  instead of a file and a line. Not yet tried on a real board, so 0.6.2 comes
-  to the SDC2 first as a test version only.
+  instead of a file and a line. A user's SDC2 has run test versions
+  with this change.
 
 # 0.6.1
 

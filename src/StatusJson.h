@@ -13,7 +13,9 @@
 
 #include "MiniTlsAdmission.h"
 #include "MiniAlertSkip.h"
+#include "MiniFailSteps.h"
 #include "MiniLinkWatch.h"
+#include "WifiDrops.h"
 #include "MiniAlertSuccess.h"
 #include "MiniSourceFails.h"
 
@@ -21,7 +23,8 @@ namespace smalltv {
 // The values behind the first part of the reply. Strings are borrowed: they
 // must live until writeStatusHead() returns.
 struct StatusData {
-  const char *fw = "", *version = "", *variant = "", *repo = "";
+  const char *fw = "", *version = "", *variant = "";
+  const char* repo = "";        // may be kept in flash
   const char* build = "";       // source commit (BuildId.h)
   const char *mode = "", *ssid = "", *ip = "", *hostname = "";
   const char* wifiFail = "";    // left out when empty
@@ -100,11 +103,12 @@ template<class Out> void writeWeatherAdmission(Out& out,const uspmini::WeatherAd
 // 1 KB block of heap in one piece, which the ESP8266 may not have.
 template <class Out> void writeStatusHead(Out& out, const StatusData& d) {
   using statusout::member;
+  using statusout::memberReason;
   member(out, PSTR("{\"fw\":"), d.fw);
   member(out, PSTR(",\"version\":"), d.version);
   member(out, PSTR(",\"build\":"), d.build);
   member(out, PSTR(",\"variant\":"), d.variant);
-  member(out, PSTR(",\"repo\":"), d.repo);
+  memberReason(out, PSTR(",\"repo\":"), d.repo);
   member(out, PSTR(",\"mode\":"), d.mode);
   member(out, PSTR(",\"connected\":"), d.connected);
   member(out, PSTR(",\"ssid\":"), d.ssid);
@@ -239,6 +243,8 @@ void writeLinkWatch(Out& out, const uspmini::LinkWatch& link, uint32_t uptime, u
                uspmini::kLinkStateNames[uint8_t(link.state(now))]);
   member(out, PSTR(",\"times\":"), link.times());
   member(out, PSTR(",\"degraded\":"), link.degraded());
+  member(out, PSTR(",\"joins\":"), link.joins());
+  member(out, PSTR(",\"joinsRefused\":"), link.refusedJoins());
   member(out, PSTR(",\"longestMs\":"), link.longestMs());
   member(out, PSTR(",\"last\":{\"at\":"), uptime - (now - last.at) / 1000);
   if (last.ms) member(out, PSTR(",\"ms\":"), last.ms);
@@ -248,18 +254,44 @@ void writeLinkWatch(Out& out, const uspmini::LinkWatch& link, uint32_t uptime, u
   jsonout::raw(out, PSTR("}}"));
 }
 
-// One number for each source by its name, without the zeros:
+// Losses of the Wi-Fi (WifiDrops.h), nothing before the first one.
+// `uptime` and `now` as for writeAlertSkip().
+template <class Out>
+void writeWifiDrops(Out& out, const uspmini::WifiDrops& drops, uint32_t uptime, uint32_t now) {
+  if (!drops.count()) return;
+  using statusout::member;
+  member(out, PSTR(",\"miniWifiDrops\":{\"count\":"), drops.count());
+  member(out, PSTR(",\"longestMs\":"), drops.longestMs());
+  jsonout::raw(out, PSTR(",\"last\":["));
+  for (uint8_t i = 0; i < drops.kept(); ++i) {
+    const auto& drop = drops.at(i);
+    if (i) jsonout::raw(out, PSTR(","));
+    member(out, PSTR("{\"at\":"), uptime - (now - drop.at) / 1000);
+    member(out, PSTR(",\"ms\":"), drop.ms);
+    member(out, PSTR(",\"addressMs\":"), drop.addressMs);
+    member(out, PSTR(",\"reason\":"), drop.reason);
+    member(out, PSTR(",\"lastReason\":"), drop.lastReason);
+    member(out, PSTR(",\"fails\":"), drop.fails);
+    member(out, PSTR(",\"joins\":"), drop.joins);
+    member(out, PSTR(",\"moves\":"), drop.moves);
+    jsonout::raw(out, PSTR("}"));
+  }
+  jsonout::raw(out, PSTR("]}"));
+}
+
+// One number for each of `names`, without the zeros:
 // `,"key":{"weather":3,"fuel":1}`. `key` opens the object, `valueOf` gives
-// the number of a source.
-template <class Out, class ValueOf>
-void writeSourceNumbers(Out& out, const char* key, ValueOf valueOf) {
+// the number of a name by its place in the list.
+template <class Out, size_t kCount, size_t kSize, class ValueOf>
+void writeNumbers(Out& out, const char* key, const char (&names)[kCount][kSize],
+                  ValueOf valueOf) {
   jsonout::raw(out, key);
   bool first = true;
-  for (uint8_t i = 0; i < uspmini::kSourceCount; ++i) {
-    const unsigned number = valueOf(uspmini::Source(i));
+  for (uint8_t i = 0; i < kCount; ++i) {
+    const unsigned number = valueOf(i);
     if (!number) continue;
     jsonout::raw(out, first ? PSTR("\"") : PSTR(",\""));
-    jsonout::raw(out, uspmini::kSourceNames[i]);
+    jsonout::raw(out, names[i]);
     statusout::member(out, PSTR("\":"), number);
     first = false;
   }
@@ -270,10 +302,17 @@ void writeSourceNumbers(Out& out, const char* key, ValueOf valueOf) {
 // do not answer now and the pause before their next request, in minutes
 // (MiniSourceFails.h).
 template <class Out> void writeSourceFails(Out& out, const uspmini::SourceFails& fails) {
-  writeSourceNumbers(out, PSTR(",\"miniFails\":{"),
-                     [&fails](uspmini::Source source) { return fails.of(source); });
-  writeSourceNumbers(out, PSTR(",\"miniPauses\":{"),
-                     [&fails](uspmini::Source source) { return fails.pauseMinutes(source); });
+  using uspmini::Source;
+  writeNumbers(out, PSTR(",\"miniFails\":{"), uspmini::kSourceNames,
+               [&fails](uint8_t i) { return fails.of(Source(i)); });
+  writeNumbers(out, PSTR(",\"miniPauses\":{"), uspmini::kSourceNames,
+               [&fails](uint8_t i) { return fails.pauseMinutes(Source(i)); });
+}
+
+// The steps at which HTTPS requests failed since the start (MiniFailSteps.h).
+template <class Out> void writeFailSteps(Out& out, const uspmini::FailSteps& steps) {
+  writeNumbers(out, PSTR(",\"miniFailSteps\":{"), uspmini::kFailStepNames,
+               [&steps](uint8_t i) { return steps.of(uspmini::FailStep(i)); });
 }
 
 // Closes the object and sends the last piece.

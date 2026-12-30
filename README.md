@@ -54,13 +54,23 @@
   <img src="tests/screens/svitlobot-uk.png" width="200" alt="SvitloBot as a timer">
   <img src="tests/screens/clock-no-dots.png" width="200" alt="Clock with the status dots hidden">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.0; the last three rows: 0.6.1), with made-up data.</sub></p>
+<p align="center">
+  <img src="tests/screens/theme-blue-yellow-weather-uk.png" width="200" alt="Colour themes">
+  <img src="tests/screens/own-home-uk.png" width="200" alt="A screen of your own">
+  <img src="tests/screens/timer-round-uk.png" width="200" alt="Timer">
+</p>
+<p align="center">
+  <img src="tests/screens/power-stats-uk.png" width="200" alt="Power statistics">
+  <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Battery of a UPS or a power station">
+  <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Large values from the home server">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.2), with made-up data.</sub></p>
 
 ## Supported devices
 
 <table>
 <tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/e546abcc8a520a0e59e7fbe0eb4d7b643d269f7d/docs/public/assets/product-sdc2.jpg" width="160" alt="JUZIPi SD PRO (SDC2)"></td></tr>
-<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b> (ESP8266)<br>✅ tested · <a href="INSTALL_EN.md">install</a></td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 not tested, at your own risk · <a href="INSTALL_EN.md">install</a></td><td align="center"><b>SDPro Smart Weather Clock</b> (Ultra clone)<br>🟡 not tested, at your own risk · <a href="INSTALL_EN.md">install</a></td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (SDC2 board, ESP32-C2)<br>✅ tested · <a href="INSTALL_SDC2_EN.md">install</a></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b> (ESP8266)<br>✅ tested · <a href="INSTALL_EN.md">install</a></td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 not tested, at your own risk · <a href="INSTALL_EN.md">install</a></td><td align="center"><b>SDPro Smart Weather Clock</b> (JUZIPi SD PRO on ESP8266, Ultra clone)<br>🟢 0.6.2 works for a user · <a href="INSTALL_EN.md">install</a></td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (SDC2 board, ESP32-C2)<br>✅ tested · <a href="INSTALL_SDC2_EN.md">install</a></td></tr>
 <tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-c2.png" width="170" alt="GeekMagic SmallTV (ESP32-C2)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-esp32.png" width="170" alt="NM-TV-154"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-pro.png" width="170" alt="GeekMagic SmallTV Pro"></td></tr>
 <tr><td align="center"><b>GeekMagic SmallTV</b> (ESP32-C2, CH340C)<br>🟡 not tested, at your own risk · <a href="INSTALL_ESP32_EN.md">install</a></td><td align="center"><b>NM-TV-154</b> (ESP32)<br>🟡 not tested, at your own risk · <a href="INSTALL_ESP32_EN.md">install</a></td><td align="center"><b>GeekMagic SmallTV Pro</b> (ESP32, 8 MB)<br>🟡 not tested, at your own risk · <a href="INSTALL_ESP32_EN.md">install</a></td></tr>
 </table>
@@ -74,7 +84,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 ## What it does
 
 <table>
-<tr><td>🚨 <b>Air raid alerts</b>: Kyiv (Kyiv Digital) or any region (siren.pp.ua, NEPTUN), with the threat type</td><td>⏱️ Alert timer and a full-screen alert page</td></tr>
+<tr><td>🚨 <b>Air raid alerts</b>: Kyiv (Kyiv Digital) or any region (NEPTUN, siren.pp.ua), with the threat type</td><td>⏱️ Alert timer and a full-screen alert page</td></tr>
 <tr><td>🌦️ <b>Weather</b> now and for up to 3 days (Open-Meteo)</td><td>🕐 <b>Clock</b> with the date and a second time zone</td></tr>
 <tr><td>⚡ <b>Power outage schedule</b> for your group (SvitloPulse)</td><td>🔌 <b>Mains voltage</b> from a Shelly meter (optional)</td></tr>
 <tr><td>🌐 <b>Web settings</b> in Ukrainian, Russian and English</td><td>🌙 Night mode and sunrise / sunset brightness</td></tr>
@@ -102,7 +112,7 @@ What else differs between the builds and the models (monobank, fuel prices, toda
 
 Nobody has run the firmware on a real NM-TV-154: its functions were checked only by trial builds and tests on a computer. The experimental touch build for this board is made without the outage schedule and is not published.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.6.1](firmware/0.6.1/) folder, with `SHA256SUMS`.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.6.2](firmware/0.6.2/) folder, with `SHA256SUMS`.
 Keep a private full backup before switching builds (it needs a page password: System tab, Password). Saving on NoPower drops the SvitloBot key. Builds without MQTT omit its settings.
 
 ## Install

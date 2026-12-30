@@ -10,6 +10,7 @@
 #include "MiniAlertRecap.h"
 #include "MiniCurfew.h"
 #include "MiniUpdateReminder.h"
+#include "MiniNews.h"
 #include "MiniWidget.h"
 #include "MiniTimer.h"
 #include "MiniMqttPacket.h"   // USP_MINI_MQTT_WIDGETS
@@ -51,6 +52,20 @@ class MiniMode {
   /** Show a short message on the whole screen for `seconds`. */
   bool showNotice(const char* text,uint8_t seconds);
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
+  /** Find out at start whether there is something new to tell (MiniNews.h). */
+  void loadNews();
+  /** True while the settings page has to show the card "What is new". */
+  bool newsOpen() const { return news_!=uspmini::News::None; }
+  /** The owner has read the card. False: that was not saved. */
+  bool closeNews();
+#if USP_MINI_EVENTS
+  /** Events from a home server (/api/events, MiniEvents.h): the whole list,
+   *  already checked. They are lost with a restart. False: no memory for
+   *  them, the last list stays. */
+  bool setHomeEvents(const String& list);
+  void dropHomeEvents();
+  const char* homeEvents() const { return homeEvents_?homeEvents_->list.c_str():""; }
+#endif
 #if USP_MINI_MQTT_WIDGETS
   /** Let a message wait for its turn on the screen (MiniNoticeQueue.h). */
   uspmini::NoticeError queueNotice(const uspmini::Notice&);
@@ -100,6 +115,12 @@ class MiniMode {
   bool drawNotice(const View&);
   bool startNotice(const char* text,uint8_t seconds);
   void remindUpdate(const View&);
+  void tellNews(const View&);
+#if USP_MINI_EVENTS
+  void expireHomeEvents();
+  void remindEvents(const View&);
+  void offerReminders(const View&,uspmini::ReminderSearch&,uspmini::Reminder& best);
+#endif
 #if USP_MINI_SAVING
   void updateSaving(const ClockSettings&);
   uspmini::PowerSaving saving_;
@@ -109,6 +130,7 @@ class MiniMode {
   void nextNotice(const View&);
 #endif
   uspmini::Rotation rotation_;
+  uspmini::SportsTurns sportsTurns_;   // which view the sports screen shows
   uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
 #if USP_MINI_SMART_ROTATION && USP_MINI_POWER
   uspmini::ScreenEvents events_;   // screens shown because something happened
@@ -118,6 +140,7 @@ class MiniMode {
   uint32_t lastPanelIP_=0;
   uint32_t lastUpdateRevision_=0;   // miniClient.updateRevision() last drawn
   uint8_t lastTimeFormat_=255,lastDateFormat_=255;
+  uspmini::FlipMotion flip_;    // the flip cards of the clock screen turn
   uint32_t lastClockLook_=0;    // uspmini::clockLookKey() last drawn
   uint32_t lastCurrencyRevision_=0;   // miniClient.currencyRevision() last drawn
   uint8_t lastCurrencySource_=255,lastCurrencyList_=0;
@@ -129,6 +152,7 @@ class MiniMode {
   bool feedsPending_=true;
   uspmini::Language lastLang_=uspmini::Language::En;
   uint8_t lastCity_=255;
+  uspmini::SportsView lastSports_=uspmini::SportsView::Calendar;
   uint8_t lastWeatherLines_=255;   // weather lines drawn last (ClockSettings::miniWeatherLines)
   int lastDate_=-2;
   int lastSecond_=-2;
@@ -138,6 +162,10 @@ class MiniMode {
   uint32_t lastNearest_=0;       // nearest target in the last drawing, see View::nearest
   uint16_t lastBg_=0,lastFrame_=0;   // alert colours: a missile's first minute ends
   uint16_t lastRegion_=0;
+  uint16_t lastOblast_=0;        // map screen: region last shown enlarged, 0: Ukraine
+#if USP_MINI_ALERT_MAP
+  uspmini::MapViewTurn mapTurn_;   // which view of the map is on
+#endif
   uspmini::RegionalDisplay lastRegional_=uspmini::RegionalDisplay::Unknown;
   bool lastWeather_=false,lastWeather2_=false,lastCombined_=false;
 #if USP_MINI_CLOCK_WEATHER
@@ -169,6 +197,14 @@ class MiniMode {
   uint32_t noticeAt_=0,noticeMs_=0;
   bool noticeDrawn_=false;
   bool noticeUpdate_=false;     // the message shown is the update reminder
+  bool noticeNews_=false;       // the message shown is "Updated to ..."
+  uspmini::News news_=uspmini::News::None;   // what the owner still has to see
+#if USP_MINI_EVENTS
+  struct HomeEvents { String list; uint32_t at; };   // `at`: millis() when it came
+  std::unique_ptr<HomeEvents> homeEvents_;   // events a home server sent; empty = none
+  uspmini::ReminderMark lastReminder_;
+  uint32_t remindersAt_=0;      // millis() of the last look at them
+#endif
 #if USP_MINI_MQTT_WIDGETS
   bool noticeQueued_=false;     // the message shown came from notices_
   uspmini::NoticeQueue notices_;   // messages that wait for their turn

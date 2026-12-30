@@ -61,7 +61,7 @@ const STORED = {
     nightEnabled: true, nightStart: '23:15', nightEnd: '06:45', nightLevel: 10,
     miniCurfewOn: true, miniCurfewStart: '00:30', miniCurfewEnd: '04:30',
     sunEnabled: true, sunLow: 15, sunRise: 30, sunSet: 90, sunOverlap: 2,
-    miniBackground: '#102030',
+    miniBackground: '#102030', miniClockFace: 1,
     miniClockColors: {digits: '#ff8800', colon: '', seconds: '', date: '#00ff00', city: '', second: ''},
     miniShelly: {host: '192.168.1.50', type: 0, phase: 2},
   },
@@ -292,6 +292,15 @@ async function checkShelly(browser) {
   return true;
 }
 
+// 4. Look of the large clock: plain digits or flip cards.
+async function checkClockFace(browser) {
+  const t = await openPage(browser, 'clockSettings');
+  assert.equal((await save(t)).clock.miniClockFace, 1, 'the stored look is sent back');
+  await t.page.selectOption('#miniClockFace', '0');
+  assert.equal((await save(t)).clock.miniClockFace, 0, 'plain digits are sent as a number');
+  await t.page.close();
+}
+
 // 4a. Colours of the clock screen and its background.
 async function checkClockColours(browser) {
   const t = await openPage(browser, 'clockSettings');
@@ -346,6 +355,7 @@ async function checkPanelColours(browser) {
   await checkBrightness(browser);
   await checkSunNote(browser);
   const shelly = await checkShelly(browser);
+  await checkClockFace(browser);
   await checkClockColours(browser);
   await checkPanelColours(browser);
   await browser.close();

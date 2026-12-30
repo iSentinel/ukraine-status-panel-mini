@@ -7,6 +7,20 @@ enum ThreatBits : uint8_t {
   Bomb=32   // guided aerial bombs (КАБ); only the NEPTUN target list has them
 };
 enum class ThreatColor : uint8_t { General, Drones, Missiles, Ballistic };
+// Kinds of threats, the most dangerous first.
+constexpr int kThreatKinds=6;
+constexpr uint8_t kAllThreats=(1<<kThreatKinds)-1;   // the bits of all kinds
+/** The kind (one bit) at the place `rank`: 0 is the most dangerous. Written
+ *  as tests, because a table would take RAM on the ESP8266. */
+constexpr uint8_t threatAt(int rank) {
+  return rank==0?Ballistic:rank==1?Missile:rank==2?Bomb:rank==3?Mig:rank==4?Drone:Other;
+}
+/** Place of a kind (one bit) in this order. */
+inline int threatRank(uint8_t kind) {
+  int rank=0;
+  while(rank<kThreatKinds-1&&threatAt(rank)!=kind)++rank;
+  return rank;
+}
 inline uint8_t threatBits(const char* cause) {
   if (!cause) return Other;
   if (!strcmp(cause,"drone") || !strcmp(cause,"massive-drone")) return Drone;

@@ -18,14 +18,16 @@ Returns JSON. Useful fields:
 | Field | Meaning |
 |---|---|
 | `miniAlert` | alert state of the chosen region |
+| `miniNews` | `true` after an update until the card "What is new" on the settings page is closed. Its button sends `POST /api/news/seen` |
 | `miniSaving`, `miniSavingCharge` | energy saving (`docs/ENERGY_SAVING.md`): why it is on now (`off`, `night` or `battery`) and the charge of the UPS in percent, `-1` while it is not known. A build without it sends neither |
 | `miniAlertsToday`, `miniAlertsTodaySec` | how many alerts started today and how long they lasted in total, in seconds |
 | `uptime` | seconds since the panel started. It does not start again from 0 after 49.7 days (before 0.6.2 it did), so a smaller value than before always means a restart; `reset` says why the last one happened |
 | `miniFails` | how many requests to each source brought no valid answer since the start, a request refused for lack of memory included: `{"weather":3,"fuel":1}`. Only sources that failed are listed, `{}` when none did; a count stops at 65535. Names: `weather`, `weather2`, `air`, `power`, `targets`, `map`, `currency`, `crypto`, `fuel`, `sports`, `update`, `shelly`, `svitlobot`, `backup` (the backup source of the outage schedule). Failed alert checks are `miniAlertChecks` minus `miniAlertGoodChecks` |
 | `miniPauses` | the sources that do not answer now and the pause before their next request, in minutes: `{"fuel":40}`; `{}` when all of them answer. Only sources whose pause grows ([SELF_RECOVERY.md](SELF_RECOVERY.md)), with the names of `miniFails` |
-| `miniRestart` | why the panel started, for its owner: `power`, `low-power`, `crash`, `frozen`, `button`, `settings`, `backup`, `update`, `factory`, `wifi`, `rescue-end`, `after-crash`, `wifi-stuck` (the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes; ESP8266 only), or `restart` when it is not known. When the setup mode ends by itself after `crash`, `frozen` or `after-crash`, that reason stays instead of `wifi`. `reset` has the words of the chip |
+| `miniFailSteps` | at which step HTTPS requests failed since the start, all sources and the alert checks together: `{"tls":3,"refused":1}`. Each failed request is counted once, at the first step that failed: `name` (the address of the server was not found), `connection` (the server did not take the connection), `tls` (the encryption was not set up), `answer` (no answer, or one that broke off, was too old or not valid), `refused` (the server answered with an error, for example 429), `wifi` (the panel had no Wi-Fi when the request ended), `putOff` (the panel itself had no memory or no time of day, so the request was not sent or its answer could not be read; this is not a failure of the network). Steps without failures are not listed, `{}` when there were none; a count stops at 65535. Requests without HTTPS (Shelly, SvitloBot, MQTT, AIDA64) are not counted here, and neither is a whole and valid answer without the data the panel looks for: that one is only in `miniFails` |
+| `miniRestart` | why the panel started, for its owner: `power`, `low-power`, `crash`, `frozen`, `button`, `settings`, `backup`, `update`, `factory`, `wifi`, `rescue-end`, `after-crash`, `wifi-stuck` (the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes, or memory ran out while the panel was off the network; ESP8266 only), or `restart` when it is not known. When the setup mode ends by itself after `crash`, `frozen` or `after-crash`, that reason stays instead of `wifi`. `reset` has the words of the chip |
 | `miniAlertSkip` | the last alert check that was not sent for lack of memory, absent when there was none since the start: `at` is the panel's uptime at that moment in seconds, `stage` the memory check that refused it (`pre-trust` before the certificates are loaded, `post-trust` after), `free` and `block` the free memory and its largest piece it saw in bytes, `goodAfterMs` the time until the next good check (absent until there is one, and when the alert region changed or alerts were switched off and on before it) |
-| `miniLink` | bad times: Wi-Fi was connected, but alert checks got no answer. Absent when there was none since the start. A bad time ends when no check went unanswered for 5 minutes. `state` now (`healthy`; `suspect` in a bad time; `degraded` when at least two checks went unanswered in it and the Shelly in the home network, which had answered before, failed too), `times` how many since the start and `degraded` how many of them got that far, `longestMs` the longest one, and the `last` one: `at` the panel's uptime at its start in seconds, `ms` how long it took until the first answer after the last unanswered check (absent while the last check has no answer), and the unanswered requests in it: `checks` for alerts, `internet` to other servers, `home` to the Shelly. A check that was not sent for lack of memory does not count here. The panel only counts, it does not act on it |
+| `miniLink` | bad times: Wi-Fi was connected, but alert checks got no answer. Absent when there was none since the start. A bad time ends when no check went unanswered for 5 minutes. `state` now (`healthy`; `suspect` in a bad time; `degraded` when at least two checks went unanswered in it and the Shelly in the home network, which had answered before, failed too), `times` how many since the start and `degraded` how many of them got that far, `joins` how often the SmallTV Ultra asked for a new join because of that and the Wi-Fi library accepted it (whether the panel got its address back is in `wifiLog`): after two unanswered checks in a row, not sooner than 5 minutes after the last join of any kind, and again only when a check was answered since. For a region both alert servers have to stay silent; in the city of Kyiv, which has one server, an outage of that server costs one such join too. `joinsRefused` how often the Wi-Fi library refused, `longestMs` the longest one, and the `last` one: `at` the panel's uptime at its start in seconds, `ms` how long it took until the first answer after the last unanswered check (absent while the last check has no answer), and the unanswered requests in it: `checks` for alerts, `internet` to other servers, `home` to the Shelly. A check that was not sent for lack of memory does not count here. |
 | `miniNearestKind`, `miniNearestKm`, `miniNearestSide`, `miniNearestApproaching` | the nearest target NEPTUN tracks at a known point, during an alert of a chosen region: its kind (1 drone, 2 cruise missile, 4 ballistic missile, 8 MiG-31K, 32 guided bomb, 16 other), the distance from the weather place in km (about right, not exact), the side of the horizon it is on (0 north, then clockwise: 1 north-east ... 7 north-west) and `true` when its course leads towards the place. All four are left out while no target is known within 300 km |
 | `miniPowerState` | power by the outage schedule, as a number code |
 | `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
@@ -45,8 +47,11 @@ Returns JSON. Useful fields:
 | `miniSportsError`, `miniSportsHttp` | Formula 1 calendar (`docs/SPORTS.md`): `disabled` while the Formula 1 screen is off, empty after a good answer, otherwise a short reason (`invalid sports data`: the file was refused); and the HTTP code of the last request. A build without the screen sends neither |
 | `miniSportsCustom` | Only in a device-check build with its own calendar address or wait (`docs/SPORTS.md`): the text `USP-SPORTS-CUSTOM-BUILD`; with it `miniSportsTries` (calendar requests ended so far, good or not, a request refused by the memory check included; switching the screen off does not reset it) and `miniSportsSinceSec` (seconds since the last one ended; left out before the first, and wraps after about 49 days of uptime) and `miniSportsTrust` (certificates of the next request on the ESP8266: `x1` or `full`). A published build never sends them |
 | `miniSportsTime`, `miniSportsWeekends` | when the calendar on the panel was collected (Unix time, seconds) and how many race weekends it has (0 to 2). Left out while the panel has no calendar |
+| `miniF1TablesError`, `miniF1TablesHttp`, `miniF1TablesTime` | the same for the file with the last race result and the standings of Formula 1; `disabled` while no view that needs it is chosen |
+| `miniFootballError`, `miniFootballHttp`, `miniFootballTime` | the same for the football file |
 | `miniMapError`, `miniMapHttp` | the list of all regions for the alert map (`docs/ALERT_MAP.md`): `disabled` while the map screen is off, empty after a good list, otherwise a short reason (`conflicting list`: two lists with the same version did not say the same); and the HTTP code of the map's own last request (0 while the map uses the list of the alert check). A build without the map sends neither |
 | `miniMapAgeSec`, `miniMapAlerts` | how old the levels of the map are, in seconds, and in how many of the 26 areas there is an alert. Left out while the panel has no list |
+| `miniMapKindsError`, `miniMapKindsAgeSec` | the kinds of targets for the threat signs of the alert map: `disabled` while the signs are off, empty after a good target list, otherwise a short reason; and how old the kinds are, in seconds (left out while there are none young enough to show). A build without the map sends neither |
 | `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
 | `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one was not taken (empty when it was). Only in builds with that topic (Ultra and Pro) |
@@ -56,6 +61,7 @@ Returns JSON. Useful fields:
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 | `wifiKeepAliveSkips` | how many keep-alive messages to the router the panel left out since it started, because the Wi-Fi library had no free buffer for them (`src/KeepAliveGuard.h`); normally 0. ESP8266 builds only |
 | `wifiLog` | the last 31 Wi-Fi events, oldest first, kept across restarts (not across a power cut): joins, disconnect reasons, setup mode and its channel, planned restarts; ESP8266 builds only. One short line each, for example `b3 +12s disc 4`. See [WIFI_LOG.md](WIFI_LOG.md) |
+| `miniWifiDrops` | ESP32 boards only: losses of the home Wi-Fi since the start. Absent when there was none. `count`, `longestMs`, and the last four in `last`, the oldest first: `at` the uptime in seconds when it began, `ms` how long the panel had no address, `addressMs` the part of it after the router accepted the panel, `reason` and `lastReason` the codes of the first and the last counted disconnect (the list is in [WIFI_LOG.md](WIFI_LOG.md); 0: none was counted, the loss began with the address), `fails` the failures in it (the disconnects of the panel itself between two joins, 8 and 36, do not count), `joins` the new joins that the panel itself started, `moves` how many of them went to another saved network. During a loss no alert check can start |
 
 
 ### Ultra receive diagnostics (#141)
@@ -128,6 +134,17 @@ authenticated valid save and read-back, invalid 8192-byte payload and separate
 8193-byte 413 check. Record flash/RAM, alert counters, heap/block before,
 immediately after and after idle; do not declare the issue resolved from
 host tests alone. This diagnostic build is not a release candidate.
+
+### Own alert server
+
+Only while the own alert server ([ALERT_RELAY.md](ALERT_RELAY.md)) is
+switched on in the settings:
+
+| Field | Meaning |
+|---|---|
+| `miniRelayOnline` | the connection to the server is open; with a wrong key it is also open for a moment at each new try, until the first message is refused |
+| `miniRelayMessages` | good messages since it was switched on |
+| `miniRelayError` | why the server is not used: `setup`, `connect`, `closed`, `silent`, `key`, `clock`, `no data` or `memory`; empty while all is well |
 
 ### Average fuel file
 
@@ -237,6 +254,13 @@ rest_command:
     content_type: "application/x-www-form-urlencoded"
     payload: "text={{ text | urlencode }}&sec=15"
 ```
+
+## Send events and reminders
+
+`POST /api/events` takes the next events of a calendar, one in a line. The
+panel shows them on the screen "Sport and events" and reminds of them. The
+format, a script for calendars and a Home Assistant example:
+[EVENTS.md](EVENTS.md).
 
 ## Show values from a home server
 
@@ -470,9 +494,9 @@ the memory the panel needs for its alerts:
 | Address | Largest body |
 |---|---|
 | `/api/config`, `/api/import` | 8192 bytes |
-| `/api/notify`, `/api/widgets` | 512 bytes |
+| `/api/notify`, `/api/widgets`, `/api/events` | 512 bytes |
 | `/api/screen` | 128 bytes |
-| `/api/reboot`, `/api/factory`, `/api/crash/clear` | 64 bytes |
+| `/api/reboot`, `/api/factory`, `/api/crash/clear`, `/api/news/seen` | 64 bytes |
 | any other address | no body |
 
 The answers to a refused request (JSON `{"ok":false,"error":"request body refused"}`,
