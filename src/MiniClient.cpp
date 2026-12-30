@@ -2791,6 +2791,7 @@ void MiniClient::setMapKinds(bool enabled,uint8_t enlarged) {
 bool MiniClient::mapKindsDue(uint32_t now) const {
   if(!kindsEnabled_||ownTargets())return false;
   if(kindsTried_&&uint32_t(now-kindsAt_)<mapKindsDelay(kindsRefused_))return false;
+  if(source_.neptunRests(now))return false;
   if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
   return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
 }

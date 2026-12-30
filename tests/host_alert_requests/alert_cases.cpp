@@ -464,28 +464,37 @@ void testMapBesideThePlace() {
 }
 
 // The map asks the same server as the second alert check. After an answer 403
-// or 429 to that check the map waits for the end of the pause too, while the
-// checks go on with siren.pp.ua.
+// or 429 to that check the map waits for the end of the pause too, with both of
+// its requests (levels and threat signs), while the checks go on with
+// siren.pp.ua.
 void testMapKeepsThePause(int status) {
   MiniClient client;
   client.setAlertRegion(kRegion);
   client.setAlertMap(true);
+  client.setMapKinds(true);
   // Two seconds after a good alert check: the best moment for the map.
   const auto dueAt = [&client](uint32_t now) {
     client.alertAt_ = now - 2000;
     client.alertDelay_ = 10000;
     return client.alertMapDue(now);
   };
+  const auto kindsDueAt = [&client](uint32_t now) {
+    client.alertAt_ = now - 2000;
+    client.alertDelay_ = 10000;
+    return client.mapKindsDue(now);
+  };
   check(client, kGood);
-  assert(dueAt(millis()));
+  assert(dueAt(millis()) && kindsDueAt(millis()));
   check(client, Answer{503, 0, "HTTP status"});
   check(client, Answer{status, 0, "HTTP status"});
   assert(usedUrl == kRegionalUrl && client.alertServer() == AlertServer::Siren);
   const uint32_t refused = client.alertAt_;
   assert(!dueAt(refused + 7000) && !dueAt(refused + AlertSource::kRestMs - 1));
+  assert(!kindsDueAt(refused + 7000) && !kindsDueAt(refused + AlertSource::kRestMs - 1));
   check(client, kGood);
   assert(usedUrl == kSirenUrl);
   assert(dueAt(refused + AlertSource::kRestMs));
+  assert(kindsDueAt(refused + AlertSource::kRestMs));
   // The map's own refusal keeps its longer pause.
   answer = Answer{status, 0, "HTTP status"};
   client.serviceAlertMap();
