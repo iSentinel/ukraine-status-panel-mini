@@ -78,6 +78,12 @@ void show(Settings& s, uint16_t screens, const char* lang = "uk") {
   s.clock.lang = lang;
 }
 
+/** The large clock on flip cards in time format `format` (0..2). */
+void flipClock(Settings& s, uint8_t format) {
+  s.clock.miniClockFace = uint8_t(ClockFace::Flip);
+  s.clock.miniTimeFormat = format;
+}
+
 /** The owner's first screen (src/MiniOwnScreen.h), pinned. */
 void ownScreen(Settings& s, const char* layout, const char* lang = "uk") {
   show(s, kTimePageMask, lang);
@@ -232,6 +238,11 @@ CurrencyRates nbuRates() {
 
 // Time zones of the world clock cases.
 const char* const kWarsaw = "CET-1CEST,M3.5.0,M10.5.0/3";
+/** Warsaw as the second clock. */
+void secondClock(Settings& s) {
+  strlcpy(s.clock.clock2Label, "ВАРШАВА", sizeof(s.clock.clock2Label));
+  strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+}
 const char* const kLondon = "GMT0BST,M3.5.0/1,M10.5.0";
 const char* const kNewYork = "EST5EDT,M3.2.0,M11.1.0";
 const char* const kTokyo = "JST-9";
@@ -284,6 +295,44 @@ const Case kCases[] = {
        s.clock.miniClockColors[int(ClockRole::Colon)] = 0xFF7043;
        s.clock.miniClockColors[int(ClockRole::City)] = 0x80DEEA;
        world.updateVersion = "0.9.1";   // an arrow and the version after the address
+     }},
+    // The large clock on flip cards, in every layout.
+    {"clock-flip", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 0);
+     }},
+    {"clock-flip-compact-seconds", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 2);
+     }},
+    {"clock-flip-seconds-second-city-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       flipClock(s, 1);
+       secondClock(s);
+     }},
+    {"clock-flip-second-city-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       flipClock(s, 0);
+       secondClock(s);
+     }},
+    {"clock-flip-second-city-own-colours", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 2);
+       secondClock(s);
+       s.clock.miniBackground = 0x203A5C;   // dark blue
+       s.clock.miniClockColors[int(ClockRole::Digits)] = 0xFFD54F;
+       s.clock.miniClockColors[int(ClockRole::Seconds)] = 0xFF7043;
+     }},
+    {"clock-flip-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 1);
+       world.clockSet = false;
+     }},
+    {"clock-flip-alert-background", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 0);
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Missile);
      }},
     {"clock-no-wifi-no-time", [](Settings& s) {
        show(s, kTimePageMask);
@@ -1151,6 +1200,12 @@ const Case kCases[] = {
        world.now = kNewYear - 9 * 3600 - 35 * 60;   // 31.12.2026 14:25
      }},
     // The last second of the year; the seconds stand beside the clock.
+    // The flip cards must leave the trees and the garland whole.
+    {"new-year-eve-flip", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 2);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;   // 31.12.2026 14:25
+     }},
     {"new-year-eve-last-second-en", [](Settings& s) {
        show(s, kTimePageMask, "en");
        s.clock.miniSecondsPosition = uint8_t(SecondsPosition::LowerRight);

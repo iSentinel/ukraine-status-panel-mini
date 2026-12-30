@@ -17,6 +17,7 @@
 #include "MiniFuel.h"               // fuel screen choices
 #include "MiniOwnScreen.h"
 #include "MiniRotation.h"           // the type of the screen order
+#include "MiniFlipClock.h"          // look of the large clock
 #include "MiniWorldClock.h"         // clocks of other cities
 #include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
 #include "MiniSaving.h"             // energy saving choices
@@ -113,6 +114,7 @@ struct ClockSettings {
   uint32_t miniBackground;
   // Where the compact seconds go: uspmini::SecondsPosition (0..2).
   uint8_t miniSecondsPosition;
+  uint8_t miniClockFace;   // look of the large clock: uspmini::ClockFace (0 = usual)
   // Own colours of the clock screen parts, by uspmini::ClockRole: 0xRRGGBB,
   // or uspmini::kNoOwnColor (the usual colour). JSON: "miniClockColors",
   // {"digits": "#rrggbb" or "", ...}.

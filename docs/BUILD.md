@@ -113,6 +113,8 @@ out of any build with the flag `-D USP_MINI_OWN_SCREENS=0`: the web page
 then hides their editor, and a save on such a build drops the stored ones.
 Every published build has them.
 
+The look of the clock with flip cards: [FLIP_CLOCK.md](FLIP_CLOCK.md).
+
 The colour themes ([THEMES.md](THEMES.md)) can be left out of any build
 with the flag `-D USP_MINI_THEMES=0`: the screens then have the usual
 colours, and the web page hides the list. Every published build has them.

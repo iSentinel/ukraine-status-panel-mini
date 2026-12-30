@@ -108,7 +108,7 @@ const char* const kFull = R"({
     "miniOffAbroad": 3, "miniAlertRegion": 14,
     "miniDistrict": {"key": "district-1", "name": "Район"},
     "miniTimeFormat": 1, "miniDateFormat": 0, "miniAlertDuration": false,
-    "miniAlertFrame": true, "miniTheme": 2, "miniDotsHidden": 163841, "miniBackground": "#102030", "miniSecondsPosition": 1,
+    "miniAlertFrame": true, "miniTheme": 2, "miniDotsHidden": 163841, "miniBackground": "#102030", "miniSecondsPosition": 1, "miniClockFace": 1,
     "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
     "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
     "miniWeatherLines": 5, "miniPowerLayout": 2, "miniPowerLargeCells": true,
@@ -139,6 +139,7 @@ void defaults() {
   const ClockSettings& c = s.clock;
   expect("default zone is Kyiv", c.tz == "Europe/Kyiv" && c.tzPosix == DEFAULT_TZ_POSIX);
   expect("default language", c.lang == "uk");
+  expect("default clock has plain digits", c.miniClockFace == 0);
   expect("default alerts: Kyiv, on, first", c.miniAlertRegion == 31 && c.miniAlertsOn &&
                                               c.miniAlertPriority && !c.miniDistrictKey[0]);
   expect("default weather is the first city", c.weatherCity == 0 && c.lat != 0 && c.lon != 0);
@@ -155,6 +156,9 @@ void roundTrip() {
   expect("the place abroad is kept", a.clock.weatherCity == 255 &&
                                        !strcmp(a.clock.weatherName, "New York") &&
                                        std::fabs(a.clock.lon + 74.01f) < 0.001f);
+  expect("the look of the clock is kept", a.clock.miniClockFace == 1);
+  expect("an unknown look of the clock is not taken",
+         apply(a, R"({"clock":{"miniClockFace":9}})") && a.clock.miniClockFace == 1);
   expect("the second place is kept", !strcmp(a.clock.weather2Name, "Tokyo"));
   expect("two world clocks are kept", !strcmp(a.clock.worldClocks[1].posix, "IST-5:30") &&
                                         !a.clock.worldClocks[2].posix[0]);
