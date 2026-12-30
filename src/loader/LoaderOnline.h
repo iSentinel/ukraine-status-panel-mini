@@ -5,12 +5,14 @@
 // home Wi-Fi, reads the list of the latest release on GitHub, downloads the
 // full ESP8266 build and installs it (LoaderInstall.h) with the size and
 // SHA-256 from that list. The connection is HTTPS with a checked
-// certificate. On any failure nothing is installed and the loader's own
+// certificate. A lost connection is tried again (LoaderRetry.h). After any
+// other failure, or the last try, nothing is installed and the loader's own
 // network comes back, so the file can still be sent from the phone.
 //
 // Reason codes besides those of LoaderInstall.h: wifi (could not join),
 // time (no time from the Internet, needed to check the certificate), list
-// (no usable list of the release), download (the file did not arrive),
+// (the list of the release did not arrive), bad-list (it arrived, but names
+// no file for this panel), download (the file did not arrive),
 // memory (too little free memory for a secure connection).
 #pragma once
 #include <Arduino.h>
