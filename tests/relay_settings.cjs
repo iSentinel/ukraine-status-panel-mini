@@ -25,6 +25,7 @@ async function openPage(browser, alertRelay) {
     }
     return route.abort();
   });
+  page.panel = state;   // what the panel has stored
   page.setDefaultTimeout(4000);
   await page.goto('http://mock.test/');
   await page.waitForFunction(() => window.configReady);
@@ -77,14 +78,51 @@ async function removedKey(browser) {
   await page.evaluate(() => { document.getElementById('relayRemoveKey').checked = true; });
   const off = {on: false, host: server.host, port: '8642', key: ''};
   assert.deepEqual((await settings(page, off)).saved, {...server, removeKey: true});
-  // The server cannot be used without a key; a new key replaces the old one.
-  assert.match((await settings(page, {...off, on: true})).error, /key/);
+  // The server cannot be used without a key, so it is switched off as well.
+  assert.deepEqual((await settings(page, {...off, on: true})).saved, {...server, removeKey: true});
+  // A new key counts more than the box.
   assert.deepEqual((await settings(page, {...off, on: true, key: KEY})).saved,
     {...server, enabled: true, key: KEY});
   // Loaded again after the save: nothing is ticked.
   await page.evaluate(() => relayLoad({keySet: false}));
   assert.equal(await boxHidden(page), true);
   assert.equal(await page.evaluate(() => document.getElementById('relayRemoveKey').checked), false);
+  await page.close();
+}
+
+// The key of a server in use is deleted, the page is opened again and another
+// setting is saved. The panel is a stand-in that keeps what it is sent.
+async function saveAfterRemoval(browser) {
+  const page = await openPage(browser, {enabled: true, host: '192.168.1.10', port: 8642, keySet: true});
+  const writes = [];
+  const save = async fields => {
+    await page.evaluate(f => {
+      for (const id in f) {
+        const e = document.getElementById(id);
+        if (e.type === 'checkbox') e.checked = f[id]; else e.value = f[id];
+      }
+      return saveAll();
+    }, fields);
+  };
+  await page.route('**/api/config', route => {
+    const request = route.request();
+    if (request.method() !== 'POST') return route.fallback();
+    const sent = request.postDataJSON();
+    writes.push(sent);
+    const {removeKey, ...relay} = sent.alertRelay || {};
+    Object.assign(page.panel.alertRelay, relay, removeKey ? {enabled: false, keySet: false} : {});
+    return route.fulfill({json: {ok: true}});
+  });
+  await save({relayRemoveKey: true});
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].alertRelay.removeKey, true);
+  assert.equal(writes[0].alertRelay.enabled, false);
+  await page.reload();
+  await page.waitForFunction(() => window.configReady);
+  assert.equal(await page.evaluate(() => document.getElementById('relayOn').checked), false);
+  await save({brightness: 40});
+  assert.equal(writes.length, 2, 'the next save goes through');
+  assert.equal('removeKey' in (writes[1].alertRelay || {}), false);
   await page.close();
 }
 
@@ -106,6 +144,7 @@ async function storedServer(browser) {
   await newServer(browser);
   await storedServer(browser);
   await removedKey(browser);
+  await saveAfterRemoval(browser);
   const other = await openPage(browser, undefined);
   assert.equal(await cardHidden(other), true);
   await browser.close();

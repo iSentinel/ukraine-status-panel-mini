@@ -117,8 +117,8 @@ from its own clock, and one that is not newer than the last.
   `key` (32 letters and digits). The page and the usual settings copy only
   get `keySet`; the full copy holds the key. As with the passwords, an empty
   `key` keeps the stored one and a new key replaces it. `"removeKey": true`
-  (on the page: "Remove the stored key") deletes it; when a key comes in the
-  same request, that key is stored.
+  (a check box on the page) deletes it and switches the server off; when a
+  key comes in the same request, that key is stored instead.
 - `/api/status`: see [LOCAL_API.md](LOCAL_API.md).
 - Build flag: `-D USP_MINI_ALERT_RELAY=1` ([BUILD.md](BUILD.md)).
 - Tests: `tests/test_alert_relay.py` (server), `tests/test_alert_relay.cpp`

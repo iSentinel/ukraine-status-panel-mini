@@ -342,16 +342,18 @@ void removeKey() {
   const uint16_t before = s.revision;
   expect("a wrong or false removeKey keeps the key",
          !apply(s, R"({"removeKey":1})") && apply(s, R"({"removeKey":false})") && !strcmp(s.key, kKey));
-  expect("removeKey deletes the key and nothing else",
-         apply(s, R"({"removeKey":true})") && !s.key[0] && s.enabled && !strcmp(s.host, "192.168.1.10"));
-  expect("the connection is made anew", s.revision == before + 1);
+  expect("removeKey deletes the key and switches the relay off",
+         apply(s, R"({"enabled":true,"removeKey":true})") && !s.key[0] && !s.enabled && !strcmp(s.host, "192.168.1.10"));
+  expect("a second removeKey changes nothing",
+         apply(s, R"({"removeKey":true})") && s.revision == before + 1);
   expect("a save without a key does not bring it back",
          apply(s, R"({"enabled":false,"key":""})") && !s.key[0]);
   expect("the export says that there is no key",
          json(s, false).find("\"keySet\":false") != std::string::npos &&
              json(s, true).find("\"key\":\"\"") != std::string::npos);
   expect("a key together with removeKey is stored",
-         apply(s, R"({"key":"0123456789abcdefghijklmnopqrstuv","removeKey":true})") && !strcmp(s.key, kKey));
+         apply(s, R"({"enabled":true,"key":"0123456789abcdefghijklmnopqrstuv","removeKey":true})") &&
+             s.enabled && !strcmp(s.key, kKey));
 }
 
 bool boxApply(RelaySettingsBox& box, const char* json) {

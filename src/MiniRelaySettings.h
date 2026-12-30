@@ -40,7 +40,8 @@ struct RelaySettings {
    * Takes an "alertRelay" value. It is checked as a whole: one wrong value
    * and nothing of it is taken (false). A key left out keeps the stored
    * value; an empty "key" does too, as the page never receives the key.
-   * "removeKey": true deletes it, unless a new key comes with it.
+   * "removeKey": true deletes it and switches the relay off, as it
+   * cannot work without one; a new key in the same value counts more.
    */
   bool apply(JsonVariantConst v) {
     if (v.isUnbound()) return true;
@@ -63,7 +64,10 @@ struct RelaySettings {
     }
     if (!remove.isUnbound()) {
       if (!remove.is<bool>()) return false;
-      if (remove.as<bool>()) next.key[0] = 0;
+      if (remove.as<bool>() && !secret.as<JsonString>().size()) {
+        next.key[0] = 0;
+        next.enabled = false;
+      }
     }
     if (!secret.isUnbound()) {
       if (!uspmini::fitsChecked(key, secret, validKey)) return false;
