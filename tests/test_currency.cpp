@@ -234,10 +234,16 @@ static int ratesFileAges() {
   failed += check("file of an hour ago is an hour old",
                   ratesFileAge(int64_t(made) + 3600, made, age) && age == 3600);
   failed += check("file of an hour ago is still fresh on the screen",
-                  ratesAge(age * 1000UL) == RatesAge::Fresh);
-  failed += check("file of four hours ago is shown as old",
-                  ratesFileAge(int64_t(made) + 4 * 3600, made, age) &&
-                      ratesAge(age * 1000UL) == RatesAge::Stale);
+                  ratesAge(age * 1000UL, true) == RatesAge::Fresh);
+  // GitHub starts the collection only a few times a day.
+  failed += check("file of twelve hours ago is still fresh on the screen",
+                  ratesFileAge(int64_t(made) + 12 * 3600, made, age) &&
+                      ratesAge(age * 1000UL, true) == RatesAge::Fresh);
+  failed += check("the bank's own answer of twelve hours ago is old",
+                  ratesAge(age * 1000UL) == RatesAge::Stale);
+  failed += check("file of a day ago is shown as old",
+                  ratesFileAge(int64_t(made) + 24 * 3600, made, age) &&
+                      ratesAge(age * 1000UL, true) == RatesAge::Stale);
   failed += check("clock a little behind the file: new",
                   ratesFileAge(int64_t(made) - kRatesFileAheadSec, made, age) && age == 0);
   failed += check("file from the future is refused",
@@ -245,13 +251,15 @@ static int ratesFileAges() {
   failed += check("very old file keeps the largest age",
                   ratesFileAge(int64_t(made) + 400LL * 86400, made, age) &&
                       age == kRatesFileAgeCapSec &&
-                      ratesAge(age * 1000UL) == RatesAge::Stale);
+                      ratesAge(age * 1000UL, true) == RatesAge::Stale);
   failed += check("largest age fits the millisecond counter",
                   uint64_t(kRatesFileAgeCapSec) * 1000 < 0x80000000ULL * 2 - 1);
   failed += check("clock not set yet: file is refused", !ratesFileAge(0, made, age));
-  // Made hourly, started up to an hour late, then held until the next request.
+  // Measured in December 2026: the longest pause between two starts of one
+  // scheduled job of this project was 15.6 hours (16 here), of all of them
+  // together 12 hours. Then the panel holds the file until its next request.
   failed += check("a working collection never shows as old",
-                  2UL * 3600 * 1000 + kMonoFilePollMs < kRatesFreshMs);
+                  16UL * 3600 * 1000 + kMonoFilePollMs < kRatesFileFreshMs);
   return failed;
 }
 

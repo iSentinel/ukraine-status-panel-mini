@@ -61,3 +61,11 @@ jobs:
         run: |
           pip install --quiet loguru
           python3 code/tools/publish_fuel_prices.py
+
+  # GitHub starts scheduled jobs rarely, so each start of this job also
+  # renews the monobank rates (.github/workflows/mono-rates.yml). A red
+  # "rates" job only means that the bank could not be read.
+  rates:
+    permissions:
+      contents: write   # to publish the branch "rates-data"
+    uses: ./.github/workflows/mono-rates.yml

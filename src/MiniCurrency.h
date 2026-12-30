@@ -115,11 +115,9 @@ constexpr bool monoFromFile(bool esp8266) { return esp8266 && !monoiram::enabled
 // GitHub keeps a copy of the file for about five minutes; a copy it has
 // kept longer than this many seconds is refused.
 constexpr uint32_t kMonoFileMaxAgeSec = 600;
-// The file is asked every half hour, the bank itself every hour. The file
-// is made once an hour and GitHub may start that job up to an hour late:
-// a new file is then at most two hours old, and with a request every
-// half hour its rates never reach the three hours after which they are
-// shown as old (kRatesFreshMs) while the collection works.
+// The file is asked every half hour, the bank itself every hour. GitHub
+// starts the jobs that make the file only a few times a day (see
+// kRatesFileFreshMs), so the panel looks often to pick a new file up soon.
 constexpr uint32_t kMonoFilePollMs = 30UL * 60 * 1000;
 // The time of collection in the file may be this far ahead of the
 // panel's clock, in seconds; a later time makes the file invalid.
@@ -348,8 +346,22 @@ enum class RatesAge : uint8_t { Fresh, Stale, Expired };
 constexpr uint32_t kRatesFreshMs = 3UL * 3600 * 1000;    // up to 3 hours: as is
 // Older rates are marked as old and stay on the screen (owner's choice of
 // 2026-12-23): RatesAge::Expired only means that no rates came yet.
-inline RatesAge ratesAge(uint32_t ageMs) {
-  return ageMs < kRatesFreshMs ? RatesAge::Fresh : RatesAge::Stale;
+// Rates of the project's file count as old only after a day. GitHub starts
+// scheduled jobs when it has free servers, not on time: over 11 days of
+// December 2026 the jobs of this project started about 6 times a day, with
+// pauses of up to 12 hours between two starts (docs/MONOBANK_RATES_FILE.md).
+// A day leaves that pause twice over; the bottom line shows the time of the
+// rates all the while.
+constexpr uint32_t kRatesFileFreshMs = 24UL * 3600 * 1000;
+/**
+ * The age class of rates.
+ *
+ * @param ageMs     how long ago the rates were collected, milliseconds.
+ * @param fromFile  true for rates of the project's file (monoFromFile()).
+ */
+inline RatesAge ratesAge(uint32_t ageMs, bool fromFile = false) {
+  return ageMs < (fromFile ? kRatesFileFreshMs : kRatesFreshMs) ? RatesAge::Fresh
+                                                                : RatesAge::Stale;
 }
 
 // Wait before the next request: an hour after a good answer, 10 minutes

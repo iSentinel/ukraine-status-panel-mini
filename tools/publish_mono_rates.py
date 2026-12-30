@@ -14,7 +14,8 @@ repository. This program does the whole round:
 When the bank cannot be read, nothing is published: the old file stays
 and the panels show its rates as old.
 
-It is used by GitHub every hour (.github/workflows/mono-rates.yml). It
+It is used by GitHub several times a day (.github/workflows/mono-rates.yml;
+GitHub starts scheduled jobs rarely and not on time). It
 may also run on a timer on a computer at home, if the bank stops
 answering GitHub's servers. The two may run at the same moment, so the
 push names the commit it replaces. Before each push the program reads
