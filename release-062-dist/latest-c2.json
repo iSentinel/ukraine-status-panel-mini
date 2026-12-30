@@ -1,0 +1,20 @@
+{
+  "version": "0.6.2",
+  "files": {
+    "c2-noshelly": {
+      "name": "usp-mini-0.6.2-c2.bin",
+      "size": 1508704,
+      "sha256": "2c398613e44415d30448d9e2183049526cd67650987f371f5aa76d05da7ccea4"
+    },
+    "c2": {
+      "name": "usp-mini-0.6.2-c2-shelly.bin",
+      "size": 1519456,
+      "sha256": "a192f5c5450289cd778f4ef3ca09e797e9f188b5f9f4c9f0c452176c1b15fff2"
+    },
+    "c2-nopower": {
+      "name": "usp-mini-0.6.2-c2-nopower.bin",
+      "size": 1474112,
+      "sha256": "af28836583d576241050b8d28c687ac5145511d2dd69bc39f4de63853274c941"
+    }
+  }
+}
