@@ -1,7 +1,8 @@
 # Flip cards on the clock screen
 
-The large clock can stand on split cards, as on a split-flap clock. The
-cards do not move: the digits change at once.
+The large clock can stand on split cards, as on a split-flap clock. At a new
+minute a card turns: its upper half folds down, then the lower half with the
+new digits opens. This takes about a third of a second.
 
 ## Switch it on
 
@@ -19,6 +20,10 @@ and a panel after an update have plain digits.
 
 - The setting **Compact seconds** (upper or lower right) is for plain digits
   only: on the cards the compact seconds have their own place.
+- Only a card whose digits change turns. The seconds change at once.
+- An alert ends the turn and takes the screen at once. Just before an alert
+  check, and after a pause or a change of the clock, the digits change
+  without a turn.
 - The own colours of the hours, minutes and seconds work on the cards too. A
   colour that is hard to read on a card is not used. The cards have no colon.
 - The colour of the cards follows the background, so the cards suit every
@@ -33,6 +38,9 @@ unknown number is not taken. An older firmware ignores the setting.
 
 The places of the cards are in `src/MiniFlipClock.h`, the drawing is
 `flipFace()` in `src/MiniMode.cpp`. The cards use the fonts of the usual clock
-and need no memory of their own between two drawings. Tests:
-`tests/test_flip_clock.cpp` (places and contrast) and the `clock-flip` cases
+and keep no picture in memory. A turn has six pictures, 60 ms each
+(`FlipMotion`, `smoothFlip()` in `src/MiniSmoothText.cpp`). Nothing waits for
+them: a busy panel leaves pictures out, and the turn still ends in time. Tests:
+`tests/test_flip_clock.cpp` (places, contrast and the order of the pictures),
+`checkFlipTurn()` in `tests/screen_cases.cpp` (the turn on the screen) and the `clock-flip` cases
 of `tests/screen_cases.cpp` (pictures).

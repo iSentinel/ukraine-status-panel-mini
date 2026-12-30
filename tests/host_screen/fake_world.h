@@ -28,6 +28,7 @@ struct FakeWorld {
 
   unsigned feedConfigurations = 0;
   unsigned serviceCalls = 0;
+  bool alertCheckSoon = false;   // the next alert check is about to start
 
   // ---- clock and network ----
   time_t now = 1797423900;               // 16.12.2026 12:25:00 UTC, 14:25 in Kyiv
