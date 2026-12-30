@@ -1,6 +1,7 @@
 // What the real fetchBody() and readAnswer() of src/MiniClient.cpp do with
 // the answers of a server: one GET each time, and one note in the record of
-// the connection (MiniLinkWatch.h). test_fetch_body.py cuts them out of the
+// the connection (MiniLinkWatch.h) and one count of a failure at its step
+// (MiniFailSteps.h). test_fetch_body.py cuts them out of the
 // source; the connection itself is a stand-in.
 #include <cassert>
 #include <cstddef>
@@ -8,6 +9,7 @@
 #include <cstdio>
 #include <initializer_list>
 
+#include "MiniFailSteps.h"
 #include "MiniLinkWatch.h"
 
 #define PSTR(text) text
@@ -19,19 +21,22 @@ constexpr int HTTP_CODE_NOT_MODIFIED = 304;
 constexpr char kRegionalUrl[] = "list", kTargetsUrl[] = "targets", kAlertUrl[] = "alerts";
 uint32_t g_now = 1000;
 uint32_t millis() { return g_now; }
-bool netConnected() { return true; }
-bool clockSynced() { return true; }
+bool g_online = true, g_clock = true, g_memory = true;
+bool netConnected() { return g_online; }
+bool clockSynced() { return g_clock; }
 
 // What the server answers.
 struct Server {
   int status = 200;       // -1: no answer
   bool recent = true;     // the list behind a 304 is new enough
   bool expired = false;   // the time ran out
+  FailStep step = FailStep::Answer;   // how far the request came
+  int tls = 0;            // the TLS error
   unsigned gets = 0, bodies = 0, ends = 0;
 } server;
 
 struct TlsRoots {};
-struct DeadlineState { uint32_t budget = 0, httpBudget = 0; };
+struct DeadlineState { uint32_t budget = 0, httpBudget = 0; FailStep step = server.step; };
 struct DeadlineClient {
   explicit DeadlineClient(DeadlineState&) {}
   bool expired() const { return server.expired; }
@@ -50,12 +55,13 @@ struct FetchHttp {
   void releaseFields() {}
   void end() { ++server.ends; }
 };
-bool admitTls(const FetchRequest&, TlsRoots&, const char*&) { return true; }
+bool admitTls(const FetchRequest&, TlsRoots&, const char*&) { return g_memory; }
 void setupClient(DeadlineClient&, const FetchRequest&, TlsRoots&) {}
 bool sendGet(FetchHttp&, DeadlineClient&, const FetchRequest&, const FetchReport& out) {
   ++server.gets;
   out.diag.status = server.status;
-  return server.status > 0;
+  out.diag.tls = server.tls;
+  return server.status == 200 || server.status == 304;
 }
 bool checkHeaders(FetchHttp&, const FetchRequest&, size_t, int&, bool&, const char*&) {
   return true;
@@ -67,6 +73,7 @@ bool readBody(BodySink&, DeadlineClient&, int, bool, const FetchReport& out) {
 }
 
 LinkWatch g_linkWatch;
+FailSteps g_failSteps;
 #include "fetch_code.inc"
 
 struct Result { bool ok; const char* error; uint16_t bytes; };
@@ -79,7 +86,7 @@ Result ask(const Server& answer, bool alertPoll = true) {
   BodySink sink;
   const FetchRequest rq{kAlertUrl, alertPoll};
   const bool ok = fetchBody(rq, sink, FetchReport{diag, error, tooLarge});
-  assert(server.gets == 1);
+  assert(server.gets == (g_online && g_clock && g_memory ? 1u : 0u));
   return {ok, error, diag.bodyBytes};
 }
 
@@ -107,10 +114,44 @@ void testRecord() {
   assert(!ask(lost, false).ok && g_linkWatch.last().internet == 1);
   assert(g_linkWatch.times() == 1);
 }
+
+// Every failed request is counted once, at the step where it ended.
+void testFailSteps() {
+  auto expect = [](const Server& answer, FailStep step) {
+    g_failSteps = FailSteps();
+    assert(!ask(answer).ok);
+    for (uint8_t i = 0; i < kFailStepCount; ++i)
+      assert(g_failSteps.of(FailStep(i)) == (FailStep(i) == step ? 1 : 0));
+  };
+  const Server broken{200, true, true};
+  expect({-1, true, false, FailStep::Name}, FailStep::Name);
+  expect({-1, true, true, FailStep::Name}, FailStep::Name);
+  expect({-1, true, false, FailStep::Connection}, FailStep::Connection);
+  expect({-1, true, false, FailStep::Tls, 62}, FailStep::Tls);
+  expect({-1, true, false, FailStep::Connection, kTlsNoMemory}, FailStep::PutOff);
+  expect({-11, true, true}, FailStep::Answer);
+  expect(broken, FailStep::Answer);
+  expect({304, false}, FailStep::Answer);   // too old
+  expect({429}, FailStep::Refused);
+  expect({503}, FailStep::Refused);
+  expect({0}, FailStep::PutOff);            // no memory for the request itself
+  g_memory = false;
+  expect({200}, FailStep::PutOff);
+  g_memory = true;
+  g_clock = false;
+  expect({200}, FailStep::PutOff);
+  g_online = false;
+  expect({200}, FailStep::Wifi);
+  g_clock = g_online = true;
+  // A good answer counts nothing and clears nothing.
+  assert(!ask({429}).ok && ask({200}).ok && ask({304}).ok);
+  assert(g_failSteps.of(FailStep::Refused) == 1);
+}
 }  // namespace
 
 int main() {
   testAnswers();
   testRecord();
+  testFailSteps();
   std::puts("PASS: one GET and one note for each answer: 200, 304, too old, none, cut off");
 }

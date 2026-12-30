@@ -62,6 +62,7 @@ HOST_INCLUDE_TESTS = (
     "test_link_watch",
     "test_wifi_drops",
     "test_source_fails",
+    "test_fail_steps",
     "test_place_sun",
     "test_brightness",
     "test_power_day_stats",

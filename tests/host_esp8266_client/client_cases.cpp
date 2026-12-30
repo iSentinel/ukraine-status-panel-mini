@@ -31,6 +31,7 @@ struct Request {
     state.budget = kHandshakeMs;
     assert(client->connect("server", 443));
   }
+  FailStep step() const { return state.step; }
   std::string line() { return client->readStringUntil('\n'); }
   uint32_t took() const { return millis() - started; }
 };
@@ -92,7 +93,17 @@ void testOtherReads() {
   assert(block.client->getTimeout() == 0 && look.client->getTimeout() == 0);
 }
 
+// A connected request is at its answer; the core's calls of the panel move
+// the step before that (hostByName and br_ssl_client_reset).
+void testStep() {
+  server = {kLine + "\n", 0, 0};
+  DeadlineState fresh;
+  assert(fresh.step == FailStep::Name);
+  assert(Request(2000).step() == FailStep::Answer);
+}
+
 void runAll() {
+  testStep();
   testLineEndsInTime();
   testLastMoment();
   testNextRequestWaits();

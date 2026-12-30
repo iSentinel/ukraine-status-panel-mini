@@ -9,7 +9,8 @@ that:
 
 1. exactly one GET is sent;
 2. a 304 reads no body and is refused when the list is too old;
-3. the record of the connection gets one note.
+3. the record of the connection gets one note;
+4. a failed request is counted once, at the step where it ended (#518).
 
 Run: ARDUINOJSON=<folder> python3 tests/test_fetch_body.py
 """

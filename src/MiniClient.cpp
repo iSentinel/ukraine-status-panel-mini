@@ -110,6 +110,7 @@ namespace {
 struct HandshakeLimit {
   WiFiClient* tcp;
   uint32_t start, budget;
+  FailStep* step;   // the step it is at now (MiniFailSteps.h)
 };
 const HandshakeLimit* handshakeLimit = nullptr;
 }  // namespace
@@ -132,8 +133,11 @@ extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
   const HandshakeLimit* limit = handshakeLimit;
   if (!limit)
     return __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(self, name, ip);
-  return lookupInTime(limit->tcp, limit->start, limit->budget, millis,
-                      [&](uint32_t wait) { return self->hostByName(name, ip, wait) != 0; });
+  const int found =
+      lookupInTime(limit->tcp, limit->start, limit->budget, millis,
+                   [&](uint32_t wait) { return self->hostByName(name, ip, wait) != 0; });
+  if (found) *limit->step = FailStep::Connection;
+  return found;
 }
 
 // Core 3.1.2 sets the time limit back to 15 s after the TCP connection
@@ -158,6 +162,7 @@ extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
   const int ok = thunk___real_br_ssl_client_reset(ctx, name, resume);
   const HandshakeLimit* limit = handshakeLimit;
   if (!ok || !limit) return ok;
+  *limit->step = FailStep::Tls;
   return prepareHttpWrite(limit->tcp, millis(), limit->start, limit->budget);
 }
 #endif
@@ -339,6 +344,7 @@ struct DeadlineState {
   uint32_t handshakeMs=0;
   uint32_t budget=kHandshakeMs;
   uint32_t httpBudget=kHttpMs;
+  FailStep step=FailStep::Name;   // the last step that started (MiniFailSteps.h)
 
   // One clock sample for diagnostics, admission and the HTTP start time.
   bool beginHttp(bool connected,uint32_t started,uint32_t now) {
@@ -346,6 +352,7 @@ struct DeadlineState {
     if(!connected||uint32_t(now-start)>=budget)return false;
     start=now;
     budget=httpBudget;
+    step=FailStep::Answer;
     return true;
   }
 };
@@ -455,6 +462,7 @@ class DeadlineClient final : public TimedClient<NetworkClientSecure> {
     IPAddress ip;
     uint32_t ms=left();
     if(!ms||!findAddress(host,ip,ms))return false;
+    state_.step=FailStep::Connection;
     ms=left();
     if(!ms)return false;   // the core takes 0 for "30 seconds"
     setConnectionTimeout(ms);
@@ -469,6 +477,7 @@ class DeadlineClient final : public TimedClient<NetworkClientSecure> {
    * the handshake a new limit of its own, in whole seconds.
    */
   bool openTls() {
+    state_.step=FailStep::Tls;
     const uint32_t ms=left();
     sslclient->handshake_timeout=ms;
     // No time left: not even started, with the core's code for "too late".
@@ -554,7 +563,7 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
       watched = &watch;
     }
 #endif
-    const HandshakeLimit limit{_owned,state_.start,state_.budget};
+    const HandshakeLimit limit{_owned,state_.start,state_.budget,&state_.step};
     handshakeLimit=&limit;
     const int ok=WiFiClientSecure::connect(host,port);
     handshakeLimit=nullptr;
@@ -1128,6 +1137,7 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
 
 // All requests of the panel report here (MiniLinkWatch.h).
 LinkWatch g_linkWatch;
+FailSteps g_failSteps;   // and the failed ones here (MiniFailSteps.h)
 
 /** Note what a request that was sent says about the connection. The other
  *  requests to NEPTUN are left out: they are no second way. */
@@ -1171,7 +1181,10 @@ bool readAnswer(FetchHttp& http,const FetchRequest& rq,BodySink& sink,
 bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   out.diag.status=0;
   out.tooLarge=false;
-  if(!netConnected()||!clockSynced()){out.error=PSTR("wifi or NTP");return false;}
+  if(!netConnected()||!clockSynced()){
+    g_failSteps.note(netConnected()?FailStep::PutOff:FailStep::Wifi);
+    out.error=PSTR("wifi or NTP");return false;
+  }
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_AIDA64
   // The PC goes on sending while a download runs, and nobody reads it then:
   // up to 2 KB wait in memory. The requests with the short certificate list
@@ -1179,7 +1192,7 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   if(rq.trust!=kAlertGoogleRoots&&!rq.alertPoll)aida64MakeWay(tlsFreeNeed(rq.rx)+kAida64Room);
 #endif
   TlsRoots roots;
-  if(!admitTls(rq,roots,out.error))return false;
+  if(!admitTls(rq,roots,out.error)){g_failSteps.note(FailStep::PutOff);return false;}
   DeadlineState deadline;
 #if USP_MINI_MONO_IRAM
   if (rq.url == kMonoUrl) deadline.monoRx=rq.rx;
@@ -1189,8 +1202,12 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   DeadlineClient client(deadline);
   setupClient(client,rq,roots);
   FetchHttp http;
-  const bool ok=sendGet(http,client,rq,out)&&readAnswer(http,rq,sink,client,out);
+  const bool got=sendGet(http,client,rq,out);
+  // The time can run out in the middle of any answer.
+  const bool good=got||client.expired();
+  const bool ok=got&&readAnswer(http,rq,sink,client,out);
   noteLink(rq,out.diag,client.expired());
+  if(!ok)g_failSteps.note(failStep(netConnected(),deadline.step,out.diag.status,good,out.diag.tls));
   return ok;
 }
 
@@ -1483,6 +1500,7 @@ void MiniClient::resetAlerts(const char* reason) {
 #endif
 }
 const LinkWatch& MiniClient::linkWatch() { return g_linkWatch; }
+const FailSteps& MiniClient::failSteps() { return g_failSteps; }
 RegionalDisplay MiniClient::ownDisplay() const {
   const uint32_t now=millis();
   const bool online=netConnected() && clockSynced();
