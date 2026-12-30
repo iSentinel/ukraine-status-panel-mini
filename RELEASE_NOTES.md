@@ -61,6 +61,9 @@
   second clock and your own colours ([docs/FLIP_CLOCK.md](docs/FLIP_CLOCK.md)).
   Seen on the SmallTV Ultra with compact seconds and a second clock; the other
   layouts were checked on a computer only.
+- **SmallTV Ultra: more room for new functions** (issue 481). The program no
+  longer carries a second, unused copy of the certificates it trusts. The
+  certificates and the checks of a connection are the same.
 
 **Fixed**
 

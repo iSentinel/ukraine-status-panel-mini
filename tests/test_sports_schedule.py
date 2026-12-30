@@ -31,7 +31,7 @@ from loguru import logger
 from test_data_file_requests import SOURCE, TESTS, cut_function, run_cases
 
 HELPERS = (
-    "const char* dataFileRoots(",
+    "TrustRef dataFileRoots(",
     "__attribute__((noinline)) bool fetchDataFile(",
 )
 MEMBERS = (
@@ -41,7 +41,7 @@ MEMBERS = (
     "uint32_t MiniClient::alertSilentMs(",
     "bool MiniClient::lowPriorityReady(",
     "bool MiniClient::fitsBeforeAlert(",
-    "const char* MiniClient::alertRoots(",
+    "TrustRef MiniClient::alertRoots(",
     "void MiniClient::finishAlert(",
     "void MiniClient::noteAlertServer(",
     "waitingclients::Room MiniClient::alertRoom(",

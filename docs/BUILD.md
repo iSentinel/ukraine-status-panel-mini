@@ -792,6 +792,7 @@ they have no data lines on the USB socket.
 | `tools/verify_release_images.py` | Checks every file of a release folder with the check of its board |
 | `tools/record_tested.py` | Records a release file tested on a panel in `firmware/<version>/TESTED.json` |
 | `tools/check_published_release.py` | Compares the downloaded files of a GitHub release with `SHA256SUMS` |
+| `src/TrustRef.h` | Names a list of trusted certificates: by its number on the ESP8266, by its text on the other boards |
 | `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
 | `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |
@@ -814,6 +815,8 @@ After changing the list in `tools/build_names.py` run
 test fails until you do).
 After changing a certificate in `src/MiniTrust.h` run
 `python tools/make_trust_der.py` (a host test fails until you do).
+The ESP8266 panel program has only the binary form. A build in CI fails when
+the text form gets into it.
 
 ### Screen fonts
 
