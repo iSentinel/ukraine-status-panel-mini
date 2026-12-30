@@ -56,6 +56,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_HISTORY` | Event history card (Status tab), its code and the line about failed writes (docs/EVENT_HISTORY.md). No build sets it to 0 now |
 | `USP_MINI_POWER_STATS` | Power statistics card (Power tab), its style and code. It counts from the event history, so a page without `USP_MINI_HISTORY` leaves it out too. No build sets it to 0 now |
 | `USP_MINI_HOME_DIAG` | Shelly and SvitloBot diagnostics in the Device card and its health line (PR 71) |
+| `USP_MINI_SPORTS` | The cards "Sport and events" and "Events and reminders" (Screens tab): the views of the sports screen, the football competition and the owner's events. Their code stays and works without the cards |
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
 | `USP_MINI_OWN_SCREENS` | The card "Own screens" with its editor and preview, and the two rows it adds to the screen order (Screens tab; saves about 3 900 B) |
 | `USP_MINI_SMART_ROTATION` | Own seconds beside each screen of the screen order, the pinned screen and the events (Screens tab; saves about 1 400 B). A page without the Power part hides the events and sends the stored choice back |
@@ -89,11 +90,10 @@ button is hidden; without the fuel card too, the whole Rates tab is hidden
 The rows of the screen order stay on every page: the page hides them when
 the panel does not report the feature, and the saved order keeps them.
 
-`USP_MINI_SPORTS` (Formula 1, docs/SPORTS.md) has no marked part: its only
-piece of the page is its row in the screen order, which stays by the rule
-above. A build with `-D USP_MINI_SPORTS=0` therefore gets the same page as
-before; the row is hidden, and "Save settings" sends back the stored bit
-4096 and the stored place of screen 12 (`tests/page_parts.cjs`).
+In a build with `-D USP_MINI_SPORTS=0` (docs/SPORTS.md) the row of the
+screen order is hidden, "Save settings" sends back the stored bit 4096 and
+the stored place of screen 12 (`tests/page_parts.cjs`), and without the
+card no `miniSports` and no `miniEvents` is sent, so the panel keeps what it has.
 
 Bytes of compressed page saved (gzip, page of 17.12.2026, with the
 generator cost calculator):

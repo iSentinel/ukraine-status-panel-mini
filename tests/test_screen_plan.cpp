@@ -59,6 +59,15 @@ void ownTimes() {
             w.at(35, ScreenAction::None, 20) == Page::Time);
 }
 
+// One turn of a screen, asked by a screen that changes its own views (sport).
+void oneTurn() {
+  ScreenPlan plan;
+  plan.seconds[uint8_t(Page::Sports)] = 40;
+  check("the turn: own time first", screenTurn(&plan, Page::Sports, 15) == 40);
+  check("the turn: else the common one", screenTurn(&plan, Page::Time, 15) == 15 &&
+                                             screenTurn(nullptr, Page::Sports, 15) == 15);
+}
+
 void pinnedScreen() {
   Panel p;
   p.plan.pinned = uint8_t(Page::Weather);
@@ -224,6 +233,7 @@ void json() {
 
 int main() {
   ownTimes();
+  oneTurn();
   pinnedScreen();
   pinnedButGone();
   alertsFirst();

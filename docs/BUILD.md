@@ -91,7 +91,8 @@ The own alert server as an additional source (`docs/ALERT_RELAY.md`) is
 built in only with the flag `-D USP_MINI_ALERT_RELAY=1`. Every panel build
 sets it.
 
-The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
+The sports screen (`docs/SPORTS.md`), and with it the events and reminders
+(`docs/EVENTS.md`), can be left out of any build with
 the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
 calendar file is not downloaded, and the web page hides its row. A fork
 that collects its own calendar names its address with

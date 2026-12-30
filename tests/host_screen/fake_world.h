@@ -23,7 +23,7 @@ constexpr unsigned long kStartMillis = 10UL * 3600 * 1000;
 struct FakeWorld {
   FakeWorld();   // a usual winter afternoon in Kyiv, see fake_world.cpp
   /** The answers of the services that belong to a day, for the day of
-   *  `now`: forecasts, the outage plan, fuel prices and the race calendar. */
+   *  `now`: forecasts, the outage plan, fuel prices and the sports files. */
   void newDay();
 
   unsigned feedConfigurations = 0;
@@ -42,6 +42,8 @@ struct FakeWorld {
   uspmini::Alert alert = uspmini::Alert::Clear;   // Kyiv
   uspmini::RegionalDisplay regional = uspmini::RegionalDisplay::Clear;   // other regions
   uint8_t threats = 0;                   // uspmini::ThreatBits of the alert
+  uint8_t alertSkips = 0;                // checks in a row without memory; read
+                                         // when the panel takes its settings
   uspmini::NearestTarget nearest{};      // kind 0: no target known
 
   // ---- weather of the main place, the second place and the air ----
@@ -68,6 +70,8 @@ struct FakeWorld {
   // ---- Formula 1 calendar (src/MiniSports.h) ----
   bool sportsKnown = true;
   uspmini::SportsSchedule sports;        // two weekends, see fake_world.cpp
+  uspmini::F1Tables f1;                  // a race result and the standings
+  uspmini::FootballBoard football;       // four matches and a league table
 
   // ---- alert map (src/MiniAlertMap.h) ----
   bool mapKnown = true;

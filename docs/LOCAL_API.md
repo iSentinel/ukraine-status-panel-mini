@@ -45,6 +45,8 @@ Returns JSON. Useful fields:
 | `miniSportsError`, `miniSportsHttp` | Formula 1 calendar (`docs/SPORTS.md`): `disabled` while the Formula 1 screen is off, empty after a good answer, otherwise a short reason (`invalid sports data`: the file was refused); and the HTTP code of the last request. A build without the screen sends neither |
 | `miniSportsCustom` | Only in a device-check build with its own calendar address or wait (`docs/SPORTS.md`): the text `USP-SPORTS-CUSTOM-BUILD`; with it `miniSportsTries` (calendar requests ended so far, good or not, a request refused by the memory check included; switching the screen off does not reset it) and `miniSportsSinceSec` (seconds since the last one ended; left out before the first, and wraps after about 49 days of uptime) and `miniSportsTrust` (certificates of the next request on the ESP8266: `x1` or `full`). A published build never sends them |
 | `miniSportsTime`, `miniSportsWeekends` | when the calendar on the panel was collected (Unix time, seconds) and how many race weekends it has (0 to 2). Left out while the panel has no calendar |
+| `miniF1TablesError`, `miniF1TablesHttp`, `miniF1TablesTime` | the same for the file with the last race result and the standings of Formula 1; `disabled` while no view that needs it is chosen |
+| `miniFootballError`, `miniFootballHttp`, `miniFootballTime` | the same for the football file |
 | `miniMapError`, `miniMapHttp` | the list of all regions for the alert map (`docs/ALERT_MAP.md`): `disabled` while the map screen is off, empty after a good list, otherwise a short reason (`conflicting list`: two lists with the same version did not say the same); and the HTTP code of the map's own last request (0 while the map uses the list of the alert check). A build without the map sends neither |
 | `miniMapAgeSec`, `miniMapAlerts` | how old the levels of the map are, in seconds, and in how many of the 26 areas there is an alert. Left out while the panel has no list |
 | `miniMapKindsError`, `miniMapKindsAgeSec` | the kinds of targets for the threat signs of the alert map: `disabled` while the signs are off, empty after a good target list, otherwise a short reason; and how old the kinds are, in seconds (left out while there are none young enough to show). A build without the map sends neither |
@@ -250,6 +252,13 @@ rest_command:
     content_type: "application/x-www-form-urlencoded"
     payload: "text={{ text | urlencode }}&sec=15"
 ```
+
+## Send events and reminders
+
+`POST /api/events` takes the next events of a calendar, one in a line. The
+panel shows them on the screen "Sport and events" and reminds of them. The
+format, a script for calendars and a Home Assistant example:
+[EVENTS.md](EVENTS.md).
 
 ## Show values from a home server
 
@@ -483,7 +492,7 @@ the memory the panel needs for its alerts:
 | Address | Largest body |
 |---|---|
 | `/api/config`, `/api/import` | 8192 bytes |
-| `/api/notify`, `/api/widgets` | 512 bytes |
+| `/api/notify`, `/api/widgets`, `/api/events` | 512 bytes |
 | `/api/screen` | 128 bytes |
 | `/api/reboot`, `/api/factory`, `/api/crash/clear` | 64 bytes |
 | any other address | no body |

@@ -358,6 +358,13 @@ struct ScreenPlan {
   uint8_t events=0;                 // kEventOutage | kEventMains (MiniScreenEvents.h)
 };
 
+/** Seconds one turn of `page` lasts: the owner's time for this screen, or
+ *  the common time `sec`. @param plan nullptr: no own times. */
+inline uint16_t screenTurn(const ScreenPlan* plan, Page page, uint16_t sec) {
+  const uint16_t own=plan?plan->seconds[page==Page::Alert?7:uint8_t(page)]:0;
+  return screenInterval(own?own:sec);
+}
+
 /** Picks the screen to show: one switched-on screen after another. */
 class Rotation {
  public:
@@ -435,8 +442,7 @@ class Rotation {
   uint16_t turnSec(uint16_t sec,uint16_t widgetsSec,const ScreenPlan* plan) const {
     const Page page=slotPage(slot_);
     if(widgetsSec&&page==Page::Widgets)return screenInterval(widgetsSec);
-    const uint16_t own=plan?plan->seconds[page==Page::Alert?7:uint8_t(page)]:0;
-    return own?screenInterval(own):sec;
+    return screenTurn(plan,page,sec);
   }
   // Go to the pinned screen and start its turn again. False when there is
   // none, it cannot be shown now, or the alert screen is in the rotation.

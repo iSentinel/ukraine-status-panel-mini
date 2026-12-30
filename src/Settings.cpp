@@ -148,6 +148,10 @@ static void defaultLooks(ClockSettings& c) {
   c.miniCurrencyList = uspmini::kCurrencyDefault;
   c.miniCoinList = uspmini::kAllCoins;
   c.miniFuelList = uspmini::kFuelDefault;
+  c.miniSportsViews = uspmini::kSportsViewsDefault;
+  c.miniFootball = uint8_t(uspmini::Football::ChampionsLeague);
+  c.miniSportsRemind = 0;
+  c.miniEvents = "";
   c.miniForecastDays = 0;
   c.miniAirOn = false;     // one more request an hour: the owner switches it on
   c.miniWeatherLines = uspmini::kWeatherAllLines;
@@ -259,6 +263,13 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
   currency[USP_KEY("list")] = c.miniCurrencyList;
   currency[USP_KEY("crypto")] = c.miniCoinList;
   o[USP_KEY("miniFuel")] = c.miniFuelList;
+  auto sports = o[USP_KEY("miniSports")].to<JsonObject>();
+  sports[USP_KEY("views")] = c.miniSportsViews;
+  sports[USP_KEY("football")] = c.miniFootball;
+  sports[USP_KEY("remind")] = c.miniSportsRemind;
+#if USP_MINI_EVENTS
+  o[USP_KEY("miniEvents")] = c.miniEvents;
+#endif
   o[USP_KEY("miniForecastDays")] = c.miniForecastDays;
   o[USP_KEY("miniAirOn")] = c.miniAirOn;
   o[USP_KEY("miniWeatherLines")] = c.miniWeatherLines;
@@ -514,7 +525,8 @@ bool ClockSettings::sameTexts(const ClockSettings& other) const {
   for (unsigned i = 0; i < uspmini::kOwnScreens; ++i)
     if (!uspmini::sameNetworkText(miniOwn[i].layout, other.miniOwn[i].layout)) return false;
 #endif
-  return uspmini::sameNetworkText(tz, other.tz) &&
+  return uspmini::sameNetworkText(miniEvents, other.miniEvents) &&
+         uspmini::sameNetworkText(tz, other.tz) &&
          uspmini::sameNetworkText(tzPosix, other.tzPosix) &&
          uspmini::sameNetworkText(lang, other.lang);
 }
@@ -562,6 +574,15 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
     colorFromJson(colors[kClockRoleKeys[i]],miniClockColors[i]);
   currencyFromJson(o[USP_KEY("miniCurrency")]);
   readValid(o[USP_KEY("miniFuel")], miniFuelList, uspmini::validFuelList);
+  const JsonObjectConst sports=o[USP_KEY("miniSports")];
+  readValid(sports[USP_KEY("views")], miniSportsViews, uspmini::validSportsViews);
+  readValid(sports[USP_KEY("football")], miniFootball, uspmini::validFootball);
+  readValid(sports[USP_KEY("remind")], miniSportsRemind, uspmini::validSportsRemind);
+#if USP_MINI_EVENTS
+  const char* events=o[USP_KEY("miniEvents")].as<const char*>();
+  if(uspmini::validEventList(events)&&
+     !uspmini::checkedText(miniEvents,events,strlen(events)))return false;
+#endif
   readValid(o[USP_KEY("miniForecastDays")], miniForecastDays, uspmini::validForecastDays);
   readBool(o[USP_KEY("miniAirOn")], miniAirOn);
   readValid(o[USP_KEY("miniWeatherLines")], miniWeatherLines, uspmini::validWeatherLines);

@@ -149,6 +149,7 @@ bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
 
 // Not looked at here: the age of the target list.
 bool MiniClient::targetsUsable() const { return true; }
+void MiniClient::yieldSports() {}   // the sports files: test_sports_schedule.py
 
 #include "alert_code.inc"
 

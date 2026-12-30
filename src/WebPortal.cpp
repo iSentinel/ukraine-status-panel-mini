@@ -403,6 +403,7 @@ static uint32_t g_usedAt = 0;   // webPortalUsedAt()
 static bool repeatedRequest() {
   const String& uri = server.uri();
   return uri == F("/api/status") || uri == F("/api/notify") || uri == F("/api/widgets") ||
+         uri == F("/api/events") ||
          uri == F("/api/screen");
 }
 
@@ -1221,6 +1222,16 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
     member(out, PSTR(",\"miniSportsTime\":"), sports->at);
     member(out, PSTR(",\"miniSportsWeekends\":"), unsigned(sports->count));
   }
+  // The tables of Formula 1 and the football file (MiniSportsTables.h), in
+  // the same way: why the last request failed, its HTTP code, when the
+  // file was made.
+  using uspmini::SportsFile;
+  memberReason(out, PSTR(",\"miniF1TablesError\":"), c.sportsError(SportsFile::F1));
+  member(out, PSTR(",\"miniF1TablesHttp\":"), c.sportsStatus(SportsFile::F1));
+  if (c.f1Tables()) member(out, PSTR(",\"miniF1TablesTime\":"), c.f1Tables()->at);
+  memberReason(out, PSTR(",\"miniFootballError\":"), c.sportsError(SportsFile::Football));
+  member(out, PSTR(",\"miniFootballHttp\":"), c.sportsStatus(SportsFile::Football));
+  if (c.football()) member(out, PSTR(",\"miniFootballTime\":"), c.football()->at);
 #endif
 #if USP_MINI_ALERT_MAP
   // Alert map (MiniAlertMap.h): "disabled" while its screen is off, "" after
@@ -1917,6 +1928,40 @@ static void handleWidgetsGet() {
 }
 #endif  // USP_MINI_WIDGETS
 
+#if USP_MINI_EVENTS
+// The text of a request; "" when it has none.
+static String requestText() {
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  const String* plain = server.plainBody();
+  return plain ? *plain : String();
+#else
+  return server.arg("plain");
+#endif
+}
+
+// POST /api/events: the list of events of a home server (MiniEvents.h,
+// docs/EVENTS.md). It replaces the last one whole; an empty line drops it.
+// A list with any mistake is refused and the last one stays.
+static void handleEventsPost() {
+  if (!requireAuth()) return;
+  bodyrelease::ReleaseOnExit<PortalServer> release(server);
+  const String body = requestText();
+  server.releaseBody();   // the copy above is enough
+  if (!body.length()) {
+    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"no body\"}"));
+    return;
+  }
+  const bool drop = body == F("\n");
+  if (!drop && !uspmini::validEventList(body.c_str())) {
+    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"up to 8 lines: 2027-01-05 18:30 n 30 Text\"}"));
+    return;
+  }
+  if (drop) g_miniMode.dropHomeEvents();
+  if (drop || g_miniMode.setHomeEvents(body)) sendOk();
+  else server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"no memory\"}"));
+}
+#endif  // USP_MINI_EVENTS
+
 #if USP_MINI_HISTORY
 // The largest answer of /api/history. The page asks again for the next
 // part, so an alert check can run between two of them.
@@ -2279,6 +2324,9 @@ static const PortalRoute kRoutes[] PROGMEM = {
 #if USP_MINI_WIDGETS
     {"/api/widgets", HTTP_POST, handleWidgetsPost, uspmini::kWidgetMaxBytes},
     {"/api/widgets", HTTP_GET, handleWidgetsGet, 0},
+#endif
+#if USP_MINI_EVENTS
+    {"/api/events", HTTP_POST, handleEventsPost, uspmini::kEventListBytes},
 #endif
 #if USP_MINI_HISTORY
     {"/api/history", HTTP_GET, handleHistoryGet, 0},

@@ -86,6 +86,24 @@ void flipClock(Settings& s, uint8_t format) {
   s.clock.miniTimeFormat = format;
 }
 
+/** One view of the sports screen (src/MiniSportsTables.h). */
+void showSports(Settings& s, SportsView view, const char* lang = "uk") {
+  show(s, kSportsPageMask, lang);
+  s.clock.miniSportsViews = sportsViewBit(view);
+}
+
+/** The events view of the sports screen with the owner's `list`
+ *  (src/MiniEvents.h) and nothing from a home server. */
+void showEvents(Settings& s, const char* list, const char* lang = "uk") {
+  showSports(s, SportsView::Events, lang);
+  s.clock.miniEvents = list;
+  g_miniMode.dropHomeEvents();
+}
+const char* const kEvents =
+    "2026-12-16 18:30 n 30 Стоматолог, кабінет 12\n"
+    "2026-12-17 --:-- w 0 Вивезення сміття\n"
+    "2026-12-19 10:00 n 60 Батьківські збори\n";
+
 /** The owner's first screen (src/MiniOwnScreen.h), pinned. */
 void ownScreen(Settings& s, const char* layout, const char* lang = "uk") {
   show(s, kTimePageMask, lang);
@@ -729,9 +747,68 @@ const Case kCases[] = {
        wait(9 * 86400);   // the sprint weekend, before its first session
        world.sports.at = uint32_t(world.now - 3600);
      }},
+    {"sports-race-uk", [](Settings& s) { showSports(s, SportsView::Race); }},
+    {"sports-drivers-ru", [](Settings& s) { showSports(s, SportsView::Drivers, "ru"); }},
+    {"sports-teams-en", [](Settings& s) { showSports(s, SportsView::Teams, "en"); }},
+    {"sports-matches-uk", [](Settings& s) { showSports(s, SportsView::Matches); }},
+    {"sports-league-ru", [](Settings& s) { showSports(s, SportsView::League, "ru"); }},
+    {"sports-matches-none-en", [](Settings& s) {
+       showSports(s, SportsView::Matches, "en");
+       s.clock.miniFootball = uint8_t(Football::UkraineInEurope);
+       world.football.count = 0;   // no Ukrainian club plays in Europe now
+     }},
+    {"sports-tables-none-uk", [](Settings& s) {
+       showSports(s, SportsView::Drivers);
+       world.sportsKnown = false;   // no file has come yet
+     }},
     {"sports-season-over-ru", [](Settings& s) {
        show(s, kSportsPageMask, "ru");
        world.sports.count = 0;   // no race planned yet
+     }},
+    // ---- events and reminders (src/MiniEvents.h) ----
+    {"events-uk", [](Settings& s) { showEvents(s, kEvents); }},
+    {"events-more-en", [](Settings& s) {
+       showEvents(s, kEvents, "en");
+       // Four places: the later events of both lists stay out.
+       g_miniMode.setHomeEvents("2027-01-01 --:-- y - New Year\n2026-01-01 23:55 d - Lights off");
+     }},
+    {"events-none-ru", [](Settings& s) { showEvents(s, "", "ru"); }},
+    // A reminder comes as a message over any screen, with the date.
+    {"events-reminder-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 Стоматолог, кабінет 12";
+     }},
+    // A short text does not stand beside the date, two words stay together.
+    {"events-reminder-short-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 После работы";
+     }},
+    // The longest text of an event, 24 letters: it has three lines.
+    {"events-reminder-long-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 ЩОМІСЯЧНИЙ ШИНОМОНТАЖ ШШ";
+     }},
+    // The first practice of the race calendar brings none, a sprint does.
+    {"events-race-reminder-en", [](Settings& s) {
+       showSports(s, SportsView::Calendar, "en");
+       s.clock.miniSportsRemind = 30;
+       wait(10 * 86400 + 4 * 3600 + 29 * 60);
+       world.sports.at = uint32_t(world.now - 3600);
+     }},
+    // The longest name of a weekend and of a session: no letter is cut.
+    {"events-race-reminder-long-uk", [](Settings& s) {
+       showSports(s, SportsView::Calendar);
+       s.clock.miniSportsRemind = 30;
+       wait(9 * 86400 + 8 * 3600 + 29 * 60);
+       world.sports.at = uint32_t(world.now - 3600);
+       strlcpy(world.sports.weekend[1].name, "Emilia Romagna Grand GPs",
+               sizeof(world.sports.weekend[1].name));
+     }},
+    // During an alert it waits (SAME_AS in tests/test_screens.py).
+    {"events-reminder-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 Стоматолог";
+       kyivAlert(Ballistic);
      }},
     // ---- alert map (src/MiniAlertMap.h) ----
     {"map-uk", [](Settings& s) {
@@ -1706,6 +1783,32 @@ bool drawStatusCase(const StatusCase& c, const char* folder) {
   return save(picture(), folder, c.name, "");
 }
 
+/** A reminder that is due during an alert comes after it, and only once. */
+bool checkReminders() {
+  world = FakeWorld();
+  uspmini::miniClient = uspmini::MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  world.zone = s.clock.tzPosix;
+  gfxApplyColors(s);
+  MiniMode mode;
+  mode.service(s);
+  const auto later = [&](int seconds) { wait(seconds); mode.service(s); return picture(); };
+  s.clock.miniEvents = "2026-12-16 14:30 n 4 Tea";   // reminded at 14:26
+  kyivAlert(Ballistic);
+  later(120);
+  world.alert = Alert::Clear;
+  later(1);
+  const auto reminder = later(10);
+  const auto after = later(40);
+  mode.invalidate(s);
+  mode.service(s);
+  // The usual clock is back and stays: the reminder does not come again.
+  return reminder != after && picture() == after && later(11) != reminder && later(60) != reminder;
+}
+
 /** Check redraw traffic as well as pixels. Rewriting the same glyphs is
  *  invisible in the reference pictures but still occupies the SPI bus. */
 bool checkClockWrites() {
@@ -2016,6 +2119,11 @@ class NoticeWalk {
     updateReminderText(Language::Uk, "0.9.1", netIPv4(), text, sizeof(text));
     sent_.push_back(text);
   }
+  /** The owner's events are `list`; their reminder has the text `reminder`. */
+  void plan(const char* list, const char* reminder) {
+    settings_.clock.miniEvents = list;
+    sent_.push_back(reminder);
+  }
   /** `seconds` later the message `text` must be on the screen; nullptr:
    *  no message, but the screen `page` without anything left of one. */
   void expect(const char* what, int seconds, const char* text, Page page = Page::Time) {
@@ -2100,6 +2208,73 @@ bool checkNotices() {
   quiet.expect("the update reminder does not use the pause", 11, nullptr);
   quiet.expect("the message goes before the reminder", 10, "Door is open");
   return walk.passed() && quiet.passed();
+}
+
+/** The reminder of an event (src/MiniEvents.h) waits for the end of the
+ *  message on the screen and then goes before the waiting ones. */
+bool checkReminderAmongNotices() {
+  NoticeWalk walk;   // it is 14:25, the reminder is due at 14:26
+  const char* const reminder = "Ср 16.12 14:56\nDentist";
+  walk.plan("2026-12-16 14:56 n 30 Dentist", reminder);
+  walk.expect("nothing before its time", 55, nullptr);
+  walk.send("Washing is done");
+  walk.send("Door is open");
+  walk.expect("the message stays its time", 9, "Washing is done");
+  walk.expect("then the reminder", 2, reminder);
+  walk.expect("for 30 seconds", 29, reminder);
+  walk.expect("the usual screen after it", 1, nullptr);
+  walk.expect("the waiting message after the pause", 10, "Door is open");
+  walk.expect("the reminder does not come again", 60, nullptr);
+  return walk.passed();
+}
+
+/** An event of every day with a reminder a day before (src/MiniEvents.h):
+ *  the one of tomorrow comes at 9:00 while today's event is not over. */
+bool checkReminderOfNextDay() {
+  NoticeWalk walk;   // 16.12, 14:25: the reminder of the 17th was at 9:00
+  const char* const reminder = "Пт 18.12\nVitamins";
+  walk.plan("2026-12-17 --:-- d 1440 Vitamins", reminder);
+  walk.expect("nothing before its time", 10, nullptr);
+  wait(18 * 3600 + 34 * 60 + 40);   // 17.12, 8:59:50
+  walk.expect("nothing until 9:00", 0, nullptr);
+  walk.expect("tomorrow's reminder", 20, reminder);
+  walk.expect("the usual screen after it", 40, nullptr);
+  return walk.passed();
+}
+
+/** A new list of the home server that finds no memory leaves the old one;
+ *  an empty one drops it also then. */
+bool checkHomeEventsShortOfMemory() {
+  const String first = "2026-12-17 10:00 n - A", second = "2026-12-18 10:00 n - B";
+  MiniMode mode;
+  bool good = mode.setHomeEvents(first) && first == mode.homeEvents();
+  String::copiesFail = true;
+  good = good && !mode.setHomeEvents(second) && first == mode.homeEvents();
+  mode.dropHomeEvents();
+  String::copiesFail = false;
+  good = good && !*mode.homeEvents();
+  return good && mode.setHomeEvents(second) && second == mode.homeEvents();
+}
+
+/** Alert checks short of memory: one leaves the list of the home server,
+ *  the second in a row drops it. */
+bool checkHomeEventsGiveWayToAlerts() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniAlertsOn = true;
+  MiniMode mode;
+  mode.setHomeEvents("2026-12-17 10:00 n - A");
+  const auto keptAfter = [&](uint8_t skips) {
+    world.alertSkips = skips;
+    mode.invalidate(s);
+    mode.service(s);
+    return *mode.homeEvents() != 0;
+  };
+  return keptAfter(0) && keptAfter(1) && !keptAfter(2);
 }
 
 /** True when a full repaint changes nothing on the screen of `m`. */
@@ -2341,6 +2516,10 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (!checkPlaceBesideDot()) return 1;   // it has named the place
+  if (!checkReminders()) {
+    std::fprintf(stderr, "FAIL a reminder due during an alert\n");
+    return 1;
+  }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
     return 1;
@@ -2368,6 +2547,15 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (!checkNotices()) return 1;   // it has named the message
+  if (!checkReminderAmongNotices() || !checkReminderOfNextDay()) return 1;
+  if (!checkHomeEventsGiveWayToAlerts()) {
+    std::fprintf(stderr, "FAIL the events of a home server and the memory of alert checks\n");
+    return 1;
+  }
+  if (!checkHomeEventsShortOfMemory()) {
+    std::fprintf(stderr, "FAIL a new list of events without memory for it\n");
+    return 1;
+  }
   if (!count && !checkAlertOverCases()) return 1;   // it has named the case
   if (!count && !checkAlertFrames()) return 1;      // it has named the case
   std::printf("%d cases drawn, %d failed\n", drawn, failed);

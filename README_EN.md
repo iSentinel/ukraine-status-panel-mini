@@ -82,7 +82,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank or the National Bank |
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine; the web page also counts the cost of running a generator |
 | 🗺️ Alert map (off by default) | all of Ukraine with every region in the colour of its alert, stripes when only some districts have one, and when the list came ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)) |
-| 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)) |
+| 🏎️ Sport and events (off by default) | Formula 1: the next race weekend with a countdown, the last result, drivers and teams. Football: matches and a table ([docs/SPORTS.md](docs/SPORTS.md)). Your own events and those of a calendar, with reminders ([docs/EVENTS.md](docs/EVENTS.md)). |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh |
 | 🖥️ PC sensors (off by default) | processor, graphics, memory, drive, network and FPS of a Windows PC with AIDA64, with the load or the temperature in large digits, from a ready profile to import ([docs/AIDA64.md](docs/AIDA64.md)), or with LibreHardwareMonitor or HWiNFO ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)) |
@@ -180,7 +180,7 @@ What depends on the model:
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
-| 🏎️ Formula 1 screen | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 🏎️ Sport screen | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 🏠 MQTT report to a broker and Home Assistant | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🗺️ Alert map of Ukraine | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |
 | 🖥️ Own alert server as an additional source | ✅ | ✅ | ✅ | ✅ ⁴ | ✅ |

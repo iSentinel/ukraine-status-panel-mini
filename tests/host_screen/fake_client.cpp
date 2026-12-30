@@ -25,7 +25,10 @@ uint8_t MiniHistory::statsRevision() const { return 0; }
 #endif
 
 // ---- alerts -------------------------------------------------------------
-void MiniClient::setAlertsEnabled(bool enabled) { alertsEnabled_ = enabled; }
+void MiniClient::setAlertsEnabled(bool enabled) {
+  alertsEnabled_ = enabled;
+  alertRetry_.skips = world.alertSkips;
+}
 void MiniClient::setAlertRegion(uint16_t region) { regional_.select(region); }
 
 void MiniClient::setAlertDistrict(const char* key, const char* name) {
@@ -124,11 +127,12 @@ void MiniClient::setFuel(uint8_t list) {
   fuelRevision_ = world.revision;
 }
 
-// The calendar of `world`, while the Formula 1 screen is on.
-void MiniClient::setSports(bool enabled) {
-  sportsEnabled_ = enabled;
-  sportsKnown_ = enabled && world.sportsKnown;
-  sports_ = world.sports;
+// The sports files of `world` that the chosen `views` need.
+void MiniClient::setSports(uint8_t views, uint8_t) {
+  sportsFiles_ = sportsFiles(views);
+  sports_.reset(sportsFiles_ & 1 && world.sportsKnown ? new SportsSchedule(world.sports) : nullptr);
+  f1Tables_.reset(sportsFiles_ & 2 && world.sportsKnown ? new F1Tables(world.f1) : nullptr);
+  football_.reset(sportsFiles_ & 4 && world.sportsKnown ? new FootballBoard(world.football) : nullptr);
   sportsRevision_ = world.revision;
 }
 
