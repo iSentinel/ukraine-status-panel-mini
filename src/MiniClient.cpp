@@ -1959,12 +1959,12 @@ uint32_t MiniClient::alertSilentMs() const {
 // sources run (backgroundAllowed()), not in the first 15 minutes after a
 // crash restart, and with as much free memory and stack as a power
 // schedule request.
-bool MiniClient::lowPriorityReady() const {
+bool MiniClient::lowPriorityReady(uint32_t minBlock) const {
   if(!clockTrusted())return false;
   if(!backgroundAllowed(ownAlert(),alertSilentMs()))return false;
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
-  return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=8192;
+  return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=minBlock;   // checked last: slow
 }
 // Switch between the release list and the test list of this board. The
 // version found in the other list is no longer shown, and the new list is
@@ -2757,8 +2757,7 @@ bool MiniClient::alertMapDue(uint32_t now) const {
   if(!mapEnabled_||!mapAsksItself(alertServer(),alertsEnabled_))return false;
   if(mapTried_&&uint32_t(now-mapAt_)<mapDelay_)return false;
   if(source_.neptunRests(now))return false;
-  if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
-  return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
+  return fitsBeforeAlert(now,kTargetsWorstMs)&&lowPriorityReady(kTargetsMinBlock);
 }
 /** One request of the map to the regional alert list (NEPTUN). */
 USP_STEP void MiniClient::serviceAlertMap() {
@@ -2802,8 +2801,7 @@ bool MiniClient::mapKindsDue(uint32_t now) const {
   if(!kindsEnabled_||ownTargets())return false;
   if(kindsTried_&&uint32_t(now-kindsAt_)<mapKindsDelay(kindsRefused_))return false;
   if(source_.neptunRests(now))return false;
-  if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
-  return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
+  return fitsBeforeAlert(now,kTargetsWorstMs)&&lowPriorityReady(kTargetsMinBlock);
 }
 /** One request of the map to the target list (NEPTUN). It changes nothing
  *  of what the panel knows about its own alert. */

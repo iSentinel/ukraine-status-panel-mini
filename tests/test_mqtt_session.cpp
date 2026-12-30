@@ -1120,12 +1120,15 @@ int testAlertsFirst() {
   return failed;
 }
 
+int blockQuestions = 0;   // how often the largest free piece was looked for
+
 // Inputs after a skipped alert check that was only a short moment: checks
 // succeed again and there is memory to spare.
 MqttInputs recovered(uint32_t now) {
   MqttInputs in = healthy(now);
   in.returnHeap = in.heap;
-  in.block = in.returnBlock = 11520;
+  in.returnBlock = 11520;
+  in.block = [] { return blockQuestions++, uint32_t(11520); };
   in.alertsGood = kMqttEarlyGoodChecks;
   return in;
 }
@@ -1316,7 +1319,7 @@ int testLaterReturnNeedsProof() {
                   secondWait([](uint32_t now) {
                     MqttInputs in = recovered(now);
                     in.alertsGood = enough;
-                    in.block = in.returnBlock - 1;
+                    in.block = [] { return uint32_t(11519); };
                     return in;
                   }) == 2 * kMqttYieldMs);
   failed += check("second close, 12 good checks and memory: back after 2 minutes",
@@ -1355,6 +1358,17 @@ int testEarlyReturn() {
     MqttSession s;
     FakePort port;
     onlineThenStarved(s, port, 1000);
+    blockQuestions = 0;
+    msUntilOpenWith(s, port, 2000, kMqttEarlyMinMs - 1000, recovered);
+    const bool none = blockQuestions == 0;
+    msUntilOpenWith(s, port, 1000 + kMqttEarlyMinMs, 5000, recovered);
+    failed += check("the largest free piece is looked for once, at the return",
+                    none && blockQuestions == 1);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
     const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs + 5000, [](uint32_t now) {
       MqttInputs in = recovered(now);
       in.alertsGood = kMqttEarlyGoodChecks - 1;
@@ -1379,7 +1393,7 @@ int testEarlyReturn() {
     onlineThenStarved(s, port, 1000);
     const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs + 5000, [](uint32_t now) {
       MqttInputs in = recovered(now);
-      in.block = in.returnBlock - 1;
+      in.block = [] { return uint32_t(11519); };
       return in;
     });
     failed += check("enough memory, but in small pieces: the full wait", waited == kMqttYieldMs);

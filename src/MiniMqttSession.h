@@ -186,7 +186,9 @@ struct MqttInputs {
   uint32_t noise = 0;         // any changing number, spreads the retries
   uint32_t heap = 0;          // free memory, bytes
   uint32_t dropHeap = 0;      // give an open connection up below this
-  uint32_t block = 0;         // largest free piece of memory, bytes
+  // Finds the largest free piece of memory, bytes. Slow on the Ultra, so it
+  // is asked only when everything else allows an early return.
+  uint32_t (*block)() = [] { return uint32_t(0); };
   uint32_t returnHeap = 0;    // free memory needed to end an alert wait early
   uint32_t returnBlock = 0;   // ... and the largest free piece needed for that
   bool wifi = false;          // the panel has its network
@@ -348,7 +350,7 @@ class MqttSession {
     const int32_t left = int32_t(retryAt_ - in.now);
     return left <= int32_t(yieldWaitMs() - (kMqttEarlyMinMs << shift)) &&
            in.alertsGood >= (kMqttEarlyGoodChecks << shift) && in.heap >= in.returnHeap &&
-           in.block >= in.returnBlock;
+           in.block() >= in.returnBlock;
   }
 
   // Opens the connection and sends CONNECT, when the wait is over, memory

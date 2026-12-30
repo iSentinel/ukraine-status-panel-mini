@@ -96,7 +96,9 @@ struct HostEsp {
   uint32_t random() { return 4; }
   uint32_t freeHeap = 40000;  // a test sets the free memory
   uint32_t getFreeHeap() { return freeHeap; }
-  uint32_t getMaxFreeBlockSize() { return 30000; }
+  uint32_t maxFreeBlock = 30000;   // a test may take the memory away
+  uint32_t blockWalks = 0;         // how often it was looked for
+  uint32_t getMaxFreeBlockSize() { ++blockWalks; return maxFreeBlock; }
   uint32_t getFreeContStack() { return 3000; }
   String getResetReason() { return "Power On"; }
   rst_info* getResetInfoPtr() { return nullptr; }
