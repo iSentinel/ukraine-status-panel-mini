@@ -6,7 +6,7 @@
 // ESP8266: the number of a list in src/MiniTrustDer.h, where its
 //          certificates are kept in binary form. The number needs no text,
 //          so the PEM texts of src/MiniTrust.h stay out of the program
-//          (issue 481: 15.8 KB of flash).
+//          (issue 481: more than 15 KB of flash).
 // ESP32:   the PEM text itself, which its TLS library reads.
 #pragma once
 #include <stdint.h>

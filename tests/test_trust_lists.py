@@ -5,7 +5,8 @@ The panel names a list by its number (src/TrustRef.h). This test builds the
 real loader (src/TlsRoots.h) on the computer, loads every list and compares
 the result with the PEM texts of src/MiniTrust.h: the same certificates, in
 the same order, byte for byte. It also checks that the PEM texts do not come
-back into the ESP8266 program: they would take 15.8 KB of flash (issue 481).
+back into the ESP8266 program: they would take more than 15 KB of flash
+(issue 481).
 
 Usage: python3 tests/test_trust_lists.py
 """

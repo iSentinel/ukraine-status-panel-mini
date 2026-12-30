@@ -259,7 +259,8 @@ jobs:
 
       # ESP8266 only: the trusted certificates are in the program in binary
       # form. The same certificates as text must not come back: they take
-      # 15.8 KB of flash (issue 481). The loader is not checked: it does use the text.
+      # more than 15 KB of flash (issue 481). The loader is not checked: it
+      # does use the text.
       - name: Check that no certificate is in the program as text
         if: startsWith(matrix.variant, 'usp_mini_release')
         run: |
@@ -268,6 +269,29 @@ jobs:
             echo "A certificate text is in the program: see src/TrustRef.h"
             exit 1
           fi
+
+      # SDC2, C2 and NM-TV-154: the finished program must have no C++
+      # exceptions, and a request for memory that fails must give nullptr,
+      # not a restart. The internal checks of the Espressif libraries have
+      # no texts (custom_sdkconfig in platformio.ini), but must still be
+      # there (tools/check_no_exceptions.py).
+      - name: Check that the program has no C++ exceptions
+        if: >-
+          startsWith(matrix.variant, 'usp_mini_sdc2') ||
+          startsWith(matrix.variant, 'usp_mini_c2') ||
+          startsWith(matrix.variant, 'usp_mini_nmtv')
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          case "$VARIANT" in
+            usp_mini_nmtv*) tool=xtensa-esp32-elf-objdump; chip=esp32/dio_qspi ;;
+            *) tool=riscv32-esp-elf-objdump; chip=esp32c2/qio_qspi ;;
+          esac
+          objdump=$(find ~/.platformio/packages -name "$tool" -type f -print -quit)
+          libs=~/.platformio/packages/framework-arduinoespressif32-libs
+          python3 tools/check_no_exceptions.py --objdump "$objdump" \
+            --sdkconfig "$libs/$chip/include/sdkconfig.h" \
+            --elf ".pio/build/$VARIANT/firmware.elf"
 
       # SDC2 and C2 only: the Espressif libraries must really have been built
       # without their own messages (custom_sdkconfig in platformio.ini), and
@@ -295,20 +319,6 @@ jobs:
       - name: Check the settings page inside the image
         if: matrix.variant != 'usp_mini_loader'
         run: python3 tools/page_builds.py --check "${{ matrix.variant }}"
-
-      # NM-TV-154 only: the finished program must have no C++ exceptions,
-      # and a request for memory that fails must give nullptr, not a
-      # restart. The internal checks of the Espressif libraries have no
-      # texts (custom_sdkconfig in platformio.ini), but must still be there
-      # (tools/check_no_exceptions.py).
-      - name: Check that the program has no C++ exceptions
-        if: startsWith(matrix.variant, 'usp_mini_nmtv')
-        run: |
-          objdump=$(find ~/.platformio/packages -name xtensa-esp32-elf-objdump -type f -print -quit)
-          libs=~/.platformio/packages/framework-arduinoespressif32-libs
-          python3 tools/check_no_exceptions.py --objdump "$objdump" \
-            --sdkconfig "$libs/esp32/dio_qspi/include/sdkconfig.h" \
-            --elf ".pio/build/${{ matrix.variant }}/firmware.elf"
 
       # The build commit (tools/build_commit.py) must be the exact commit of
       # this run, not "-dirty" or "unknown", and must be inside the image.

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Check a built program that must not have C++ exceptions (NM-TV-154).
+"""Check a built program that must not have C++ exceptions.
 
-The NM-TV-154 builds leave exceptions out to save room (docs/BUILD.md). The
-settings alone do not prove it: the ESP-IDF libraries must really have been
-built again, and src/NothrowNew.cpp must really be in use. So this looks
-at the finished program, firmware.elf:
+The SDC2, C2 and NM-TV-154 builds leave exceptions out to save room
+(docs/BUILD.md). The settings alone do not prove it: the ESP-IDF libraries
+must really have been built again, and src/NothrowNew.cpp must really be
+in use. So this looks at the finished program, firmware.elf:
 
 1. it has no tables for exceptions;
 2. new (std::nothrow) asks malloc() directly. The version of the C++
