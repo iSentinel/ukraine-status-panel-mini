@@ -1,4 +1,5 @@
 """Regression tests for host-side board matching. No device access."""
+import hashlib
 import json
 import sys
 import unittest
@@ -61,6 +62,53 @@ class GuardTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     guard.identify(bad)
 
+    def test_released_files(self):
+        """Every published update is known, a loader or factory file is not."""
+        updates = 0
+        for path in sorted((ROOT / "firmware").glob("*/*.bin")):
+            raw = path.read_bytes()
+            if "loader" in path.name or "factory" in path.name:
+                with self.assertRaises(ValueError):
+                    guard.identify(raw)
+                continue
+            app = guard.identify(raw)
+            updates += 1
+            self.assertEqual(app.version, path.parent.name)
+            for board in guard.LAYOUTS:
+                if board != app.board:
+                    with self.assertRaises(ValueError):
+                        guard.match(app, board)
+            with self.assertRaises(ValueError):
+                guard.identify(raw[:-1] + bytes([raw[-1] ^ 1]))
+        # Six files of 0.5.4 and the 14 or more of at least one later version.
+        self.assertGreaterEqual(updates, 6 + 14)
+
+    def test_own_build(self):
+        """A test build needs its exact SHA-256 and the right panel."""
+        path = ROOT / "firmware/0.6.2/usp-mini-0.6.2-nopower.bin"
+        raw = path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        with patch.object(guard, "known_apps", return_value={}):
+            for allowed in (None, "0" * 64):
+                with self.assertRaises(ValueError):
+                    guard.identify(raw, allowed)
+            app = guard.identify(raw, digest)
+            self.assertEqual(app.variant, "esp8266-nopower")
+            good = dict(STATUS, version="0.7.0-dev1", variant=app.variant,
+                        imageTarget=guard.expected(app.variant))
+            guard.panel_check(app, good, after=True)
+            for other in ("esp8266", "sdc2-nopower"):
+                bad = dict(good, variant=other,
+                           imageTarget=guard.expected(other))
+                with self.assertRaises(ValueError):
+                    guard.panel_check(app, bad, after=True)
+            self.assertEqual(self.simulate([STATUS, STATUS, good], image=path,
+                                           sha256=digest), 0)
+            self.assertEqual(self.simulate([STATUS], image=path), 1)
+            loader = (STABLE / "usp-mini-loader-0.5.4.bin").read_bytes()
+            with self.assertRaises(ValueError):
+                guard.identify(loader, hashlib.sha256(loader).hexdigest())
+
     def test_panel_record(self):
         app = guard.identify(IMAGE.read_bytes())
         status = dict(STATUS, version="0.6.0-rc2")
@@ -90,11 +138,13 @@ class GuardTest(unittest.TestCase):
                 guard.panel_check(app, state)
         guard.panel_check(app, dict(STATUS, variant="esp8266-full"))
 
-    def simulate(self, statuses, check=False, image=IMAGE, code=200, body="OK"):
+    def simulate(self, statuses, check=False, image=IMAGE, code=200, body="OK",
+                 sha256=None):
         """Use the real main function with an isolated HTTP adapter."""
         http.reset_mock()
         args = SimpleNamespace(user="", password="", host="test.invalid",
-                               image=image, yes=True, check_only=check)
+                               image=image, yes=True, check_only=check,
+                               sha256=sha256)
         http.get.side_effect = [MagicMock(status_code=200, **{"json.return_value": s})
                                 for s in statuses]
         http.post.return_value = MagicMock(status_code=code, text=body)
