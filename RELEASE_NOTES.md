@@ -219,11 +219,6 @@ Nothing yet.
   panel had already closed could hold up to about 1 KB of memory for more
   than half an hour. Now it is usually freed after 10 seconds without
   progress. Open connections are not touched. Checked on the SmallTV Ultra.
-- **ESP32 boards: memory of vanished connections comes back sooner** (issue
-  421). The same change for the SDC2, SmallTV ESP32-C2, NM-TV-154 and Pro. In
-  a computer test with their network library one such connection held up to
-  about 6 KB for 32 minutes, now about 11 seconds. Not yet tried on a real
-  board.
 - **Wi-Fi: a slow router gets time to answer** (issues 42 and 436). After a
   drop the panel started a new join every 10 seconds, also when the router
   had accepted it and only the address was still missing. It now waits up to
