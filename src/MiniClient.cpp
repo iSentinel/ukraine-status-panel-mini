@@ -1501,7 +1501,9 @@ void MiniClient::resetAlerts(const char* reason) {
   alertRetry_=AlertRetry{};   // the new place starts with the short pauses
   alertRx_=4096;
   alertSession.clear();
-  source_.reset(!alertDistrict_[0]||sirenDistrict(alertRegion(),alertDistrict_));
+  if(!regionalMode())source_.reset(AlertServer::Kyiv,AlertServer::Siren);
+  else source_.reset(alertDistrict_[0]&&!sirenDistrict(alertRegion(),alertDistrict_)
+                         ?AlertServer::Neptun:AlertServer::Siren,AlertServer::Neptun);
   sirenTag_[0]=0;
   alertDiag_=FetchDiag{};
   alertError_=reason;
@@ -2882,10 +2884,10 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
 #if USP_MINI_SPORTS
   if(alertStarvedAgain())yieldSports();
 #endif
-  if(regionalMode())noteAlertServer(status,tooLarge);
+  noteAlertServer(status,tooLarge);
 }
 
-/** After a check of a region: which server is next, and when. */
+/** After an alert check: which server is next, and when. */
 void MiniClient::noteAlertServer(int status,bool tooLarge) {
   AlertCheckEnd end;
   end.ok=textEmpty(alertError_);
@@ -2894,7 +2896,13 @@ void MiniClient::noteAlertServer(int status,bool tooLarge) {
   end.tooLarge=tooLarge;
   const AlertServer before=source_.server();
   alertDelay_=source_.finish(end,alertAt_,alertDelay_);
-  if(source_.server()!=before)alertRx_=4096;   // its records have their own size
+  if(source_.server()!=before)alertServerChanged();
+}
+/** The next alert check goes to another server. */
+void MiniClient::alertServerChanged() {
+  alertRx_=4096;   // its records have their own size
+  // Kyiv Digital and siren.pp.ua keep their session in the same place.
+  if(!regionalMode())alertSession.clear();
 }
 
 /**
@@ -2946,8 +2954,27 @@ void writeDayAgo(char (&out)[20]) {
 }
 }  // namespace
 
-/** One check of the chosen region: siren.pp.ua or, when it fails, NEPTUN
- *  (MiniAlertSource.h). */
+/**
+ * Kyiv while Kyiv Digital does not answer: take over what siren.pp.ua says
+ * (in regional_). An alert counts at once, and the causes that Kyiv Digital
+ * named before stay. "No alert" goes on with an all-clear that is still
+ * fresh; an alert, or a state that is not known, needs the whole minute
+ * without an alert (MiniRegionalState.h).
+ */
+void MiniClient::acceptKyivBackup() {
+  const uint32_t now=millis();
+  const RegionalDisplay said=regional_.state(now);
+  if(alertOf(said)==Alert::Active)alerts_.accept(true,now,alerts_.threats());
+  else if(said==RegionalDisplay::Clear||alerts_.state(now)==Alert::Clear) {
+    alerts_.accept(false,now);
+#if USP_MINI_TARGETS
+    ballistic_.forget();
+#endif
+  }
+}
+
+/** One check at siren.pp.ua or NEPTUN, for a region or, while Kyiv Digital
+ *  does not answer, for Kyiv (MiniAlertSource.h). */
 USP_STEP void MiniClient::serviceRegionalAlert() {
   const AlertServer server=source_.server();
   const bool siren=server==AlertServer::Siren;
@@ -2956,7 +2983,8 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   alertDiag_=FetchDiag{};
   alertDiag_.rx=alertRx_;
   const uint32_t started=millis();
-  RegionalChoice choice(alertRegion(),alertDistrict_);
+  const char* const district=regionalMode()?alertDistrict_:"";   // Kyiv has none
+  RegionalChoice choice(alertRegion(),district);
   char dayAgo[20];
   writeDayAgo(dayAgo);
   choice.dayAgo=dayAgo;
@@ -2964,7 +2992,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   // same: read all of it again then.
   if(sirenOldest_[0]&&strcmp(sirenOldest_,dayAgo)<0)sirenTag_[0]=0;
   char placeUrl[64];
-  if(siren)sirenPlaceUrl(placeUrl,alertRegion(),alertDistrict_);
+  if(siren)sirenPlaceUrl(placeUrl,alertRegion(),district);
 #if USP_MINI_ALERT_MAP
   AlertMap levels;   // the list of NEPTUN has the levels of all regions
   if(mapEnabled_&&!siren)choice.map=&levels;
@@ -2980,6 +3008,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   alertDiag_.elapsedMs=millis()-started;
   if(ok)acceptRegional(frame,seen);
   else session.clear();
+  if(!regionalMode()&&textEmpty(alertError_))acceptKyivBackup();
   // The mark belongs to the last list that was accepted.
   if(!siren||!textEmpty(alertError_))sirenTag_[0]=0;
   finishAlert(alertDiag_.status,tooLarge);
@@ -2997,6 +3026,8 @@ USP_STEP void MiniClient::serviceKyivAlert() {
     uint8_t threats=0;
     if (parseAlert(doc.as<JsonVariantConst>(),active,threats)) {
       alerts_.accept(active,millis(),threats);
+      regional_.clear();   // the lists of the backup from before are over
+      sirenTag_[0]=0;
 #if USP_MINI_TARGETS
       ballistic_.follow(active,doc[USP_KEY("current")][USP_KEY("created_at")].as<const char*>(),
                         doc[USP_KEY("stats")][USP_KEY("total_alerts")]|int32_t(-1));
@@ -3228,19 +3259,16 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
   ++alertChecks_;
   alertTried_=true;
   // The server first: the memory to ask for depends on it.
-  if(regionalMode()) {
-    const AlertServer before=source_.server();
-    if(source_.choose(now)!=before)alertRx_=4096;
-  }
+  const AlertServer before=source_.server();
+  if(source_.choose(now)!=before)alertServerChanged();
   // Alerts first: a large web request gives way, and every other one when
   // the check would not start for lack of memory (issue #307).
   webPortalMakeRoom(alertRoom());
   g_linkWatch.asks(serverBit(alertServer()));
-  if(regionalMode())serviceRegionalAlert();
-  else serviceKyivAlert();
+  if(alertServer()==AlertServer::Kyiv)serviceKyivAlert();
+  else serviceRegionalAlert();
 #if defined(ARDUINO_ARCH_ESP8266)
-  const uint8_t servers=regionalMode()?source_.servers():serverBit(AlertServer::Kyiv);
-  if(!g_linkWatch.wantsJoin(millis(),servers)||webPortalNeedsNetwork())return;
+  if(!g_linkWatch.wantsJoin(millis(),source_.servers())||webPortalNeedsNetwork())return;
   const Rejoin result=netRejoin();
   if(result!=Rejoin::NotNow)g_linkWatch.joined(result==Rejoin::Accepted);
 #endif
@@ -3274,9 +3302,9 @@ void MiniClient::service() {
   // SvitloBot): they need no clock, and the HTTPS sources (alerts, weather,
   // schedule) are not fetched, so nothing has to be kept free for them.
   const bool synced=clockSynced();
-  // While both servers of a region asked for a pause no check starts. The
+  // While both servers of the place asked for a pause no check starts. The
   // alert then becomes "old" and "unknown" by itself, never clear.
-  const bool serverReady=!regionalMode()||source_.ready(now);
+  const bool serverReady=source_.ready(now);
   const bool alertDue=synced&&serverReady&&
       alertCheckDue(alertsEnabled_,alertTried_,now,alertAt_,alertDelay_);
   // Every other download waits while the web page takes in a large body
