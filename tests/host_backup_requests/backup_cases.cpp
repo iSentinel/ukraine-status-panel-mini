@@ -49,6 +49,7 @@ struct FetchRequest {
   const char* range = nullptr;
   FileVersion* version = nullptr;
   char* tag = nullptr;
+  bool dated = false;
 };
 struct FetchReport {
   FetchDiag& diag;
@@ -117,9 +118,9 @@ class BodySink {
   virtual size_t limit() const = 0;
   virtual bool read(const std::string& body) = 0;
 };
-template <class Scan> class BackupSink final : public BodySink {
+template <class Scan> class ScanSink final : public BodySink {
  public:
-  explicit BackupSink(Scan& scan) : scan_(scan) {}
+  ScanSink(Scan& scan, const char*) : scan_(scan) {}
   size_t limit() const override { return Scan::kBytes; }
   bool read(const std::string& body) override {
     for (const char c : body) {

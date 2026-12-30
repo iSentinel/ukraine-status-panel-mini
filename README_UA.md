@@ -93,6 +93,8 @@
 ## 🚨 Тривоги
 
 - **Київ**: Київ Цифровий, з типом загрози (ракети, балістика, БПЛА та інші).
+  Про балістику панель дізнається ще й з відкритого зведення alerts.in.ua
+  ([докладніше, англійською](docs/ALERT_SOURCES.md)).
 - **Інші області**: NEPTUN, а якщо він не відповідає, siren.pp.ua
   ([докладніше, англійською](docs/ALERT_SOURCES.md)). Збірки без Shelly також показують, що летить
   в області (наприклад, «БПЛА» або «БАЛІСТИКА, РАКЕТИ І БПЛА»), зі списку
@@ -260,8 +262,8 @@
 
 ## 🌐 Джерела даних
 
-Київ Цифровий, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren)
-і [NEPTUN](https://neptun.in.ua/) (тривоги), Open-Meteo
+Київ Цифровий, [siren.pp.ua](https://github.com/PaulAnnekov/uasiren),
+[NEPTUN](https://neptun.in.ua/) і [alerts.in.ua](https://alerts.in.ua/) (тривоги), Open-Meteo
 (погода і, якщо увімкнено, якість повітря: дані прогнозу служби
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (графік
