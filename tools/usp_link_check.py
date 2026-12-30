@@ -37,6 +37,20 @@ METRICS = (
     "miniAlertLateNowMs", "wifiKeepAliveSkips"
 )
 
+# Existing /api/status fields only. A missing field is different from zero.
+ALERT_NUMBERS = ("lowHeap", "lowBlk", "miniAlertStatus", "miniAlertTls", "miniAlertRx",
+                 "miniAlertBodyResult", "miniAlertBodyBytes")
+LOOP_NUMBERS = ("loopPasses", "loopWebTaken", "loopWebAnswered", "loopNetMaxMs",
+                "loopWebMaxMs", "loopScreensMaxMs", "loopDownloadsMaxMs",
+                "loopAida64MaxMs", "loopMqttMaxMs", "loopSlowDownload", "connEndCount")
+END_FIELDS = ("why", "link", "code", "agoMs", "openMs", "awayMs", "download",
+              "bytes", "heap", "block")
+
+
+# The losses of the home Wi-Fi that an ESP32 board keeps, and their numbers.
+DROPS_KEPT = 4
+DROP_FIELDS = ("at", "ms", "addressMs", "reason", "lastReason", "fails", "joins", "moves")
+
 
 def parse_args():
     """Accept individual home LAN addresses only."""
@@ -85,6 +99,46 @@ def ping_once(host, size):
     return "no_reply"
 
 
+def whole_numbers(values, names):
+    """Return the entries of `values` in `names` that are whole numbers."""
+    return {name: values[name] for name in names if type(values.get(name)) is int}
+
+
+def wifi_drops(raw):
+    """Return the numbers of miniWifiDrops, or None when the panel sent none.
+
+    The panel leaves the field out before the first loss, and an older
+    version never sends it.
+    """
+    drops = raw.get("miniWifiDrops")
+    if not isinstance(drops, dict):
+        return None
+    last = drops.get("last")
+    last = last[-DROPS_KEPT:] if isinstance(last, list) else []
+    return {**whole_numbers(drops, ("count", "longestMs")),
+            "last": [whole_numbers(drop, DROP_FIELDS) for drop in last if isinstance(drop, dict)]}
+
+
+def link_diagnostics(raw):
+    """Keep bounded numeric evidence of pressure on the loop and the TLS gate."""
+    fields = whole_numbers(raw, ALERT_NUMBERS + LOOP_NUMBERS)
+    gate = raw.get("tlsGate")
+    if isinstance(gate, dict):
+        fields["tlsGate"] = whole_numbers(gate, ("free", "block", "skipped"))
+    skip = raw.get("miniAlertSkip")
+    if isinstance(skip, dict):
+        record = whole_numbers(skip, ("at", "free", "block", "goodAfterMs"))
+        if skip.get("stage") in ("pre-trust", "post-trust"):
+            record["stage"] = skip["stage"]
+        fields["miniAlertSkip"] = record
+    ends = raw.get("connEnds")
+    if isinstance(ends, list):
+        # Diagnostic Ultra sends newest first. Discard ports and unknown fields.
+        fields["connEnds"] = [whole_numbers(end, END_FIELDS) for end in ends[:4]
+                              if isinstance(end, dict)]
+    return fields
+
+
 def selected_metrics(data):
     """Keep only approved fields. Exclude credentials, IPs, SSIDs and raw event text."""
     raw = json.loads(data)
@@ -95,13 +149,20 @@ def selected_metrics(data):
         value = raw.get(key)
         if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9._+/-]{1,80}", value):
             fields[key] = value
+    fields.update(link_diagnostics(raw))
     link = raw.get("miniLink")
     if isinstance(link, dict):
         for key in ("times", "degraded", "joins", "joinsRefused", "longestMs"):
             if type(link.get(key)) is int:
                 fields["miniLink." + key] = link[key]
+        last = link.get("last")
+        if isinstance(last, dict):
+            fields["miniLink.last"] = whole_numbers(last, ("at", "ms", "checks", "internet", "home"))
         if link.get("state") in ("healthy", "suspect", "degraded"):
             fields["miniLink.state"] = link["state"]
+    drops = wifi_drops(raw)
+    if drops is not None:
+        fields["miniWifiDrops"] = drops
     return fields
 
 

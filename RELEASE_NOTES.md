@@ -1,4 +1,29 @@
-# Next version (not released yet)
+# Next version (0.7.0)
+
+Nothing yet.
+
+# 0.6.2
+
+**Known problems**
+
+- **After an update the panel may take long to come back to Wi-Fi** (issue 42).
+  It then shows the QR code of its setup hotspot and keeps trying by itself,
+  usually for a few minutes, once for half an hour. The settings are kept.
+- **No answer from the network for up to about a minute.** Seen a few times a
+  night on both of our SmallTV Ultra. The panel notices it, joins the network
+  again by itself and goes on; no alert was missed.
+- **A rare restart by itself on the Ultra is not explained** (issue 333,
+  "mac 684"): seen three times, on 24, 27 and 29 December. The panel starts
+  again by itself.
+- **When several programs load the settings page of the Ultra without a
+  pause,** an alert check can be put off for lack of memory. The next one
+  comes a few seconds later. MQTT then pauses too and may come back only after
+  about 10 minutes.
+- **SDC2:** the changes for coming back to the home Wi-Fi and the settings
+  page were checked by tests on a computer only. The PC sensors screen
+  together with MQTT has not been tried there.
+- **C2, NM-TV-154 and Pro** were not tried on a real panel. They get 0.6.2
+  only as a test version ("Get test versions" on the System tab).
 
 **What is new**
 
@@ -94,6 +119,12 @@
 
 **Fixes and smaller changes**
 
+- **The outage schedule works again during wide emergency outages.** With
+  emergency outages in many regions the first answer of SvitloPulse became
+  longer than the 8 KB the panel accepted. The panel refused it as "stale or
+  oversized" and showed no current schedule; 0.6.0 and 0.6.1 do the same.
+  Now it accepts up to 32 KB. Checked on the SmallTV Ultra with an answer
+  of 10 KB.
 - **A backup source for the outage schedule.** When SvitloPulse does
   not answer or its data is old, the panel takes the schedule from
   outage-data-ua, for 20 operators, Kyiv among them. The title of the Power
@@ -111,6 +142,29 @@
   earlier test build (#427; one Ultra run per build, 10 minutes of load and
   3 minutes of recovery) the panel missed 0 of 69 alert checks, before it
   5 of 73.
+- **SmallTV Ultra and the other ESP8266 models: no monobank rates again, for a
+  steadier connection** (issue 431). monobank needed half of the fast memory
+  from which the panel runs its Wi-Fi code. Some panels that worked with 0.6.0
+  lost their connection with 0.6.1. The Wi-Fi code now has all of that memory
+  back, as in 0.6.0, and the settings page loads faster. When monobank was
+  chosen, choose PrivatBank or the National Bank: until then the panel shows
+  no rates, and the settings page says why. Checked on two SmallTV Ultra with
+  a good signal and on one panel that lost its connection: in the same place
+  a trial build with this change made 1206 of 1208 alert checks in almost
+  4 hours, a test build without it 55 of 134.
+- **SmallTV Ultra: AIDA64 makes room for other downloads** (issue 431). The PC
+  sends its readings all the time, also while the panel downloads the weather
+  or the outage schedule, and they wait in the memory. When memory is short,
+  the panel now closes the connection to the PC for that moment and opens it
+  again; the last readings stay on the screen. When an alert check was put off
+  for lack of memory, the connection comes back only when there is room for
+  both.
+- **SmallTV Ultra: back sooner when Wi-Fi stops sending** (issue 431). A test
+  panel lost all its free memory within 45 seconds after it lost the network,
+  crashed and then showed no alerts for 3 minutes. When Wi-Fi sends nothing
+  any more, its library keeps every message in memory. The panel now sees the
+  memory run out and restarts in time, without that pause. Why Wi-Fi stopped
+  sending is not known yet.
 - **SmallTV Ultra: fewer waiting connections to the settings page** (issue
   307). One waits for its turn, before it was five: four unfinished requests
   took so much memory that no alert check could start. When a check that is
@@ -205,8 +259,8 @@
   something fails, the loader's page or **USP-mini-Setup** opens as before.
 - **SDC2 and SmallTV ESP32-C2: about 66 KB more room for functions.** After a
   fault inside an Espressif library the serial port now shows an address
-  instead of a file and a line. Not yet tried on a real board, so 0.6.2 comes
-  to the SDC2 first as a test version only.
+  instead of a file and a line. A user's SDC2 has run test versions
+  with this change.
 
 # 0.6.1
 

@@ -52,6 +52,7 @@ class Aida64Session {
       link_ = Aida64Link::Off;
       return;
     }
+    dropOldSample(now);
     if (link_ == Aida64Link::Off ||
         (link_ == Aida64Link::Waiting && !retryInMs(now))) {
       if (!connectFits) return;
@@ -81,7 +82,7 @@ class Aida64Session {
       for (uint8_t i = 0; i < count; ++i) {
         const char c = char(buffer[i]);
         if (parser_.feed(c, sample_)) {
-          stateTime_ = now;
+          stateTime_ = sampleTime_ = now;
           clearFailures();
           ++frames_;
           fps_.update(now, sample_);
@@ -95,6 +96,18 @@ class Aida64Session {
     if (!port.connected()) retry(now, port, Aida64Problem::Closed);
   }
 
+  /**
+   * Closes the connection for a moment: a download needs its memory. The next
+   * service() opens it again at once. The last readings stay on the screen
+   * until they are too old.
+   */
+  void pause(Aida64Port& port) {
+    if (link_ != Aida64Link::Connecting && link_ != Aida64Link::Streaming) return;
+    port.close();
+    parser_.reset();
+    link_ = Aida64Link::Off;
+  }
+
   Aida64Problem problem() const { return problem_; }
   uint32_t retryInMs(uint32_t now) const {
     if (link_ != Aida64Link::Waiting) return 0;
@@ -103,16 +116,22 @@ class Aida64Session {
   }
 
   bool fresh(uint32_t now) const {
-    return sample_.valid && now - stateTime_ < kStaleMs;
+    return sample_.valid && now - sampleTime_ < kStaleMs;
   }
   const Aida64Sample& sample() const { return sample_; }
   const Aida64FpsHistory& fps() const { return fps_; }
   Aida64Link link() const { return link_; }
   uint32_t frames() const { return frames_; }
   uint32_t retries() const { return retries_; }
-  uint32_t ageMs(uint32_t now) const { return sample_.valid ? now - stateTime_ : UINT32_MAX; }
+  uint32_t ageMs(uint32_t now) const { return sample_.valid ? now - sampleTime_ : UINT32_MAX; }
 
  private:
+  // Readings may outlive their connection (pause()), but not kStaleMs.
+  void dropOldSample(uint32_t now) {
+    if (!sample_.valid || fresh(now)) return;
+    sample_ = {};
+    fps_.clear();
+  }
   void reset(Aida64Port& port) {
     port.close();
     parser_.reset();
@@ -147,6 +166,7 @@ class Aida64Session {
   Aida64FpsHistory fps_;
   // Retry, connect and stream phases use mutually exclusive timestamps.
   uint32_t stateTime_ = 0;
+  uint32_t sampleTime_ = 0;   // when the last usable frame arrived
   uint32_t frames_ = 0, retries_ = 0;
   uint16_t delayMs_ = 0;
   Aida64Problem problem_ = Aida64Problem::None;

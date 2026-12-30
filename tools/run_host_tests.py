@@ -68,6 +68,7 @@ HOST_INCLUDE_TESTS = (
     "test_fuel_status",
     "test_flash_text",
     "test_answer_limit",
+    "test_answer_limit_esp32",
     "test_angle_reduce",
 )
 
