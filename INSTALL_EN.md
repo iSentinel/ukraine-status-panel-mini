@@ -43,14 +43,15 @@ On Windows: `certutil -hashfile <file> SHA256`, on macOS or Linux:
 |---|---|
 | GeekMagic **SmallTV‑Ultra** (ESP‑12F / ESP8266, 4 MB) | factory firmware says "Ultra", for example `Ultra-V9.0.50` |
 | GeekMagic **SmallTV**, first version (ESP8266) | the same ESP‑12F module, no USB chip, USB‑C for power only |
-| SDPro Smart Weather Clock (an Ultra clone) | factory firmware `SDPro_V1.x` (see the note in step 1) |
+| SDPro Smart Weather Clock (JUZIPi SD PRO on ESP8266, an Ultra clone) | factory firmware `SDPro_V1.x` or `SDP_V1.x` (see the note in step 1). An SD PRO with the **SDC2** board (ESP32‑C2) needs [another guide](INSTALL_SDC2_EN.md) |
 
 **Does not fit:** SmallTV Pro, NM‑TV‑154, SmallTV with ESP32‑C2 / ESP8684.
 If there is a CH340C chip next to the USB‑C socket, or the device is sold
 as "Pro", this firmware is not for it.
 
-> ⚠️ **Tested on SmallTV‑Ultra only.** Nobody has tested the first
-> SmallTV and SDPro yet. You install on them at your own risk: the
+> ⚠️ **We test on SmallTV‑Ultra only.** On an SDPro, version 0.6.2 works
+> for one user, who installed it over Home Assistant Mini-Display. Nobody
+> has tested the first SmallTV yet. You install on both at your own risk: the
 > authors accept no claims if the device stops working or is damaged.
 
 ## 🔁 Coming from another (not factory) firmware
@@ -61,6 +62,20 @@ settings holds foreign data without a LittleFS file system (this is the
 case after the factory firmware). If the previous firmware left its own
 LittleFS file system with files there, the panel does not erase it and
 shows `CONFIG OFF`. Then only a UART recovery helps (end of this guide).
+
+**SDPro with [Home Assistant Mini-Display](https://github.com/piotrkochan/homeassistant-minidisplay)**
+(the screen says "WAITING FOR DASHBOARD"). Version 0.3.0 keeps its files in
+another place, so they do not get in the way. This holds if the cube had only
+the factory firmware before it. A reset in Mini-Display does not clear what an
+older firmware left.
+
+1. Open `http://<cube-address>/update`, choose the loader under **Upload
+   manually** and press **Upload firmware**. The file need not be renamed.
+2. Go on with step 2 below. Until the panel firmware is installed, the
+   loader can also put the Mini-Display file back; the panel itself accepts
+   only its own files.
+3. If red and blue are swapped, choose **System** → **Colour order** →
+   **BGR** and save.
 
 ## ❓ Why two steps
 

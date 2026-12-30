@@ -9,13 +9,13 @@ A similar product name, the USB bridge or the screen size alone can lead to the 
 |---|---|---|---|---|---|
 | GeekMagic SmallTV-Ultra | ESP8266 / 4 MiB | `esp8266` | Yes | [Loader and web update](../INSTALL_EN.md) | 0.6.2 tested on Ultra |
 | GeekMagic SmallTV, first version | ESP8266 / 4 MiB | `esp8266` | Unverified | [Loader via stock web update](../INSTALL_EN.md) | Untested |
-| SDPro Smart Weather Clock | ESP8266 / 4 MiB | `esp8266` | Unverified | [SDP loader and web update](../INSTALL_EN.md) | Untested |
+| SDPro Smart Weather Clock (JUZIPi SD PRO, ESP8266 board) | ESP8266 / 4 MiB | `esp8266` | Unverified | [SDP loader and web update](../INSTALL_EN.md) | 0.6.2 reported working by one user, installed over Mini-Display 0.3.0 |
 | JUZIPi SD PRO, SDC2 board | ESP8684H / ESP32-C2 / 4 MiB | `sdc2` | — | [CAW Clock installer or serial](../INSTALL_SDC2_EN.md) | 0.6.1 and test versions of 0.6.2 reported working |
 | GeekMagic SmallTV ESP32-C2, CH340C | ESP32-C2 / 4 MiB | `c2` | — | [USB factory image](../INSTALL_ESP32_EN.md) | Untested |
 | NM-TV-154 | ESP32 / 4 MiB | `nmtv` | — | [USB factory image](../INSTALL_ESP32_EN.md) | Untested |
 | GeekMagic SmallTV Pro, 8 MiB | ESP32 / 8 MiB | `pro` | — | [Serial header and factory image](../INSTALL_ESP32_EN.md) | Untested |
 
-The first three cubes share one image family. Only the Ultra has direct evidence here.
+The first three cubes share one image family. Only the Ultra was tested by us.
 SDC2 and C2 use different pin maps. Keep their files separate.
 For the **GM32-N16** follow the [hardware intake plan](proposals/HARDWARE_PRO_N16_QUALIFICATION.md).
 There is no approved N16 image. The two experimental touch builds for Pro and NM-TV

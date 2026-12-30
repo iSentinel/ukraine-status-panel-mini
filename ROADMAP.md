@@ -12,7 +12,7 @@ The next version is 0.7.0.
 |---|---|---|---|---|
 | SmallTV (first version) | ESP8266 | `usp_mini_release*` | stock web update | same image as Ultra; not tested on hardware |
 | SmallTV-Ultra | ESP8266 | `usp_mini_release*` | loader, then web update | in daily use (two lab cubes); 0.6.2 tested on hardware |
-| SDPro Smart Weather Clock | ESP8266 | `usp_mini_release*` | loader renamed `SDP_…`, then web update | same image as Ultra; not tested on hardware |
+| SDPro Smart Weather Clock | ESP8266 | `usp_mini_release*` | loader renamed `SDP_…`, then web update | same image as Ultra; 0.6.2 works for one user, installed over Mini-Display 0.3.0 |
 | SmallTV ESP32-C2 | ESP32-C2 | `usp_mini_c2*` | USB cable (esptool), factory image | builds; not tested on hardware |
 | SmallTV SDC2 board | ESP32-C2 | `usp_mini_sdc2*` | CAW Clock installer or serial | released in 0.5.x; 0.6.1 and test versions of 0.6.2 work for users |
 | NM-TV-154 | ESP32 | `usp_mini_nmtv*` | USB cable (esptool), factory image | builds; not tested on hardware |
@@ -320,8 +320,8 @@ its own pull request, resource check and test on hardware. Details are in
 2. **Hardware Lab** ([proposal](docs/proposals/HARDWARE_LAB_PROPOSAL.md)):
    reading which board is connected without writing to it. Follows the
    N16 intake, which needs the same steps.
-3. **Test the other boards on hardware**: C2, NM-TV-154, Pro, the first
-   SmallTV and SDPro, whenever an owner of such a board can help. A board
+3. **Test the other boards on hardware**: C2, NM-TV-154, Pro and the
+   first SmallTV, whenever an owner of such a board can help. A board
    counts as tested only with a test of the exact 0.6.x file on it.
 4. **Modular features F11–F24** ([proposal](docs/proposals/MODULAR_PRODUCT_EVOLUTION.md)):
    most of them are now part of 0.6.1, 0.6.2 or 0.7.0, see above. Left:
