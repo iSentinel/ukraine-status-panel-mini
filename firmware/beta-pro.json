@@ -1,20 +1,20 @@
 {
-  "version": "0.6.1",
+  "version": "0.6.2",
   "files": {
     "pro-noshelly": {
-      "name": "usp-mini-0.6.1-pro.bin",
-      "size": 1572048,
-      "sha256": "02a902e0393b4f10bf23dfd3808589e44a4240e4b9addf2fbbde6f25daeb939c"
+      "name": "usp-mini-0.6.2-pro.bin",
+      "size": 1623024,
+      "sha256": "16ecece4f5a9fd6b8f5e9c3fb9f539ddce689055a1437c8bd7f67d2503562793"
     },
     "pro": {
-      "name": "usp-mini-0.6.1-pro-shelly.bin",
-      "size": 1581488,
-      "sha256": "e72ea4b77bf342a00d9782844d50c7c65e214ec8bf55b793e38398d75dee3f46"
+      "name": "usp-mini-0.6.2-pro-shelly.bin",
+      "size": 1632688,
+      "sha256": "7022938f56401c5af33bd2879abf6c8cbb562a548337bb3d2aed287120b383d1"
     },
     "pro-nopower": {
-      "name": "usp-mini-0.6.1-pro-nopower.bin",
-      "size": 1550784,
-      "sha256": "fccb0128406ff3f312b528a3b1e33b00aa620db9bfe368e6cd80bc8f836384e7"
+      "name": "usp-mini-0.6.2-pro-nopower.bin",
+      "size": 1590896,
+      "sha256": "09eedd0f6ab20419dfdb38ac6b1e4545145263cd9212b5ca1e58e41ece10b0b1"
     }
   }
 }

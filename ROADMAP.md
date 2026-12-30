@@ -2,19 +2,19 @@
 
 Goal of 0.6.0: one firmware with the Ukraine Status Panel features for every
 device that smalltv-mod supports. 0.6.0 was released on 2026-12-15, 0.6.1
-on 2026-12-26. The full 0.6.0 development log (RC1 to dev14)
+on 2026-12-26, 0.6.2 on 2026-12-30. The full 0.6.0 development log (RC1 to dev14)
 is kept in [docs/history/ROADMAP-0.6.0-log.md](docs/history/ROADMAP-0.6.0-log.md).
-The next version is 0.6.2.
+The next version is 0.7.0.
 
 ## Devices
 
 | Device | Chip | Build | First install | Status |
 |---|---|---|---|---|
 | SmallTV (first version) | ESP8266 | `usp_mini_release*` | stock web update | same image as Ultra; not tested on hardware |
-| SmallTV-Ultra | ESP8266 | `usp_mini_release*` | loader, then web update | in daily use (lab cube); 0.6.1 tested on hardware |
+| SmallTV-Ultra | ESP8266 | `usp_mini_release*` | loader, then web update | in daily use (two lab cubes); 0.6.2 tested on hardware |
 | SDPro Smart Weather Clock | ESP8266 | `usp_mini_release*` | loader renamed `SDP_…`, then web update | same image as Ultra; not tested on hardware |
 | SmallTV ESP32-C2 | ESP32-C2 | `usp_mini_c2*` | USB cable (esptool), factory image | builds; not tested on hardware |
-| SmallTV SDC2 board | ESP32-C2 | `usp_mini_sdc2*` | CAW Clock installer or serial | released in 0.5.x; 0.6.0 works for a tester, 0.6.1-dev4 for a user |
+| SmallTV SDC2 board | ESP32-C2 | `usp_mini_sdc2*` | CAW Clock installer or serial | released in 0.5.x; 0.6.1 and test versions of 0.6.2 work for users |
 | NM-TV-154 | ESP32 | `usp_mini_nmtv*` | USB cable (esptool), factory image | builds; not tested on hardware |
 | SmallTV Pro | ESP32 | `usp_mini_pro*` | serial header, factory image | builds; not tested on hardware |
 
@@ -208,32 +208,23 @@ below is proposed. Hardware qualification is separate from code review.
   enabling it by default (#436). Done on 28 December, on by default since
   PR #451.
 
-## 0.6.2: fixes and the functions that are ready
+## 0.6.2: done
 
-Decided with the owner on 2026-12-26: besides the fixes, 0.6.2 takes the
-new functions that are ready, approved and need little memory. (The plan of
-2026-12-24 was fixes only.) Fixes already in `main`:
+Released as v0.6.2 on 2026-12-30. Decided with the owner on 2026-12-26:
+besides the fixes, 0.6.2 takes the new functions that were ready, approved
+and need little memory. The full list is in [RELEASE_NOTES.md](RELEASE_NOTES.md),
+the tests of the released files in
+[firmware/0.6.2/TESTED.json](firmware/0.6.2/TESTED.json).
 
-- a time limit for a whole answer of the web page (A04, PR #336);
-- uptime that never starts again and the failed requests of each source
-  (A10, PR #338);
-- longer pauses for silent sources and clear restart reasons (F22,
-  PR #359);
-- one list of the optional features (PR #310) and one table of the builds
-  (A16, PR #365);
-- fixes of the SDC2 installer (PR #366). Before users get it, issue #370.
-- the backup source for the outage schedule (PR #346, PR #375), checked on
-  the Ultra;
-- the Wi-Fi journal, which helps with issues #42 and #333 (PR #66);
-- the outage schedule read in blocks (PR #402); check: issue #404;
-- the loader for the Ultra that downloads the release itself (PR #368);
-  checks: issue #387;
-- "Save & connect" that tries an unchanged network again in setup mode
-  (issue #398, PR #411);
-- the alert frame stays whole on the PC screen (PR #413).
+The connection of the Ultra:
 
-Still to merge, after a check on the Ultra: closed connections give their
-memory back sooner (PR #391).
+- monobank left the ESP8266 builds, and the Wi-Fi code has the whole cache
+  of the chip again (PR #479). On the panel of a user who lost most alert
+  checks, a test build with this change passed 1206 of 1208 checks;
+- the panel joins again when answers stay away, and restarts in time when
+  the Wi-Fi sender has stopped (PR #490);
+- a firmware download and the PC sensors no longer take each other's memory
+  (PR #486).
 
 New functions, all in `main`:
 
@@ -252,15 +243,6 @@ New functions, all in `main`:
 - about 66 KB more room on SDC2 and C2 (PR #364). Without it the functions
   above do not fit into the SDC2 build with Shelly.
 
-With all of this the full Ultra build takes 981,392 of 1,044,464 bytes of the
-program slot and 41,800 of 42,700 bytes of static memory. The SDC2 build with
-Shelly has 62,272 bytes left in its slot. SDC2 gets 0.6.2 first as a test
-version only: PR #364 changes the system libraries and nobody has run it on a
-real board yet. A function that disturbs the alert checks on the Ultra is
-switched off with its build flag and comes later.
-
-Then a joined build, a check on the Ultra and a new 24-hour run.
-
 A15 is done (size report of every build, PR #128 and #159). A03 is in the
 code and was watched for 24 hours on the Ultra; issue #290 stays open for the
 ESP32-C2.
@@ -278,20 +260,29 @@ The Home server screen and MQTT integration are implemented; see
 for the per-build availability. Do not add widgets to constrained builds
 without flash and runtime memory evidence.
 
-## 0.7.0: new functions
+## 0.7.0: a steady connection first, then new functions
 
-After 0.6.2. The code is in open pull requests; none of it is in `main`:
+Decided on 2026-12-30. The issues are sorted into
+[milestones](https://github.com/iSentinel/ukraine-status-panel-mini/milestones).
 
-- sport (PR #360), events and reminders (PR #362);
-- two views of the alert map (issue #409, PR #415): threat signs in the
-  regions of Ukraine, and one enlarged region. Neither changes the region of
-  the owner's own alert. First the Ultra, with memory, room for updates and
-  the timing of alert checks measured for each board;
-- currency rates and crypto prices as two separate build flags (PR #337).
+1. The connection and the settings page: issues #488, #484, #483, #480, #482,
+   #511, #473 and #476, and PR #467, #495, #497 and #498. They come first as
+   a test version without new functions, so that users with a weak
+   connection can tell whether it helps.
+2. Room in the flash of the Ultra: issue #481.
+3. The functions that are written and wait in pull requests: two views of
+   the alert map (issue #409, PR #415), an own alert server as an optional
+   source (PR #376), rates and crypto as two build flags (PR #337), sport
+   (PR #360), events and reminders (PR #362), ballistic missiles for Kyiv
+   (PR #460) and siren.pp.ua as the first source for regions (PR #478).
 
-Proposed, no version yet: an own alert server as an optional additional
-source (PR #376). It changes how an alert is shown, so it needs a day of
-checks on the Ultra.
+What needs a real SDC2 (issues #492, #493, #370, #468, PR #312, #434) waits
+for the board, expected in January 2027.
+
+After 0.7.0: first the way back to an earlier version from the settings page
+(issue #485). Then, one at a time, the ideas of issues #499 to #509. Device
+statistics (#499) need a decision of the owner of their own. The Hub (#502)
+is developed in its own repository; the panel must keep working without it.
 
 Conditions:
 

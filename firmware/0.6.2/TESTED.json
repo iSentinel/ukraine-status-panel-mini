@@ -1,0 +1,37 @@
+{
+  "tested": [
+    {
+      "file": "usp-mini-0.6.2-shelly.bin",
+      "build": "esp8266",
+      "sha256": "bc20211c431cb900324bed0808fb6ea615759c9667da00e01502acd6f5eabb11",
+      "panel": "SmallTV Ultra (ESP8266)",
+      "date": "2026-12-30",
+      "result": "PASS",
+      "note": "Two Ultra, updated over the web page from 0.6.2-dev4, all 125 settings kept, back on Wi-Fi within 31 s. 60 minutes of normal use on one: 327 of 327 alert checks, the latest 113 ms late, at least 1,572 bytes of stack and 6,696 bytes of memory left. 30 minutes on the other: 157 of 159; once it got no answers for under a minute and joined the network again by itself. 10 minutes with two programs loading the page without a pause: 54 of 55, one check 1.7 s late; 1,003 pages, all whole; MQTT paused for 30 s. No restart. The outage schedule came from SvitloPulse while its summary was 10,139 bytes long. A test alert was on the screen within 0.2 s."
+    },
+    {
+      "file": "usp-mini-0.6.2.bin",
+      "build": "esp8266-noshelly",
+      "sha256": "8b8d40cacd71a9fcf7c2399cead79f8989aa1f7e7f3b930210c2ce3102a6a97f",
+      "panel": "SmallTV Ultra (ESP8266)",
+      "date": "2026-12-30",
+      "result": "PASS",
+      "note": "5 minutes of normal use: 26 of 26 alert checks, the latest 10 ms late, no restart, the schedule loaded; at least 1,604 bytes of stack and 7,848 bytes of memory left. Going from the Shelly file to this one resets the power layout that needs Shelly; going back does not bring it back."
+    },
+    {
+      "file": "usp-mini-0.6.2-nopower.bin",
+      "build": "esp8266-nopower",
+      "sha256": "253d3bd31ed84dac503624ce95687af67267911b8ba5a260ee9e45d4bf2a89dd",
+      "panel": "SmallTV Ultra (ESP8266)",
+      "date": "2026-12-30",
+      "result": "PASS",
+      "note": "5 minutes of normal use: 22 of 22 alert checks, the latest 9 ms late, no restart; at least 1,632 bytes of stack and 8,320 bytes of memory left."
+    }
+  ],
+  "not_tested": [
+    {
+      "board": "sdc2",
+      "reason": "no SDC2 of our own yet. Test versions of 0.6.2 run on users' SDC2; these files were not on one"
+    }
+  ]
+}
