@@ -2211,6 +2211,8 @@ var rebootPlanned=false;
 function saveButtons(){
  ['saveSettings','saveRates','saveFuel','saveWifiBtn'].forEach(function(id){
   var b=$(id);if(b)b.disabled=settingsSaving||!configReady});
+ // Retry would replace what is typed while it is being saved
+ $('retryConfig').disabled=settingsSaving||!!configRead;
 }
 function settingsBusy(on){settingsSaving=on||rebootPlanned;saveButtons()}
 // Longest wait for the answer to one request of a save.
@@ -2337,7 +2339,7 @@ function loadConfig(){
   C={};configReady=false; saveButtons();
   $('configNotice').hidden=false; $('configMessage').textContent='Settings unavailable — use Retry'; toast('Settings unavailable — use Retry',true);
   throw e;
- }).finally(function(){clearTimeout(kill);configRead=null;$('retryConfig').disabled=false});
+ }).finally(function(){clearTimeout(kill);configRead=null;saveButtons()});
  return configRead;
 }
 
