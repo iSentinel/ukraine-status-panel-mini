@@ -293,7 +293,42 @@ static std::string longSummary(size_t size) {
   return out + std::string(size - out.size() - tail.size(), 'x') + tail;
 }
 
-// A schedule summary close to the limit of 8,192 bytes (issue 404).
+// A summary as the service sent it on 2026-12-30: the same notice about
+// emergency outages, with its whole text, for each of `regions` regions.
+static std::string emergencySummary(int regions) {
+  std::string notice;
+  while (notice.size() < 370) notice += "аварійні відключення діють у області, ";
+  std::string regimes;
+  for (int i = 0; i < regions; ++i)
+    regimes += (i ? "," : "") + std::string(R"({"scope":"UA-)") + std::to_string(10 + i) +
+               R"(","kind":"emergency","start":"2026-12-21T06:52:50Z",)"
+               R"("source":"t.me/Ukrenergo/5795#782b3dce",)"
+               R"("posted_at":"2026-12-21T06:52:50Z","text":")" + notice + "\"}";
+  return R"({"at":"2026-12-21T12:00:00.506282763Z","demo":false,"fact_delay_min":30,)"
+         R"("fact_enabled":true,"oblasts_total":27,"operators_fresh":15,)"
+         R"("operators_total":25,"regimes":[)" + regimes +
+         R"(],"rev":117554,"summary":{"groups":234,"groups_off":111,"emergency":false,)"
+         R"("regime":{"scope":"national","kind":"gpv","queues_from":1,"queues_to":3,)"
+         R"("text":"Завтра у більшості областей"}}})";
+}
+
+// Emergency outages in many regions make the summary longer than 8,192
+// bytes. The old limit refused it, and the panel lost the schedule.
+static void testEmergencySummary() {
+  Stamp at;
+  check("the time of the emergency summary is good", parseStamp("2026-12-21T12:00:00Z", at));
+  for (int regions : {15, 25, 50}) {
+    const std::string text = emergencySummary(regions);
+    Connection connection{text, 512};
+    PowerSummary out{};
+    const bool good = receiveSummary(connection, int(text.size()), at.epoch, out);
+    std::printf("     %d notices: %u bytes\n", regions, unsigned(text.size()));
+    check("the summary is longer than the old limit", text.size() > 8192);
+    check("a summary with many emergency notices is read", good && out.rev == 117554);
+  }
+}
+
+// A schedule summary close to the limit (issue 404).
 static void testLongSummary() {
   Stamp at;
   check("the time of the summary is good", parseStamp("2026-12-21T12:00:00Z", at));
@@ -313,7 +348,10 @@ static void testLongSummary() {
     Connection longer{inChunks ? chunks(over, 1000) : over};
     PowerSummary out{7, at.epoch - 30, true, 0};
     tooLong = tooLong && !receiveSummary(longer, inChunks ? -1 : int(over.size()), at.epoch, out);
-    for (size_t end = 0; end < data.size(); ++end) {
+    // Every place near both ends, and every 31st between them (31 has no
+    // common factor with the blocks): all places would take minutes.
+    for (size_t end = 0; end < data.size();
+         end += end < 200 || end + 200 > data.size() ? 1 : 31) {
       Connection closed{data.substr(0, end)};
       cut = cut && !receiveSummary(closed, length, at.epoch, out);
       Connection slow{data};
@@ -324,10 +362,10 @@ static void testLongSummary() {
     last.lateAt = data.size();
     late = late && !receiveSummary(last, length, at.epoch, out);
   }
-  check("a schedule summary of 8,192 bytes is read, with a length and in chunks", good);
+  check("a schedule summary as long as the limit is read, with a length and in chunks", good);
   check("it is asked for in blocks, not for each byte", blocks);
   check("one byte more is refused", tooLong);
-  check("a summary cut at any place is refused", cut);
+  check("a summary that is cut short is refused", cut);
   check("a summary whose time is up is refused, wherever that happens", late);
 }
 
@@ -339,6 +377,7 @@ int main() {
   testLateBlock();
   testFullList();
   testLongSummary();
+  testEmergencySummary();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
   return failed ? 1 : 0;
 }
