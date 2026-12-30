@@ -1,0 +1,38 @@
+name: Mockup preview
+on:
+  pull_request:
+    paths:
+      - 'docs/mockups/**'
+      - '.github/workflows/mockup-preview.yml'
+  push:
+    branches:
+      - 'docs/feature-screen-mockups-20261230'
+    paths:
+      - 'docs/mockups/**'
+      - '.github/workflows/mockup-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check preview states
+        run: node docs/mockups/test-preview.cjs
+      - name: Validate SVG XML
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          files = sorted(Path("docs/mockups").glob("*.svg"))
+          assert len(files) >= 12
+          for file in files:
+              root = ET.parse(file).getroot()
+              assert root.tag == "{http://www.w3.org/2000/svg}svg", file
+              print("PASS", file)
+          PY
