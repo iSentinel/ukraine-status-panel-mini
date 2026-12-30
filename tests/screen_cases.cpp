@@ -31,6 +31,7 @@
 #include <vector>
 
 #include <Arduino_GFX_Library.h>
+#include <LittleFS.h>
 
 #include "Gfx.h"
 #include "MiniMode.h"
@@ -150,6 +151,21 @@ void usualAlerts() {
   world.map.note(9, 2, true);
   world.map.note(25, 1, false);    // Chernihiv
   world.map.note(23, 1, true);     // Kherson: some districts, yellow
+}
+
+/** The occupied territory on, with the alerts of the evening of 2026-12-30:
+ *  Kherson region without an alert, its neighbours with one. */
+void occupiedAlerts(Settings& s) {
+  s.clock.miniMapOccupied = true;
+  world.map.note(9999, 2, false);  // Crimea
+  world.map.note(16, 2, false);    // Luhansk
+  world.map.note(28, 2, true);     // Donetsk: some districts
+  world.map.note(9, 2, true);      // Dnipro
+  world.map.note(12, 1, true);     // Zaporizhzhia
+  world.map.note(22, 1, true);     // Kharkiv
+  world.map.note(20, 1, true);     // Sumy
+  world.map.note(25, 1, true);     // Chernihiv
+  world.map.note(19, 1, true);     // Poltava
 }
 
 /** Threat signs on, with drones, missiles and bombs in some regions. */
@@ -867,6 +883,44 @@ const Case kCases[] = {
        show(s, kAlertMapPageMask);
        usualAlerts();
        usualThreats(s);
+     }},
+    // ---- occupied territory (src/MiniOccupied.h) ----
+    // Dots on every kind of ground: no alert (Kherson region), whole regions
+    // in red or yellow, and stripes. Then with the signs of the threats.
+    {"map-occupied-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       occupiedAlerts(s);
+     }},
+    {"map-occupied-signs-ru", [](Settings& s) {
+       show(s, kAlertMapPageMask, "ru");
+       occupiedAlerts(s);
+       usualThreats(s);
+     }},
+    // Old levels: grey, but the occupied territory is still known.
+    {"map-occupied-old-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       occupiedAlerts(s);
+       world.mapAt -= 22 * 60 * 1000;
+     }},
+    // The enlarged region: a part of it, all of it, and none of it.
+    {"oblast-occupied-uk", [](Settings& s) {
+       oblast(s, 23, "uk");
+       s.clock.miniMapOccupied = true;
+     }},
+    {"oblast-occupied-all-ru", [](Settings& s) {
+       oblast(s, 9999, "ru");
+       world.map.note(9999, 2, false);
+       s.clock.miniMapOccupied = true;
+     }},
+    {"oblast-occupied-none-uk", [](Settings& s) {
+       oblast(s, 20, "uk");
+       s.clock.miniMapOccupied = true;
+     }},
+    // All kinds of threats leave no room for the legend.
+    {"oblast-occupied-kinds-ru", [](Settings& s) {
+       oblast(s, 22, "ru");
+       world.kinds.note(22, 63);
+       s.clock.miniMapOccupied = true;
      }},
     // Every region with every kind: the signs never cover each other.
     {"map-signs-all-en", [](Settings& s) {
@@ -2196,6 +2250,8 @@ class NoticeWalk {
     updateReminderText(Language::Uk, "0.9.1", netIPv4(), text, sizeof(text));
     sent_.push_back(text);
   }
+  /** `text` is a message the panel shows by itself. */
+  void track(const char* text) { sent_.push_back(text); }
   /** The owner's events are `list`; their reminder has the text `reminder`. */
   void plan(const char* list, const char* reminder) {
     settings_.clock.miniEvents = list;
@@ -2303,6 +2359,44 @@ bool checkReminderAmongNotices() {
   walk.expect("the waiting message after the pause", 10, "Door is open");
   walk.expect("the reminder does not come again", 60, nullptr);
   return walk.passed();
+}
+
+/** The message "Updated to ..." (src/MiniNews.h) comes once after an update,
+ *  gives way to an alert and comes again only when it was cut short. */
+bool checkNews() {
+  char text[MiniMode::kNoticeSize];
+  newsText(Language::Uk, FW_VERSION, netIPv4(), text, sizeof(text));
+  LittleFS.files.erase(USP_NEWS_FILE);   // as after an update from 0.6.2
+  NoticeWalk walk;
+  walk.mode().loadNews();
+  walk.track(text);
+  walk.expect("the news after the start", 1, text);
+  world.alert = Alert::Active;
+  walk.expect("an alert takes the screen at once", 1, nullptr, Page::Alert);
+  walk.expect("no news during the alert", 60, nullptr, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("the all clear stays for ten minutes", 590, nullptr);
+  walk.expect("then the news is back", 15, text);
+  walk.expect("the usual screen after it", 21, nullptr);
+  walk.expect("the news does not come again", 60, nullptr);
+  bool good = walk.mode().newsOpen() && LittleFS.files[USP_NEWS_FILE] == FW_VERSION "+";
+
+  NoticeWalk restarted;
+  restarted.mode().loadNews();
+  restarted.track(text);
+  restarted.expect("not after a restart either", 60, nullptr);
+  good = good && restarted.mode().newsOpen() && restarted.mode().closeNews() &&
+         !restarted.mode().newsOpen() && LittleFS.files[USP_NEWS_FILE] == FW_VERSION;
+
+  LittleFS.files.erase(USP_NEWS_FILE);
+  NoticeWalk read;   // the card is read while the message is on the screen
+  read.mode().loadNews();
+  read.track(text);
+  read.expect("the news once more", 1, text);
+  good = good && read.mode().closeNews();
+  read.expect("a read card takes the message away", 1, nullptr);
+  if (!good) std::fprintf(stderr, "FAIL the news of an update: the card or its file\n");
+  return good && walk.passed() && restarted.passed() && read.passed();
 }
 
 /** An event of every day with a reminder a day before (src/MiniEvents.h):
@@ -2636,6 +2730,7 @@ int main(int argc, char** argv) {
   }
   if (!checkNotices()) return 1;   // it has named the message
   if (!checkReminderAmongNotices() || !checkReminderOfNextDay()) return 1;
+  if (!checkNews()) return 1;
   if (!checkHomeEventsGiveWayToAlerts()) {
     std::fprintf(stderr, "FAIL the events of a home server and the memory of alert checks\n");
     return 1;

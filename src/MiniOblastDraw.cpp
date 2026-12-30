@@ -4,6 +4,7 @@
 #include "Gfx.h"
 #include "MiniMapViews.h"
 #include "MiniOblastOutline.h"
+#include "MiniOccupied.h"
 
 namespace uspmini {
 namespace {
@@ -27,19 +28,26 @@ constexpr uint16_t kSignShapes[kThreatKinds][kSignRows] USP_FLASH={
 constexpr uint16_t kSignInks[kThreatKinds] USP_FLASH={0xE51F,0xFC0C,0xFFFF,0xFFFF,0xFFE0,0xFFFF};
 }  // namespace
 
-void drawOblast(const AlertMap& map,const MapInks& inks,uint8_t area,int left,int top) {
+bool drawOblast(const AlertMap& map,const MapInks& inks,uint8_t area,bool occupied,
+                int left,int top) {
   const uint8_t part=map.districts(area);
   const uint16_t whole=inks.level[map.whole(area)];
   uint16_t row[kOblastWidth];
   int16_t cross[kMaxCrossings];
+  const OblastPicture picture(area);
+  OccupiedReader territory;
+  bool dots=false;
   gfxWindowBegin(left,top,kOblastWidth,kOblastHeight);
   for(int y=0;y<kOblastHeight;++y) {
     const int count=crossings(area,y,cross);
     bool in=false;
+    if(occupied)territory.row(picture.y(y));
     for(int x=0,next=0;x<kOblastWidth;++x) {
       for(;next<count&&cross[next]<=x;++next)in=!in;
       const bool stripe=part&&((x+y)&7)<4;
-      row[x]=!in?inks.outside:stripe?inks.level[part]:whole;
+      const bool dot=occupied&&in&&occupiedDot(x,y)&&territory.at(picture.x(x));
+      row[x]=!in?inks.outside:dot?inks.occupied:stripe?inks.level[part]:whole;
+      dots=dots||dot;
     }
     gfxWindowRow(row,kOblastWidth);
   }
@@ -48,6 +56,7 @@ void drawOblast(const AlertMap& map,const MapInks& inks,uint8_t area,int left,in
   OutlineReader(area,left,top).sides([&](int x0,int y0,int x1,int y1) {
     g->drawLine(x0,y0,x1,y1,inks.home);
   });
+  return dots;
 }
 
 void drawThreatSign(uint8_t kind,int left,int top) {

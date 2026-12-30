@@ -16,9 +16,11 @@
 //  - the page of a build with the screen names the source of the shapes;
 //  - the views, the enlarged region and the threat signs ("miniMap") are
 //    shown as stored, and a save sends them without the alert region;
+//  - the occupied territory has its check box in the alert settings;
 //  - the names of the regions are in the language of the page.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
 const MAP = 16384;
@@ -95,6 +97,10 @@ async function withoutScreen(browser) {
   const writes = [], asked = [], order = [14, ...ORDER];
   const page = await openPage(browser, {lang: 'en', miniScreens: 3 | MAP, miniScreenOrder: order}, false, writes, asked);
   assert(await page.locator('#scrMapBox').isHidden());
+  if (await page.locator('#mapOccupiedBox').count()) {
+    await page.locator('nav [data-t="alertSettings"]').click();
+    assert(await page.locator('#mapOccupiedBox').isHidden());
+  }
   await save(page);
   assert.equal(writes[0].clock.miniScreens, 3 | MAP);
   assert.deepEqual(writes[0].clock.miniScreenOrder, order);
@@ -103,7 +109,7 @@ async function withoutScreen(browser) {
 
 // The two views, the enlarged region and the signs of the threats.
 async function views(browser) {
-  const writes = [], stored = {views: 2, kinds: true, region: 22};
+  const writes = [], stored = {views: 2, kinds: true, region: 22, occupied: true};
   // Settings from before the views: Ukraine alone, no signs, no other region.
   let page = await openPage(browser, {lang: 'en', miniScreens: 3 | MAP, miniAlertRegion: 14}, true, writes, []);
   if (!await page.locator('#mapSettings').count()) return page.close();   // page of a build without the map
@@ -117,7 +123,7 @@ async function views(browser) {
   await page.locator('#mapKinds').check();
   await page.locator('#mapRegion').selectOption('9999');
   await save(page);
-  assert.deepEqual(writes[0].clock.miniMap, {views: 3, kinds: true, region: 9999});
+  assert.deepEqual(writes[0].clock.miniMap, {views: 3, kinds: true, region: 9999, occupied: false});
   assert.equal(writes[0].clock.miniAlertRegion, 14);   // the own alert stays
   // With no view ticked the panel shows Ukraine.
   await page.locator('#mapUkraine').uncheck();
@@ -129,6 +135,36 @@ async function views(browser) {
   await save(page);
   assert.deepEqual(writes[2].clock.miniMap, stored);
   await page.close();
+}
+
+// The occupied territory has its check box among the alert settings. It is off
+// at first, and a save changes nothing else of the alerts or the map.
+async function occupied(browser) {
+  const writes = [];
+  const clock = {lang: 'uk', miniScreens: 3 | MAP, miniAlertRegion: 23,
+    miniMap: {views: 1, kinds: false, region: 0}};
+  const page = await openPage(browser, clock, true, writes, []);
+  if (!await page.locator('#mapOccupiedBox').count()) return page.close();
+  await page.locator('nav [data-t="alertSettings"]').click();
+  await page.waitForFunction(() => !document.getElementById('mapOccupiedBox').hidden);
+  assert(!await page.locator('#mapOccupied').isChecked());
+  await save(page);
+  await page.locator('#mapOccupied').check();
+  await save(page);
+  assert.deepEqual(writes[1].clock.miniMap, {views: 1, kinds: false, region: 0, occupied: true});
+  writes[0].clock.miniMap.occupied = true;
+  assert.deepEqual(writes[1].clock, writes[0].clock);
+  await page.close();
+}
+
+// The hint tells the day of the table that is in the firmware.
+function namesTheDay() {
+  const header = fs.readFileSync(path.join(__dirname, '..', 'src', 'MiniOccupiedArea.h'), 'utf8');
+  const day = /USP_MINI_OCCUPIED_DATE "(.+)"/.exec(header)[1];
+  if (html.includes('id="mapOccupied"')) {
+    assert(html.includes(`Data of ${day}`));
+    assert.equal(html.split(day.split('-').reverse().join('.')).length, 3);   // two languages
+  }
 }
 
 // Both lists of regions, and the words of the district list, follow the
@@ -157,17 +193,19 @@ async function regionNames(page) {
 // The licence of the shapes asks for their source wherever the map is.
 function namesSource() {
   const hint = html.includes('Alert map: red and yellow');
-  for (const text of ['data.humdata.org/dataset/cod-ab-ukr', 'SSPE Kartographia', 'CC BY 3.0 IGO'])
+  for (const text of ['data.humdata.org/dataset/cod-ab-ukr', 'SSPE Kartographia', 'CC BY 3.0 IGO', 'github.com/zhukovyuri/VIINA', 'ODbL 1.0'])
     assert.equal(html.includes(text), hint, text);
 }
 
 (async () => {
   namesSource();
+  namesTheDay();
   const browser = await chromium.launch();
   try {
     await withScreen(browser);
     await withoutScreen(browser);
     await views(browser);
+    await occupied(browser);
   } finally {
     await browser.close();
   }

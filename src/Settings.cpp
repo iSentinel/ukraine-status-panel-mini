@@ -17,6 +17,7 @@
 #include "MiniSvitlobot.h"
 #include "AtomicJson.h"
 #include "MiniJsonText.h"
+#include "MiniNews.h"
 #include "MiniZoneClockJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
@@ -134,6 +135,7 @@ static void defaultLooks(ClockSettings& c) {
   c.miniAlertRegion = 31;
   c.miniMapViews = uspmini::kMapViewUkraine;   // the map as it always was
   c.miniMapKinds = false;
+  c.miniMapOccupied = false;
   c.miniMapRegion = 0;
   c.miniTimeFormat = 2;
   c.miniDateFormat = 2;
@@ -241,6 +243,7 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   map[USP_KEY("views")]=c.miniMapViews;
   map[USP_KEY("kinds")]=c.miniMapKinds;
   map[USP_KEY("region")]=c.miniMapRegion;
+  map[USP_KEY("occupied")]=c.miniMapOccupied;
   o[USP_KEY("miniTimeFormat")] = c.miniTimeFormat;
   o[USP_KEY("miniDateFormat")] = c.miniDateFormat;
   o[USP_KEY("miniAlertDuration")] = c.miniAlertDuration;
@@ -615,8 +618,9 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
 
 // The alert map: a whole object with values in their limits, or nothing.
 bool ClockSettings::validMap(JsonObjectConst o) {
-  const auto views=o[USP_KEY("views")],region=o[USP_KEY("region")];
+  const auto views=o[USP_KEY("views")],region=o[USP_KEY("region")],occupied=o[USP_KEY("occupied")];
   if(!views.is<int>()||!region.is<int>()||!o[USP_KEY("kinds")].is<bool>())return false;
+  if(!occupied.isUnbound()&&!occupied.is<bool>())return false;
   const int id=region.as<int>();
   return uspmini::validMapViews(views.as<int>())&&
          (!id||(id>0&&id<=65535&&uspmini::validRegion(uint16_t(id))));
@@ -626,6 +630,7 @@ void ClockSettings::mapFromJson(JsonObjectConst o) {
   miniMapViews=o[USP_KEY("views")].as<uint8_t>();
   miniMapKinds=o[USP_KEY("kinds")].as<bool>();
   miniMapRegion=o[USP_KEY("region")].as<uint16_t>();
+  readBool(o[USP_KEY("occupied")],miniMapOccupied);
 }
 
 // Alert display and the alert region and district.
@@ -997,7 +1002,11 @@ static bool saveSettingsImpl(const Settings& s);
 static bool saveFirstInstallDefaults(Settings& s) {
   g_firstInstall=false;
   if(chipwifi::read(s.wifi[0]))s.wifiCount=1;
-  if(saveSettingsImpl(s)){chipwifi::forget();return true;}
+  if(saveSettingsImpl(s)){
+    uspmini::saveNews(LittleFS,FW_VERSION,uspmini::News::None);   // new, not updated
+    chipwifi::forget();
+    return true;
+  }
   s.integrityFailed=s.apBlocked=true;
   return false;
 }

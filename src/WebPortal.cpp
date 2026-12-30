@@ -763,6 +763,8 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   if (uspmini::miniHistory.failures())
     member(out, PSTR(",\"miniHistoryFails\":"), unsigned(uspmini::miniHistory.failures()));
 #endif
+  // The page shows the card "What is new" (MiniNews.h).
+  member(out, PSTR(",\"miniNews\":"), g_miniMode.newsOpen());
   // Newer firmware of this build on GitHub ("" when none) and the last error.
   member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
   member(out, PSTR(",\"imageTarget\":"), targetid::record);
@@ -1999,6 +2001,13 @@ static void handleHistoryClear() {
 }
 #endif  // USP_MINI_HISTORY
 
+// POST /api/news/seen: the owner has read the card "What is new" (MiniNews.h).
+static void handleNewsSeen() {
+  if (!requireAuth()) return;
+  if (g_miniMode.closeNews()) sendOk();
+  else server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"Not saved\"}"));
+}
+
 static void handleCrashClear() {
   if (!requireAuth()) return;
   platformCrashRecordClear();
@@ -2322,6 +2331,7 @@ static const PortalRoute kRoutes[] PROGMEM = {
     {"/api/reboot", HTTP_POST, handleReboot, kMaxButtonBytes},
     {"/api/factory", HTTP_POST, handleFactory, kMaxButtonBytes},
     {"/api/crash/clear", HTTP_POST, handleCrashClear, kMaxButtonBytes},
+    {"/api/news/seen", HTTP_POST, handleNewsSeen, kMaxButtonBytes},
     {"/api/screen", HTTP_POST, handleScreen, kMaxScreenBytes},
     {"/api/notify", HTTP_POST, handleNotify, kMaxNotifyBytes},
 #if USP_MINI_WIDGETS

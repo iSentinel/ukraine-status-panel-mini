@@ -10,6 +10,7 @@ struct MapInks {
   uint16_t border;     // lines between the regions
   uint16_t home;       // the line around the panel's own region
   uint16_t level[3];   // regions without an alert, yellow and red ones
+  uint16_t occupied;   // dots on the occupied territory
 };
 
 /**
@@ -20,6 +21,8 @@ struct MapInks {
  * level is only in some districts of the region.
  *
  * @param homeArea area with the `home` line around it (mapArea()), 0: none
+ * @param occupied true puts dots on the occupied territory (MiniOccupied.h)
  */
-void drawAlertMap(const AlertMap& map,const MapInks& inks,uint8_t homeArea,int left,int top);
+void drawAlertMap(const AlertMap& map,const MapInks& inks,uint8_t homeArea,bool occupied,
+                  int left,int top);
 }  // namespace uspmini
