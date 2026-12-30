@@ -153,7 +153,7 @@ bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
 // Not looked at here: the age of the target list, the free memory.
 bool MiniClient::targetsUsable() const { return true; }
 void MiniClient::yieldSports() {}   // the sports files: test_sports_schedule.py
-bool MiniClient::lowPriorityReady() const { return true; }
+bool MiniClient::lowPriorityReady(uint32_t) const { return true; }
 
 #include "alert_code.inc"
 

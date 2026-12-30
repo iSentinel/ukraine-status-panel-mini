@@ -402,7 +402,7 @@ class MiniClient {
   const FetchDiag& cryptoDiag() const { return cryptoDiag_; }
 #endif
  private:
-  bool lowPriorityReady() const;
+  bool lowPriorityReady(uint32_t minBlock=8192) const;
   uint32_t alertSilentMs() const;
   enum : uint8_t { RunCity2=1,RunUpdate=2,RunCurrency=4,RunCrypto=8,
                    RunAir=16,RunFuel=32,RunSports=64 };
