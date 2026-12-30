@@ -25,4 +25,11 @@ inline bool worthRetry(const char* code, int tries) {
   return !strcmp(code, "time") || !strcmp(code, "list") || !strcmp(code, "download");
 }
 
+// Install: once(first) makes one try and returns why it failed, or nullptr;
+// pause(number) waits before the try with that number.
+template <typename Once, typename Pause>
+void runTries(Once once, Pause pause) {
+  for (int tries = 1; worthRetry(once(tries == 1), tries); tries++) pause(tries + 1);
+}
+
 }  // namespace loader

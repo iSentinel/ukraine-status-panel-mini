@@ -22,7 +22,7 @@ static int triesOf(const char* code) {
 
 int main() {
   for (const char* code : {"time", "list", "download"}) check(code, triesOf(code) == 3);
-  for (const char* code : {"wifi", "memory", "flash", "sha256", "crc", "size", "not-esp8266", "truncated"})
+  for (const char* code : {"wifi", "memory", "flash", "sha256", "crc", "size", "not-esp8266", "truncated", "bad-list"})
     check(code, triesOf(code) == 1);
   check("a Wi-Fi lost after the first try", loader::worthRetry("wifi", 2) && !loader::worthRetry("wifi", 3));
   check("no failure", !loader::worthRetry(nullptr, 1));

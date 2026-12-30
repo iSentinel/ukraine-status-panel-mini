@@ -45,6 +45,7 @@ always starts with the page.
    that release (with the Shelly screen), with the checks below. The
    screen shows every step. When the time, the list or the file does not
    arrive, the loader waits 5 seconds and tries again, three times in all.
+   An answer that arrives whole but is wrong is not asked for again.
    If it still fails, nothing is installed, the screen shows the reason, and
    **USP-mini-Loader** opens again: join it and press **Download and
    install** once more.
@@ -129,6 +130,7 @@ whole ESP8266 firmware file, the factory one included.
 | `LoaderInstall.cpp/.h` | checks a file piece by piece and installs it; used by both ways |
 | `LoaderUpload.cpp/.h` | receives the file from the phone |
 | `LoaderOnline.cpp/.h` | downloads the latest release |
+| `LoaderFetch.h` | asks GitHub for the list and the file and names what went wrong, tried on a computer: `tests/test_loader_fetch.cpp` |
 | `LoaderRetry.h` | which failures are tried again, tried on a computer: `tests/test_loader_retry.cpp` |
 | `LoaderFactory.h` | takes the Wi‑Fi from the settings of the factory firmware, tried on a computer: `tests/test_loader_factory.cpp` |
 | `FactoryFile.c/.h` | reads one file of the factory firmware's storage |
