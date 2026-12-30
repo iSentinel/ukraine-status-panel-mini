@@ -117,10 +117,9 @@ struct ClockSettings {
   bool miniAlertDuration;
   bool miniAlertFrame;    // true: an alert colours only a frame round the screen edges
   uint8_t miniTheme;      // colours of the screens: uspmini::Theme (0 = usual)
-  // Screens without the status dots in their top right corner
-  // (MiniStatusDots.h): bits of uspmini::Page, see uspmini::dotsBit(). 0, as
-  // on a new panel: every screen has the dots.
-  uint32_t miniDotsHidden;
+  // Status dots that no screen shows (MiniStatusDots.h): bit 0 Wi-Fi,
+  // 1 alerts, 2 weather, 3 outage schedule, 4 Shelly. 0: all are shown.
+  uint8_t miniDotsOff;
   // Background of the screens (except a full-screen alert), 0xRRGGBB, or
   // kDefaultBackground (the usual dark one). JSON: "#rrggbb" or "".
   uint32_t miniBackground;

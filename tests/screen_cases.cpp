@@ -36,6 +36,7 @@
 #include "MiniMode.h"
 #include "MiniOblastOutline.h"
 #include "MiniPowerLayout.h"
+#include "MiniStatusDots.h"
 #include "MiniTheme.h"
 #include "Net.h"   // netIPv4()
 #include "fake_world.h"
@@ -331,18 +332,23 @@ constexpr int kAlertLength = 84 * 60;
 const Case kCases[] = {
     // ---- clock screen ----
     {"clock-uk", [](Settings& s) { show(s, kTimePageMask); }},
-    // The dots are hidden on this screen only: see also checkHiddenDots().
+    // All dots are taken away: see also checkDotsOff().
     {"clock-no-dots", [](Settings& s) {
        show(s, kTimePageMask);
-       s.clock.miniDotsHidden = kTimePageMask;
+       s.clock.miniDotsOff = kAllDots;
      }},
     // Without the dots the bottom line and the frame still tell the alert.
     {"clock-no-dots-alert-frame", [](Settings& s) {
        show(s, kTimePageMask);
-       s.clock.miniDotsHidden = kTimePageMask;
+       s.clock.miniDotsOff = kAllDots;
        s.clock.miniAlertPriority = false;
        s.clock.miniAlertFrame = true;
        kyivAlert(Missile);
+     }},
+    // Only the alerts and the outage schedule: two dots side by side.
+    {"clock-two-dots", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniDotsOff = 1 | 4 | 16;
      }},
     {"clock-ru-seconds-second-city", [](Settings& s) {
        show(s, kTimePageMask, "ru");
@@ -2425,34 +2431,44 @@ bool checkAlertFrames() {
   return passed;
 }
 
-/** The screen after a save that changed only the hidden dots. */
-std::vector<uint16_t> withHiddenDots(MiniMode& m, Settings& s, uint32_t hidden) {
-  s.clock.miniDotsHidden = hidden;
+/** The screen after a save that changed only the dots taken away. */
+std::vector<uint16_t> withDotsOff(MiniMode& m, Settings& s, uint8_t off) {
+  s.clock.miniDotsOff = off;
   m.service(s);
   return picture();
 }
 
-/** Hiding the dots of the shown screen `page` wipes them at once, and showing
- *  them again brings the same picture back. The choice for other screens
- *  changes nothing here. */
-bool dotsCanBeHidden(const Case& c, Page page) {
+/** Every choice of dots wipes the dots taken away at once, and putting them
+ *  back brings the same picture back. */
+bool dotsCanBeTakenAway(const Case& c) {
   Settings s;
   MiniMode m;
   startCase(c, s, m);
-  const uint32_t own = uspmini::dotsBit(page);
-  const std::vector<uint16_t> usual = withHiddenDots(m, s, 0);
-  const uint32_t others = uspmini::kDotsScreens & ~own;
-  int first = 0;
-  const bool wiped = differences(usual, withHiddenDots(m, s, own), first) > 0;
-  const bool clean = repaintsTheSame(m, s);
-  const bool back = withHiddenDots(m, s, 0) == usual;
-  return wiped && clean && back && withHiddenDots(m, s, others) == usual;
+  const std::vector<uint16_t> usual = withDotsOff(m, s, 0);
+  bool passed = true;
+  for (uint8_t off = 1; off <= kAllDots; ++off) {
+    // 16 alone takes nothing away: no Shelly is set in these cases.
+    const bool changed = withDotsOff(m, s, off) != usual;
+    passed = passed && changed == (off != 16) && repaintsTheSame(m, s) &&
+             withDotsOff(m, s, 0) == usual;
+  }
+  return passed;
 }
 
-/** The dots of the clock screen and of a screen the owner built. */
-bool checkHiddenDots() {
+/** The dots of the clock screen and of a screen the owner built. With a
+ *  Shelly, taking its dot away leaves the usual four. */
+bool checkDotsOff() {
   const Case own = {"", [](Settings& s) { ownScreen(s, "Home|c30"); }};
-  return dotsCanBeHidden(kCases[0], Page::Time) && dotsCanBeHidden(own, Page::Own1);
+  Settings s;
+  MiniMode m;
+  startCase(kCases[0], s, m);
+  const std::vector<uint16_t> four = picture();
+  voltageScreen(s, ShellyType::Em1, "uk");
+  show(s, kTimePageMask | kVoltagePageMask);   // no Shelly is read without its screen
+  m.invalidate(s);   // a save on the page: the Shelly is asked from now on
+  const bool fifth = withDotsOff(m, s, 0) != four;
+  return fifth && withDotsOff(m, s, 16) == four && repaintsTheSame(m, s) &&
+         dotsCanBeTakenAway(kCases[0]) && dotsCanBeTakenAway(own);
 }
 
 /** The check of alertOverCase() for every case. */
@@ -2605,8 +2621,8 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL what the timer gives way to\n");
     return 1;
   }
-  if (!checkHiddenDots()) {
-    std::fprintf(stderr, "FAIL hiding the status dots of one screen\n");
+  if (!checkDotsOff()) {
+    std::fprintf(stderr, "FAIL taking status dots away\n");
     return 1;
   }
   if (!checkNewYear()) return 1;   // it has named the moment

@@ -52,7 +52,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_ALERT_RELAY` | The card "Own alert server" of the Alerts tab with its code, and its line on Status. Left out unless the build sets the flag to 1 |
 | `USP_MINI_MQTT` | MQTT tab with its button and code (saves 1 700 B) |
 | `USP_MINI_MQTT_WIDGETS` | The field "Topic for the Home server screen" of the MQTT tab and its hint (issue 108); its two lines of code stay and work without it. A part between two MQTT parts: every build without MQTT or without the Home server screen sets this flag to 0 too |
-| `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
+| `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations; the check box of the Shelly dot in the "Status dots" card |
 | `USP_MINI_HISTORY` | Event history card (Status tab), its code and the line about failed writes (docs/EVENT_HISTORY.md). No build sets it to 0 now |
 | `USP_MINI_POWER_STATS` | Power statistics card (Power tab), its style and code. It counts from the event history, so a page without `USP_MINI_HISTORY` leaves it out too. No build sets it to 0 now |
 | `USP_MINI_HOME_DIAG` | Shelly and SvitloBot diagnostics in the Device card and its health line (PR 71) |

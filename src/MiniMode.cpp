@@ -205,14 +205,16 @@ uint16_t dotColor(uspmini::Dot dot) {
 }
 // Status dots in the top right corner. Each dot covers its old self, so
 // nothing has to be cleared first. The last (Shelly) dot is drawn only when
-// a Shelly is set.
+// a Shelly is set. The dots left by the owner stand together at the right.
 void drawStatusDots(uint16_t dots) {
   using namespace uspmini;
-  if(dots==kStatusDotsHidden)return;
-  for(unsigned i=0;i<kStatusDotCount;++i) {
-    const Dot dot=statusDot(dots,i);
-    if(i==kStatusDotCount-1&&dot==Dot::Off)break;
-    gfxDev()->fillCircle(kStatusDotX+int(i)*kStatusDotStep,kStatusDotY,kStatusDotR,dotColor(dot));
+  const uint8_t off=dotsOff(dots);
+  int i=kStatusDotCount-1;
+  if(statusDot(dots,i)==Dot::Off)--i;
+  for(int x=kStatusDotX+i*kStatusDotStep;i>=0;--i) {
+    if(off>>i&1)continue;
+    gfxDev()->fillCircle(x,kStatusDotY,kStatusDotR,dotColor(statusDot(dots,i)));
+    x-=kStatusDotStep;
   }
 }
 void conditionLine(Language lang,uint8_t code,int y) {
@@ -4389,9 +4391,9 @@ void readPower(MiniMode::View& v) {
       {v.clock->miniPowerLargeCells,v.clock->miniPowerShowProgress,v.clock->miniPowerShowNote},
       tomorrow);
 }
-uint16_t readDots(const ClockSettings& clock,Page page,Alert alert,bool weatherFresh) {
+uint16_t readDots(const ClockSettings& clock,Alert alert,bool weatherFresh) {
   uspmini::StatusInputs in;
-  in.shown=!(clock.miniDotsHidden&uspmini::dotsBit(page));
+  in.off=clock.miniDotsOff;
   in.wifi=netConnected();
   in.alertsOn=clock.miniAlertsOn;
   in.alert=alert;
@@ -4638,7 +4640,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
 #else
       0;
 #endif
-  if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.page,v.alert,miniClient.weatherFresh());
+  if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
@@ -4721,8 +4723,8 @@ bool MiniMode::needsRepaint(const View& v) const {
      c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_||
      uspmini::clockLookKey(c.miniClockFace,c.miniSecondsPosition,c.miniClockColors)!=lastClockLook_)return true;
   if(v.newYear!=lastNewYear_)return true;
-  // The dots were switched off or on: only a full repaint wipes them.
-  if((v.dots==uspmini::kStatusDotsHidden)!=(lastDots_==uspmini::kStatusDotsHidden))return true;
+  // A dot was taken away or put back: only a full repaint wipes the old row.
+  if(uspmini::dotsOff(v.dots)!=uspmini::dotsOff(lastDots_))return true;
   if(v.allClear!=lastAllClear_||v.curfew!=lastCurfew_)return true;   // the footer changes its text
   if(v.alert!=lastAlert_||v.region!=lastRegion_||(v.alarm&&v.threats!=lastThreats_)||
      v.bg!=lastBg_||v.frame!=lastFrame_||
