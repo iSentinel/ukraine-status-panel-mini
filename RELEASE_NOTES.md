@@ -1,5 +1,11 @@
 # Next version (0.7.0)
 
+**Known problems**
+
+- **SDC2 and SmallTV ESP32-C2:** the program for these boards is built in a new
+  way, without C++ exceptions, so that all functions fit. It was checked by
+  tests on a computer only, not yet on a real board (issue 532).
+
 **What is new**
 
 - **Two views of the alert map.** The map can show signs of the reported
