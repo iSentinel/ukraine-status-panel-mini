@@ -74,6 +74,12 @@
   most.
 - **A long region or district name** at the bottom of the screen no longer runs
   into the green dot.
+- **SmallTV Ultra: an answer that stops in the middle** (issue 488) no longer
+  holds the panel up to twice the allowed time. Its page and the next alert
+  check come sooner.
+- **The loader tries three times** (issue 527). One short loss of the
+  connection ended the installation from the Internet, and it had to be started
+  again by hand.
 - **ESP32 boards: memory of vanished connections comes back sooner** (issue
   421). The same change that the SmallTV Ultra got in 0.6.2, for the SDC2,
   SmallTV ESP32-C2, NM-TV-154 and Pro. In a computer test with their network
