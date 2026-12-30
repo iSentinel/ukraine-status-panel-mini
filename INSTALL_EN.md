@@ -74,8 +74,8 @@ older firmware left.
 2. Go on with step 2 below. Until the panel firmware is installed, the
    loader can also put the Mini-Display file back; the panel itself accepts
    only its own files.
-3. If red and blue are swapped, choose **System** → **Colour order** →
-   **BGR** and save.
+3. The user's screen had the right colours at once. If red and blue are
+   swapped on yours, choose **System** → **Colour order** → **BGR** and save.
 
 ## ❓ Why two steps
 
