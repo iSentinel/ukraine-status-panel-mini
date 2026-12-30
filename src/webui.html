@@ -176,6 +176,21 @@ THEME_MEDIA.onchange=applyTheme;
  <div id="configNotice" class="req" role="status"><span id="configMessage">Loading settings…</span> <button class="btn sec" id="retryConfig" onclick="loadConfig().catch(function(){})">Retry</button></div>
  <!-- STATUS -->
  <section id="status" class="tab active">
+  <!-- What is new after an update (src/MiniNews.h). Write it anew for every FW_VERSION: tests/news_card.cjs compares the version. -->
+  <div class="card" id="newsCard" hidden><h2>What is new in 0.7.0 / Що нового в 0.7.0 / Что нового в 0.7.0</h2>
+   <ul>
+    <li>Kyiv: the alert screen turns purple when ballistic missiles are reported. / Київ: екран тривоги стає фіолетовим, коли повідомляють про балістику. / Киев: экран тревоги становится фиолетовым, когда сообщают о баллистике.</li>
+    <!--@if USP_MINI_ALERT_MAP-->
+    <li>The alert map shows the kinds of threats and can show one region large (Screens tab). / Мапа тривог показує види загроз і може показати одну область великою (вкладка «Екрани»). / Карта тревог показывает виды угроз и может показать одну область крупно (вкладка «Экраны»).</li>
+    <!--@endif-->
+    <!--@if USP_MINI_SPORTS-->
+    <li>Your own events with reminders, football and more of Formula 1 (Screens tab). / Власні події з нагадуваннями, футбол і більше Формули-1 (вкладка «Екрани»). / Свои события с напоминаниями, футбол и больше Формулы-1 (вкладка «Экраны»).</li>
+    <!--@endif-->
+    <li>A clock with flip cards (Clock tab). / Годинник із перекидними цифрами (вкладка «Годинник»). / Часы с перекидными цифрами (вкладка «Часы»).</li>
+    <li>You choose which status dots are shown (Screens tab). / Можна вибрати, які точки стану показувати (вкладка «Екрани»). / Можно выбрать, какие точки состояния показывать (вкладка «Экраны»).</li>
+   </ul>
+   <div><button class="btn" type="button" onclick="newsSeen()">Got it / Зрозуміло / Понятно</button> <a href="https://github.com/iSentinel/ukraine-status-panel-mini/releases" target="_blank" rel="noopener" style="color:var(--link);margin-left:12px">All changes on GitHub / Усі зміни на GitHub / Все изменения на GitHub</a></div>
+  </div>
   <div class="card" id="firstSteps" hidden><h2>First steps / Перші кроки / Первые шаги</h2>
    <div class="kv"><span>Choose your place for the weather / Виберіть своє місце для погоди / Выберите своё место для погоды</span><button class="btn sec" type="button" onclick="openTab('weatherSettings')">Open / Відкрити / Открыть</button></div>
    <div class="kv"><span>Choose your alert region / Виберіть свій регіон тривог / Выберите свой регион тревог</span><button class="btn sec" type="button" onclick="openTab('alertSettings')">Open / Відкрити / Открыть</button></div>
@@ -2322,6 +2337,13 @@ function firstStepsShow(ck){
  $('firstStepsPower').hidden=$('navPower').hidden;
  //@endif
 }
+// "What is new" card. A page left open while another browser updated the
+// panel has the texts of the old version: it must not show them as news.
+function newsShow(s){var card=$('newsCard');
+ card.hidden=!s.miniNews||card.textContent.match(/\d+\.\d+\.\d+/)[0]!==String(s.version).split('-')[0]}
+// "Got it" on that card: the panel remembers that its button was pressed, so
+// the card is gone in every browser until the next update.
+function newsSeen(){j('/api/news/seen',{method:'POST'}).then(function(){$('newsCard').hidden=true}).catch(function(e){toast(e.message)})}
 // One save at a time (#473): settingsBusy(true) before it, settingsBusy(false)
 // after. When the panel is about to restart, the buttons stay off until the
 // page is loaded again.
@@ -3282,7 +3304,7 @@ function savingShown(s){
 }
 //@endif
 function showStatus(s){
- showHealth(s);
+ showHealth(s); newsShow(s);
  //@if USP_MINI_SAVING
  savingShown(s);
  //@endif

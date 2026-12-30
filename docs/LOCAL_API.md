@@ -18,6 +18,7 @@ Returns JSON. Useful fields:
 | Field | Meaning |
 |---|---|
 | `miniAlert` | alert state of the chosen region |
+| `miniNews` | `true` after an update until the card "What is new" on the settings page is closed. Its button sends `POST /api/news/seen` |
 | `miniSaving`, `miniSavingCharge` | energy saving (`docs/ENERGY_SAVING.md`): why it is on now (`off`, `night` or `battery`) and the charge of the UPS in percent, `-1` while it is not known. A build without it sends neither |
 | `miniAlertsToday`, `miniAlertsTodaySec` | how many alerts started today and how long they lasted in total, in seconds |
 | `uptime` | seconds since the panel started. It does not start again from 0 after 49.7 days (before 0.6.2 it did), so a smaller value than before always means a restart; `reset` says why the last one happened |
@@ -495,7 +496,7 @@ the memory the panel needs for its alerts:
 | `/api/config`, `/api/import` | 8192 bytes |
 | `/api/notify`, `/api/widgets`, `/api/events` | 512 bytes |
 | `/api/screen` | 128 bytes |
-| `/api/reboot`, `/api/factory`, `/api/crash/clear` | 64 bytes |
+| `/api/reboot`, `/api/factory`, `/api/crash/clear`, `/api/news/seen` | 64 bytes |
 | any other address | no body |
 
 The answers to a refused request (JSON `{"ok":false,"error":"request body refused"}`,

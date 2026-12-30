@@ -537,6 +537,10 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 1. Raise `FW_VERSION` in `src/config.h`, set `FW_VERSION_SUFFIX` there to
    `""` (a test suffix such as `-dev14` goes into the file names and the
    release job refuses it), and add the changes to `RELEASE_NOTES.md`.
+   Write the four to six most important ones, in the three page languages,
+   in the card `newsCard` of `src/webui.html` and run
+   `python tools/gzip_webui.py`: panels show it after the update.
+   `tests/news_card.cjs` fails while the card names another version.
 2. `python tools/build_release_set.py --loader <loader file>`; test the
    images on a panel. The script stops when a build flag sets
    `FW_VERSION` or `FW_VERSION_SUFFIX` (in `PLATFORMIO_BUILD_FLAGS`,

@@ -10,6 +10,7 @@
 #include "MiniAlertRecap.h"
 #include "MiniCurfew.h"
 #include "MiniUpdateReminder.h"
+#include "MiniNews.h"
 #include "MiniWidget.h"
 #include "MiniTimer.h"
 #include "MiniMqttPacket.h"   // USP_MINI_MQTT_WIDGETS
@@ -51,6 +52,12 @@ class MiniMode {
   /** Show a short message on the whole screen for `seconds`. */
   bool showNotice(const char* text,uint8_t seconds);
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
+  /** Find out at start whether there is something new to tell (MiniNews.h). */
+  void loadNews();
+  /** True while the settings page has to show the card "What is new". */
+  bool newsOpen() const { return news_!=uspmini::News::None; }
+  /** The owner has read the card. False: that was not saved. */
+  bool closeNews();
 #if USP_MINI_EVENTS
   /** Events from a home server (/api/events, MiniEvents.h): the whole list,
    *  already checked. They are lost with a restart. False: no memory for
@@ -108,6 +115,7 @@ class MiniMode {
   bool drawNotice(const View&);
   bool startNotice(const char* text,uint8_t seconds);
   void remindUpdate(const View&);
+  void tellNews(const View&);
 #if USP_MINI_EVENTS
   void expireHomeEvents();
   void remindEvents(const View&);
@@ -189,6 +197,8 @@ class MiniMode {
   uint32_t noticeAt_=0,noticeMs_=0;
   bool noticeDrawn_=false;
   bool noticeUpdate_=false;     // the message shown is the update reminder
+  bool noticeNews_=false;       // the message shown is "Updated to ..."
+  uspmini::News news_=uspmini::News::None;   // what the owner still has to see
 #if USP_MINI_EVENTS
   struct HomeEvents { String list; uint32_t at; };   // `at`: millis() when it came
   std::unique_ptr<HomeEvents> homeEvents_;   // events a home server sent; empty = none
