@@ -5,6 +5,7 @@
 #if USP_MINI_ALERT_MAP
 #include "MiniAlertMapDraw.h"
 #include "MiniOblastDraw.h"
+#include "MiniOccupied.h"
 #include "MiniRegionNames.h"
 #endif
 #include "config.h"
@@ -2960,6 +2961,8 @@ void drawSports(Language,const ClockSettings&,uspmini::SportsView,bool,uint16_t)
 //               corner below on the left: "8/26" (areas with an alert) and
 //               the name of the source.
 //               With "threat signs" on, small signs in the regions
+//               With "occupied territory" on, dark dots on it, and what
+//               they mean in the corner below on the right
 //   y 183..198  when the levels came: "оновлено 14:25"; with the signs also
 //               when the targets came: "рівні 14:25  цілі 14:23"
 // The same page with one region (MiniMapViews.h tells which view is shown):
@@ -2974,6 +2977,7 @@ constexpr int kMapClockX=112,kMapClockY=5;
 constexpr int kMapNoteX=8,kMapCountTop=140,kMapSourceTop=162;
 constexpr int kOblastNameTop=25,kOblastTop=48,kOblastLeft=kScreenEdge;
 constexpr int kOblastTextX=117,kOblastRow=16;   // the column on the right
+constexpr int kLegendTop=163,kLegendBox=11,kLegendGap=3;
 
 // Changes whenever the map has to be drawn again: other levels or kinds, or
 // some that came or became old.
@@ -2990,17 +2994,35 @@ void mapTitle(Language lang,uint16_t bg) {
 // The colours of both views: all grey without fresh levels.
 uspmini::MapInks mapInks(bool fresh,uint16_t bg) {
   const uint16_t grey=gfxTint(0x2945);
-  if(!fresh)return {bg,gfxTint(0x528A),muted(),{grey,grey,grey}};
+  if(!fresh)return {bg,gfxTint(0x528A),muted(),{grey,grey,grey},C_BLACK};
   return {bg,gfxTint(0x6BD1),C_WHITE,
-          {gfxTint(0x2A8A),gfxTint(0xF5E4),gfxTint(0xD9A8)}};
+          {gfxTint(0x2A8A),gfxTint(0xF5E4),gfxTint(0xD9A8)},C_BLACK};
 }
-// The map and the notes in its corner.
-void drawMap(uint16_t bg) {
+// What the dots on the occupied territory mean: a small box with the same
+// dots and a word, on the right side of the screen.
+void occupiedLegend(Language lang,const uspmini::MapInks& inks,uint16_t bg) {
+  using namespace uspmini;
+  char word[16];
+  copyFlashLabel(word,pick(lang,MINI_LABEL_LITERAL("ТОТ"),MINI_LABEL_LITERAL("ВОТ"),
+      MINI_LABEL_LITERAL("occ.")));
+  const int text=240-kScreenEdge-smoothWidth(kSmoothSmall,word),box=text-kLegendGap-kLegendBox;
+  auto* g=gfxDev();
+  g->fillRect(box,kLegendTop,kLegendBox,kLegendBox,inks.level[0]);
+  for(int y=0;y<kLegendBox;++y)
+    for(int x=0;x<kLegendBox;++x)
+      if(occupiedDot(x,y))g->drawPixel(box+x,kLegendTop+y,inks.occupied);
+  g->drawRect(box,kLegendTop,kLegendBox,kLegendBox,inks.border);
+  smoothText(kSmoothSmall,word,text,kLegendTop-1,muted(),bg);
+}
+// The map and the notes in its corners.
+void drawMap(Language lang,bool occupied,uint16_t bg) {
   using namespace uspmini;
   const bool fresh=miniClient.alertMapFresh();
   const MapInks inks=mapInks(fresh,bg);
   const AlertMap* map=miniClient.alertMap();
-  drawAlertMap(map?*map:AlertMap{},inks,mapArea(miniClient.alertRegion()),kMapLeft,kMapTop);
+  drawAlertMap(map?*map:AlertMap{},inks,mapArea(miniClient.alertRegion()),occupied,
+               kMapLeft,kMapTop);
+  if(occupied)occupiedLegend(lang,inks,bg);
   smoothText(kSmoothSmall,"NEPTUN",kMapNoteX,kMapSourceTop,muted(),bg);
   if(const AreaKinds* kinds=miniClient.mapKinds())
     for(uint8_t area=1;area<=kMapAreas;++area)drawAreaSigns(kinds->of(area),area,kMapLeft,kMapTop);
@@ -3067,7 +3089,7 @@ void oblastKinds(Language lang,const uspmini::AreaKinds* kinds,uint8_t area,uint
   }
 }
 // The enlarged region with its name, level and threats.
-void drawOblastView(Language lang,uint16_t region,bool withKinds,uint16_t bg) {
+void drawOblastView(Language lang,uint16_t region,bool withKinds,bool occupied,uint16_t bg) {
   using namespace uspmini;
   const uint8_t area=mapArea(region);
   const bool fresh=miniClient.alertMapFresh();
@@ -3077,10 +3099,13 @@ void drawOblastView(Language lang,uint16_t region,bool withKinds,uint16_t bg) {
   oblastName(region,lang,name,sizeof(name));
   fitCentered(name,kOblastNameTop,ink(),bg);
   gfxDev()->fillRect(kOblastTextX,kOblastTop,240-kScreenEdge-kOblastTextX,kOblastHeight,bg);
-  drawOblast(map,mapInks(fresh,bg),area,kOblastLeft,kOblastTop);
+  const MapInks inks=mapInks(fresh,bg);
+  const bool dots=drawOblast(map,inks,area,occupied,kOblastLeft,kOblastTop);
   if(fresh)oblastLevel(lang,map,area,bg);
+  const AreaKinds* kinds=withKinds?miniClient.mapKinds():nullptr;
+  // All kinds at once take the whole column: no room for the legend.
+  if(dots&&!(kinds&&kinds->of(area)==kAllThreats))occupiedLegend(lang,inks,bg);
   if(!withKinds)return;
-  const AreaKinds* kinds=miniClient.mapKinds();
   oblastKinds(lang,kinds,area,bg);
   if(kinds&&kinds->enlarged()==area)drawOblastMarks(kinds->marks,kOblastLeft,kOblastTop);
 }
@@ -3133,8 +3158,8 @@ void drawMapParts(Language lang,const ClockSettings& c,uint16_t oblast,const tm&
     if(second>=0)writeClockParts(hm,ss,now);
     textAt(hm,kMapClockX,kMapClockY,2,ink(),bg);
   }
-  if(data&&oblast)drawOblastView(lang,oblast,c.miniMapKinds,bg);
-  else if(data)drawMap(bg);
+  if(data&&oblast)drawOblastView(lang,oblast,c.miniMapKinds,c.miniMapOccupied,bg);
+  else if(data)drawMap(lang,c.miniMapOccupied,bg);
   if(minute||data)
     mapAgeLine(lang,c.miniMapKinds,second,bg);
 }
