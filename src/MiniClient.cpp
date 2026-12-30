@@ -1446,6 +1446,9 @@ void MiniClient::resetAlerts(const char* reason) {
   alertDiag_=FetchDiag{};
   alertError_=reason;
   alertSuccess_.forget();   // an answer about the old place no longer counts
+#if USP_MINI_ALERT_RELAY
+  if(relay_)*relay_=RelayVoice{};
+#endif
   alertSkip_.placeChanged();
   g_linkWatch.forget();
 #if USP_MINI_TARGETS
@@ -1453,8 +1456,19 @@ void MiniClient::resetAlerts(const char* reason) {
 #endif
 }
 const LinkWatch& MiniClient::linkWatch() { return g_linkWatch; }
+RegionalDisplay MiniClient::ownDisplay() const {
+  const uint32_t now=millis();
+  const bool online=netConnected() && clockSynced();
+  return regionalMode()?regional_.state(now,online):displayOf(alerts_.state(now,online));
+}
+// The state of the place watched: of its own source and, when there is one,
+// of the alert relay (RelayVoice in MiniAlertRelay.h).
 RegionalDisplay MiniClient::regionalDisplay() const {
-  return regional_.state(millis(),netConnected() && clockSynced());
+  const RegionalDisplay own=ownDisplay();
+#if USP_MINI_ALERT_RELAY
+  if(relay_)return relay_->join(own,millis(),netConnected() && clockSynced());
+#endif
+  return own;
 }
 uint8_t MiniClient::threats() const {
   if(!alertsEnabled_)return 0;
@@ -1511,16 +1525,10 @@ Alert MiniClient::alert() const {
   // Alerts switched off (for example abroad): nothing alert-based may reach
   // the screen, the brightness or the power schedule.
   if(!alertsEnabled_)return Alert::Clear;
-  if(regionalMode()) {
-    const auto state=regionalDisplay();
-    if(state==RegionalDisplay::Clear)return Alert::Clear;
-    if(state==RegionalDisplay::ReportedWarning || state==RegionalDisplay::ReportedActive)
-      return Alert::Active;
-    if(state==RegionalDisplay::StaleWarning || state==RegionalDisplay::StaleActive)
-      return Alert::StaleActive;
-    return Alert::Unknown;
-  }
-  return alerts_.state(millis(),netConnected() && clockSynced());
+  return alertOf(regionalDisplay());
+}
+Alert MiniClient::ownAlert() const {
+  return alertsEnabled_?alertOf(ownDisplay()):Alert::Clear;
 }
 bool MiniClient::weatherFresh() const {
   return weatherSampleFresh(weatherSeen_, weatherExpired_, millis(), weatherGood_);
@@ -1683,7 +1691,7 @@ const char* MiniClient::powerBlockReason() {
   // is not held back here, as before: this rule is only for the schedule.
   // The caller already makes sure the request ends before the next alert
   // check.
-  const Alert state=alert();
+  const Alert state=ownAlert();
   if(state==Alert::StaleActive&&!backgroundAllowed(state,alertSilentMs())&&
      powerState()==PowerViewState::Reported)
     return PSTR("paused: alert answer is old");
@@ -1905,7 +1913,7 @@ uint32_t MiniClient::alertSilentMs() const {
 // schedule request.
 bool MiniClient::lowPriorityReady() const {
   if(!clockTrusted())return false;
-  if(!backgroundAllowed(alert(),alertSilentMs()))return false;
+  if(!backgroundAllowed(ownAlert(),alertSilentMs()))return false;
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=8192;

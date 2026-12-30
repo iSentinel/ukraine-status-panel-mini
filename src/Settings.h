@@ -20,6 +20,7 @@
 #include "MiniMapViews.h"           // views of the alert map screen
 #include "MiniWorldClock.h"         // clocks of other cities
 #include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
+#include "MiniRelaySettings.h"      // the owner's own alert server
 #include "MiniSaving.h"             // energy saving choices
 #include "MiniAida64Limits.h"       // colour limits of the PC screen
 
@@ -287,6 +288,9 @@ struct Settings {
 
 #if USP_MINI_AIDA64
   Aida64Settings aida64;
+#endif
+#if USP_MINI_ALERT_RELAY
+  RelaySettingsBox alertRelay;   // optional alert server at home
 #endif
   void setDefaults();
 };

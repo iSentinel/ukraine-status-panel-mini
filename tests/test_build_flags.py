@@ -67,7 +67,7 @@ BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
 EQUAL_BOARDS = ("sdc2", "c2", "nmtv", "pro")
 # Features that a build has only when it sets their flag to 1: on in every
 # build but the loader.
-SET_FLAGS = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP")
+SET_FLAGS = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_ALERT_RELAY")
 
 
 def defines_of(ini, env):

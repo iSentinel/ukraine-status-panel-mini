@@ -44,7 +44,7 @@ class FirmwareMatrixTests(unittest.TestCase):
         all_on = set(matrix.FEATURES.values())
         # The AIDA64 screen and the alert map are off unless a build asks
         # for them.
-        all_on -= {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP"}
+        all_on -= {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_ALERT_RELAY"}
         self.assertEqual(matrix.features_on([]), all_on)
         self.assertEqual(matrix.features_on(["USP_MINI_AIDA64=1"]),
                          all_on | {"USP_MINI_AIDA64"})
@@ -78,7 +78,8 @@ class FirmwareMatrixTests(unittest.TestCase):
                 expected = "—" if "esp8266" in row[0] else "Yes"
                 self.assertEqual(cells["monobank"], expected)
                 # Every board has the features of the Ultra.
-                for name in ("AIDA64", "Alert map", "Widgets", "MQTT in", "MQTT out"):
+                for name in ("AIDA64", "Alert map", "Own alert server", "Widgets",
+                             "MQTT in", "MQTT out"):
                     self.assertEqual(cells[name], "Yes")
 
     def test_monobank_needs_its_flag_on_esp8266(self):

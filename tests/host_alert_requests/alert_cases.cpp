@@ -7,6 +7,7 @@
 // the next answer.
 #define USP_MINI_TARGETS 1
 #define USP_MINI_ALERT_MAP 1
+#define USP_MINI_ALERT_RELAY 1
 #include <Arduino.h>
 
 #include <cassert>
@@ -29,6 +30,10 @@ const TlsGateStats& tlsGateStats() {
   static const TlsGateStats none;
   return none;
 }
+
+// The Wi-Fi and the clock always work here.
+bool netConnected() { return true; }
+bool clockSynced() { return true; }
 
 namespace uspmini {
 namespace {
@@ -137,14 +142,13 @@ template<class Sink> bool fetchBody(const FetchRequest& rq, Sink&, const FetchRe
   return !*answer.error;
 }
 bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
+  deserializeJson(doc, "{\"current\":{\"state\":0,\"created_at\":\"\",\"causes\":[]}}");
   return fetchBody(rq, doc, out);
 }
 }  // namespace
 
 // Not looked at here: the age of the target list.
 bool MiniClient::targetsUsable() const { return true; }
-// The Wi-Fi and the clock always work here.
-RegionalDisplay MiniClient::regionalDisplay() const { return regional_.state(millis()); }
 
 #include "alert_code.inc"
 
@@ -549,6 +553,8 @@ void testPlaceDecides() {
 }  // namespace
 }  // namespace uspmini
 
+#include "relay_cases.h"
+
 int main() {
   using namespace uspmini;
   testFullListStays(kKyiv);
@@ -573,8 +579,11 @@ int main() {
   testPlaceDecides();
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
+  testRelayLeavesTheChecks(kKyiv);
+  testRelayLeavesTheChecks(kRegion);
+  testRelayGivesWay();
   std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
              "map kinds, "
             "energy saving keeps the pauses, NEPTUN and then siren.pp.ua, asks the web page "
-            "for its memory, a new join in a bad time");
+            "for its memory, a new join in a bad time, an own alert server changes none of it");
 }

@@ -12,6 +12,7 @@
 #include "MiniFuel.h"
 #include "MiniSports.h"
 #include "MiniAlertMapStore.h"
+#include "MiniAlertRelay.h"
 #include "MiniRegionalState.h"
 #include "MiniAlertSource.h"
 #include "MiniRegionalTargets.h"
@@ -102,6 +103,23 @@ class MiniClient {
   }
   RegionalDisplay regionalDisplay() const;
   Alert alert() const;
+  /** The same by the panel's own alert checks only, without the relay. The
+   *  rules that keep the way free for these checks go by it. */
+  Alert ownAlert() const;
+#if USP_MINI_ALERT_RELAY
+  /**
+   * A level from the owner's alert relay for the place watched now. The
+   * state is asked for at once, so that the join sees every alert, also one
+   * that the next frame takes back before the screen is drawn.
+   */
+  void noteRelay(RegionalEvidence level) {
+    if(!relay_)return;
+    relay_->note(level,millis());
+    (void)regionalDisplay();
+  }
+  /** Join what `relay` says with the own checks; nullptr: no relay. */
+  void useRelay(RelayVoice* relay) { relay_=relay; }
+#endif
   /** ThreatBits of the alert shown now: Kyiv causes, or (regional mode,
    *  USP_MINI_TARGETS) kinds of targets inside the region; 0 when unknown. */
   uint8_t threats() const;
@@ -447,6 +465,10 @@ class MiniClient {
   const char* powerError_="disabled";
   AlertState alerts_;
   RegionalState regional_;
+  RegionalDisplay ownDisplay() const;   // by the panel's own checks only
+#if USP_MINI_ALERT_RELAY
+  RelayVoice* relay_=nullptr;   // kept by MiniAlertRelay.cpp while it is on
+#endif
   char alertDistrict_[kDistrictKeySize]={};       // see setAlertDistrict()
   char alertDistrictName_[kDistrictNameSize]={};
   Weather weather_;

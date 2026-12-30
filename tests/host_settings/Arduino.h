@@ -88,7 +88,8 @@ struct HostEsp {
   void restart() { ++restarts; }
   uint32_t getChipId() { return chipId; }
   uint32_t random() { return 4; }
-  uint32_t getFreeHeap() { return 40000; }
+  uint32_t freeHeap = 40000;  // a test sets the free memory
+  uint32_t getFreeHeap() { return freeHeap; }
   uint32_t getMaxFreeBlockSize() { return 30000; }
   uint32_t getFreeContStack() { return 3000; }
   String getResetReason() { return "Power On"; }

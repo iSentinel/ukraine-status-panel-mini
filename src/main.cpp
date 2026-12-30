@@ -23,6 +23,7 @@
 #include "MiniMqtt.h"
 #include "MiniHistory.h"
 #include "MiniAida64.h"
+#include "MiniAlertRelay.h"
 #include "Clock.h"
 #include "SunTimes.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
@@ -361,6 +362,9 @@ void loop() {
   if(action!=uspmini::ScreenAction::None) g_miniMode.requestScreen(action);
 #endif
   g_miniMode.service(g_settings);
+#if USP_MINI_ALERT_RELAY
+  uspmini::relayService(g_settings.alertRelay.get());
+#endif
 #if USP_MINI_AIDA64
   IPAddress aidaAddress;
   const bool aidaEnabled = g_settings.aida64.enabled &&
