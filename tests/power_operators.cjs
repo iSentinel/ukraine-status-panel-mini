@@ -7,7 +7,8 @@
 //      it gives up in a few seconds, and the operator and the group typed
 //      by hand stay as they are;
 //   3. the same when the answer starts but its body never ends;
-//   4. a new try after that works.
+//   4. a new try after that works;
+//   5. a group with one number ("1") is taken for Chernivtsi only.
 //
 // Needs: USP_MINI_POWER
 // Run:  WEBUI_HTML=src/webui.html node tests/power_operators.cjs
@@ -99,6 +100,16 @@ async function main() {
       await load(page, 'Operators: 2');
       assert.equal(await options.count(), 2, mode);
     }
+
+    // 5. What the page would send, or "refused".
+    const sent = (op, group) => page.evaluate(([op, group]) => {
+      sv('miniPowerOperator', op); sv('miniPowerGroup', group);
+      try { return powerLocation().group; } catch (e) { return 'refused'; }
+    }, [op, group]);
+    assert.equal(await sent('chernivtsioblenergo', '12'), '12');
+    assert.equal(await sent('chernivtsioblenergo', '12.'), 'refused');
+    assert.equal(await sent('dtek-kem', '12'), 'refused');
+    assert.equal(await sent('dtek-kem', '12.1'), '12.1');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

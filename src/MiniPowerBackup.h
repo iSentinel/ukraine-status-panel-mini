@@ -2,7 +2,8 @@
 // Backup source of the outage schedule: the public files of the project
 // outage-data-ua (https://github.com/uapowerguardkit/outage-data-ua), one
 // JSON file for each region. The panel asks it only while SvitloPulse, the
-// main source, gives no good answer (MiniPowerPoll.h).
+// main source, gives no good answer or has no plan for today
+// (MiniPowerPoll.h).
 //
 // A file is large (Kyiv: 300 KB), so the panel asks only for parts of it:
 //   1. the end of the file (BackupNoteScan): did the last update of the
@@ -51,13 +52,16 @@ struct BackupFile {
   char region[kBackupRegionSize];
 };
 
-// Checked on 2026-12-24 by comparing the groups of both sources. Left out
-// on purpose: "cek-dnipro" (the file of that region holds only the groups of
-// DTEK, which have other hours) and Chernivtsi (its groups have no second
-// number, "1" and not "1.1"). The other operators have no file.
+// Checked on 2026-12-24 by comparing the groups of both sources; Chernivtsi
+// was added on 2026-12-30 (SvitloPulse has no groups for it, and the file
+// names them "1" to "12", not "1.1"). Left out on purpose: "cek-dnipro" (the
+// file of that region holds only the groups of DTEK, which have other hours)
+// and Vinnytsia (its file is new and was not compared yet). The other
+// operators have no file.
 constexpr BackupFile kBackupFiles[] USP_FLASH = {
     {"cherkasyoblenergo", "cherkasy"},
     {"chernihivoblenergo", "chernihiv"},
+    {"chernivtsioblenergo", "chernivtsi"},
     {"dtek-dnem", "dnipro"},
     {"dtek-kem", "kyiv"},
     {"dtek-krem", "kyiv-region"},
@@ -118,9 +122,7 @@ class BackupNoteScan {
         if (finder_.feed(c, PSTR("\"attention\":"))) step_ = Step::Words;
         break;
       case Step::Words:
-        // "Екстрені" or "екстрені" (emergency) outages: the first letter is
-        // left out because it may be a capital one.
-        if (words_.feed(c, PSTR("кстрен"))) emergency_ = true;
+        noteWords(c);
         if (finder_.feed(c, PSTR("\"lastUpdateStatus\":"))) step_ = Step::Result;
         break;
       case Step::Result:
@@ -142,13 +144,28 @@ class BackupNoteScan {
 
   /** True when the last update of the file went well. */
   bool good() const { return good_; }
-  /** True when the operator's message speaks of emergency outages. */
+  /** True when the message says that the plan is not in force or in doubt. */
   bool emergency() const { return emergency_; }
 
  private:
+  /**
+   * Look for the words that mean "do not rely on the hours of the plan".
+   * The first letters are left out: they may be capital ones, and a text
+   * must not begin again inside itself (TextFinder).
+   */
+  void noteWords(char c) {
+    // "Екстрені" or "екстрені" (emergency) outages.
+    if (extreme_.feed(c, PSTR("кстрен"))) emergency_ = true;
+    // "Діє розклад аварійних відключень": the same in Poltava. "Аварійні
+    // роботи" (a repair) are not meant.
+    if (accident_.feed(c, PSTR("рійних відключ"))) emergency_ = true;
+    // "Графік може не діяти": the source doubts the plan itself.
+    if (doubt_.feed(c, PSTR("може не діяти"))) emergency_ = true;
+  }
+
   enum class Step : uint8_t { Message, Words, Result, Value, Done };
   Step step_ = Step::Message;
-  TextFinder finder_, words_;
+  TextFinder finder_, extreme_, accident_, doubt_;
   bool emergency_ = false, good_ = false;
 };
 

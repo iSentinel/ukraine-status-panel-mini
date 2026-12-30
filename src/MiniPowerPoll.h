@@ -4,7 +4,7 @@ namespace uspmini {
 // The last three are the parts of the backup source (MiniPowerBackup.h),
 // asked in this order.
 enum class PowerRequest : uint8_t { None, Summary, Group, BackupNote, BackupPlan, BackupTomorrow };
-// While the main source fails, the backup source is asked again only this
+// While the main source fails or has no plan for today, the backup source is asked again only this
 // long after its last good answer.
 constexpr uint32_t kBackupRefreshMs=900000;
 // The usual pause after a failed request with the HTTP code `http`: 5 minutes
@@ -52,8 +52,11 @@ class PowerPoll {
    * @param http      HTTP code of the answer.
    * @param failPause a longer pause after a failure than powerRetryDelay(),
    *                  for a server that stays silent (MiniSourceFails.h).
+   * @param noPlan    a good answer has no plan for today: the backup source
+   *                  is asked for it, and the main one again as usual.
    */
-  bool finish(PowerRequest request,uint32_t now,bool valid,int http,uint32_t failPause=0){
+  bool finish(PowerRequest request,uint32_t now,bool valid,int http,uint32_t failPause=0,
+              bool noPlan=false){
     if(backupNext()||!ended(request,now))return false;
     if(valid&&http==200&&request==PowerRequest::Summary){
       phase_=PowerRequest::Group;delay_=2000;return true;
@@ -61,7 +64,7 @@ class PowerPoll {
     phase_=PowerRequest::Summary;
     const uint32_t retry=powerRetryDelay(http);
     delay_=valid&&http==200?900000:failPause>retry?failPause:retry;
-    if(valid&&http==200)backupGood_=false;   // the next failure asks at once
+    if(valid&&http==200&&!noPlan)backupGood_=false;   // the next failure asks at once
     else if(backup_&&(!backupGood_||uint32_t(now-backupAt_)>=kBackupRefreshMs)){
       retry_=delay_;phase_=PowerRequest::BackupNote;delay_=2000;restarted_=false;
     }

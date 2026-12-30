@@ -759,6 +759,7 @@ THEME_MEDIA.onchange=applyTheme;
    <button class="btn sec" onclick="powerLoadOperators()">Load operators</button>
    <label for="miniPowerGroup">Group / Черга / Группа</label>
    <input id="miniPowerGroup" type="text" maxlength="12" placeholder="1.1">
+   <small class="hint">Chernivtsi region: one number, 1 to 12. / Чернівецька область: одне число, від 1 до 12. / Черновицкая область: одно число, от 1 до 12.</small>
    <div class="muted" id="miniPowerLookupStatus"></div>
    <label for="miniPowerLayout">Screen layout / Вигляд екрана / Вид экрана</label>
    <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option><option id="planStatsOption" value="5" hidden>Statistics of 7 and 30 days / Статистика за 7 і 30 днів / Статистика за 7 и 30 дней</option></select>
@@ -2602,7 +2603,9 @@ function powerLocation(){
   if(op)fieldNote('miniPowerLookupStatus','Power schedule off until you enter the group / Графік світла вимкнено, доки не вкажете групу / График света выключен, пока не укажете группу');
   return {operator:'',group:''};
  }
- if(op.length>40||group.length>12||!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(op)||!/^\d+\.\d+$/.test(group)){
+ // Only Chernivtsi names a group with one number.
+ var shape=op==='chernivtsioblenergo'?/^\d+(\.\d+)?$/:/^\d+\.\d+$/;
+ if(op.length>40||group.length>12||!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(op)||!shape.test(group)){
   var msg='Invalid power operator or group (e.g. 1.1) / Невірний оператор або група (напр. 1.1) / Неверный оператор или группа (напр. 1.1)';
   fieldError('miniPowerLookupStatus',msg);
   throw Error(msg);

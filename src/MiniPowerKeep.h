@@ -38,6 +38,26 @@ inline bool backupPlanHolds(const PowerSnapshot& s,int64_t now){
 }
 
 /**
+ * True when a good answer of the main source has no plan for today. This is
+ * not "power all day": the source may just not know the plan. During
+ * emergency outages no plan is expected, so that is not such an answer.
+ */
+inline bool noPlanToday(const PowerSnapshot& s){
+  return s.fresh&&s.matchingSummary&&!s.emergency&&!s.today.count;
+}
+
+/**
+ * True when the plan of the backup source stays on the panel after the
+ * answer `next` of the main source: `next` is not a good one, or it has no
+ * plan for today while the backup source has one.
+ */
+inline bool backupPlanStays(const PowerSnapshot& next,const PowerSnapshot& before,int64_t now){
+  if(!backupPlanHolds(before,now))return false;
+  if(noPlanToday(next))return storedPowerDay(before,next.today.date)!=nullptr;
+  return !next.fresh||!next.matchingSummary;
+}
+
+/**
  * After midnight in Kyiv the plan received for "tomorrow" becomes the plan
  * of today, so the screen does not stay empty until the next answer.
  *

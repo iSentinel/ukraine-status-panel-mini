@@ -17,6 +17,7 @@
 #include "MiniPowerBackup.h"
 #include "MiniPowerBudget.h"
 #include "MiniPowerPoll.h"
+#include "MiniPowerSpan.h"
 #include "MiniWeatherTrust.h"
 #define private public   // the test calls the request itself
 #include "MiniClient.h"
@@ -35,6 +36,12 @@ constexpr int64_t kTomorrow = kToday + 86400;
 constexpr int64_t kNow = kToday + 20 * 3600;
 // The code under test asks for the time of day here.
 int64_t hostTime(std::nullptr_t) { return kNow; }
+
+// More free memory and stack than the code under test asks for.
+HostEsp ESP;
+constexpr uint32_t kPowerStackGate = 1800;
+uint32_t currentStack() { return 4000; }
+uint32_t platformMaxFreeBlock() { return 20000; }
 
 // The parts of the request types of MiniClient.cpp that are used here.
 struct FetchRequest {
@@ -105,8 +112,10 @@ class FetchHttp {
 
 struct PowerRuntime {
   PowerSnapshot snapshot;
+  PowerSummary summary;
   PowerPoll poll;
-  char group[13] = "10.1";
+  char op[41] = "dtek-kem", group[13] = "10.1";
+  bool noPlan = false;
   PowerBackup backup;
 };
 
@@ -285,6 +294,44 @@ void testWrongPart() {
   }
 }
 
+/** One good round of the main source at `now`; `today` is its plan. */
+void askMain(Panel& panel, const std::string& today) {
+  PowerRuntime& p = panel.power;
+  const std::string body =
+      "{\"at\":\"2026-12-24T18:00:00Z\",\"group\":{\"key\":\"dtek-kem:10.1\","
+      "\"operator_id\":\"dtek-kem\",\"group\":\"10.1\",\"class\":\"planned\",\"today\":[" +
+      today + "],\"tomorrow\":[],\"plan_status\":\"applies\"},\"operator\":{\"id\":\"dtek-kem\","
+      "\"updated_at\":\"2026-12-24T17:59:00Z\",\"stale\":false},\"rev\":5}";
+  hostMillis += 900000;
+  assert(p.poll.nextIf(uint32_t(hostMillis), [] { return true; }) == PowerRequest::Summary);
+  assert(panel.client.acceptPower(p, true, PowerSummary{5, kNow, true, 0}, "", 0));
+  p.poll.finish(PowerRequest::Summary, uint32_t(hostMillis), true, 200, 0, p.noPlan);
+  hostMillis += 2000;
+  assert(p.poll.nextIf(uint32_t(hostMillis), [] { return true; }) == PowerRequest::Group);
+  assert(panel.client.acceptPower(p, false, {}, body.data(), body.size()));
+  p.poll.finish(PowerRequest::Group, uint32_t(hostMillis), true, 200, 0, p.noPlan);
+}
+
+// SvitloPulse answers well but without a plan for today, as in Ternopil on
+// 2026-12-30. Both sources together give the plan, and no answer is a failure.
+void testNoPlanToday() {
+  hostMillis = 0;
+  Panel panel;
+  panel.run({{&kNew}, {&kNew}, {&kNew}});
+  panel.power.snapshot = {};   // as after a start
+  askMain(panel, "");
+  assert(!panel.power.snapshot.backup && !panel.power.snapshot.today.count);
+  panel.run({{&kNew}, {&kNew}, {&kNew}});
+  assert(shows(panel, kNew));
+  askMain(panel, "");
+  assert(shows(panel, kNew) && textEmpty(panel.client.powerError()));
+  panel.run({{&kNew}, {&kNew}, {&kNew}});
+  askMain(panel, "{\"start\":\"2026-12-24T08:00:00+02:00\",\"end\":\"2026-12-24T09:00:00+02:00\","
+                 "\"kind\":\"off\"}");
+  assert(!panel.power.snapshot.backup && panel.power.snapshot.today.slots[0].start == 480);
+  assert(!panel.power.poll.backupNext());
+}
+
 void testNoVersionMark() {
   for (const char* etag : {"", "W/\"abc\""}) {
     Version file = kNew;
@@ -307,5 +354,6 @@ int main() {
   testNoEndlessRequests();
   testWrongPart();
   testNoVersionMark();
+  testNoPlanToday();
   std::puts("PASS: backup requests: the right part, one version, one more attempt");
 }
