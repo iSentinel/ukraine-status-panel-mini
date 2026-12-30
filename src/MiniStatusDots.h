@@ -72,9 +72,11 @@ inline uint8_t dotsOff(uint16_t packed) { return uint8_t(packed >> (2 * kStatusD
 
 /** The dots to take away for a settings file of 0.6.1 or 0.6.2. There the
  *  owner chose screens without dots (`hidden`). When that was every screen
- *  of the rotation (`screens`), no dot is wanted; a choice for only some of
- *  the screens has no match and is dropped. */
-inline uint8_t dotsOffFromScreens(uint32_t hidden, uint16_t screens) {
+ *  shown (`screens`), no dot is wanted; a choice for only some of the
+ *  screens has no match and is dropped. Both have a bit for each screen, by
+ *  its number in uspmini::Page: 2 is the PC screen, 16 and 17 are the
+ *  screens the owner built. */
+inline uint8_t dotsOffFromScreens(uint32_t hidden, uint32_t screens) {
   return screens & ~hidden ? 0 : kAllDots;
 }
 }  // namespace uspmini

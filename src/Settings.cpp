@@ -605,9 +605,6 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   if(uspmini::validOwnScreens(o[USP_KEY("miniOwn")])&&
      !uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniOwnAt))return false;
 #endif
-  // 0.6.1 and 0.6.2 kept the screens without dots instead ("miniDotsHidden").
-  if(o[USP_KEY("miniDotsOff")].isUnbound()&&o[USP_KEY("miniDotsHidden")].is<uint32_t>())
-    miniDotsOff=uspmini::dotsOffFromScreens(o[USP_KEY("miniDotsHidden")].as<uint32_t>(),miniScreens);
   readRange(o[USP_KEY("miniDotsOff")], miniDotsOff, 0, uspmini::kAllDots);
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
@@ -1239,6 +1236,29 @@ bool settingsValidApPassword(JsonVariantConst value) {
   return uspmini::validApPassword(text.c_str(),text.size());
 }
 
+// Every screen the owner had switched on, a bit for each by its number in
+// uspmini::Page. Screens this build leaves out do not count: the page of
+// 0.6.1 and 0.6.2 had no check box for their dots.
+static uint32_t dotsScreens(const Settings& s) {
+  const ClockSettings& c = s.clock;
+  uint16_t rotation = c.miniScreens;
+  if (!USP_MINI_SHELLY) rotation &= ~uspmini::kVoltagePageMask;
+  if (!USP_MINI_POWER) rotation &= ~uspmini::kPowerPageMask;
+  rotation = uspmini::weatherRotationMask(uspmini::visibleScreens(rotation), c.miniWeatherLayout);
+  uint32_t screens = rotation | uint32_t(c.ownSlots().on) << 16;
+#if USP_MINI_AIDA64
+  if (s.aida64.enabled && (s.aida64.inRotation || s.aida64.priority)) screens |= 1u << 2;
+#endif
+  return screens;
+}
+// 0.6.1 and 0.6.2 kept the screens without status dots ("miniDotsHidden")
+// and not the dots. Read after all the screens are known.
+static void oldDotsFromJson(Settings& s, JsonObjectConst clock) {
+  const JsonVariantConst hidden = clock[USP_KEY("miniDotsHidden")];
+  if (clock[USP_KEY("miniDotsOff")].isUnbound() && hidden.is<uint32_t>())
+    s.clock.miniDotsOff = uspmini::dotsOffFromScreens(hidden.as<uint32_t>(), dotsScreens(s));
+}
+
 void settingsApplyJson(Settings& s, JsonObjectConst root) {
   if(s.integrityFailed)return;
   if(!uspmini::optionalText(root[USP_KEY("hostname")])||!uspmini::optionalText(root[USP_KEY("apSsid")])||
@@ -1285,6 +1305,7 @@ void settingsApplyJson(Settings& s, JsonObjectConst root) {
 #if USP_MINI_ALERT_RELAY
   s.alertRelay.apply(root[USP_KEY("alertRelay")]);
 #endif
+  oldDotsFromJson(s, root[USP_KEY("clock")]);
 
   // The sun schedule and the light sensor each pick the brightness alone: not
   // both. Whichever this save turned on wins; if both arrive on (or both were
