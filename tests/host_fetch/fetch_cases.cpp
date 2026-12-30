@@ -41,7 +41,10 @@ struct DeadlineClient {
   explicit DeadlineClient(DeadlineState&) {}
   bool expired() const { return server.expired; }
 };
-struct BodySink { size_t limit() const { return 1000; } };
+struct BodySink {
+  size_t limit() const { return 1000; }
+  bool outOfMemory() const { return false; }
+};
 struct FetchRequest {
   const char* url;
   bool alertPoll;

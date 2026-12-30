@@ -22,7 +22,8 @@ enum class FailStep : uint8_t {
   Answer,      // no answer, or one that broke off, was too old or not valid
   Refused,     // the server answered with an error, for example 429 or 503
   Wifi,        // the panel had no Wi-Fi when the request ended
-  PutOff,      // not sent: the panel had no memory or no time of day
+  PutOff,      // the panel itself had no memory for the request or for its
+               // answer, or no time of day
 };
 constexpr uint8_t kFailStepCount = uint8_t(FailStep::PutOff) + 1;
 // Their names in /api/status, kept in flash.

@@ -669,10 +669,20 @@ class BodySink {
   uint32_t seen() const { return seen_; }
   /** Short English reason used when consume() fails. */
   const char* failure() const { return failure_; }
+  /** True when the panel had no memory to read the body. */
+  bool outOfMemory() const { return outOfMemory_; }
  protected:
   explicit BodySink(const char* failure) : failure_(failure) {}
+  /** The result of consume() when the panel has no memory for the body. */
+  int noMemory(const char* reason) {
+    failure_=reason;
+    outOfMemory_=true;
+    return -1;
+  }
   uint32_t seen_=0;
   const char* failure_;
+ private:
+  bool outOfMemory_=false;
 };
 
 /**
@@ -688,23 +698,22 @@ class SummarySink final : public BodySink {
   size_t limit() const override { return kSummaryMax; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     const std::unique_ptr<Blocks> blocks=newBlocks(client);
-    if(!blocks)return -1;
+    // The parser lives on the heap: the main stack is small.
+    const std::unique_ptr<StreamingSummary> parser(new(std::nothrow) StreamingSummary);
+    if(!blocks||!parser)return noMemory(failure_);
     Framed framed(*blocks,expected,chunked,kSummaryMax);
-    const bool ok=parse(framed);
+    const bool ok=parse(framed,*parser);
     seen_=framed.bytes();
     return ok?int(seen_):-1;
   }
  private:
-  bool parse(Framed& framed) {
-    // The parser lives on the heap: the main stack is small.
-    std::unique_ptr<StreamingSummary> parser(new(std::nothrow) StreamingSummary);
-    if(!parser)return false;
+  bool parse(Framed& framed,StreamingSummary& parser) {
     for(int c=framed.next();c>=0;c=framed.next()){
       const char byte=char(c);
-      if(!parser->feed(&byte,1))return false;
+      if(!parser.feed(&byte,1))return false;
     }
     // The clock was checked before the request; the parser checks freshness.
-    return framed.complete()&&parser->finish(int64_t(time(nullptr)),out_)&&out_.real;
+    return framed.complete()&&parser.finish(int64_t(time(nullptr)),out_)&&out_.real;
   }
   PowerSummary& out_;
 };
@@ -722,7 +731,7 @@ class ParserSink final : public BodySink {
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     // On the heap: the main stack is small.
     std::unique_ptr<Reading> list(new(std::nothrow) Reading(client,expected,chunked,limit_));
-    if(!list)return -1;
+    if(!list)return noMemory(failure_);
     list->parser.setChoice(selected_);
     const bool ok=list->parser.parse(selected_.region,out_)&&list->framed.complete();
     seen_=list->framed.bytes();
@@ -756,7 +765,7 @@ class TickerSink final : public BodySink {
     static_assert(sizeof(Stream)<=384,"ticker memory budget exceeded");
     std::unique_ptr<Stream> data(new(std::nothrow) Stream(
         client,expected,chunked,[]() { delay(1); }));
-    if(!data){failure_=PSTR("ticker allocation");return -1;}
+    if(!data)return noMemory(PSTR("ticker allocation"));
     // serviceCrypto publishes its scratch only after fetchBody succeeds.
     const bool ok=data->readScratch(out_);
     seen_=data->bytes();
@@ -778,7 +787,7 @@ class CurrencySink final : public BodySink {
     // Byte by byte the 8.5 KB of monobank took up to the whole time limit.
     const std::unique_ptr<Blocks> blocks=newBlocks(client);
     scan_.reset(new(std::nothrow) CurrencyScan(source_));
-    if(!blocks||!scan_){failure_=PSTR("allocation");return -1;}
+    if(!blocks||!scan_)return noMemory(PSTR("allocation"));
     Framed framed(*blocks,expected,chunked,kCurrencyBodyMax);
     for(int c=framed.next();c>=0;c=framed.next()){
       if(!scan_->feed(char(c))){
@@ -836,7 +845,7 @@ class BufferSink final : public BodySink {
     if(!capacity){failure_=PSTR("body framing");return -1;}
     body_.reset(new(std::nothrow) char[capacity+1]);
     const std::unique_ptr<Blocks> blocks=newBlocks(client);
-    if(!body_||!blocks){failure_=PSTR("body allocation");return -1;}
+    if(!body_||!blocks)return noMemory(PSTR("body allocation"));
     const int bytes=readHttpBody(*blocks,expected,chunked,body_.get(),capacity);
     seen_=bytes>0?uint32_t(bytes):0;
     if(bytes>0)body_[size_t(bytes)]=0;
@@ -1207,7 +1216,8 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   const bool good=got||client.expired();
   const bool ok=got&&readAnswer(http,rq,sink,client,out);
   noteLink(rq,out.diag,client.expired());
-  if(!ok)g_failSteps.note(failStep(netConnected(),deadline.step,out.diag.status,good,out.diag.tls));
+  if(!ok)g_failSteps.note(sink.outOfMemory()?FailStep::PutOff:
+      failStep(netConnected(),deadline.step,out.diag.status,good,out.diag.tls));
   return ok;
 }
 
@@ -1365,7 +1375,14 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   const bool ok=fetchBody(rq,sink,out);
   out.diag.elapsedMs=millis()-start;
   if(!ok){if(rq.session)rq.session->clear();return false;}
-  if(deserializeJson(result,body.get(),sink.seen())){out.error=PSTR("invalid JSON");return false;}
+  const DeserializationError bad=deserializeJson(result,body.get(),sink.seen());
+  if(bad){
+    // fetchBody() counted no failure: the whole body came.
+    const bool noMemory=bad==DeserializationError::NoMemory;
+    g_failSteps.note(noMemory?FailStep::PutOff:FailStep::Answer);
+    out.error=noMemory?PSTR("JSON allocation"):PSTR("invalid JSON");
+    return false;
+  }
   out.error="";
   return true;
 }
