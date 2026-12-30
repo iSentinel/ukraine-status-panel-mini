@@ -21,6 +21,9 @@ Kyiv, the check of a region and the target list that:
 8. each check asks the web page for as much memory as it needs (#307);
 9. the panel joins the network again when alert checks stay without
    an answer (#436).
+10. the kinds of threats on the map come with the target list of the own
+    alert, or with a request of their own that changes nothing about the
+    own alert; a failed one keeps the last good kinds (#409).
 
 Run: ARDUINOJSON=<folder> python3 tests/test_alert_requests.py
 """
@@ -53,6 +56,9 @@ FUNCTIONS = (
     "void MiniClient::setAlertMap(",
     "void MiniClient::noteAlertMap(",
     "USP_STEP void MiniClient::serviceAlertMap(",
+    "void MiniClient::setMapKinds(",
+    "USP_STEP void MiniClient::serviceMapKinds(",
+    "void MiniClient::finishMapKinds(",
 )
 
 

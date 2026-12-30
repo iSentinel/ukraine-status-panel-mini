@@ -71,6 +71,7 @@ HOST_INCLUDE_TESTS = (
     "test_answer_limit",
     "test_answer_limit_esp32",
     "test_angle_reduce",
+    "test_map_views",
 )
 
 # Tests that build the real settings code (Settings.cpp) or use String

@@ -4,6 +4,8 @@
 #endif
 #if USP_MINI_ALERT_MAP
 #include "MiniAlertMapDraw.h"
+#include "MiniOblastDraw.h"
+#include "MiniRegionNames.h"
 #endif
 #include "config.h"
 #include "Clock.h"
@@ -303,14 +305,16 @@ void threatIcon(int x,int y,uint8_t bits,uint16_t fg,uint16_t bg) {
   }
 }
 // "NEPTUN" and the place watched: the district when one is chosen
-// (its name and "р-н"), otherwise the region.
-void regionalRegionLine(int y,uint16_t color) {
+// (its name and "р-н"), otherwise the region. Centred, but a long name does
+// not start before `left`: the quiet footer has its dot there.
+void regionalRegionLine(int y,uint16_t color,int left=0) {
   char region[72]="NEPTUN ";
   if(miniClient.alertDistrict()[0])
     USP_SNPRINTF(region,sizeof(region),"NEPTUN %s р-н",miniClient.alertDistrictName());
   else if(!uspmini::regionName(miniClient.alertRegion(),region+7,sizeof(region)-7))
     USP_SNPRINTF(region,sizeof(region),"NEPTUN / %u",unsigned(miniClient.alertRegion()));
-  miniUaCentered(region,y,1,color);
+  const int x=(240-uspmini::centeredWidth(region,1))/2;
+  miniUaText(region,x<left?left:x,y,1,color);
 }
 void regionalWarningLine(Language lang,int y,uint16_t color,int scale=2) {
   using uspmini::RegionalDisplay;
@@ -555,7 +559,7 @@ void footer(Language lang,Alert state,uint8_t threats,bool duration,int agoMinut
         state==Alert::Clear?MINI_LABEL_LITERAL("NO ALERT REPORTED"):MINI_LABEL_LITERAL("ALERT UNKNOWN"),
         kFooterFirstY,2,state==Alert::Clear?C_GREEN:C_YELLOW);
   if(curfew>=0)footerCurfew(lang,curfew);
-  else if(miniClient.regionalMode())regionalRegionLine(kFooterLastY,muted());
+  else if(miniClient.regionalMode())regionalRegionLine(kFooterLastY,muted(),28);
   else footerPlace(lang,agoMinutes);
 }
 // Week day names, Sunday first (as in tm_wday): Ukrainian, Russian, English.
@@ -2304,6 +2308,21 @@ void currencyNotGiven(Language lang,uint16_t bg) {
 // на" for a rate, "ціни на" for fuel prices, "розклад від" for the sports
 // calendar.
 enum class AgeWord : uint8_t { Rate, Prices, Schedule };
+// When data of the age `ageSec` came: "16:15", or "2 д" when it is older than
+// a day (a time of day alone would look like today's). Empty while the panel
+// does not know the time (`secondOfDay` below 0).
+void ageTime(Language lang,uint32_t ageSec,int secondOfDay,char (&when)[16]) {
+  when[0]=0;
+  if(ageSec>=86400) {
+    const unsigned long days=ageSec/86400;
+    if(lang==Language::En)USP_SNPRINTF(when,sizeof(when),"%lu d",days);
+    else USP_SNPRINTF(when,sizeof(when),"%lu д",days);
+  }
+  else if(secondOfDay>=0) {
+    const int came=int((secondOfDay-int32_t(ageSec)+86400)%86400);
+    USP_SNPRINTF(when,sizeof(when),"%02d:%02d",came/3600,came/60%60);
+  }
+}
 // Bottom line: when the rates came ("оновлено 16:15"; the National Bank:
 // the day of the rate; fuel: "ціни на" and the day of the prices; sports:
 // "розклад від" and the day of the calendar), that they are old (yellow),
@@ -2314,16 +2333,7 @@ void rateAgeLine(Language lang,bool known,const char* date,uspmini::RatesAge age
   char when[16]="",line[56];
   const bool official=known&&date&&date[0];
   if(official)strlcpy(when,date,sizeof(when));
-  // Older than a day: a time of day alone would look like today's.
-  else if(known&&ageSec>=86400) {
-    const unsigned long days=ageSec/86400;
-    if(lang==Language::En)USP_SNPRINTF(when,sizeof(when),"%lu d",days);
-    else USP_SNPRINTF(when,sizeof(when),"%lu д",days);
-  }
-  else if(known&&secondOfDay>=0) {
-    const int came=int((secondOfDay-int32_t(ageSec%86400)+86400)%86400);
-    USP_SNPRINTF(when,sizeof(when),"%02d:%02d",came/3600,came/60%60);
-  }
+  else if(known)ageTime(lang,ageSec,secondOfDay,when);
   if(!known)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("немає даних"),
       MINI_LABEL_LITERAL("нет данных"),MINI_LABEL_LITERAL("no data")));
   else if(age!=RatesAge::Fresh)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("застаріло: "),
@@ -2681,19 +2691,28 @@ void drawSports(Language,bool,uint16_t) {}
 //   y  26..179  Ukraine; every region in the colour of its alert, the
 //               panel's own region with a white line around it. In the empty
 //               corner below on the left: "8/26" (areas with an alert) and
-//               the name of the source
-//   y 183..198  when the levels came: "оновлено 14:25"
+//               the name of the source.
+//               With "threat signs" on, small signs in the regions
+//   y 183..198  when the levels came: "оновлено 14:25"; with the signs also
+//               when the targets came: "рівні 14:25  цілі 14:23"
+// The same page with one region (MiniMapViews.h tells which view is shown):
+//   y  25..44   name of the region
+//   y  48..179  left: the region; right: its level and the kinds of threats
 // Without levels, or with old ones, the whole map is grey: a level that may
-// have changed is not shown.
+// have changed is not shown. Old kinds only take the signs away, and the
+// bottom line then says "цілі невідомі".
 // ---------------------------------------------------------------------------
 constexpr int kMapTop=26,kMapLeft=kScreenEdge;
 constexpr int kMapClockX=112,kMapClockY=5;
 constexpr int kMapNoteX=8,kMapCountTop=140,kMapSourceTop=162;
+constexpr int kOblastNameTop=25,kOblastTop=48,kOblastLeft=kScreenEdge;
+constexpr int kOblastTextX=117,kOblastRow=16;   // the column on the right
 
-// Changes whenever the map has to be drawn again: other levels, or levels
-// that came or became old.
+// Changes whenever the map has to be drawn again: other levels or kinds, or
+// some that came or became old.
 uint32_t mapDrawKey() {
-  return miniClient.alertMapRevision()<<1|uint32_t(miniClient.alertMapFresh());
+  return (miniClient.alertMapRevision()+miniClient.mapKindsRevision())<<2|
+         uint32_t(miniClient.mapKinds()!=nullptr)<<1|uint32_t(miniClient.alertMapFresh());
 }
 void mapTitle(Language lang,uint16_t bg) {
   char title[24];
@@ -2701,36 +2720,156 @@ void mapTitle(Language lang,uint16_t bg) {
       MINI_LABEL_LITERAL("Тревоги"),MINI_LABEL_LITERAL("Alerts")));
   screenTitle(title,ink(),bg);
 }
+// The colours of both views: all grey without fresh levels.
+uspmini::MapInks mapInks(bool fresh,uint16_t bg) {
+  const uint16_t grey=gfxTint(0x2945);
+  if(!fresh)return {bg,gfxTint(0x528A),muted(),{grey,grey,grey}};
+  return {bg,gfxTint(0x6BD1),C_WHITE,
+          {gfxTint(0x2A8A),gfxTint(0xF5E4),gfxTint(0xD9A8)}};
+}
 // The map and the notes in its corner.
 void drawMap(uint16_t bg) {
   using namespace uspmini;
   const bool fresh=miniClient.alertMapFresh();
-  const uint16_t grey=gfxTint(0x2945);
-  MapInks inks{bg,gfxTint(0x528A),muted(),{grey,grey,grey}};
-  if(fresh)inks={bg,gfxTint(0x6BD1),C_WHITE,
-                 {gfxTint(0x2A8A),gfxTint(0xF5E4),gfxTint(0xD9A8)}};
+  const MapInks inks=mapInks(fresh,bg);
   const AlertMap* map=miniClient.alertMap();
   drawAlertMap(map?*map:AlertMap{},inks,mapArea(miniClient.alertRegion()),kMapLeft,kMapTop);
   smoothText(kSmoothSmall,"NEPTUN",kMapNoteX,kMapSourceTop,muted(),bg);
+  if(const AreaKinds* kinds=miniClient.mapKinds())
+    for(uint8_t area=1;area<=kMapAreas;++area)drawAreaSigns(kinds->of(area),area,kMapLeft,kMapTop);
   if(!fresh)return;
   char count[8];
   USP_SNPRINTF(count,sizeof(count),"%u/%u",unsigned(map->alerts()),unsigned(kMapAreas));
   smoothText(kSmoothText,count,kMapNoteX,kMapCountTop,ink(),bg);
 }
+// One line of the column on the right, shortened when it is too long.
+void oblastLine(const char* text,int x,int y,uint16_t color,uint16_t bg) {
+  char flat[32],shown[32];
+  uspmini::copyFlashLabel(flat,text);
+  fitText(kSmoothSmall,flat,shown,240-kScreenEdge-x);
+  uspmini::smoothText(kSmoothSmall,shown,x,y,color,bg);
+}
+// The level of the region: "Червона, уся область", or "Червона, у районах"
+// when it is only in some districts. No record is not an all-clear.
+void oblastLevel(Language lang,const uspmini::AlertMap& map,uint8_t area,uint16_t bg) {
+  const uint8_t part=map.districts(area),level=part?part:map.whole(area);
+  const int x=kOblastTextX,y=kOblastTop;
+  if(!level) {
+    oblastLine(pick(lang,MINI_LABEL_LITERAL("Тривогу"),MINI_LABEL_LITERAL("О тревоге"),
+        MINI_LABEL_LITERAL("No alert")),x,y,muted(),bg);
+    oblastLine(pick(lang,MINI_LABEL_LITERAL("не вказано"),MINI_LABEL_LITERAL("не сообщено"),
+        MINI_LABEL_LITERAL("reported")),x,y+kOblastRow,muted(),bg);
+    return;
+  }
+  oblastLine(level==2?pick(lang,MINI_LABEL_LITERAL("Червона"),MINI_LABEL_LITERAL("Красная"),
+      MINI_LABEL_LITERAL("Red alert")):pick(lang,MINI_LABEL_LITERAL("Жовта"),
+      MINI_LABEL_LITERAL("Жёлтая"),MINI_LABEL_LITERAL("Yellow alert")),
+      x,y,gfxTint(level==2?0xFB2C:0xF5E4),bg);
+  oblastLine(part?pick(lang,MINI_LABEL_LITERAL("у районах"),MINI_LABEL_LITERAL("в районах"),
+      MINI_LABEL_LITERAL("in districts")):area==uspmini::kMapAreas?pick(lang,
+      MINI_LABEL_LITERAL("усе місто"),MINI_LABEL_LITERAL("весь город"),
+      MINI_LABEL_LITERAL("whole city")):pick(lang,MINI_LABEL_LITERAL("уся область"),
+      MINI_LABEL_LITERAL("вся область"),MINI_LABEL_LITERAL("whole region")),
+      x,y+kOblastRow,ink(),bg);
+}
+// The kinds of threats in the region, the most dangerous first. `kinds` is
+// nullptr when they are not known.
+void oblastKinds(Language lang,const uspmini::AreaKinds* kinds,uint8_t area,uint16_t bg) {
+  using namespace uspmini;
+  int y=kOblastTop+2*kOblastRow+6;
+  const uint8_t seen=kinds?kinds->of(area):0;
+  if(!seen) {
+    oblastLine(kinds?pick(lang,MINI_LABEL_LITERAL("Цілі"),MINI_LABEL_LITERAL("Цели"),
+        MINI_LABEL_LITERAL("No targets")):pick(lang,MINI_LABEL_LITERAL("Типи загроз"),
+        MINI_LABEL_LITERAL("Типы угроз"),MINI_LABEL_LITERAL("Threats")),
+        kOblastTextX,y,muted(),bg);
+    oblastLine(kinds?pick(lang,MINI_LABEL_LITERAL("не вказані"),MINI_LABEL_LITERAL("не указаны"),
+        MINI_LABEL_LITERAL("reported")):pick(lang,MINI_LABEL_LITERAL("невідомі"),
+        MINI_LABEL_LITERAL("неизвестны"),MINI_LABEL_LITERAL("unknown")),
+        kOblastTextX,y+kOblastRow,muted(),bg);
+    return;
+  }
+  for(int rank=0;rank<kThreatKinds;++rank) {
+    const uint8_t kind=threatAt(rank);
+    if(!(seen&kind))continue;
+    drawThreatSign(kind,kOblastTextX,y+1);
+    oblastLine(kind==Other?pick(lang,MINI_LABEL_LITERAL("ІНШЕ"),MINI_LABEL_LITERAL("ДРУГОЕ"),
+        MINI_LABEL_LITERAL("OTHER")):kind==Bomb&&lang==Language::En?MINI_LABEL_LITERAL("BOMBS"):
+        causeName(lang,kind),kOblastTextX+kSignSize+2,y,ink(),bg);
+    y+=kOblastRow;
+  }
+}
+// The enlarged region with its name, level and threats.
+void drawOblastView(Language lang,uint16_t region,bool withKinds,uint16_t bg) {
+  using namespace uspmini;
+  const uint8_t area=mapArea(region);
+  const bool fresh=miniClient.alertMapFresh();
+  const AlertMap* known=miniClient.alertMap();
+  const AlertMap map=known?*known:AlertMap{};
+  char name[64];
+  oblastName(region,lang,name,sizeof(name));
+  fitCentered(name,kOblastNameTop,ink(),bg);
+  gfxDev()->fillRect(kOblastTextX,kOblastTop,240-kScreenEdge-kOblastTextX,kOblastHeight,bg);
+  drawOblast(map,mapInks(fresh,bg),area,kOblastLeft,kOblastTop);
+  if(fresh)oblastLevel(lang,map,area,bg);
+  if(!withKinds)return;
+  const AreaKinds* kinds=miniClient.mapKinds();
+  oblastKinds(lang,kinds,area,bg);
+  if(kinds&&kinds->enlarged()==area)drawOblastMarks(kinds->marks,kOblastLeft,kOblastTop);
+}
+// Half of the bottom line with the signs on: when the levels, or the
+// targets, came ("рівні 14:25"), or that they are not known.
+void mapAgeText(Language lang,bool targets,bool known,uint32_t ageSec,int second,char (&out)[48]) {
+  char when[32]="";
+  uspmini::copyFlashLabel(out,targets?pick(lang,MINI_LABEL_LITERAL("цілі "),
+      MINI_LABEL_LITERAL("цели "),MINI_LABEL_LITERAL("targets ")):pick(lang,
+      MINI_LABEL_LITERAL("рівні "),MINI_LABEL_LITERAL("уровни "),MINI_LABEL_LITERAL("levels ")));
+  if(known) {
+    char time[16];
+    ageTime(lang,ageSec,second,time);
+    strlcat(out,time,sizeof(out));
+    return;
+  }
+  // A short word: "неизвестны" would not leave room for the other half.
+  uspmini::copyFlashLabel(when,pick(lang,MINI_LABEL_LITERAL("невідомі"),
+      MINI_LABEL_LITERAL("неясны"),MINI_LABEL_LITERAL("unknown")));
+  strlcat(out,when,sizeof(out));
+}
+// The bottom line. The levels and the targets come from two lists, so with
+// the signs on each has its own time. Old or missing data is yellow.
+void mapAgeLine(Language lang,bool withKinds,int second,uint16_t bg) {
+  using namespace uspmini;
+  const bool levels=miniClient.alertMap(),fresh=miniClient.alertMapFresh();
+  const bool targets=withKinds&&miniClient.mapKinds();
+  const uint32_t levelsAge=miniClient.alertMapAgeMs()/1000;
+  if(!withKinds||(!levels&&!targets)) {
+    rateAgeLine(lang,levels,nullptr,fresh?RatesAge::Fresh:RatesAge::Stale,levelsAge,second,bg);
+    return;
+  }
+  char left[48],right[48];
+  mapAgeText(lang,false,levels,levelsAge,second,left);
+  mapAgeText(lang,true,targets,miniClient.mapKindsAgeMs()/1000,second,right);
+  const int gap=10,width=smoothWidth(kSmoothSmall,left);
+  const int x=(240-width-gap-smoothWidth(kSmoothSmall,right))/2;
+  gfxDev()->fillRect(kScreenEdge,kRateAgeTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
+  smoothText(kSmoothSmall,left,x,kRateAgeTop,fresh?muted():C_YELLOW,bg);
+  smoothText(kSmoothSmall,right,x+width+gap,kRateAgeTop,targets?muted():C_YELLOW,bg);
+}
 // The parts below the title. `minute` is true when the minute changed,
-// `data` when mapDrawKey() did.
-void drawMapParts(Language lang,const tm& now,int second,bool minute,bool data,uint16_t bg) {
+// `data` when mapDrawKey() did. `oblast` is the region to show enlarged, or
+// 0 for the map of Ukraine.
+void drawMapParts(Language lang,const ClockSettings& c,uint16_t oblast,const tm& now,int second,
+                  bool minute,bool data,uint16_t bg) {
   using namespace uspmini;
   if(minute) {
     char hm[6]="--:--",ss[4];
     if(second>=0)writeClockParts(hm,ss,now);
     textAt(hm,kMapClockX,kMapClockY,2,ink(),bg);
   }
-  if(data)drawMap(bg);
+  if(data&&oblast)drawOblastView(lang,oblast,c.miniMapKinds,bg);
+  else if(data)drawMap(bg);
   if(minute||data)
-    rateAgeLine(lang,miniClient.alertMap(),nullptr,
-                miniClient.alertMapFresh()?RatesAge::Fresh:RatesAge::Stale,
-                miniClient.alertMapAgeMs()/1000,second,bg);
+    mapAgeLine(lang,c.miniMapKinds,second,bg);
 }
 #endif  // USP_MINI_ALERT_MAP
 #if USP_MINI_WORLD_CLOCK
@@ -3842,6 +3981,9 @@ static void configureFeeds(const Settings& settings) {
 #endif
 #if USP_MINI_ALERT_MAP
   miniClient.setAlertMap(screens&uspmini::kAlertMapPageMask);
+  miniClient.setMapKinds((screens&uspmini::kAlertMapPageMask)&&settings.clock.miniMapKinds,
+      settings.clock.miniMapViews&uspmini::kMapViewOblast?uspmini::mapArea(uspmini::mapRegion(
+          settings.clock.miniMapRegion,miniClient.alertRegion())):0);
 #endif
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
   // Reuse the same poll for Voltage, the comparison view and SvitloBot.
@@ -3922,6 +4064,7 @@ struct MiniMode::View {
   int curfew=-1;                       // minute when the curfew ends, -1: none now
   uspmini::PowerGeometry powerLook{};  // sizes of the power page parts
   uint16_t region=0;
+  uint16_t oblast=0;                   // map screen: the region shown enlarged, 0: Ukraine
   uint16_t dots=0;
   uint16_t bg=0;
   uint16_t frame=0;                    // alert frame colour, 0: no frame
@@ -4187,6 +4330,12 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   duration_.update(v.alarm,v.region,millis());
   noteAlertEnd(v);
   readPage(v,settings);
+#if USP_MINI_ALERT_MAP
+  if(mapTurn_.update(millis(),v.page==Page::AlertMap,settings.clock.miniMapViews,
+                     uspmini::mapViewSec(settings.clock.miniScreenPlan,
+                                         settings.clock.miniRotateSec))==uspmini::kMapViewOblast)
+    v.oblast=uspmini::mapRegion(settings.clock.miniMapRegion,v.region);
+#endif
   v.weather=v.page==Page::Weather2?miniClient.weather2Fresh():miniClient.weatherFresh();
   v.combined=v.page==Page::Weather&&uspmini::combinedWeather(activeScreens(settings.clock),settings.clock.miniWeatherLayout);
   v.weather2=v.combined&&miniClient.weather2Fresh();
@@ -4296,6 +4445,7 @@ bool MiniMode::needsRepaint(const View& v) const {
      v.bg!=lastBg_||v.frame!=lastFrame_||
      (miniClient.regionalMode()&&v.regional!=lastRegional_))return true;
   if(v.valid!=(lastSecond_>=0)||(!uspmini::weatherPage(v.page)&&v.date!=lastDate_))return true;
+  if(v.page==Page::AlertMap&&v.oblast!=lastOblast_)return true;
 #if USP_MINI_TIMER
   if(v.page==Page::Timer&&v.timer.drawKey()!=lastTimerKey_)return true;
 #endif
@@ -4501,6 +4651,7 @@ void MiniMode::remember(const View& v) {
   lastCurfew_=v.curfew;
   lastWeather_=v.weather; lastWeather2_=v.weather2; lastCombined_=v.combined;
   lastWeatherLayout_=c.miniWeatherLayout; lastRevision_=v.revision;
+  lastOblast_=v.oblast;
   lastRegion_=v.region; lastRegional_=v.regional; lastDots_=v.dots;
   lastStatusRevision_=miniClient.statusRevision();
   lastShelly_=v.shelly; lastShellyRevision_=v.shellyRevision;
@@ -4586,7 +4737,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
 #if USP_MINI_ALERT_MAP
   // The map has no seconds: its clock stands beside the title.
   else if(v.page==Page::AlertMap)
-    drawMapParts(v.lang,v.now,v.second,repaint||v.second/60!=lastSecond_/60,
+    drawMapParts(v.lang,*v.clock,v.oblast,v.now,v.second,repaint||v.second/60!=lastSecond_/60,
                  repaint||v.currencyRevision!=lastCurrencyRevision_,v.bg);
 #endif
   // The weather pages have no clock (owner's choice): the top row of the

@@ -109,6 +109,7 @@ struct Scenario {
   bool regional = false;            // alerts of a region, with its targets
   uint32_t targetsTakesMs = kTargetsTakesMs;   // a good targets request
   bool alertMap = false;            // Kyiv with the alert map screen on
+  bool mapKinds = false;            // threat signs on the map, in any place
   uint32_t failPercent = 0;         // this share of the optional requests
                                     //   fails after its full time limits
   uint32_t groupFailEvery = 0;      // every such schedule group request fails
@@ -144,7 +145,7 @@ struct Panel {
   uint8_t firstBackground = 1;
   AlertState alert;
   PowerPoll powerPoll;
-  Feed weather, shelly, power, targets, map, background[kBackgroundCount];
+  Feed weather, shelly, power, targets, map, kinds, background[kBackgroundCount];
 
   bool alertServerUp() const {
     return uint32_t(now - start - plan.alertDownFromMs) >= plan.alertDownForMs;
@@ -288,6 +289,18 @@ static bool mapStep(Panel& p) {
   p.map.done(p.now, ok);
   return true;
 }
+// The map's request for the target list, as MiniClient::mapKindsDue(): not
+// during the alert of the own region, whose targetsStep() brings the kinds.
+static bool kindsStep(Panel& p) {
+  if (!p.plan.mapKinds || !p.kinds.due(p.now) ||
+      (p.plan.regional && p.alert.state(p.now) == Alert::Active) ||
+      !fitsBeforeCheck(p.now, p.alertAt, p.alertDelay, kTargetsWorstMs) ||
+      !backgroundAllowed(p.alert.state(p.now), p.silentMs()) || !p.memoryFree()) return false;
+  const bool ok = p.lucky();
+  p.spend(ok ? p.plan.targetsTakesMs : kTargetsWorstMs);
+  p.kinds.done(p.now, ok);
+  return true;
+}
 static bool shellyStep(Panel& p) {
   if (!p.shelly.due(p.now) ||
       !fitsBeforeCheck(p.now, p.alertAt, p.alertDelay, kShellyWorstMs)) return false;
@@ -311,6 +324,7 @@ static void pass(Panel& p) {
   if (targetsStep(p)) return;
   if (weatherStep(p)) return;
   if (mapStep(p)) return;
+  if (kindsStep(p)) return;
   if (shellyStep(p)) return;
   lowPriority(p, state);
 }
@@ -329,6 +343,7 @@ static void setPauses(Panel& p) {
   p.targets.period = kTargetsPollMs;
   p.targets.retry = kTargetsRetryMs;
   p.map.period = p.map.retry = mapDelay(200);
+  p.kinds.period = p.kinds.retry = mapKindsDelay(false);
   Feed* b = p.background;
   b[kCity2].period = 15 * kMinuteMs;   b[kCity2].retry = kMinuteMs;
   b[kUpdate].period = 12 * kHourMs;    b[kUpdate].retry = kHourMs;
@@ -635,6 +650,37 @@ static void testAlertMap() {
         play(down).mapWithoutAlerts == 0);
 }
 
+// The threat signs on the map: one more list every two minutes. In Kyiv it
+// comes on top of the map's own list, in a region it is the only request of
+// the map. Alert checks stay on time and every source keeps coming.
+static void testMapKinds() {
+  for (const bool regional : {false, true}) {
+    Scenario plan;
+    plan.regional = regional;
+    plan.alertMap = !regional;
+    plan.mapKinds = true;
+    const Panel p = play(plan);
+    std::printf("map signs, %s: kinds %u s, schedule %u s, alert late %u ms\n",
+                regional ? "region" : "Kyiv", unsigned(p.kinds.worstGap / 1000),
+                unsigned(p.power.worstGap / 1000), unsigned(p.alertLateMax));
+    check("map signs: alert checks are on time", p.alertLateMax == 0);
+    check("map signs: every source keeps its usual pace (3 minutes of slack)",
+          allUpdated(p, 3 * kMinuteMs));
+    check("map signs: the Shelly data never gets old", shellyFresh(p));
+    if (!regional) {
+      check("map signs: the kinds never get old",
+            p.kinds.answered && p.kinds.worstWait(p.start, p.now) < kMapKindsFreshMs);
+      check("map signs: the levels never get old",
+            p.map.answered && p.map.worstWait(p.start, p.now) < kMapFreshMs);
+    }
+    plan.targetsTakesMs = kTargetsWorstMs;   // every list takes its whole limit
+    const Panel slow = play(plan);
+    check("map signs, slow NEPTUN: alert checks are on time", slow.alertLateMax == 0);
+    check("map signs, slow NEPTUN: every source is still updated (5 minutes of slack)",
+          allUpdated(slow, 5 * kMinuteMs));
+  }
+}
+
 // The map list must not take the turn of the second schedule request again
 // and again (#326). That happens only with some lengths of the requests,
 // so many are tried. With the map asked before a waiting schedule group
@@ -843,6 +889,7 @@ int main() {
   testStartWithoutAlertState();
   testStartDuringAlert();
   testAlertMap();
+  testMapKinds();
   testAlertMapManyLengths();
   testRegionalAlertForDays();
   testTargetsLeaveTheGroupItsTurn();

@@ -131,6 +131,9 @@ static void defaultLooks(ClockSettings& c) {
   c.miniAlertsOn = true;
   c.miniOffAbroad = 0;
   c.miniAlertRegion = 31;
+  c.miniMapViews = uspmini::kMapViewUkraine;   // the map as it always was
+  c.miniMapKinds = false;
+  c.miniMapRegion = 0;
   c.miniTimeFormat = 2;
   c.miniDateFormat = 2;
   c.miniAlertDuration = true;
@@ -228,6 +231,10 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   auto district=o[USP_KEY("miniDistrict")].to<JsonObject>();
   district[USP_KEY("key")]=c.miniDistrictKey;
   district[USP_KEY("name")]=c.miniDistrictName;
+  auto map=o[USP_KEY("miniMap")].to<JsonObject>();
+  map[USP_KEY("views")]=c.miniMapViews;
+  map[USP_KEY("kinds")]=c.miniMapKinds;
+  map[USP_KEY("region")]=c.miniMapRegion;
   o[USP_KEY("miniTimeFormat")] = c.miniTimeFormat;
   o[USP_KEY("miniDateFormat")] = c.miniDateFormat;
   o[USP_KEY("miniAlertDuration")] = c.miniAlertDuration;
@@ -581,6 +588,21 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   return true;
 }
 
+// The alert map: a whole object with values in their limits, or nothing.
+bool ClockSettings::validMap(JsonObjectConst o) {
+  const auto views=o[USP_KEY("views")],region=o[USP_KEY("region")];
+  if(!views.is<int>()||!region.is<int>()||!o[USP_KEY("kinds")].is<bool>())return false;
+  const int id=region.as<int>();
+  return uspmini::validMapViews(views.as<int>())&&
+         (!id||(id>0&&id<=65535&&uspmini::validRegion(uint16_t(id))));
+}
+void ClockSettings::mapFromJson(JsonObjectConst o) {
+  if(!validMap(o))return;
+  miniMapViews=o[USP_KEY("views")].as<uint8_t>();
+  miniMapKinds=o[USP_KEY("kinds")].as<bool>();
+  miniMapRegion=o[USP_KEY("region")].as<uint16_t>();
+}
+
 // Alert display and the alert region and district.
 void ClockSettings::alertFromJson(JsonObjectConst o) {
   readBool(o[USP_KEY("miniAlertPriority")], miniAlertPriority);
@@ -599,6 +621,7 @@ void ClockSettings::alertFromJson(JsonObjectConst o) {
     }
   }
   if(!o[USP_KEY("miniDistrict")].isUnbound())districtFromJson(o[USP_KEY("miniDistrict")].as<JsonObjectConst>());
+  mapFromJson(o[USP_KEY("miniMap")].as<JsonObjectConst>());
 }
 
 // Power screen look, the schedule group, the Shelly meter and SvitloBot.

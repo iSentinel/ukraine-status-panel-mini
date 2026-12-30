@@ -26,6 +26,7 @@
 //        screen_cases --live   one running panel (host_screen/live_panel.h)
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@
 
 #include "Gfx.h"
 #include "MiniMode.h"
+#include "MiniOblastOutline.h"
 #include "MiniPowerLayout.h"
 #include "MiniTheme.h"
 #include "Net.h"   // netIPv4()
@@ -123,6 +125,50 @@ void usualAlerts() {
   world.map.note(9, 2, true);
   world.map.note(25, 1, false);    // Chernihiv
   world.map.note(23, 1, true);     // Kherson: some districts, yellow
+}
+
+/** Threat signs on, with drones, missiles and bombs in some regions. */
+void usualThreats(Settings& s) {
+  s.clock.miniMapKinds = true;
+  world.kinds.note(25, Drone);
+  world.kinds.note(20, Drone | Bomb);
+  world.kinds.note(22, Ballistic | Bomb | Drone);
+  world.kinds.note(28, Bomb);
+  world.kinds.note(18, Missile);
+  world.kinds.note(31, Mig);
+  world.kinds.note(4, Other);
+}
+
+struct TargetAt { uint8_t kind; float lat, lon; };
+
+/** Time goes by and the levels come again, but no target list does. */
+void onlyLevelsCome(int seconds) {
+  wait(seconds);
+  world.mapAt = millis() - 5 * 1000;
+}
+
+/** The map screen with `region` enlarged; 0: the watched one. */
+void oblast(Settings& s, uint16_t region, const char* lang) {
+  show(s, kAlertMapPageMask, lang);
+  usualAlerts();
+  usualThreats(s);
+  s.clock.miniMapViews = 2;
+  s.clock.miniMapRegion = region;
+}
+
+/** Targets with a known place in the enlarged region, as the panel reads
+ *  them from the list. */
+void targetsAt(uint16_t region, std::initializer_list<TargetAt> targets) {
+  const uint8_t area = mapArea(region);
+  const AreaKinds others = world.kinds;
+  world.kinds = AreaKinds(area);
+  for (uint16_t id = 3; id <= 28; ++id)
+    if (const uint8_t other = mapArea(id)) world.kinds.note(id, others.of(other));
+  for (const TargetAt& target : targets) {
+    uint8_t x, y;
+    world.kinds.note(region, target.kind);
+    if (oblastPoint(area, target.lat, target.lon, x, y)) world.kinds.marks.add(target.kind, x, y);
+  }
 }
 
 /** The outage plan of group 1.1 on the power screen, in `layout`. */
@@ -684,6 +730,113 @@ const Case kCases[] = {
        s.clock.miniAlertFrame = true;
        kyivAlert(Missile);
      }},
+    // ---- the two views of the alert map (src/MiniMapViews.h) ----
+    {"map-signs-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       usualThreats(s);
+     }},
+    // Every region with every kind: the signs never cover each other.
+    {"map-signs-all-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       usualThreats(s);
+       for (uint16_t region = 3; region <= 28; ++region) world.kinds.note(region, 63);
+       world.kinds.note(31, 63);
+       world.kinds.note(9999, 63);
+     }},
+    // The levels are new, the targets some minutes older: two times.
+    {"map-signs-older-ru", [](Settings& s) {
+       show(s, kAlertMapPageMask, "ru");
+       usualAlerts();
+       usualThreats(s);
+     }, []() { onlyLevelsCome(120); }},
+    // The target list got older than five minutes: the signs go away, the
+    // levels stay, and the bottom line says that the targets are unknown.
+    {"map-signs-gone-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       usualThreats(s);
+     }, []() { onlyLevelsCome(240); }},
+    // Not the same: a new list without targets has a time.
+    {"map-signs-none-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       s.clock.miniMapKinds = true;
+     }, []() {
+       onlyLevelsCome(240);
+       world.kindsAt = millis();
+     }},
+    // The levels are too old and the targets are not, and the other way.
+    {"map-signs-old-levels-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       usualAlerts();
+       usualThreats(s);
+       world.mapAt -= 22 * 60 * 1000;
+     }},
+    {"map-signs-no-levels-ru", [](Settings& s) {
+       show(s, kAlertMapPageMask, "ru");
+       usualThreats(s);
+       world.mapKnown = false;
+     }},
+    {"oblast-targets-gone-ru", [](Settings& s) { oblast(s, 22, "ru"); },
+     []() { onlyLevelsCome(240); }},
+    {"oblast-districts-uk", [](Settings& s) { oblast(s, 20, "uk"); }},
+    {"oblast-all-kinds-ru", [](Settings& s) {
+       oblast(s, 22, "ru");
+       world.kinds.note(22, 63);
+     }},
+    {"oblast-all-kinds-en", [](Settings& s) {
+       oblast(s, 13, "en");
+       world.map.note(13, 1, false);
+       world.kinds.note(13, 63);
+     }},
+    // Targets at their places: near Chernihiv, Snovsk, Nizhyn and Pryluky, two
+    // of them so close that they share a sign.
+    {"oblast-targets-uk", [](Settings& s) {
+       oblast(s, 25, "uk");
+       targetsAt(25, {{Drone, 51.49f, 31.29f}, {Drone, 51.50f, 31.30f}, {Drone, 51.82f, 31.95f},
+                      {Missile, 51.05f, 31.89f}, {Ballistic, 50.59f, 32.39f}});
+     }},
+    // More targets than signs, also at the very border of the region.
+    {"oblast-targets-many-ru", [](Settings& s) {
+       oblast(s, 22, "ru");
+       targetsAt(22, {{Drone, 50.27f, 35.5f}, {Drone, 50.2f, 36.5f}, {Drone, 50.0f, 36.23f},
+                      {Drone, 49.7f, 37.6f}, {Drone, 49.4f, 38.0f}, {Drone, 49.2f, 37.3f},
+                      {Drone, 48.9f, 36.3f}, {Drone, 49.4f, 35.4f}, {Drone, 49.7f, 36.3f},
+                      {Drone, 49.9f, 35.1f}, {Drone, 49.4f, 36.8f}, {Bomb, 50.28f, 36.9f},
+                      {Bomb, 49.98f, 37.9f}, {Ballistic, 50.0f, 36.3f}, {Mig, 48.7f, 37.0f}});
+     }},
+    {"oblast-no-record-en", [](Settings& s) { oblast(s, 27, "en"); }},
+    {"oblast-no-record-uk", [](Settings& s) { oblast(s, 27, "uk"); }},
+    // The city of Kyiv, and the Kyiv region around it with a hole.
+    {"oblast-kyiv-city-uk", [](Settings& s) {
+       oblast(s, 0, "uk");   // 0: the watched region, here the city
+       world.map.note(31, 2, false);
+       world.kinds.note(31, Ballistic);
+       world.kinds.note(14, Drone);
+     }},
+    {"oblast-kyiv-region-ru", [](Settings& s) {
+       oblast(s, 14, "ru");
+       world.map.note(31, 2, false);
+       world.map.note(14, 1, true);
+       world.kinds.note(31, Ballistic);
+       world.kinds.note(14, Drone);
+     }},
+    {"oblast-crimea-ru", [](Settings& s) {
+       oblast(s, 9999, "ru");
+       world.map.note(9999, 2, false);
+     }},
+    // Old levels and no target list: grey, and nothing is claimed.
+    {"oblast-old-uk", [](Settings& s) {
+       oblast(s, 22, "uk");
+       world.mapAt -= 22 * 60 * 1000;
+       world.kindsKnown = false;
+     }},
+    // Both views: the second one comes after the seconds per screen.
+    {"map-both-views-uk", [](Settings& s) {
+       oblast(s, 22, "uk");
+       s.clock.miniMapViews = 3;
+     }, []() { wait(15); }},
     // ---- world clock ----
     {"world-4-uk", [](Settings& s) {
        show(s, kWorldPageMask);
@@ -1037,6 +1190,14 @@ const Case kCases[] = {
        show(s, kTimePageMask, "en");
        kharkivAlert(s, RegionalDisplay::ReportedWarning, 0);
      }},
+    // The longest name: it moves to the right, away from the dot.
+    {"region-long-district", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertRegion = 18;
+       strlcpy(s.clock.miniDistrictKey, "білгород-дністровський", sizeof(s.clock.miniDistrictKey));
+       strlcpy(s.clock.miniDistrictName, "Білгород-Дністровський",
+               sizeof(s.clock.miniDistrictName));
+     }},
     {"alert-region-footer-power", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
        s.clock.miniAlertPriority = false;
@@ -1352,6 +1513,73 @@ bool drawCase(const Case& c, const char* folder) {
               changed, first % Arduino_GFX::kWidth, first / Arduino_GFX::kWidth);
   save(picture(), folder, c.name, ".repaint");
   return false;
+}
+
+/** The signs go away when the targets are too old, while the levels stay.
+ *  The very same targets, sent again, bring the same map back. */
+bool checkSignsComeBack() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kAlertMapPageMask);
+  usualAlerts();
+  usualThreats(s);
+  MiniMode mode;
+  // The map without the title and the bottom line, whose times go on.
+  auto map = [&]() {
+    mode.service(s);
+    const std::vector<uint16_t> all = picture();
+    return std::vector<uint16_t>(all.begin() + 26 * Arduino_GFX::kWidth,
+                                 all.begin() + 180 * Arduino_GFX::kWidth);
+  };
+  mode.invalidate(s);
+  const std::vector<uint16_t> before = map();
+  onlyLevelsCome(180);
+  if (map() != before) return false;   // four minutes old: still shown
+  onlyLevelsCome(60);
+  if (map() == before || !miniClient.alertMapFresh()) return false;
+  world.kindsAt = millis();
+  return map() == before;
+}
+
+/** The bottom line without an alert: the coloured dot, "NEPTUN" and the
+ *  place. Every region, and the districts with the longest names, must stay
+ *  clear of the dot and of the right edge of the card. */
+bool checkPlaceBesideDot() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  MiniMode mode;
+  // True when columns `from`..`to` have one colour beside the letters.
+  auto empty = [](const std::vector<uint16_t>& all, int from, int to) {
+    const uint16_t card = all[222 * Arduino_GFX::kWidth + from];
+    for (int y = 222; y <= 230; ++y)
+      for (int x = from; x <= to; ++x)
+        if (all[y * Arduino_GFX::kWidth + x] != card) return false;
+    return true;
+  };
+  auto clear = [&](uint16_t region, const char* district) {
+    s.clock.miniAlertRegion = region;
+    strlcpy(s.clock.miniDistrictKey, district, sizeof(s.clock.miniDistrictKey));
+    strlcpy(s.clock.miniDistrictName, district, sizeof(s.clock.miniDistrictName));
+    mode.invalidate(s);
+    mode.service(s);
+    const std::vector<uint16_t> all = picture();
+    if (empty(all, 24, 26) && empty(all, 227, 228)) return true;
+    std::fprintf(stderr, "FAIL the place touches the dot or the edge: %u %s\n",
+                 unsigned(region), district);
+    return false;
+  };
+  bool good = clear(31, "") && clear(9999, "");
+  for (uint16_t region = 3; region <= 28; ++region) good = clear(region, "") && good;
+  good = clear(18, "Білгород-Дністровський") && good;
+  good = clear(3, "Кам'янець-Подільський") && good;
+  return clear(13, "Івано-Франківський") && good;
 }
 
 /** A settings save reconfigures feeds. Idle turns still poll the network. */
@@ -2053,6 +2281,11 @@ int main(int argc, char** argv) {
     ++drawn;
     failed += !(drawStatusCase(c, folder) && stayedInside(c.name));
   }
+  if (!checkSignsComeBack()) {
+    std::fprintf(stderr, "FAIL threat signs that got old and came again\n");
+    return 1;
+  }
+  if (!checkPlaceBesideDot()) return 1;   // it has named the place
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
     return 1;

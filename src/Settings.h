@@ -17,6 +17,7 @@
 #include "MiniFuel.h"               // fuel screen choices
 #include "MiniOwnScreen.h"
 #include "MiniRotation.h"           // the type of the screen order
+#include "MiniMapViews.h"           // views of the alert map screen
 #include "MiniWorldClock.h"         // clocks of other cities
 #include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
 #include "MiniSaving.h"             // energy saving choices
@@ -100,6 +101,15 @@ struct ClockSettings {
   char miniDistrictName[uspmini::kDistrictNameSize];
   bool validDistrict(JsonObjectConst o) const;   // what districtFromJson() takes
   bool districtFromJson(JsonObjectConst o);
+  // Alert map screen (MiniMapViews.h). JSON: "miniMap", {"views": 1..3
+  // (1 Ukraine, 2 one region), "kinds": signs of the threats,
+  // "region": region id to enlarge, 0 = the alert region}. The region
+  // here never changes the panel's own alert.
+  uint8_t miniMapViews;
+  bool miniMapKinds;
+  uint16_t miniMapRegion;
+  static bool validMap(JsonObjectConst o);       // what mapFromJson() takes
+  void mapFromJson(JsonObjectConst o);
   uint8_t miniTimeFormat,miniDateFormat;
   bool miniAlertDuration;
   bool miniAlertFrame;    // true: an alert colours only a frame round the screen edges

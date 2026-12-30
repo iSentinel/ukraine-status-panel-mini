@@ -255,6 +255,15 @@ class MiniClient {
   const char* alertMapError() const { return mapError_; }
   /** HTTP code of the map's own last request (0: none yet). */
   int alertMapStatus() const { return mapStatus_; }
+  /** Collect the kinds of targets of all regions too, for the map, and the
+   *  places of the targets in the area `enlarged` (mapArea(); 0: none). */
+  void setMapKinds(bool enabled,uint8_t enlarged=0);
+  // The last kinds of all regions and their age (MapKindsStore).
+  const AreaKinds* mapKinds() const { return kindsStore_.fresh(millis()); }
+  uint32_t mapKindsAgeMs() const { return kindsStore_.ageMs(millis()); }
+  uint32_t mapKindsRevision() const { return kindsStore_.revision(); }
+  /** Why the last target list gave the map no kinds ("" after a good one). */
+  const char* mapKindsError() const { return kindsError_; }
 #endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
@@ -378,6 +387,9 @@ class MiniClient {
   bool alertMapDue(uint32_t now) const;
   void serviceAlertMap();
   void noteAlertMap(const AlertMap& seen,uint32_t version);
+  bool mapKindsDue(uint32_t now) const;
+  void serviceMapKinds();
+  void finishMapKinds(const AreaKinds& seen,const FetchDiag& diag);
 #endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);
@@ -421,6 +433,7 @@ class MiniClient {
   void showUpdate(const char* version);
 #if USP_MINI_TARGETS
   void forgetTargets();
+  bool ownTargets() const;
   bool targetsDue(uint32_t now);
   void serviceTargets();
   void noteUnplaced(const RegionalTargets& found);
@@ -555,6 +568,13 @@ class MiniClient {
   uint16_t mapRx_ = 4096;                 // grows when a TLS record does not fit
   uint32_t mapAt_ = 0, mapDelay_ = 0;
   const char* mapError_ = "disabled";
+  // Kinds of targets on the map (AreaKinds).
+  MapKindsStore kindsStore_;
+  bool kindsEnabled_ = false, kindsTried_ = false;
+  uint8_t kindsEnlarged_ = 0;             // the area whose targets get marks
+  bool kindsRefused_ = false;             // the last request got "slow down"
+  uint32_t kindsAt_ = 0;
+  const char* kindsError_ = "disabled";
 #endif
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list

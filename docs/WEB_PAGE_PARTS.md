@@ -45,7 +45,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_FUEL` | Fuel prices card with the generator cost calculator (Rates tab), their styles and code, the fuel status text and the four-chain limit |
 | `USP_MINI_FUEL_AVERAGE` | The row "Average" of the fuel card and its source line (two small parts inside the fuel card: every build without the fuel card sets this flag to 0 too) |
 | `USP_MINI_AIDA64` | The AIDA64 tab with its button and code, and the PC readings on Status. Left out unless the build sets the flag to 1. The row "PC sensors (AIDA64)" of the screen order stays, hidden, as the "Home server" row does |
-| `USP_MINI_ALERT_MAP` | The hint under the screen order that explains the alert map and names the source of its shapes. Left out unless the build sets the flag to 1. The row "Alert map" of the screen order stays, hidden |
+| `USP_MINI_ALERT_MAP` | The hint under the screen order that explains the alert map and names the source of its shapes, and the choice of its views and threat signs. Left out unless the build sets the flag to 1. The row "Alert map" of the screen order stays, hidden |
 | `USP_MINI_MQTT` | MQTT tab with its button and code (saves 1 700 B) |
 | `USP_MINI_MQTT_WIDGETS` | The field "Topic for the Home server screen" of the MQTT tab and its hint (issue 108); its two lines of code stay and work without it. A part between two MQTT parts: every build without MQTT or without the Home server screen sets this flag to 0 too |
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |

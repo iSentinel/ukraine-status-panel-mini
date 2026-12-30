@@ -71,6 +71,7 @@ DEFAULT_CONFIG = {
         "miniAlerts": True,
         "miniAlertRegion": 31,
         "miniDistrict": {"key": "", "name": ""},
+        "miniMap": {"views": 1, "kinds": False, "region": 0},
         "miniTimeFormat": 2,
         "miniDateFormat": 2,
         "miniAlertDuration": True,

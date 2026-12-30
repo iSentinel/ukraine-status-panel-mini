@@ -90,6 +90,7 @@ SOURCES = [
     TESTS / "host_screen" / "live_panel.cpp",
     ROOT / "src" / "MiniMode.cpp",
     ROOT / "src" / "MiniAlertMapDraw.cpp",
+    ROOT / "src" / "MiniOblastDraw.cpp",
     ROOT / "src" / "MiniFont.cpp",
     ROOT / "src" / "MiniSmoothText.cpp",
     ROOT / "src" / "Gfx.cpp",
