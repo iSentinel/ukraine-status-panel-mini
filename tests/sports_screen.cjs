@@ -2,6 +2,8 @@
 // (Screens -> Screen rotation). Point WEBUI_HTML at src/webui.html:
 //   WEBUI_HTML=src/webui.html node tests/sports_screen.cjs
 // The panel is answered by this test, so no network is needed.
+// Needs: USP_MINI_CRYPTO
+// (it moves a screen past the crypto row of the screen order)
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');

@@ -65,6 +65,17 @@ settings. A fork that collects its own prices file names its address with
 `-D USP_FUEL_URL=...` (see `src/MiniFuel.h`). No published build leaves
 the screen out.
 
+The currency screen and the crypto screen can each be left out of any
+build, with `-D USP_MINI_CURRENCY=0` and `-D USP_MINI_CRYPTO=0`. The
+screen is then never shown, its prices are not downloaded, its values are
+not in `/api/status`, and the web page has no card for it. The two do not
+need each other: the few functions that the crypto, fuel, sports and air
+quality code shares with the currency screen are in every build. The
+saved choices (`miniCurrency`) and the two screen switches are kept, so
+they are back after an update to a build with the screens. Without the
+currency screen `USP_MINI_MONO_IRAM` does nothing, because monobank is
+one of its sources. No published build uses the two flags.
+
 The home server screen (values sent to `/api/widgets`,
 `docs/LOCAL_API.md`) can be left out of any build with the flag
 `-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not

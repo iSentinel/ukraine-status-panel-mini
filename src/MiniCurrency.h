@@ -19,6 +19,14 @@
 // is parsed on its own in a small buffer, so the whole answer is never
 // held in memory. Only plain C++ and ArduinoJson here, so the host tests
 // can check it (tests/test_currency.cpp).
+//
+// A build with -D USP_MINI_CURRENCY=0 has no currency screen and asks no
+// bank. This file stays in it: the settings of the screen are still kept,
+// so an update can move between builds without losing them, and the other
+// screens with prices use RatesAge and currencyDelay() from here.
+#ifndef USP_MINI_CURRENCY
+#define USP_MINI_CURRENCY 1
+#endif
 #include <ArduinoJson.h>
 #include "MiniMonoIram.h"
 #include <stdint.h>

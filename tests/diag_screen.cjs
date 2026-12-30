@@ -1,6 +1,8 @@
 // Offline Chromium test of the diagnostics screen line in the screen list
 // (Screens -> Screen rotation, F05).
 // Needs: USP_MINI_DIAG_SCREEN
+// Needs: USP_MINI_CRYPTO
+// (it moves a screen past the crypto row of the screen order)
 // Point WEBUI_HTML at src/webui.html:
 //   WEBUI_HTML=src/webui.html node tests/diag_screen.cjs
 //
