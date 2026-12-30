@@ -12,6 +12,7 @@
 #include "LoaderFactory.h"
 #include "LoaderInstall.h"
 #include "LoaderRelease.h"
+#include "LoaderRetry.h"
 #include "LoaderScreen.h"
 #include "MiniTrust.h"   // kWeatherRoots: the certificates for GitHub
 #include "config.h"      // NTP_SERVER1, NTP_SERVER2
@@ -185,13 +186,26 @@ static void installRelease() {
   downloadRelease(tls, *release);
 }
 
-void onlineRun() {
-  g_asked = false;
+// One try, from joining the Wi-Fi to the checked file in the flash. A later
+// one joins again only when the Wi-Fi is gone.
+static void tryOnce(bool first) {
   installClear();
-  if (!joinHome()) return installFail("wifi");
+  if ((first || WiFi.status() != WL_CONNECTED) && !joinHome()) return installFail("wifi");
   g_saved = g_home;   // it works: this one goes to the panel firmware
   if (!waitForTime()) return installFail("time");
   installRelease();
+}
+
+void onlineRun() {
+  g_asked = false;
+  tryOnce(true);
+  for (int tries = 1; worthRetry(installFault(), tries); tries++) {
+    char next[16];
+    snprintf(next, sizeof(next), "TRY %d OF %d", tries + 1, kTries);
+    screenStep("NO CONNECTION", next);
+    delay(kRetryPauseMs);
+    tryOnce(false);
+  }
   if (!installDone()) return;
   screenDone();
   handOver();
