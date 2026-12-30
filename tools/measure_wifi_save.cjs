@@ -1,10 +1,15 @@
 // Run the page's real save/status functions with delayed responses and no I/O.
+// This shows the fault of issue #473 (two taps send two saves) on a page from
+// before its fix, up to 0.6.2:
+//   git show v0.6.1:src/webui.html > /tmp/old.html
+//   node tools/measure_wifi_save.cjs /tmp/old.html
+// tests/save_once.cjs checks the page of today.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const path = require("node:path");
-const file = process.argv[2] || path.join(__dirname, "../src/webui.html");
-const page = fs.readFileSync(file, "utf8");
+const file = process.argv[2];
+assert.ok(file, "name the page to check, see the top of this file");
+const page = fs.readFileSync(file, "utf8").replace(/\r\n?/g, "\n");
 
 function source(name) {
   const start = page.indexOf("function " + name + "(");
