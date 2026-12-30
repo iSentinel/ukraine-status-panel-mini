@@ -56,6 +56,10 @@ class AlertSource {
     return usable(AlertServer::Siren)||usable(AlertServer::Neptun);
   }
 
+  /** True while NEPTUN gets no alert check because it asked for a pause. The
+   *  alert map asks the same server and waits too. */
+  bool neptunRests(uint32_t now) const { return neptun_.on&&uint32_t(now-neptun_.at)<kRestMs; }
+
   /** The server for a check that starts now. Only after ready(). */
   AlertServer choose(uint32_t now) {
     const bool firstAgain=server_!=first()&&uint32_t(now-since_)>=kReturnMs;

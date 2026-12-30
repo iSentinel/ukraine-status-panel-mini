@@ -54,6 +54,8 @@ The map's own request gives way to everything about the owner's alert:
   there is enough free memory;
 - it waits while the second half of an outage schedule update is due;
 - after the answer "too many requests" or "forbidden" it waits 10 minutes;
+- when NEPTUN gave such an answer to an alert check, the map waits for the end
+  of that pause (2 minutes) too;
 - a request that failed only leaves the map as it was, until it turns grey.
 
 A list that is cut off, too long or not in the expected form is not used at

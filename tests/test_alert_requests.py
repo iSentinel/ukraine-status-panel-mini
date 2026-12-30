@@ -52,6 +52,8 @@ FUNCTIONS = (
     "void MiniClient::serviceAlertCheck(",
     "void MiniClient::setAlertMap(",
     "void MiniClient::noteAlertMap(",
+    "bool MiniClient::alertMapDue(",
+    "bool MiniClient::fitsBeforeAlert(",
     "USP_STEP void MiniClient::serviceAlertMap(",
 )
 

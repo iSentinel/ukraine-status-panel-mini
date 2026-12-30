@@ -2495,11 +2495,13 @@ void MiniClient::noteAlertMap(const AlertMap& seen,uint32_t version) {
   mapError_=mapStore_.accept(seen,version,millis())?"":PSTR("conflicting list");
 }
 // True when the map should ask for the list itself now: nothing else reads
-// it, the wait after the last request is over, the request surely ends
+// it, the wait after the last request is over, NEPTUN did not ask the alert
+// checks for a pause, the request surely ends
 // before the next alert check, and there is enough free memory.
 bool MiniClient::alertMapDue(uint32_t now) const {
   if(!mapEnabled_||!mapAsksItself(alertServer(),alertsEnabled_))return false;
   if(mapTried_&&uint32_t(now-mapAt_)<mapDelay_)return false;
+  if(source_.neptunRests(now))return false;
   if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
   return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
 }

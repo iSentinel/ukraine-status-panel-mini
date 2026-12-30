@@ -48,6 +48,8 @@ constexpr uint16_t kTargetsRx = 4096;
 constexpr uint32_t kTargetsPollMs = 90000, kUnplacedWaitMs = 60000;
 constexpr uint32_t kTargetsRetryMs = 180000, kTargetsConnectMs = 3000;
 constexpr uint32_t kTargetsHttpMs = 4000;
+constexpr uint32_t kTargetsWorstMs = 7500, kTargetsMinBlock = 12288;
+uint32_t platformMaxFreeBlock() { return 20000; }
 
 struct SessionCache {
   void clear() {}
@@ -135,8 +137,9 @@ bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
 }
 }  // namespace
 
-// Not looked at here: the age of the target list.
+// Not looked at here: the age of the target list, the free memory.
 bool MiniClient::targetsUsable() const { return true; }
+bool MiniClient::lowPriorityReady() const { return true; }
 // The Wi-Fi and the clock always work here.
 RegionalDisplay MiniClient::regionalDisplay() const { return regional_.state(millis()); }
 
@@ -407,6 +410,36 @@ void testMapBesideThePlace() {
   redRegion = 0;
 }
 
+// The map asks the same server as the second alert check. After an answer 403
+// or 429 to that check the map waits for the end of the pause too, while the
+// checks go on with siren.pp.ua.
+void testMapKeepsThePause(int status) {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  client.setAlertMap(true);
+  // Two seconds after a good alert check: the best moment for the map.
+  const auto dueAt = [&client](uint32_t now) {
+    client.alertAt_ = now - 2000;
+    client.alertDelay_ = 10000;
+    return client.alertMapDue(now);
+  };
+  check(client, kGood);
+  assert(dueAt(millis()));
+  check(client, Answer{503, 0, "HTTP status"});
+  check(client, Answer{status, 0, "HTTP status"});
+  assert(usedUrl == kRegionalUrl && client.alertServer() == AlertServer::Siren);
+  const uint32_t refused = client.alertAt_;
+  assert(!dueAt(refused + 7000) && !dueAt(refused + AlertSource::kRestMs - 1));
+  check(client, kGood);
+  assert(usedUrl == kSirenUrl);
+  assert(dueAt(refused + AlertSource::kRestMs));
+  // The map's own refusal keeps its longer pause.
+  answer = Answer{status, 0, "HTTP status"};
+  client.serviceAlertMap();
+  const uint32_t mapRefused = client.mapAt_;
+  assert(!dueAt(mapRefused + 599999) && dueAt(mapRefused + 600000));
+}
+
 // An alert ends only a minute after the place left the good answers; failed
 // checks of both servers in between do not count.
 void testSilenceEndsNothing() {
@@ -542,6 +575,8 @@ int main() {
   testFailedMapChangesNothing();
   testSirenThenNeptun();
   testMapBesideThePlace();
+  testMapKeepsThePause(403);
+  testMapKeepsThePause(429);
   testSilenceEndsNothing();
   testChangesKeepTheAlert();
   testNotChanged();

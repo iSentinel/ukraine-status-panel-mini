@@ -87,6 +87,19 @@ void testOldPauseStaysOver() {
   assert(source.ready(1500) && source.choose(1500) == kSiren);
 }
 
+// The alert map asks when NEPTUN rests. The answer has to be right also
+// without ready(), which only the checks of a region call.
+void testNeptunRests(uint32_t start) {
+  AlertSource source;
+  source.reset(true);
+  source.finish(refused(), start, kRefusal);
+  assert(!source.neptunRests(start));   // that was siren.pp.ua
+  source.finish(refused(), start + 5000, kRefusal);
+  assert(source.neptunRests(start + 5000));
+  assert(source.neptunRests(start + 5000 + AlertSource::kRestMs - 1));
+  assert(!source.neptunRests(start + 5000 + AlertSource::kRestMs));
+}
+
 // A new region does not end the pause of a server.
 void testNewPlaceKeepsThePause() {
   AlertSource source;
@@ -140,6 +153,8 @@ int main() {
   testBothRefuse(0);
   testBothRefuse(UINT32_MAX - 3000);
   testBothRefuse(UINT32_MAX - 60000);
+  testNeptunRests(0);
+  testNeptunRests(UINT32_MAX - 60000);
   testOldPauseStaysOver();
   testNewPlaceKeepsThePause();
   testWhatIsNotTheServersFault();
