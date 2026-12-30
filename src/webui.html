@@ -747,6 +747,12 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint">During an alert the big alert screen becomes one more screen of the rotation; it is removed after the all-clear. Works only with the priority alert screen off. / Під час тривоги додає великий екран до звичайної ротації. Після відбою прибирає його. Діє лише з вимкненим пріоритетним екраном. / Во время тревоги добавляет большой экран в обычную ротацию. После отбоя убирает его. Действует только с выключенным приоритетным экраном.</small>
     <div class="chk"><input id="miniAlertFrame" type="checkbox"><label for="miniAlertFrame">Alert colour as a frame / Колір тривоги рамкою / Цвет тревоги рамкой</label></div>
     <small class="hint">On: during an alert only a red or yellow frame runs round the screen edges. Off: the whole background takes the alert colour. The alert screen is always fully coloured. / Увімкнено: під час тривоги лише червона або жовта рамка по краях екрана. Вимкнено: колір тривоги на весь фон. Екран тривоги завжди повністю кольоровий. / Включено: во время тревоги только красная или жёлтая рамка по краям экрана. Выключено: цвет тревоги на весь фон. Экран тревоги всегда полностью цветной.</small>
+    <!--@if USP_MINI_ALERT_MAP-->
+    <div id="mapOccupiedBox" hidden>
+     <div class="chk"><input id="mapOccupied" type="checkbox"><label for="mapOccupied">Occupied territory on the alert map / Окуповані території на мапі тривог / Оккупированные территории на карте тревог</label></div>
+     <small class="hint">The occupied part of a region is darker on the map. The colour of the alert stays visible there. It is not an alert and does not change your alerts. Data of 2026-12-28, newer data comes only with a firmware update. / Окупована частина області на мапі темніша. Колір тривоги на ній видно й далі. Це не тривога, і на ваші тривоги це не впливає. Дані за 28.12.2026, новіші надходять лише з оновленням прошивки. / Оккупированная часть области на карте темнее. Цвет тревоги на ней по-прежнему виден. Это не тревога, и на ваши тревоги это не влияет. Данные за 28.12.2026, более новые приходят только с обновлением прошивки. <a href="https://github.com/zhukovyuri/VIINA" target="_blank" rel="noopener">VIINA</a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a></small>
+    </div>
+    <!--@endif-->
     <button id="testAlert" class="btn sec" type="button" onclick="showOnPanel('test=alert')">Show a test alert / Показати пробну тривогу / Показать пробную тревогу</button>
     <small class="hint">The panel shows the alert screen marked "test" for 10 seconds, so you can check its look. Nothing is sent anywhere. / Панель на 10 секунд покаже екран тривоги з позначкою «тест», щоб перевірити його вигляд. Нічого нікуди не надсилається. / Панель на 10 секунд покажет экран тревоги с пометкой «тест», чтобы проверить его вид. Ничего никуда не отправляется.</small>
     <div class="chk"><input id="miniCurfewOn" type="checkbox"><label for="miniCurfewOn">Show the curfew hours / Показувати комендантську годину / Показывать комендантский час</label></div>
@@ -1578,10 +1584,10 @@ $('miniAlertRegion').addEventListener('change',function(){fillDistricts('')});
 Array.from($('miniAlertRegion').options).forEach(function(o){$('mapRegion').add(new Option(o.text,o.value))});
 function mapLoad(map){
  var views=map.views||1;
- sc('mapUkraine',views&1); sc('mapOblast',views&2); sc('mapKinds',map.kinds===true); sv('mapRegion',map.region||0);
+ sc('mapUkraine',views&1); sc('mapOblast',views&2); sc('mapKinds',map.kinds===true); sc('mapOccupied',map.occupied===true); sv('mapRegion',map.region||0);
 }
 function mapSettings(){
- return {views:(gc('mapUkraine')?1:0)|(gc('mapOblast')?2:0)||1,kinds:gc('mapKinds'),region:Number(gv('mapRegion'))};
+ return {views:(gc('mapUkraine')?1:0)|(gc('mapOblast')?2:0)||1,kinds:gc('mapKinds'),region:Number(gv('mapRegion')),occupied:gc('mapOccupied')};
 }
 //@endif
 
@@ -3325,7 +3331,7 @@ function showStatus(s){
 //@if USP_MINI_TIMER
  featureShown(['timerCard'],s.miniTimer!==undefined); timerShow(s);
 //@endif
- featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined); featureShown(['sportsCard'],s.miniF1TablesError!==undefined); featureShown(['scrMapBox','mapSettings'],s.miniMapError!==undefined);
+ featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined); featureShown(['sportsCard'],s.miniF1TablesError!==undefined); featureShown(['scrMapBox','mapSettings','mapOccupiedBox'],s.miniMapError!==undefined);
 //@if USP_MINI_HISTORY
  $('historyFails').textContent=s.miniHistoryFails?'The memory of the panel did not take the last records / Памʼять панелі не прийняла останні записи / Память панели не приняла последние записи':'';
 //@endif

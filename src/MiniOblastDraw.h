@@ -17,8 +17,11 @@ constexpr int kSignSize=11;                         // one sign, with its edge
  * Where these districts are is not shown.
  *
  * @param area number of the region, mapArea(), 1 to kMapAreas
+ * @param occupied true puts dots on the occupied territory (MiniOccupied.h)
+ * @return true when the region got such dots
  */
-void drawOblast(const AlertMap& map,const MapInks& inks,uint8_t area,int left,int top);
+bool drawOblast(const AlertMap& map,const MapInks& inks,uint8_t area,bool occupied,
+                int left,int top);
 
 /**
  * Draw the sign of one kind of threat, kSignSize points wide and high.

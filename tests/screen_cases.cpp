@@ -153,6 +153,21 @@ void usualAlerts() {
   world.map.note(23, 1, true);     // Kherson: some districts, yellow
 }
 
+/** The occupied territory on, with the alerts of the evening of 2026-12-30:
+ *  Kherson region without an alert, its neighbours with one. */
+void occupiedAlerts(Settings& s) {
+  s.clock.miniMapOccupied = true;
+  world.map.note(9999, 2, false);  // Crimea
+  world.map.note(16, 2, false);    // Luhansk
+  world.map.note(28, 2, true);     // Donetsk: some districts
+  world.map.note(9, 2, true);      // Dnipro
+  world.map.note(12, 1, true);     // Zaporizhzhia
+  world.map.note(22, 1, true);     // Kharkiv
+  world.map.note(20, 1, true);     // Sumy
+  world.map.note(25, 1, true);     // Chernihiv
+  world.map.note(19, 1, true);     // Poltava
+}
+
 /** Threat signs on, with drones, missiles and bombs in some regions. */
 void usualThreats(Settings& s) {
   s.clock.miniMapKinds = true;
@@ -868,6 +883,44 @@ const Case kCases[] = {
        show(s, kAlertMapPageMask);
        usualAlerts();
        usualThreats(s);
+     }},
+    // ---- occupied territory (src/MiniOccupied.h) ----
+    // Dots on every kind of ground: no alert (Kherson region), whole regions
+    // in red or yellow, and stripes. Then with the signs of the threats.
+    {"map-occupied-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       occupiedAlerts(s);
+     }},
+    {"map-occupied-signs-ru", [](Settings& s) {
+       show(s, kAlertMapPageMask, "ru");
+       occupiedAlerts(s);
+       usualThreats(s);
+     }},
+    // Old levels: grey, but the occupied territory is still known.
+    {"map-occupied-old-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       occupiedAlerts(s);
+       world.mapAt -= 22 * 60 * 1000;
+     }},
+    // The enlarged region: a part of it, all of it, and none of it.
+    {"oblast-occupied-uk", [](Settings& s) {
+       oblast(s, 23, "uk");
+       s.clock.miniMapOccupied = true;
+     }},
+    {"oblast-occupied-all-ru", [](Settings& s) {
+       oblast(s, 9999, "ru");
+       world.map.note(9999, 2, false);
+       s.clock.miniMapOccupied = true;
+     }},
+    {"oblast-occupied-none-uk", [](Settings& s) {
+       oblast(s, 20, "uk");
+       s.clock.miniMapOccupied = true;
+     }},
+    // All kinds of threats leave no room for the legend.
+    {"oblast-occupied-kinds-ru", [](Settings& s) {
+       oblast(s, 22, "ru");
+       world.kinds.note(22, 63);
+       s.clock.miniMapOccupied = true;
      }},
     // Every region with every kind: the signs never cover each other.
     {"map-signs-all-en", [](Settings& s) {

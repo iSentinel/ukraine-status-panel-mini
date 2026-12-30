@@ -106,10 +106,12 @@ struct ClockSettings {
   bool districtFromJson(JsonObjectConst o);
   // Alert map screen (MiniMapViews.h). JSON: "miniMap", {"views": 1..3
   // (1 Ukraine, 2 one region), "kinds": signs of the threats,
-  // "region": region id to enlarge, 0 = the alert region}. The region
-  // here never changes the panel's own alert.
+  // "region": region id to enlarge, 0 = the alert region, "occupied": the
+  // occupied territory is marked; may be missing, then it stays as it was}.
+  // Nothing here ever changes the panel's own alert.
   uint8_t miniMapViews;
   bool miniMapKinds;
+  bool miniMapOccupied;
   uint16_t miniMapRegion;
   static bool validMap(JsonObjectConst o);       // what mapFromJson() takes
   void mapFromJson(JsonObjectConst o);

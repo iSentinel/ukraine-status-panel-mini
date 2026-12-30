@@ -37,7 +37,7 @@ const PARTS = [
   {id: 'worldClockCard', key: 'worldClocks',
    stored: [{tz: 'Europe/London', tzPosix: 'GMT0BST,M3.5.0/1,M10.5.0', label: 'London'}]},
   {id: 'miniShellyCard', key: 'miniShelly', stored: {host: '192.168.1.50', type: 1, phase: 0}},
-  {id: 'mapSettings', key: 'miniMap', stored: {views: 3, kinds: true, region: 22}},
+  {id: 'mapSettings', key: 'miniMap', stored: {views: 3, kinds: true, region: 22, occupied: true}},
   {id: 'miniPowerOperator', key: 'miniPower', stored: {operator: 'dtek-kem', group: '1.1'}},
 ];
 // Power screen look and SvitloBot: sent back on a page with the Power tab,
