@@ -63,10 +63,11 @@
   board; checked on the SmallTV Ultra.
 - **monobank rates are back on the SmallTV Ultra and the other ESP8266
   models.** The bank sends its whole list of rates in one piece of 8.5 KB,
-  which these panels cannot receive. So the project asks the bank once an hour
-  and publishes a small file with the US dollar, the euro and the Polish
-  zloty; the panel reads that file. The rates can be an hour or two older than
-  the bank's, and are marked as old after three hours. The ESP32 boards keep
+  which these panels cannot receive. So the project asks the bank several times
+  a day and publishes a small file with the US dollar, the euro and the Polish
+  zloty; the panel reads that file. The rates can be several hours older than
+  the bank's; the bottom line shows when they were collected, and they are
+  marked as old after a day. The ESP32 boards keep
   asking the bank themselves
   ([docs/MONOBANK_RATES_FILE.md](docs/MONOBANK_RATES_FILE.md)).
 - **Flip cards for the clock.** The Clock tab lets you put the large clock on

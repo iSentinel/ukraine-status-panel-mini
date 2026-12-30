@@ -412,6 +412,7 @@ class MiniClient {
 #if USP_MINI_CURRENCY
   inline bool currencyDue(uint32_t now) const;
   void serviceCurrency();
+  bool ratesFromFile() const;
   void takeRates(const CurrencyScan& scan,bool fromFile);
   void expireRates(uint32_t now);
 #endif
