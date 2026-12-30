@@ -621,26 +621,9 @@ static_assert(kWeatherUntrustedChain==BR_ERR_X509_NOT_TRUSTED,"Weather trust err
 static_assert(kPowerUntrustedChain==BR_ERR_X509_NOT_TRUSTED,"BearSSL trust error binding");
 #endif
 
-// Use the original client's shared TLS context to read bounded body bytes.
-// This avoids HTTPClient's sendSize/peek-buffer transfer path.
-class BodyReader {
- public:
-  explicit BodyReader(DeadlineClient& client) : client_(client) {}
-  int next() {
-    while (!client_.expired()) {
-      if (client_.available()>0) return client_.read();
-      if (!client_.connected()&&client_.available()<=0) return -1;   // see MiniBlockReader.h
-      delay(1);
-    }
-    return -1;
-  }
- private:
-  DeadlineClient& client_;
-};
-
 constexpr size_t kSummaryMax=StreamingSummary::kCap;
-// The body taken from the connection in blocks, for the longer answers: a
-// TLS connection asked for every single byte is slow (MiniBlockReader.h).
+// The body taken from the connection in blocks: a TLS connection asked for
+// every single byte is slow (MiniBlockReader.h).
 using Blocks=BlockReader<DeadlineClient>;
 using Framed=FramedReader<Blocks>;
 /** A new block reader on the heap (the main stack is small), or nullptr. */
@@ -843,9 +826,9 @@ class BufferSink final : public BodySink {
     const size_t capacity=httpBodyCapacity(expected,chunked,kBodyMax);
     if(!capacity){failure_=PSTR("body framing");return -1;}
     body_.reset(new(std::nothrow) char[capacity+1]);
-    if(!body_){failure_=PSTR("body allocation");return -1;}
-    BodyReader reader(client);
-    const int bytes=readHttpBody(reader,expected,chunked,body_.get(),capacity);
+    const std::unique_ptr<Blocks> blocks=newBlocks(client);
+    if(!body_||!blocks){failure_=PSTR("body allocation");return -1;}
+    const int bytes=readHttpBody(*blocks,expected,chunked,body_.get(),capacity);
     seen_=bytes>0?uint32_t(bytes):0;
     if(bytes>0)body_[size_t(bytes)]=0;
     return bytes>0?bytes:-1;

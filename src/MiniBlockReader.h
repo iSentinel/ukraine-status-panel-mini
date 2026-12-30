@@ -2,9 +2,8 @@
 
 // Reads the body of an answer from the connection in small blocks. Asking the
 // TLS connection for each byte takes about a tenth of a millisecond, which is
-// too slow for a list of 40 KB. Used for the crypto prices, the bank
-// rates, the schedule summary, the alert list and the target list.
-// Tests: tests/test_block_reader.cpp.
+// too slow for a list of 40 KB. Every HTTPS answer is read with it.
+// Tests: tests/test_block_reader.cpp, tests/test_body_buffer.py.
 
 #include <stddef.h>
 #include <stdint.h>
