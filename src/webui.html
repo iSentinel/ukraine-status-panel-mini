@@ -194,7 +194,7 @@ THEME_MEDIA.onchange=applyTheme;
  <!-- WIFI -->
  <section id="wifi" class="tab">
   <div class="card"><h2>Saved networks</h2>
-   <button class="btn sec" onclick="scan()">Scan networks</button>
+   <button class="btn sec" id="scanBtn" onclick="scan()">Scan networks</button>
    <div id="scanList"></div>
    <table id="wifiTable"></table>
    <button class="btn sec" style="margin-top:10px" onclick="addWifi()">+ Add network</button>
@@ -2940,8 +2940,13 @@ function scanPick(ssid){var rows=document.querySelectorAll('#wifiTable tr');var 
 // symbols
 // the search itself takes a few seconds
 var SCAN_MS=20000;
-function scan(){$('scanList').innerHTML='<div class="muted">Scanning...</div>';
- quiet(fetchWithin('/api/scan',SCAN_MS,function(r){return r.json()})).then(function(l){
+// One search at a time. After SCAN_MS the request is ended, so a late answer
+// can never replace the list of a newer search.
+function scan(){
+ if($('scanBtn').disabled)return;
+ $('scanBtn').disabled=true;
+ $('scanList').innerHTML='<div class="muted">Scanning...</div>';
+ quiet(fetchWithin('/api/scan',SCAN_MS,answer)).then(function(l){
   if(!Array.isArray(l))throw Error('Invalid answer');
   var h='';l.sort(function(a,b){return b.rssi-a.rssi});
   l.forEach(function(n){h+='<div class="net" onclick="scanPick(this.dataset.s)" data-s="'+
@@ -2949,7 +2954,7 @@ function scan(){$('scanList').innerHTML='<div class="muted">Scanning...</div>';
   $('scanList').innerHTML=h||'<div class="muted">No networks found</div>';
  }).catch(function(){
   $('scanList').innerHTML='<div class="muted err">'+esc(T('The search failed. Try again. / Пошук не вдався. Спробуйте ще раз. / Поиск не удался. Попробуйте ещё раз.'))+'</div>';
- })}
+ }).finally(function(){$('scanBtn').disabled=false})}
 
 // status
 // The device answers one request at a time and keeps the others waiting in

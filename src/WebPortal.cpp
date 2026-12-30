@@ -56,6 +56,7 @@
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#include "NetworkSearch.h"
 #include "MiniHistory.h"
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniMqttCommand.h"   // reasons of refused commands in the status
@@ -1631,23 +1632,21 @@ __attribute__((noinline)) static bool sendScan(const JsonDocument& doc) {
   return smalltv::sendDocument(doc, stream.out, stream.sink) && stream.needsLastChunk();
 }
 
-__attribute__((noinline)) static void collectScan(JsonDocument& doc) {
-  const int n = std::min<int>(WiFi.scanNetworks(), 25);
-  JsonArray arr = doc.to<JsonArray>();
-  for (int i = 0; i < n && !doc.overflowed(); i++) {
-    JsonObject o = arr.add<JsonObject>();
-    o[USP_KEY("ssid")] = WiFi.SSID(i);
-    o[USP_KEY("rssi")] = WiFi.RSSI(i);
-    o[USP_KEY("enc")] = !platformScanIsOpen(i);
-  }
-  WiFi.scanDelete();
+__attribute__((noinline)) static bool collectScan(JsonDocument& doc) {
+#if defined(ARDUINO_ARCH_ESP32)
+  WiFi.setScanTimeout(uspmini::kNetworkSearchMs);
+#endif
+  return uspmini::findNetworks(WiFi, doc, platformScanIsOpen);
 }
 
 // The Wi-Fi temporaries and the chunk writer use separate stack frames.
 static void handleScan() {
   if (!requireAuth()) return;
   JsonDocument doc;
-  collectScan(doc);
+  if (!collectScan(doc)) {
+    server.send_P(503, "application/json", PSTR("{\"error\":\"the search failed, try again\"}"));
+    return;
+  }
   if (doc.overflowed()) {
     doc.clear();
     sendJsonMemoryError();
