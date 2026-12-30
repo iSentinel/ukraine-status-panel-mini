@@ -62,7 +62,8 @@
   Seen on the SmallTV Ultra with compact seconds and a second clock; the other
   layouts were checked on a computer only.
 - **The backup outage schedule helps in more cases.** Chernivtsi region has a
-  schedule now: enter your group as one number, 1 to 12. When SvitloPulse
+  schedule now: enter your group as one number, 1 to 12 (a group such as 1.1
+  saved for this region before is cleared). When SvitloPulse
   answers but has no schedule for today, the panel asks the backup source for
   it. The backup source also recognises more messages about emergency outages
   (Poltava and Dnipro)

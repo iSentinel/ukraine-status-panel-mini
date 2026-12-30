@@ -136,8 +136,19 @@ void testGroupsWithOneNumber() {
   check("Chernivtsi: today of 10 and 12", today("10") == "on 0-1440" &&
         today("12") == "on 0-600, off 600-720, maybe 720-750, on 750-1440");
   check("Chernivtsi: there is no group 1.1", today("1.1").empty());
-  check("group numbers: one or two", safeId("1", true) && safeId("12", true) && safeId("60.1", true));
-  check("group numbers: others are refused", !safeId("", true) && !safeId("1.", true) &&
+  const auto chernivtsi = [](const char* group) {
+    return validPowerChoice("chernivtsioblenergo", group);
+  };
+  check("Chernivtsi has the groups 1 to 12", chernivtsi("1") && chernivtsi("9") &&
+        chernivtsi("10") && chernivtsi("12"));
+  check("Chernivtsi: no other groups", !chernivtsi("0") && !chernivtsi("13") && !chernivtsi("20") &&
+        !chernivtsi("01") && !chernivtsi("112") && !chernivtsi("1.1") && !chernivtsi(""));
+  check("other operators have two numbers",
+        validPowerChoice("dtek-kem", "1.1") && validPowerChoice("dtek-kem", "60.1") &&
+            !validPowerChoice("dtek-kem", "1") && !validPowerChoice("chernihivoblenergo", "12") &&
+            !validPowerChoice("../etc", "1.1"));
+  check("safe in an address: one or two numbers", safeId("1", true) && safeId("12", true) && safeId("60.1", true));
+  check("safe in an address: nothing else", !safeId("", true) && !safeId("1.", true) &&
         !safeId(".1", true) && !safeId("1.1.1", true) && !safeId("1a", true) && !safeId("1/2", true));
 }
 

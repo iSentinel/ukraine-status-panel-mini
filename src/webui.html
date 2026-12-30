@@ -2603,8 +2603,8 @@ function powerLocation(){
   if(op)fieldNote('miniPowerLookupStatus','Power schedule off until you enter the group / Графік світла вимкнено, доки не вкажете групу / График света выключен, пока не укажете группу');
   return {operator:'',group:''};
  }
- // Only Chernivtsi names a group with one number.
- var shape=op==='chernivtsioblenergo'?/^\d+(\.\d+)?$/:/^\d+\.\d+$/;
+ // The panel has the same rule: validPowerChoice() in MiniPowerIds.h.
+ var shape=op==='chernivtsioblenergo'?/^([1-9]|1[0-2])$/:/^\d+\.\d+$/;
  if(op.length>40||group.length>12||!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(op)||!shape.test(group)){
   var msg='Invalid power operator or group (e.g. 1.1) / Невірний оператор або група (напр. 1.1) / Неверный оператор или группа (напр. 1.1)';
   fieldError('miniPowerLookupStatus',msg);

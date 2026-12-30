@@ -88,7 +88,7 @@ bool ClockSettings::validPowerLocation(JsonObjectConst loc) {
   auto op=loc[USP_KEY("operator")].as<JsonString>(), group=loc[USP_KEY("group")].as<JsonString>();
   if(!op.c_str()||!group.c_str()||strlen(op.c_str())!=op.size()||strlen(group.c_str())!=group.size())return false;
   return (op.size()==0&&group.size()==0)||
-      (uspmini::safeId(op.c_str(),false)&&uspmini::safeId(group.c_str(),true));
+      uspmini::validPowerChoice(op.c_str(),group.c_str());
 }
 // A new panel: weather for the first city of the list, the usual screens,
 // no outage group, no Shelly, no SvitloBot, no second clock.

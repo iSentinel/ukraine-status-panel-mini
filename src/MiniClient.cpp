@@ -1614,7 +1614,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
 
 void MiniClient::setPower(bool enabled,const char* op,const char* group) {
   // A build without the schedule (USP_MINI_POWER 0) keeps it switched off.
-  enabled=USP_MINI_POWER&&enabled&&safeId(op,false)&&safeId(group,true);
+  enabled=USP_MINI_POWER&&enabled&&validPowerChoice(op,group);
   if(!enabled){
     sourceFails_.forgetPause(Source::Power);
     if(powerRuntime_){delete powerRuntime_;powerRuntime_=nullptr;++powerRevision_;}
