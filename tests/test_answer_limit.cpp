@@ -28,6 +28,7 @@ struct FakeSource {
 };
 using Source = answer::LimitedSource<FakeSource, now>;
 
+#if !defined(ARDUINO_ARCH_ESP32)   // only the ESP8266 sends this way
 // The copy loop of the ESP8266 core 3.1.2 (Stream::SendGenericRegular): the
 // client takes `take` bytes every `everyMs`; nothing taken for `stallMs`
 // ends it. Returns how long it ran.
@@ -66,6 +67,7 @@ void esp8266Source() {
   Source late(limit, kPage.data(), kPage.size());
   assert(coreSend(late, 1072, 3900, 4000) == answer::kLimitMs - 5000 && !late.allSent());
 }
+#endif
 
 // The connection to one browser: a send buffer that the browser empties by
 // `take` bytes every `everyMs`.
@@ -213,6 +215,67 @@ void lastWrite() {
   assert(!client.ready(1));
 }
 
+// A connection whose wait takes time and then finds room.
+struct SlowLink {
+  static unsigned long waitMs;   // how long one wait takes
+  static int refusals;           // so many waits find no room first
+  static int writes;
+  static bool abandoned;
+  static bool hasRoom(size_t) {
+    g_now = uint32_t(g_now + waitMs);   // 32 bits, as on the board
+    return refusals-- <= 0;
+  }
+  static size_t write(const uint8_t*, size_t count) {
+    ++writes;
+    return count;
+  }
+  static void abandon() { abandoned = true; }
+  static void set(unsigned long wait, int refused) {
+    waitMs = wait;
+    refusals = refused;
+    writes = 0;
+    abandoned = false;
+  }
+};
+unsigned long SlowLink::waitMs = 0;
+int SlowLink::refusals = 0;
+int SlowLink::writes = 0;
+bool SlowLink::abandoned = false;
+using SlowClient = answer::LimitedClient<SlowLink, now>;
+
+// Room that is found only after a limit starts no write (issue 475).
+// `before` ms of the answer have passed when the first wait begins.
+void lateRoomCase(uint32_t start, unsigned long before, unsigned long wait, int refused, bool inTime) {
+  const uint8_t byte = 0;
+  g_now = start;
+  SlowClient piece(4000);
+  g_now = uint32_t(start + before);
+  SlowLink::set(wait, refused);
+  assert(piece.write(&byte, 1) == (inTime ? 1u : 0u));
+  assert(SlowLink::writes == (inTime ? 1 : 0));
+  // The headers and the last chunk: too late gives the connection up.
+  g_now = start;
+  SlowClient headers(4000);
+  g_now = uint32_t(start + before);
+  SlowLink::set(wait, refused);
+  assert(headers.readyOrAbandon(1) == inTime && SlowLink::abandoned == !inTime);
+}
+
+void lateRoom() {
+  // The last start lets the clock wrap around inside the wait.
+  for (const uint32_t start : {uint32_t(0), uint32_t(5000), uint32_t(0) - answer::kLimitMs + 5, uint32_t(0) - 2000}) {
+    // The limit of the whole answer: 10 ms are left.
+    lateRoomCase(start, answer::kLimitMs - 10, 9, 0, true);
+    lateRoomCase(start, answer::kLimitMs - 10, 10, 0, false);
+    lateRoomCase(start, answer::kLimitMs - 10, 45, 0, false);
+    // The wait for a browser that takes nothing: 4000 ms, 80 waits of 50.
+    lateRoomCase(start, 0, 50, 78, true);
+    lateRoomCase(start, 0, 50, 79, false);
+  }
+  // A new answer after a refused one has its whole time again.
+  lateRoomCase(uint32_t(g_now), 0, 50, 0, true);
+}
+
 void clockWraps() {
   const uint32_t start = UINT32_MAX - 5;
   const answer::Limit limit(start);
@@ -223,10 +286,13 @@ void clockWraps() {
 }  // namespace
 
 int main() {
+#if !defined(ARDUINO_ARCH_ESP32)
   esp8266Source();
+#endif
   wholeAnswers();
   trickle();
   lastWrite();
+  lateRoom();
   clockWraps();
   std::puts("answer limit: ok");
 }
