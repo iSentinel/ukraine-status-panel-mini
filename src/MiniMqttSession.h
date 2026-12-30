@@ -69,6 +69,9 @@ constexpr uint32_t kMqttSendWorstMs = kMqttCloseMaxMs + 200;
 constexpr uint16_t kMqttKeepAliveSec = 60;
 constexpr uint32_t kMqttPingEveryMs = 30000;
 constexpr uint32_t kMqttPingWaitMs = 10000;
+// A packet that could not go out is built and tried again this often, not
+// on every pass of the main loop.
+constexpr uint32_t kMqttResendMs = 50;
 constexpr uint32_t kMqttConnAckWaitMs = 5000;    // the broker answers CONNECT within this
 constexpr uint32_t kMqttSubAckWaitMs = 10000;    // ... and SUBSCRIBE within this
 constexpr uint32_t kMqttStateEveryMs = 60000;    // one state message a minute
@@ -565,7 +568,7 @@ class MqttSession {
   // line was quiet.
   void serviceOnline(const MqttInputs& in, MqttPort& port) {
     if (in.heap < in.dropHeap) { fail(in, port, MqttProblem::NoMemory); return; }
-    if (!in.sendFits) return;
+    if (!in.sendFits || resendTooSoon(in.now)) return;
     MqttSent got;
     MqttTopicKind kind = MqttTopicKind::Screen;
     if (availabilityDue_) {
@@ -599,10 +602,16 @@ class MqttSession {
     noteSend(in, port, got);
   }
 
+  // True while a packet that could not go out waits for its next try. The
+  // try at the end of kMqttPingWaitMs never waits.
+  bool resendTooSoon(uint32_t now) const {
+    return blocked_ && now - triedAt_ < kMqttResendMs && now - blockedAt_ < kMqttPingWaitMs;
+  }
+
   static MqttSent taken(bool sent) { return sent ? MqttSent::Yes : MqttSent::Busy; }
 
   // After a message was due. Only a sent one moves the report on. One
-  // that was not sent stays due and is tried again on a later call (the
+  // that was not sent stays due and is tried again kMqttResendMs later (the
   // send buffer or the memory may just be busy for a moment). When that
   // lasts kMqttPingWaitMs, or the message can never be built, the
   // connection is given up: the next one, after the usual growing wait,
@@ -613,6 +622,7 @@ class MqttSession {
       lastWriteAt_ = in.now;
       return;
     }
+    triedAt_ = in.now;
     const MqttProblem why =
         got == MqttSent::NoMemory ? MqttProblem::NoMemory : MqttProblem::SendFailed;
     if (got == MqttSent::TooLong) {
@@ -710,6 +720,7 @@ class MqttSession {
   uint32_t sentAt_ = 0;           // time of the last message (pings do not count)
   uint32_t now_ = 0;              // time of the current call
   uint32_t blockedAt_ = 0;        // time of the first refused packet
+  uint32_t triedAt_ = 0;          // time of the last try to send it
   uint32_t sent_ = 0;
   char base_[kMqttTopicSize] = "";
   char id_[kMqttIdSize] = "";
