@@ -3035,7 +3035,8 @@ function showStatus(s){
  //@if USP_MINI_AIDA64
  $('aidaLive').innerHTML=aidaLive(s);
  //@endif
- fwStatus={version:s.version,variant:s.variant||'',uptime:s.uptime,at:Date.now()};
+ // `at`: a clock that never jumps when the computer's time is set
+ fwStatus={version:s.version,variant:s.variant||'',uptime:s.uptime,at:performance.now()};
  // The panel checks GitHub itself about every 12 hours (its own build only).
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?(testVersion(s.miniUpdate)?'New test version on GitHub: ':'New version on GitHub: ')+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
@@ -3529,8 +3530,9 @@ function setFwBusy(on){
 function sendFirmware(file,name,done,want){
  var fd=new FormData();fd.append('firmware',file,name);
  var x=new XMLHttpRequest();x.open('POST','/update');
- // what the panel ran, and for how long, before the upload
- var before=fwStatus;
+ // How long the panel had run before the upload. Not known when the page has
+ // no status yet: then only that it runs since now or longer.
+ var before=fwStatus||{uptime:0,at:performance.now()};
  var ended=done;
  done=function(){statusRelease();ended()};
  // the panel answers one request at a time
@@ -3556,20 +3558,20 @@ function sendFirmware(file,name,done,want){
 // (#491): giving up sooner only makes more work for a busy panel.
 var FW_RETURN_MS=120000,FW_ASK_MS=3000;
 function waitForPanel(before,want,end){
- var until=Date.now()+FW_RETURN_MS;
+ var until=performance.now()+FW_RETURN_MS;
  $('upMsg').textContent=T('Uploaded. Waiting for the panel to restart… / Завантажено. Чекаємо, поки панель перезапуститься… / Загружено. Ждём, пока панель перезапустится…');
  // `ms`, but never past the end of the whole wait
- function within(ms){return Math.min(ms,until-Date.now())}
+ function within(ms){return Math.min(ms,until-performance.now())}
  function again(){
-  if(Date.now()<until){setTimeout(ask,within(FW_ASK_MS));return}
+  if(performance.now()<until){setTimeout(ask,within(FW_ASK_MS));return}
   end();
   fieldNote('upMsg',T('The panel has not come back. Wait a minute, reload the page and look at the version on the Status tab. / Панель не повернулася. Зачекайте хвилину, оновіть сторінку й перевірте версію на вкладці «Стан». / Панель не вернулась. Подождите минуту, обновите страницу и проверьте версию на вкладке «Состояние».'));
  }
  function ask(){
   // Without a restart the uptime would have grown by the time that passed.
   // Counted up to the question: the answer itself may take seconds to come.
-  var grown=before?before.uptime+(Date.now()-before.at)/1000:Infinity;
-  if(Date.now()>=until){again();return}
+  var grown=before.uptime+(performance.now()-before.at)/1000;
+  if(performance.now()>=until){again();return}
   fetchWithin('/api/status',within(STATUS_TIMEOUT_MS),function(r){return r.json()}).then(function(s){
    if(!s||typeof s.version!=='string'||!(s.uptime+5<grown)){again();return}
    end();panelReturned(s,want);
