@@ -569,11 +569,11 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   }
   int available() override { return expired()?0:WiFiClientSecure::available(); }
   uint8_t connected() override { return expired()?0:WiFiClientSecure::connected(); }
-  int read() override { return expired()?-1:WiFiClientSecure::read(); }
+  int read() override { return readingOver()?-1:WiFiClientSecure::read(); }
   int read(uint8_t* p,size_t n) override {
-    return expired()?-1:WiFiClientSecure::read(p,n);
+    return readingOver()?-1:WiFiClientSecure::read(p,n);
   }
-  int peek() override { return expired()?-1:WiFiClientSecure::peek(); }
+  int peek() override { return readingOver()?-1:WiFiClientSecure::peek(); }
   size_t peekAvailable() override {
     return expired()?0:WiFiClientSecure::peekAvailable();
   }
@@ -587,6 +587,16 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   /** The last TLS error code (0: none). */
   int lastTlsError() { return getLastSSLError(); }
  private:
+  /**
+   * True when the time for the answer is over. The core reads the header
+   * lines with a wait of its own for every byte; that wait then ends too.
+   * connect() sets the wait again for the next request.
+   */
+  bool readingOver() {
+    if(!expired())return false;
+    setTimeout(0);
+    return true;
+  }
   bool prepareWrite() {
     return prepareHttpWrite(_owned,millis(),state_.start,state_.budget);
   }
