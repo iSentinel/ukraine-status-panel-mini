@@ -26,6 +26,8 @@ the image, identify a PCB, verify actual flash partitions or approve installatio
 The Python tools read their own known_apps.json, never a manifest next to the BIN.
 In a copy of the repository they also accept the published files: every version
 folder in firmware/ with its SHA256SUMS. A new release needs no extra step.
+Before an old folder is deleted, tools/keep_known_apps.py adds its files to
+known_apps.json (see "Publishing a release" in BUILD.md).
 A rebuild can have a different digest even with the same sources. Keep this RC frozen.
 Review each new build independently before adding it to a new version of the catalog.
 

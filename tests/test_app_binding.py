@@ -1,7 +1,9 @@
 """Regression tests for host-side board matching. No device access."""
 import hashlib
 import json
+import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,6 +12,7 @@ from unittest.mock import MagicMock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import check_app as guard
+import keep_known_apps as keep
 
 # The host runner requires loguru but need not install the optional HTTP client.
 http = MagicMock()
@@ -82,6 +85,45 @@ class GuardTest(unittest.TestCase):
                 guard.identify(raw[:-1] + bytes([raw[-1] ^ 1]))
         # Six files of 0.5.4 and the 14 or more of at least one later version.
         self.assertGreaterEqual(updates, 6 + 14)
+
+    def test_removed_folder(self):
+        """The files of 0.6.1 are known without a folder in firmware/."""
+        app = "8d676acb35a079a659bfeb70907852028031c8422fb3445c857c99d3f76e85c0"
+        loader = "01a2ba4d0d328cd7f796722409eb19518333bef681296ae315a6981fa2e29f7e"
+        factory = "c84a3227994a7f6efc73dd02332d2b7f8c57ca494e47915245f245755668d0cc"
+        with patch.object(guard, "published_apps", return_value={}):
+            known = guard.known_apps()
+        self.assertEqual(tuple(known[app]), ("0.6.1", "esp8266-noshelly"))
+        self.assertNotIn(loader, known)
+        self.assertNotIn(factory, known)
+
+    def test_older_versions(self):
+        """A version stays known after its folder is deleted."""
+        notes = (ROOT / "RELEASE_NOTES.md").read_text(encoding="utf-8")
+        versions = re.findall(
+            r"^# (?:Ukraine Status Panel Mini )?(\d+\.\d+\.\d+)$", notes, re.M)
+        self.assertIn("0.6.1", versions)
+        known = {version for version, _ in guard.known_apps().values()}
+        # The newest text is written before its files are published.
+        for version in versions[1:]:
+            self.assertIn(version, known, "run tools/keep_known_apps.py "
+                          "before the folder is deleted")
+
+    def test_keep_before_deleting(self):
+        """The helper adds the files of one version and keeps the others."""
+        rows = {"b" * 64: ("9.0.0", "esp8266"), "c" * 64: ("9.1.0", "sdc2")}
+        with tempfile.TemporaryDirectory() as folder:
+            catalog = Path(folder) / "known_apps.json"
+            catalog.write_text(keep.catalog_text({"a" * 64: ("8.0.0", "c2")}))
+            with patch.object(keep, "CATALOG", catalog), \
+                    patch.object(keep, "published_apps", return_value=rows):
+                with patch.object(sys, "argv", ["keep", "9.0.0"]):
+                    keep.main()
+                self.assertEqual(json.loads(catalog.read_text()), {
+                    "a" * 64: ["8.0.0", "c2"], "b" * 64: ["9.0.0", "esp8266"]})
+                with patch.object(sys, "argv", ["keep", "7.0.0"]), \
+                        patch("sys.stderr"), self.assertRaises(SystemExit):
+                    keep.main()
 
     def test_own_build(self):
         """A test build needs its exact SHA-256 and the right panel."""
