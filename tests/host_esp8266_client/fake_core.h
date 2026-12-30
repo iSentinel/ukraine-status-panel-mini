@@ -8,6 +8,8 @@
 #include <memory>
 #include <string>
 
+#include "MiniFailSteps.h"
+
 // ---- time ------------------------------------------------------------------
 inline uint32_t clockMs = 0;
 inline uint32_t millis() { return clockMs; }
@@ -115,5 +117,6 @@ struct HandshakeLimit {
   TlsConnection* transport;
   uint32_t start;
   uint32_t budget;
+  uspmini::FailStep* step;
 };
 inline const HandshakeLimit* handshakeLimit = nullptr;

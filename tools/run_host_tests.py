@@ -62,6 +62,7 @@ HOST_INCLUDE_TESTS = (
     "test_link_watch",
     "test_wifi_drops",
     "test_source_fails",
+    "test_fail_steps",
     "test_place_sun",
     "test_brightness",
     "test_power_day_stats",
@@ -95,7 +96,7 @@ HOST_SETTINGS_TESTS = (
 
 # Tests of code that uses the network library (lwIP) itself need the
 # stand-in for its list of connections (tests/host_lwip).
-HOST_LWIP_TESTS = ("test_closed_connections_lwip",)
+HOST_LWIP_TESTS = ("test_closed_connections_lwip", "test_time_wait_guard")
 
 # Tests of code that depends on how the compiler places calls: built with
 # optimisation, like the firmware.

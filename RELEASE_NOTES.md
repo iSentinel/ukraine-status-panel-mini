@@ -8,6 +8,13 @@
 
 **What is new**
 
+- **Choose which status dots are shown.** The card "Status dots" on the
+  Screens tab now has a check box for each dot: Wi-Fi, alerts, weather,
+  outage schedule and Shelly. A dot without its tick is shown on no screen,
+  and the others close up. This replaces the check boxes for each screen of
+  0.6.1 and 0.6.2. If you had hidden the dots on every screen of the
+  rotation, they stay hidden after the update. If you had hidden them only
+  on some screens, they are shown there again.
 - **Two views of the alert map.** The map can show signs of the reported
   threats (drones, missiles and others), and it can show one region large,
   with the signs where the targets are. The page sets which views take turns

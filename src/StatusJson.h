@@ -13,6 +13,7 @@
 
 #include "MiniTlsAdmission.h"
 #include "MiniAlertSkip.h"
+#include "MiniFailSteps.h"
 #include "MiniLinkWatch.h"
 #include "WifiDrops.h"
 #include "MiniAlertSuccess.h"
@@ -278,18 +279,19 @@ void writeWifiDrops(Out& out, const uspmini::WifiDrops& drops, uint32_t uptime, 
   jsonout::raw(out, PSTR("]}"));
 }
 
-// One number for each source by its name, without the zeros:
+// One number for each of `names`, without the zeros:
 // `,"key":{"weather":3,"fuel":1}`. `key` opens the object, `valueOf` gives
-// the number of a source.
-template <class Out, class ValueOf>
-void writeSourceNumbers(Out& out, const char* key, ValueOf valueOf) {
+// the number of a name by its place in the list.
+template <class Out, size_t kCount, size_t kSize, class ValueOf>
+void writeNumbers(Out& out, const char* key, const char (&names)[kCount][kSize],
+                  ValueOf valueOf) {
   jsonout::raw(out, key);
   bool first = true;
-  for (uint8_t i = 0; i < uspmini::kSourceCount; ++i) {
-    const unsigned number = valueOf(uspmini::Source(i));
+  for (uint8_t i = 0; i < kCount; ++i) {
+    const unsigned number = valueOf(i);
     if (!number) continue;
     jsonout::raw(out, first ? PSTR("\"") : PSTR(",\""));
-    jsonout::raw(out, uspmini::kSourceNames[i]);
+    jsonout::raw(out, names[i]);
     statusout::member(out, PSTR("\":"), number);
     first = false;
   }
@@ -300,10 +302,17 @@ void writeSourceNumbers(Out& out, const char* key, ValueOf valueOf) {
 // do not answer now and the pause before their next request, in minutes
 // (MiniSourceFails.h).
 template <class Out> void writeSourceFails(Out& out, const uspmini::SourceFails& fails) {
-  writeSourceNumbers(out, PSTR(",\"miniFails\":{"),
-                     [&fails](uspmini::Source source) { return fails.of(source); });
-  writeSourceNumbers(out, PSTR(",\"miniPauses\":{"),
-                     [&fails](uspmini::Source source) { return fails.pauseMinutes(source); });
+  using uspmini::Source;
+  writeNumbers(out, PSTR(",\"miniFails\":{"), uspmini::kSourceNames,
+               [&fails](uint8_t i) { return fails.of(Source(i)); });
+  writeNumbers(out, PSTR(",\"miniPauses\":{"), uspmini::kSourceNames,
+               [&fails](uint8_t i) { return fails.pauseMinutes(Source(i)); });
+}
+
+// The steps at which HTTPS requests failed since the start (MiniFailSteps.h).
+template <class Out> void writeFailSteps(Out& out, const uspmini::FailSteps& steps) {
+  writeNumbers(out, PSTR(",\"miniFailSteps\":{"), uspmini::kFailStepNames,
+               [&steps](uint8_t i) { return steps.of(uspmini::FailStep(i)); });
 }
 
 // Closes the object and sends the last piece.

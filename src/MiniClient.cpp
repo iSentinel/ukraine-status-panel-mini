@@ -110,6 +110,7 @@ namespace {
 struct HandshakeLimit {
   WiFiClient* tcp;
   uint32_t start, budget;
+  FailStep* step;   // the step it is at now (MiniFailSteps.h)
 };
 const HandshakeLimit* handshakeLimit = nullptr;
 }  // namespace
@@ -132,8 +133,11 @@ extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
   const HandshakeLimit* limit = handshakeLimit;
   if (!limit)
     return __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(self, name, ip);
-  return lookupInTime(limit->tcp, limit->start, limit->budget, millis,
-                      [&](uint32_t wait) { return self->hostByName(name, ip, wait) != 0; });
+  const int found =
+      lookupInTime(limit->tcp, limit->start, limit->budget, millis,
+                   [&](uint32_t wait) { return self->hostByName(name, ip, wait) != 0; });
+  if (found) *limit->step = FailStep::Connection;
+  return found;
 }
 
 // Core 3.1.2 sets the time limit back to 15 s after the TCP connection
@@ -158,6 +162,7 @@ extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
   const int ok = thunk___real_br_ssl_client_reset(ctx, name, resume);
   const HandshakeLimit* limit = handshakeLimit;
   if (!ok || !limit) return ok;
+  *limit->step = FailStep::Tls;
   return prepareHttpWrite(limit->tcp, millis(), limit->start, limit->budget);
 }
 #endif
@@ -339,6 +344,7 @@ struct DeadlineState {
   uint32_t handshakeMs=0;
   uint32_t budget=kHandshakeMs;
   uint32_t httpBudget=kHttpMs;
+  FailStep step=FailStep::Name;   // the last step that started (MiniFailSteps.h)
 
   // One clock sample for diagnostics, admission and the HTTP start time.
   bool beginHttp(bool connected,uint32_t started,uint32_t now) {
@@ -346,6 +352,7 @@ struct DeadlineState {
     if(!connected||uint32_t(now-start)>=budget)return false;
     start=now;
     budget=httpBudget;
+    step=FailStep::Answer;
     return true;
   }
 };
@@ -455,6 +462,7 @@ class DeadlineClient final : public TimedClient<NetworkClientSecure> {
     IPAddress ip;
     uint32_t ms=left();
     if(!ms||!findAddress(host,ip,ms))return false;
+    state_.step=FailStep::Connection;
     ms=left();
     if(!ms)return false;   // the core takes 0 for "30 seconds"
     setConnectionTimeout(ms);
@@ -469,6 +477,7 @@ class DeadlineClient final : public TimedClient<NetworkClientSecure> {
    * the handshake a new limit of its own, in whole seconds.
    */
   bool openTls() {
+    state_.step=FailStep::Tls;
     const uint32_t ms=left();
     sslclient->handshake_timeout=ms;
     // No time left: not even started, with the core's code for "too late".
@@ -554,7 +563,7 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
       watched = &watch;
     }
 #endif
-    const HandshakeLimit limit{_owned,state_.start,state_.budget};
+    const HandshakeLimit limit{_owned,state_.start,state_.budget,&state_.step};
     handshakeLimit=&limit;
     const int ok=WiFiClientSecure::connect(host,port);
     handshakeLimit=nullptr;
@@ -660,10 +669,20 @@ class BodySink {
   uint32_t seen() const { return seen_; }
   /** Short English reason used when consume() fails. */
   const char* failure() const { return failure_; }
+  /** True when the panel had no memory to read the body. */
+  bool outOfMemory() const { return outOfMemory_; }
  protected:
   explicit BodySink(const char* failure) : failure_(failure) {}
+  /** The result of consume() when the panel has no memory for the body. */
+  int noMemory(const char* reason) {
+    failure_=reason;
+    outOfMemory_=true;
+    return -1;
+  }
   uint32_t seen_=0;
   const char* failure_;
+ private:
+  bool outOfMemory_=false;
 };
 
 /**
@@ -679,23 +698,22 @@ class SummarySink final : public BodySink {
   size_t limit() const override { return kSummaryMax; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     const std::unique_ptr<Blocks> blocks=newBlocks(client);
-    if(!blocks)return -1;
+    // The parser lives on the heap: the main stack is small.
+    const std::unique_ptr<StreamingSummary> parser(new(std::nothrow) StreamingSummary);
+    if(!blocks||!parser)return noMemory(failure_);
     Framed framed(*blocks,expected,chunked,kSummaryMax);
-    const bool ok=parse(framed);
+    const bool ok=parse(framed,*parser);
     seen_=framed.bytes();
     return ok?int(seen_):-1;
   }
  private:
-  bool parse(Framed& framed) {
-    // The parser lives on the heap: the main stack is small.
-    std::unique_ptr<StreamingSummary> parser(new(std::nothrow) StreamingSummary);
-    if(!parser)return false;
+  bool parse(Framed& framed,StreamingSummary& parser) {
     for(int c=framed.next();c>=0;c=framed.next()){
       const char byte=char(c);
-      if(!parser->feed(&byte,1))return false;
+      if(!parser.feed(&byte,1))return false;
     }
     // The clock was checked before the request; the parser checks freshness.
-    return framed.complete()&&parser->finish(int64_t(time(nullptr)),out_)&&out_.real;
+    return framed.complete()&&parser.finish(int64_t(time(nullptr)),out_)&&out_.real;
   }
   PowerSummary& out_;
 };
@@ -713,7 +731,7 @@ class ParserSink final : public BodySink {
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     // On the heap: the main stack is small.
     std::unique_ptr<Reading> list(new(std::nothrow) Reading(client,expected,chunked,limit_));
-    if(!list)return -1;
+    if(!list)return noMemory(failure_);
     list->parser.setChoice(selected_);
     const bool ok=list->parser.parse(selected_.region,out_)&&list->framed.complete();
     seen_=list->framed.bytes();
@@ -747,7 +765,7 @@ class TickerSink final : public BodySink {
     static_assert(sizeof(Stream)<=384,"ticker memory budget exceeded");
     std::unique_ptr<Stream> data(new(std::nothrow) Stream(
         client,expected,chunked,[]() { delay(1); }));
-    if(!data){failure_=PSTR("ticker allocation");return -1;}
+    if(!data)return noMemory(PSTR("ticker allocation"));
     // serviceCrypto publishes its scratch only after fetchBody succeeds.
     const bool ok=data->readScratch(out_);
     seen_=data->bytes();
@@ -769,7 +787,7 @@ class CurrencySink final : public BodySink {
     // Byte by byte the 8.5 KB of monobank took up to the whole time limit.
     const std::unique_ptr<Blocks> blocks=newBlocks(client);
     scan_.reset(new(std::nothrow) CurrencyScan(source_));
-    if(!blocks||!scan_){failure_=PSTR("allocation");return -1;}
+    if(!blocks||!scan_)return noMemory(PSTR("allocation"));
     Framed framed(*blocks,expected,chunked,kCurrencyBodyMax);
     for(int c=framed.next();c>=0;c=framed.next()){
       if(!scan_->feed(char(c))){
@@ -827,7 +845,7 @@ class BufferSink final : public BodySink {
     if(!capacity){failure_=PSTR("body framing");return -1;}
     body_.reset(new(std::nothrow) char[capacity+1]);
     const std::unique_ptr<Blocks> blocks=newBlocks(client);
-    if(!body_||!blocks){failure_=PSTR("body allocation");return -1;}
+    if(!body_||!blocks)return noMemory(PSTR("body allocation"));
     const int bytes=readHttpBody(*blocks,expected,chunked,body_.get(),capacity);
     seen_=bytes>0?uint32_t(bytes):0;
     if(bytes>0)body_[size_t(bytes)]=0;
@@ -1128,6 +1146,7 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
 
 // All requests of the panel report here (MiniLinkWatch.h).
 LinkWatch g_linkWatch;
+FailSteps g_failSteps;   // and the failed ones here (MiniFailSteps.h)
 
 /** Note what a request that was sent says about the connection. The other
  *  requests to NEPTUN are left out: they are no second way. */
@@ -1171,7 +1190,10 @@ bool readAnswer(FetchHttp& http,const FetchRequest& rq,BodySink& sink,
 bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   out.diag.status=0;
   out.tooLarge=false;
-  if(!netConnected()||!clockSynced()){out.error=PSTR("wifi or NTP");return false;}
+  if(!netConnected()||!clockSynced()){
+    g_failSteps.note(netConnected()?FailStep::PutOff:FailStep::Wifi);
+    out.error=PSTR("wifi or NTP");return false;
+  }
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_AIDA64
   // The PC goes on sending while a download runs, and nobody reads it then:
   // up to 2 KB wait in memory. The requests with the short certificate list
@@ -1179,7 +1201,7 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   if(rq.trust!=kAlertGoogleRoots&&!rq.alertPoll)aida64MakeWay(tlsFreeNeed(rq.rx)+kAida64Room);
 #endif
   TlsRoots roots;
-  if(!admitTls(rq,roots,out.error))return false;
+  if(!admitTls(rq,roots,out.error)){g_failSteps.note(FailStep::PutOff);return false;}
   DeadlineState deadline;
 #if USP_MINI_MONO_IRAM
   if (rq.url == kMonoUrl) deadline.monoRx=rq.rx;
@@ -1189,8 +1211,13 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   DeadlineClient client(deadline);
   setupClient(client,rq,roots);
   FetchHttp http;
-  const bool ok=sendGet(http,client,rq,out)&&readAnswer(http,rq,sink,client,out);
+  const bool got=sendGet(http,client,rq,out);
+  // The time can run out in the middle of any answer.
+  const bool good=got||client.expired();
+  const bool ok=got&&readAnswer(http,rq,sink,client,out);
   noteLink(rq,out.diag,client.expired());
+  if(!ok)g_failSteps.note(sink.outOfMemory()?FailStep::PutOff:
+      failStep(netConnected(),deadline.step,out.diag.status,good,out.diag.tls));
   return ok;
 }
 
@@ -1348,7 +1375,14 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   const bool ok=fetchBody(rq,sink,out);
   out.diag.elapsedMs=millis()-start;
   if(!ok){if(rq.session)rq.session->clear();return false;}
-  if(deserializeJson(result,body.get(),sink.seen())){out.error=PSTR("invalid JSON");return false;}
+  const DeserializationError bad=deserializeJson(result,body.get(),sink.seen());
+  if(bad){
+    // fetchBody() counted no failure: the whole body came.
+    const bool noMemory=bad==DeserializationError::NoMemory;
+    g_failSteps.note(noMemory?FailStep::PutOff:FailStep::Answer);
+    out.error=noMemory?PSTR("JSON allocation"):PSTR("invalid JSON");
+    return false;
+  }
   out.error="";
   return true;
 }
@@ -1483,6 +1517,7 @@ void MiniClient::resetAlerts(const char* reason) {
 #endif
 }
 const LinkWatch& MiniClient::linkWatch() { return g_linkWatch; }
+const FailSteps& MiniClient::failSteps() { return g_failSteps; }
 RegionalDisplay MiniClient::ownDisplay() const {
   const uint32_t now=millis();
   const bool online=netConnected() && clockSynced();
