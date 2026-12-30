@@ -27,7 +27,6 @@ from feeds import FEEDS, read_official
 NEPTUN_URL = "https://neptun.in.ua/api/v1/threats"
 MAPA_URL = "https://mapa.ua/api/v1/current"
 PAUSE_S = 60
-KEEP_DAYS = 90
 NEAR_KM = 30     # this close to a city there should be an alert
 FAR_KM = 100     # a city with an alert should have a target within this
 FRESH_S = 600    # age limit of the third line of the report
@@ -112,8 +111,6 @@ def record(folder):
             with gzip.open(folder / f"targets-{sample['at'][:10]}.jsonl.gz", "at",
                            encoding="utf-8") as out:
                 out.write(line + "\n")
-            for old in sorted(folder.glob("targets-*.gz"))[:-KEEP_DAYS]:
-                old.unlink()
         except (OSError, ValueError, KeyError, TypeError) as error:
             logger.warning("This minute is left out: {!r}", error)
             if getattr(error, "code", 0) in (403, 429):

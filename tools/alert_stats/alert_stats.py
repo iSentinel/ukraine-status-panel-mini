@@ -24,7 +24,7 @@ from feeds import FEEDS, REGIONS_URL, Places
 from report import print_report
 from threats import print_threats
 
-MAX_BYTES = 1_000_000       # a longer answer is not read
+MAX_BYTES = 10_000_000      # a longer answer is not read (mapa.ua sent over 1 MB)
 REFUSED_PAUSE_S = 600       # pause after "too many requests" or "forbidden"
 WRITE_LOCK = threading.Lock()
 
@@ -37,7 +37,7 @@ def download(url):
         packed = answer.headers.get("Content-Encoding") == "gzip"
         body = (gzip.GzipFile(fileobj=answer) if packed else answer).read(MAX_BYTES + 1)
     if len(body) > MAX_BYTES:
-        raise ValueError("the answer is too long")
+        raise ValueError(f"the answer of {url} is too long")
     return body.decode("utf-8")
 
 
