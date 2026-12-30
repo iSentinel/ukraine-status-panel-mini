@@ -16,7 +16,7 @@ everything is done over Wi‑Fi in a browser, in two steps.
 ## 📦 Files to download
 
 All files are on the [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) page. They are also in the
-repository folder [firmware/0.6.1](firmware/0.6.1/) (open a file and press **Download raw file**).
+repository folder [firmware/0.6.2](firmware/0.6.2/) (open a file and press **Download raw file**).
 
 | File | What it is |
 |---|---|
@@ -87,8 +87,8 @@ factory firmware and try again.
 
 ## 2️⃣ Step 2. The panel firmware through the loader
 
-**By itself, if the cube was on your Wi‑Fi** (Ultra, a loader newer than
-0.6.1). Right after step 1 the loader finds the network of the factory
+**By itself, if the cube was on your Wi‑Fi** (Ultra, loader 0.6.2 or
+newer). Right after step 1 the loader finds the network of the factory
 firmware, downloads the latest release and installs it; no phone is needed. Do
 not unplug the power until the panel screen appears. If there is no network or
 something fails, **USP-mini-Loader** opens and you go on as described below.
@@ -96,7 +96,7 @@ Do you want another file? While the download runs (not after "Done,
 restarting"), switch the cube off and on: the loader then opens its page and
 downloads nothing by itself.
 
-**Without a file on the phone** (loaders newer than 0.6.1). Do steps 2 and 3
+**Without a file on the phone** (loader 0.6.2 or newer). Do steps 2 and 3
 below, choose the home Wi-Fi (2.4 GHz) in the list on the page or type its
 name, enter the password and press **Download and install**. The panel takes the latest release from GitHub
 itself (the full build, with the Shelly screen), checks it and installs
@@ -106,7 +106,7 @@ reason and the **USP-mini-Loader** network opens again.
 > ⚠️ The loader's network is open: someone nearby could read the Wi-Fi
 > password you type. If that matters, install a file (below). If the panel
 > already knows your network, its name is filled in: leave the password empty.
-> A loader newer than 0.6.1 finds the network saved by the factory firmware of
+> Loader 0.6.2 or newer finds the network saved by the factory firmware of
 > the Ultra.
 
 **With a file:**
@@ -147,8 +147,8 @@ browser drops the upload (`ERR_CONNECTION_RESET`), try another browser.
 
 ## 3️⃣ Step 3. First setup
 
-If a loader newer than 0.6.1 downloaded the release over your Wi‑Fi, the
-panel (also newer than 0.6.1) joins that network by itself: skip points 1 to
+If loader 0.6.2 or newer downloaded the release over your Wi‑Fi, the
+panel (also 0.6.2 or newer) joins that network by itself: skip points 1 to
 3. After an installation with a file from the phone you enter the network. If
 the panel cannot join, it opens **USP-mini-Setup**.
 
