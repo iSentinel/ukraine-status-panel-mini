@@ -14,6 +14,9 @@ template<class S> bool sameSettingsStrings(const S& a,const S& b){
   return sameNetworkText(a.hostname,b.hostname)&&
     sameNetworkText(a.apSsid,b.apSsid)&&sameNetworkText(a.apPass,b.apPass)&&
     a.clock.sameTexts(b.clock)&&
+#if USP_MINI_ALERT_RELAY
+    a.alertRelay.copiedTo(b.alertRelay)&&
+#endif
     sameNetworkText(a.auth.user,b.auth.user)&&sameNetworkText(a.auth.pass,b.auth.pass);
 }
 // Compare the bytes actually retained by Arduino String after assignment.

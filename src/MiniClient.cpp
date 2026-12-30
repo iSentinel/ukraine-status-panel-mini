@@ -175,7 +175,6 @@ constexpr uint32_t kHttpMs = 6000;
 // secure requests need (#115). sendGet() copies the address it needs.
 constexpr char kAlertUrl[] USP_FLASH = "https://kyiv.digital/open-api/air-alert/state";
 constexpr char kRegionalUrl[] USP_FLASH = "https://neptun.in.ua/api/v1/alerts";
-constexpr char kSirenUrl[] USP_FLASH = "https://siren.pp.ua/api/v3/alerts";
 constexpr char kPowerSummaryUrl[] USP_FLASH = "https://svitlopulse.andrewboyko.name/api/v1/summary";
 constexpr uint32_t kPowerStackGate=1800;
 constexpr uint32_t kPowerHeapGate=24576;
@@ -186,10 +185,10 @@ constexpr uint32_t kPowerFaultHoldMs=900000;
 /** Return true when the last restart came from a watchdog or a crash. */
 bool restartedAfterFault() { return platformRestartedAfterFault(); }
 constexpr size_t kRegionalMax=65535;
-constexpr size_t kSirenMax=98304;
 // siren.pp.ua takes its list from the official service all the time and says
 // how old its copy is. An older copy than this is refused, in seconds.
 constexpr uint32_t kSirenMaxAgeSec=60;
+#if USP_MINI_CURRENCY
 // Exchange rate sources (MiniCurrency.h), in CurrencySource order.
 constexpr char kPrivatUrl[] USP_FLASH =
     "https://api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=11";
@@ -197,10 +196,12 @@ constexpr char kMonoUrl[] USP_FLASH = "https://api.monobank.ua/bank/currency";
 constexpr char kNbuUrl[] USP_FLASH =
     "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json";
 constexpr const char* kCurrencyUrls[]={kPrivatUrl,kMonoUrl,kNbuUrl};
+// The project's own file with the monobank rates, for the ESP8266.
+constexpr char kMonoFileUrl[] USP_FLASH = USP_MONO_RATES_URL;
 // The National Bank's answer comes through a cache (Cloudflare): it may be
 // up to an hour old, which is fine for a rate set once a day.
 constexpr uint32_t kCurrencyMaxAgeSec=3600;
-constexpr char kMonoTooLarge[] USP_FLASH="monobank needs more memory than the ESP8266 has";
+#endif  // USP_MINI_CURRENCY
 #if USP_MINI_TARGETS
 // NEPTUN target list, read during a regional alert (MiniRegionalTargets.h).
 // It is a "nice to have": it never delays an alert check, never runs when
@@ -217,6 +218,16 @@ constexpr uint32_t kTargetsWorstMs=7500;     // both, plus closing the link
 static_assert(kTargetsConnectMs+kTargetsHttpMs+500<=kTargetsWorstMs,
               "a request must end within the time kept free for it");
 constexpr uint32_t kTargetsMinBlock=12288;   // largest free block needed first
+// The report of alerts.in.ua, read during an alert in Kyiv
+// (MiniBallisticReport.h). It has the same place in the free time between two
+// alert checks as the target list, but more of that time is kept for the
+// connection.
+constexpr char kBallisticUrl[] USP_FLASH="https://api.alerts.in.ua/v3/alerts/active.md";
+constexpr uint32_t kBallisticConnectMs=4500;
+constexpr uint32_t kBallisticHttpMs=2500;
+constexpr uint32_t kBallisticMaxAgeSec=60;   // an older copy of the report is refused
+static_assert(kBallisticConnectMs+kBallisticHttpMs+500<=kTargetsWorstMs,
+              "a request must end within the time kept free for it");
 #endif  // USP_MINI_TARGETS
 #if USP_MINI_SHELLY
 // Shelly in the home network (plain HTTP, MiniShelly.h).
@@ -288,7 +299,10 @@ struct SessionCache {
 #endif
 // NEPTUN has one of its own for everything it is asked for: the targets and
 // the alert map are read in between the checks of another alert server.
-SessionCache alertSession, neptunSession, weatherSession, tickerSession;
+SessionCache alertSession, neptunSession, weatherSession;
+#if USP_MINI_CRYPTO
+SessionCache tickerSession;
+#endif
 // HTTPClient clones WiFiClient. Preserve the derived type and share timing
 // state with the original client. The state outlives HTTPClient and its clone.
 #if USP_MINI_MONO_IRAM
@@ -739,6 +753,7 @@ class ParserSink final : public BodySink {
   size_t limit_;
 };
 
+#if USP_MINI_CRYPTO
 /** Read crypto prices (MiniTickerStream.h) while they stream in. */
 class TickerSink final : public BodySink {
  public:
@@ -759,7 +774,9 @@ class TickerSink final : public BodySink {
  private:
   CryptoRates& out_;
 };
+#endif  // USP_MINI_CRYPTO
 
+#if USP_MINI_CURRENCY
 /** Check a bank rates answer byte by byte (MiniCurrency.h), without storing it. */
 class CurrencySink final : public BodySink {
  public:
@@ -786,17 +803,16 @@ class CurrencySink final : public BodySink {
   CurrencySource source_;
   std::unique_ptr<CurrencyScan>& scan_;
 };
+#endif  // USP_MINI_CURRENCY
 
-#if USP_MINI_POWER
 /**
- * Read a part of a file of the backup schedule source with `Scan`
- * (BackupNoteScan or BackupPlanScan). The download stops as soon as the
- * scan has all it needs.
+ * Read a text with `Scan`: a part of the backup schedule (BackupNoteScan or
+ * BackupPlanScan) or the report of alerts.in.ua (BallisticScan). The
+ * download stops as soon as the scan has all it needs.
  */
-template<class Scan> class BackupSink final : public BodySink {
+template<class Scan> class ScanSink final : public BodySink {
  public:
-  explicit BackupSink(Scan& scan)
-      : BodySink(PSTR("backup incomplete or invalid")),scan_(scan) {}
+  ScanSink(Scan& scan,const char* failure) : BodySink(failure),scan_(scan) {}
   size_t limit() const override { return Scan::kBytes; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     Blocks blocks(client,[]() { delay(1); });
@@ -813,7 +829,6 @@ template<class Scan> class BackupSink final : public BodySink {
  private:
   Scan& scan_;
 };
-#endif
 
 /**
  * Keep a small JSON body (at most kBodyMax bytes) in a buffer of its own
@@ -861,6 +876,10 @@ struct FetchRequest {
                                 // list the panel already has, "" for none. The
                                 // answer may then be 304, "not changed", without
                                 // a body. After 200 it is the mark of the new list.
+  bool dated=false;             // the mark is the time of the last change
+                                // ("Last-Modified") instead of an "ETag", in
+                                // kDateMarkSize characters
+  bool rsaOnly=false;           // ESP8266: ask the server for its RSA certificate
 };
 
 // Free memory beyond the need of a download that lets the connection to
@@ -939,6 +958,12 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
   return true;
 }
 
+#if defined(ARDUINO_ARCH_ESP8266)
+// The ciphers of FetchRequest::rsaOnly. A server that also has a P-384
+// certificate then sends the RSA one, which the chip checks much faster.
+constexpr uint16_t kRsaCiphers[] PROGMEM={BR_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+                                          BR_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256};
+#endif
 /** Give the TLS client its certificates, saved session and buffer sizes. */
 void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) {
 #if defined(ARDUINO_ARCH_ESP32)
@@ -948,6 +973,7 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
   (void)roots;
 #else
   client.setTrustAnchors(roots.list());
+  if(rq.rsaOnly)client.setCiphers(kRsaCiphers,sizeof(kRsaCiphers)/sizeof(kRsaCiphers[0]));
   if(rq.session)client.setSession(rq.session->get());
   client.setX509Time(time(nullptr));
   client.setBufferSizes(rq.rx,512);
@@ -957,13 +983,16 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
 
 class FetchHttp final : public HTTPClient {
  public:
-  bool prepareHeaders(const char* range,const char* tag) {
-    if(tag) { ageKey_="X-Snapshot-Age"; ageFraction_=true; }
+  bool prepareHeaders(const FetchRequest& rq) {
+    const char* const range=rq.range;
+    const char* const tag=rq.tag;
+    if(tag&&!rq.dated) { ageKey_="X-Snapshot-Age"; ageFraction_=true; }
+    markKey_=rq.dated?"Last-Modified":"ETag";
     // The last two are needed for a part of a file (partError()) and for a
     // list with a mark (FetchRequest::tag).
-    const char* keys[]={ageKey_,"Transfer-Encoding","Content-Encoding","Content-Range","ETag"};
+    const char* keys[]={ageKey_,"Transfer-Encoding","Content-Encoding","Content-Range",markKey_};
     collectHeaders(keys,range||tag?5:3);
-    if(tag&&tag[0])addHeader("If-None-Match",tag);
+    if(tag&&tag[0])addHeader(rq.dated?F("If-Modified-Since"):F("If-None-Match"),tag);
 #if defined(ARDUINO_ARCH_ESP8266)
     // One GET per client. Core 3.1.2 appends _headers verbatim and adds
     // the final blank line. Avoid temporary Strings for both fixed fields.
@@ -1007,12 +1036,13 @@ class FetchHttp final : public HTTPClient {
   String transfer() { return header("Transfer-Encoding"); }
   String encoding() { return header("Content-Encoding"); }
   String contentRange() { return header("Content-Range"); }
-  String etag() { return header("ETag"); }
+  String etag() { return header(markKey_); }
   void releaseFields() {}
 #endif
  private:
   const char* ageKey_="Age";   // the header with the age of the answer
   bool ageFraction_=false;     // that age may have a fraction: "12.7"
+  const char* markKey_="ETag"; // the header with the mark of the list
 };
 
 /**
@@ -1055,7 +1085,10 @@ bool checkHeaders(FetchHttp& http,const FetchRequest& rq,size_t limit,
      unsupportedTransfer||(chunked?expected>=0:expected<=0)){
     error=PSTR("unsupported body framing");return false;
   }
-  if(rq.tag)strlcpy(rq.tag,http.etag().length()<kListTagSize?http.etag().c_str():"",kListTagSize);
+  if(rq.tag) {
+    const size_t room=rq.dated?kDateMarkSize:kListTagSize;
+    strlcpy(rq.tag,http.etag().length()<room?http.etag().c_str():"",room);
+  }
   if(!rq.range)return true;
   error=partError(http,rq,expected);
   return textEmpty(error);
@@ -1084,7 +1117,7 @@ bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
   // begin() copies the host and URI. Free the source before GET starts TLS.
   if(rq.ownedUrl)rq.ownedUrl->reset();
   if(!ready){out.error=PSTR("HTTP begin");return false;}
-  if(!http.prepareHeaders(rq.range,rq.tag)){out.error=PSTR("HTTP headers");return false;}
+  if(!http.prepareHeaders(rq)){out.error=PSTR("HTTP headers");return false;}
   out.diag.status=http.GET();
   out.diag.handshakeMs=client.handshakeMs();
   out.diag.tls=client.lastTlsError();
@@ -1456,19 +1489,39 @@ void MiniClient::resetAlerts(const char* reason) {
   alertDiag_=FetchDiag{};
   alertError_=reason;
   alertSuccess_.forget();   // an answer about the old place no longer counts
+#if USP_MINI_ALERT_RELAY
+  if(relay_)*relay_=RelayVoice{};
+#endif
   alertSkip_.placeChanged();
   g_linkWatch.forget();
 #if USP_MINI_TARGETS
   forgetTargets();
+  ballistic_.forget();
 #endif
 }
 const LinkWatch& MiniClient::linkWatch() { return g_linkWatch; }
+RegionalDisplay MiniClient::ownDisplay() const {
+  const uint32_t now=millis();
+  const bool online=netConnected() && clockSynced();
+  return regionalMode()?regional_.state(now,online):displayOf(alerts_.state(now,online));
+}
+// The state of the place watched: of its own source and, when there is one,
+// of the alert relay (RelayVoice in MiniAlertRelay.h).
 RegionalDisplay MiniClient::regionalDisplay() const {
-  return regional_.state(millis(),netConnected() && clockSynced());
+  const RegionalDisplay own=ownDisplay();
+#if USP_MINI_ALERT_RELAY
+  if(relay_)return relay_->join(own,millis(),netConnected() && clockSynced());
+#endif
+  return own;
 }
 uint8_t MiniClient::threats() const {
   if(!alertsEnabled_)return 0;
-  if(!regionalMode())return alerts_.threats();
+  if(!regionalMode()) {
+#if USP_MINI_TARGETS
+    if(ballistic_.found())return alerts_.threats()|Ballistic;
+#endif
+    return alerts_.threats();
+  }
 #if USP_MINI_TARGETS
   // Kinds of targets inside the region, while its alert is reported and
   // the target list is recent. 0: the cause is not known.
@@ -1521,16 +1574,10 @@ Alert MiniClient::alert() const {
   // Alerts switched off (for example abroad): nothing alert-based may reach
   // the screen, the brightness or the power schedule.
   if(!alertsEnabled_)return Alert::Clear;
-  if(regionalMode()) {
-    const auto state=regionalDisplay();
-    if(state==RegionalDisplay::Clear)return Alert::Clear;
-    if(state==RegionalDisplay::ReportedWarning || state==RegionalDisplay::ReportedActive)
-      return Alert::Active;
-    if(state==RegionalDisplay::StaleWarning || state==RegionalDisplay::StaleActive)
-      return Alert::StaleActive;
-    return Alert::Unknown;
-  }
-  return alerts_.state(millis(),netConnected() && clockSynced());
+  return alertOf(regionalDisplay());
+}
+Alert MiniClient::ownAlert() const {
+  return alertsEnabled_?alertOf(ownDisplay()):Alert::Clear;
 }
 bool MiniClient::weatherFresh() const {
   return weatherSampleFresh(weatherSeen_, weatherExpired_, millis(), weatherGood_);
@@ -1693,7 +1740,7 @@ const char* MiniClient::powerBlockReason() {
   // is not held back here, as before: this rule is only for the schedule.
   // The caller already makes sure the request ends before the next alert
   // check.
-  const Alert state=alert();
+  const Alert state=ownAlert();
   if(state==Alert::StaleActive&&!backgroundAllowed(state,alertSilentMs())&&
      powerState()==PowerViewState::Reported)
     return PSTR("paused: alert answer is old");
@@ -1804,7 +1851,7 @@ USP_STEP static bool fetchBackupPart(PowerBackup& b,BodySink& sink,const char* r
 /** First part: is the file up to date, and are there emergency outages? */
 USP_STEP static bool fetchBackupNote(PowerBackup& b) {
   BackupNoteScan scan;
-  BackupSink<BackupNoteScan> sink(scan);
+  ScanSink<BackupNoteScan> sink(scan,PSTR("backup incomplete or invalid"));
   b.version.forget();   // the parts after this one must be of its version
   if(!fetchBackupPart(b,sink,kBackupNoteRange))return false;
   if(!scan.good()){b.error=PSTR("backup file is not updated");return false;}
@@ -1824,7 +1871,7 @@ USP_STEP static bool fetchBackupPlan(PowerRuntime& p,bool tomorrow,bool& more) {
   // On the heap: the main stack is small.
   std::unique_ptr<BackupPlanScan> scan(new(std::nothrow) BackupPlanScan(p.group,now));
   if(!scan){b.error=PSTR("allocation");return false;}
-  BackupSink<BackupPlanScan> sink(*scan);
+  ScanSink<BackupPlanScan> sink(*scan,PSTR("backup incomplete or invalid"));
   if(!fetchBackupPart(b,sink,tomorrow?kBackupTomorrowRange:kBackupPlanRange))return false;
   if(tomorrow){
     if(p.snapshot.backup&&scan->tomorrow().count)p.snapshot.tomorrow=scan->tomorrow();
@@ -1915,7 +1962,7 @@ uint32_t MiniClient::alertSilentMs() const {
 // schedule request.
 bool MiniClient::lowPriorityReady() const {
   if(!clockTrusted())return false;
-  if(!backgroundAllowed(alert(),alertSilentMs()))return false;
+  if(!backgroundAllowed(ownAlert(),alertSilentMs()))return false;
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=8192;
@@ -1970,6 +2017,7 @@ void MiniClient::serviceUpdate() {
 void MiniClient::expireUpdateNotice(uint32_t now) {
   if(updateChecked_ && uint32_t(now-updateGood_)>=kUpdateNoticeMs) showUpdate("");
 }
+#if USP_MINI_CRYPTO
 // Up to three selected USD prices form one atomic snapshot. The existing HTTPS path
 // limits the body to 2048 bytes. Only a complete, timely snapshot is published.
 void MiniClient::setCrypto(bool enabled,uint32_t mask) {
@@ -2030,6 +2078,7 @@ void MiniClient::expireCrypto(uint32_t now) {
   cryptoAge_ = age;
   ++cryptoRevision_;
 }
+#endif  // USP_MINI_CRYPTO
 
 // ---- Air quality (MiniAir.h) -----------------------------------------------
 void MiniClient::setAir(bool enabled) {
@@ -2193,51 +2242,122 @@ USP_STEP void MiniClient::serviceFuel(int file) {
 #endif  // USP_MINI_FUEL
 
 #if USP_MINI_SPORTS
-// ---- Sports calendar (MiniSports.h) ----------------------------------------
-// Switched off: the calendar is forgotten. Switched on: the first request
-// starts as soon as a low priority one may run.
-void MiniClient::setSports(bool enabled) {
-  if(enabled==sportsEnabled_)return;
-  sportsEnabled_=enabled;
-  if(sportsKnown_)++sportsRevision_;
-  sportsKnown_=false;
-  sportsTried_=false;
-  sportsStatus_=0;
-  sourceFails_.forgetPause(Source::Sports);
-  sportsError_=enabled?PSTR("not checked"):PSTR("disabled");
+// ---- Sports screen (MiniSports.h, MiniSportsTables.h) -----------------------
+// Its three files (calendar, Formula 1 tables, football) are asked apart
+// from each other, and only while a chosen view needs them.
+
+// Free the memory of what was read from a file.
+void MiniClient::dropSports(SportsFile file) {
+  if(file==SportsFile::Calendar)sports_.reset();
+  else if(file==SportsFile::F1)f1Tables_.reset();
+  else football_.reset();
+  ++sportsRevision_;
 }
-// True when the calendar file should be asked now: the screen is on, the
-// wait after the last request is over.
-bool MiniClient::sportsDue(uint32_t now) const {
-  if(!sportsEnabled_)return false;
-  return !sportsTried_||uint32_t(now-sportsAt_)>=sportsDelay_;
-}
-// Download the calendar file once. A good file replaces the old calendar
-// whole; after a failure the old one stays and the screen marks it as old
-// by its age (uspmini::sportsAge()).
-USP_STEP void MiniClient::serviceSports() {
-  JsonDocument doc;
-  int status=0;
-  if(fetchDataFile(kSportsUrl,kSportsMaxAgeSec,sportsRx_,doc,sportsError_,status,
-                   sportsTrust_)) {
-    if(parseSports(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),sports_)) {
-      sportsKnown_=true;
-      ++sportsRevision_;
-    } else sportsError_=PSTR("invalid sports data");
+// Alerts come first: two alert checks in a row were not sent for lack of
+// memory, so the panel gives up the files it has and asks for them again
+// later. The check itself is tried again in 3 s. A file that is not there keeps its pause.
+void MiniClient::yieldSports() {
+  const bool here[kSportsFileCount]={bool(sports_),bool(f1Tables_),bool(football_)};
+  for(int file=0;file<kSportsFileCount;file++) {
+    if(!here[file])continue;
+    dropSports(SportsFile(file));
+    SportsFeed& feed=sportsFeeds_[file];
+    feed.error=PSTR("paused: alert checks need the memory");
+    feed.at=millis();
+    feed.delay=kSportsYieldMs;
   }
-  sportsStatus_=int16_t(status);
+}
+// What was read from a file is forgotten and its requests start again. When
+// the file is `wanted`, the first request comes as soon as a low priority
+// one may run.
+void MiniClient::forgetSports(SportsFile file,bool wanted) {
+  dropSports(file);
+  SportsFeed& feed=sportsFeeds_[int(file)];
+  feed=SportsFeed{};
+  feed.error=wanted?PSTR("not checked"):PSTR("disabled");
+}
+void MiniClient::setSports(uint8_t views,uint8_t football) {
+  const uint8_t files=sportsFiles(views);
+  const uint8_t footballBit=1u<<int(SportsFile::Football);
+  uint8_t changed=files^sportsFiles_;
+  if(football!=footballChoice_)changed|=files&footballBit;   // another competition
+  sportsFiles_=files;
+  footballChoice_=football;
+  for(int file=0;file<kSportsFileCount;file++)
+    if(changed&(1u<<file))forgetSports(SportsFile(file),files&(1u<<file));
+  if(changed)sourceFails_.forgetPause(Source::Sports);
+}
+// Every wanted file had a good answer to its last request.
+bool MiniClient::sportsAllGood() const {
+  for(int file=0;file<kSportsFileCount;file++)
+    if((sportsFiles_&(1u<<file))&&!textEmpty(sportsFeeds_[file].error))return false;
+  return true;
+}
+// The file that should be asked now, or -1: a view needs it, the wait
+// after its last request is over. Of several files the one that waits
+// longest comes first, so a file that always fails cannot take the turns
+// of the others.
+int MiniClient::sportsDue(uint32_t now) const {
+  int due=-1;
+  uint32_t longest=0;
+  for(int file=0;file<kSportsFileCount;file++) {
+    const SportsFeed& feed=sportsFeeds_[file];
+    if(!(sportsFiles_&(1u<<file)))continue;
+    if(!feed.tried)return file;
+    const uint32_t waited=now-feed.at;
+    if(waited<feed.delay||waited<longest)continue;
+    due=file;
+    longest=waited;
+  }
+  return due;
+}
+// Take over what a downloaded file holds. A good file replaces the old
+// data whole; false, and the old data kept, for a file that is not good or
+// when there is no memory for it.
+bool MiniClient::readSportsFile(SportsFile file,JsonVariantConst root) {
+  const int64_t now=int64_t(time(nullptr));
+  const bool good=file==SportsFile::Calendar?takeSportsFile(root,now,parseSports,sports_):
+      file==SportsFile::F1?takeSportsFile(root,now,parseF1Tables,f1Tables_):
+      takeSportsFile(root,now,parseFootball,football_);
+  if(good)++sportsRevision_;
+  return good;
+}
+// Download one file once. After a failure the old data stays and the
+// screen marks it as old by its age (uspmini::sportsAge()).
+USP_STEP void MiniClient::serviceSports(int file) {
+  const SportsFile which=SportsFile(file);
+  SportsFeed& feed=sportsFeeds_[file];
+  JsonDocument doc;
+  char address[kSportsUrlBytes];
+  const char* url=kSportsUrl;
+  if(which!=SportsFile::Calendar) {
+    sportsTablesUrl(which,footballChoice_,address);
+    url=address;
+  }
+  int status=0;
+  if(fetchDataFile(url,kSportsMaxAgeSec,feed.rx,doc,feed.error,status,feed.trust)&&
+     !readSportsFile(which,doc.as<JsonVariantConst>()))
+    feed.error=PSTR("invalid sports data");
+  feed.status=int16_t(status);
 #if USP_SPORTS_CUSTOM
-  ++sportsTries_;
+  if(which==SportsFile::Calendar)++sportsTries_;
 #endif
-  sportsTried_=true;
-  sportsAt_=networkDone_=millis();
+  feed.tried=true;
+  feed.at=networkDone_=millis();
   networkTried_=true;
-  const bool good=textEmpty(sportsError_);
-  sportsDelay_=sourceFails_.pauseAfter(Source::Sports,good,status,
-      good?kSportsPollMs:currencyDelay(false,status));
+  // The files come from one server, so they share one growing pause. It
+  // ends when no wanted file is left without a good answer.
+  if(!textEmpty(feed.error)) {
+    feed.delay=sourceFails_.pauseAfter(Source::Sports,false,status,currencyDelay(false,status));
+    return;
+  }
+  feed.delay=which==SportsFile::Football?kFootballPollMs:kSportsPollMs;
+  sourceFails_.note(Source::Sports,true);
+  if(sportsAllGood())sourceFails_.forgetPause(Source::Sports);
 }
 #endif  // USP_MINI_SPORTS
 
+#if USP_MINI_CURRENCY
 // ---- Exchange rates (MiniCurrency.h) ---------------------------------------
 void MiniClient::setCurrency(bool enabled,uint8_t source) {
   const auto chosen=validCurrencySource(source)?CurrencySource(source):CurrencySource::Privat;
@@ -2254,18 +2374,38 @@ void MiniClient::setCurrency(bool enabled,uint8_t source) {
   currencyEnabled_=enabled;
   currencyTried_=false;   // a new source or switched on again: ask soon
   sourceFails_.forgetPause(Source::Currency);
-  currencyError_=!enabled?PSTR("disabled"):monoTooLarge()?kMonoTooLarge:PSTR("not checked");
+  currencyError_=enabled?PSTR("not checked"):PSTR("disabled");
 }
 // True when the rates should be asked now: the screen is on, the wait after
 // the last request is over.
 bool MiniClient::currencyDue(uint32_t now) const {
-  if(!currencyEnabled_||monoTooLarge())return false;
+  if(!currencyEnabled_)return false;
   return !currencyTried_||uint32_t(now-currencyAt_)>=currencyDelay_;
+}
+// Take the rates of an answer that was read to its end. Rates of the
+// project's file (`fromFile`) are as old as the file says, not as new as
+// the download: a file that is no longer renewed shows as old rates.
+void MiniClient::takeRates(const CurrencyScan& scan,bool fromFile) {
+  uint32_t ageSec=0;
+  if(fromFile&&!ratesFileAge(int64_t(time(nullptr)),scan.fileTime(),ageSec)) {
+    currencyError_=PSTR("rates file has no valid time");
+    return;
+  }
+  // finish() writes only after the complete response has been validated.
+  if(!scan.finish(rates_)){currencyError_=PSTR("no rates in the answer");return;}
+  const uint32_t ageMs=ageSec*1000UL;
+  ratesKnown_=true;ratesAt_=millis()-ageMs;
+  ratesShownAge_=ratesAge(ageMs);
+  ++currencyRevision_;
+  currencyError_="";
 }
 // Ask the chosen source once. Good rates replace the old ones as a whole.
 void MiniClient::serviceCurrency() {
   const uint8_t index=uint8_t(currencySource_);
-  const char* trust=currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
+  // The ESP8266 reads the monobank rates from the project's small file.
+  const bool fromFile=currencySource_==CurrencySource::Mono&&monoFromFile(kCurrencyOnEsp8266);
+  const char* trust=fromFile?dataFileRoots(currencyTrust_):
+      currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
   std::unique_ptr<CurrencyScan> scan;
   // Currency requests do not reuse TLS sessions.
   bool tooLarge=false;
@@ -2274,19 +2414,13 @@ void MiniClient::serviceCurrency() {
   monoWatchStart();
 #endif
   const uint32_t started=millis();
-  FetchRequest rq{kCurrencyUrls[index],trust,currencyRx_,nullptr};
+  FetchRequest rq{fromFile?kMonoFileUrl:kCurrencyUrls[index],trust,currencyRx_,nullptr};
   useShortDeadline(rq);
-  rq.maxAgeSec=kCurrencyMaxAgeSec;
+  rq.maxAgeSec=fromFile?kMonoFileMaxAgeSec:kCurrencyMaxAgeSec;
   if(CurrencySink sink(currencySource_,scan);
-          fetchBody(rq,sink,FetchReport{currencyDiag_,currencyError_,tooLarge})) {
-    // finish() writes only after the complete response has been validated.
-    if(scan->finish(rates_)) {
-      ratesKnown_=true;ratesAt_=millis();
-      ratesShownAge_=RatesAge::Fresh;
-      ++currencyRevision_;
-      currencyError_="";
-    } else currencyError_=PSTR("no rates in the answer");
-  }
+          fetchBody(rq,sink,FetchReport{currencyDiag_,currencyError_,tooLarge}))
+    takeRates(*scan,fromFile);
+  if(fromFile)currencyTrust_.finish(currencyDiag_.status,currencyDiag_.tls);
 #if USP_MINI_MONO_IRAM
   monoWatchEnd(currencyError_);
 #endif
@@ -2298,7 +2432,7 @@ void MiniClient::serviceCurrency() {
   networkTried_=true;
   const bool good=textEmpty(currencyError_);
   currencyDelay_=sourceFails_.pauseAfter(Source::Currency,good,currencyDiag_.status,
-      currencyDelay(good,currencyDiag_.status));
+      fromFile&&good?kMonoFilePollMs:currencyDelay(good,currencyDiag_.status));
 }
 // Tell the screen when the rates become old. They stay on the screen, and
 // stay old until a new answer, also when millis() wraps around.
@@ -2310,11 +2444,7 @@ void MiniClient::expireRates(uint32_t now) {
   ratesShownAge_=age;
   ++currencyRevision_;
 }
-// Same capability as the settings validator and the rates screen.
-bool MiniClient::monoTooLarge() const {
-  return currencySource_==CurrencySource::Mono &&
-         !currencySupported(currencySource_, kCurrencyOnEsp8266);
-}
+#endif  // USP_MINI_CURRENCY
 
 // Show `version` as the newer firmware ("" shows none).
 void MiniClient::showUpdate(const char* version) {
@@ -2482,16 +2612,21 @@ void MiniClient::forgetTargets() {
   targetsKnown_=targetsTried_=false;
   targetsError_=PSTR("not checked");
 }
+// The panel's own alert needs the target list now.
+bool MiniClient::ownTargets() const {
+  return alertsEnabled_&&regionalMode()&&regionalReported();
+}
 // True when the target list should be read now: during a reported regional
 // alert (red or yellow level), not more often than planned, only when the
 // request surely ends before the next alert check, and only with enough
 // free memory.
 bool MiniClient::targetsDue(uint32_t now) {
-  if(!alertsEnabled_||!regionalMode()||!regionalReported()) {
+  if(!ownTargets()) {
     if(targetsTried_)forgetTargets();   // the next alert starts afresh
     return false;
   }
   if(targetsTried_&&uint32_t(now-targetsAt_)<targetsDelay_)return false;
+  if(source_.neptunRests(now))return false;
   const uint32_t elapsed=now-alertAt_;
   if(elapsed>=alertDelay_||alertDelay_-elapsed<kTargetsWorstMs)return false;
   return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
@@ -2510,6 +2645,10 @@ void MiniClient::serviceTargets() {
   RegionalChoice place(alertRegion());
   place.lat=latitude_;
   place.lon=longitude_;
+#if USP_MINI_ALERT_MAP
+  AreaKinds kinds(kindsEnlarged_);   // the same answer has the kinds of all regions
+  if(kindsEnabled_)place.kinds=&kinds;
+#endif
   ParserSink<TargetScanner,RegionalTargets> sink(place,found,
       kTargetsMaxBytes,PSTR("target list incomplete or invalid"));
   const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,tooLarge});
@@ -2532,6 +2671,12 @@ void MiniClient::serviceTargets() {
   networkTried_=true;
   targetsDelay_=!ok?kTargetsRetryMs:unplacedThreats()?kUnplacedWaitMs:kTargetsPollMs;
   sourceFails_.note(Source::Targets,ok);
+#if USP_MINI_ALERT_MAP
+  if(kindsEnabled_) {
+    kindsError_=targetsError_;
+    finishMapKinds(kinds,diag);
+  }
+#endif
 }
 // Missiles without a region: the minute starts when one first appears, and
 // again when a new one appears (newUnplaced() tells them apart by "id").
@@ -2545,6 +2690,43 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
   }
   if(newUnplaced(found,unplaced_))unplacedSince_=targetsGood_;
   unplaced_=found;
+}
+// True when the report of alerts.in.ua should be read now: an alert in Kyiv
+// without a word of ballistic missiles so far. The request has to end before
+// the next alert check, and there has to be enough free memory.
+bool MiniClient::ballisticDue(uint32_t now) const {
+  if(!alertsEnabled_||regionalMode()||!ballistic_.due(now))return false;
+  if(alerts_.state(now)!=Alert::Active||(alerts_.threats()&Ballistic))return false;
+  return fitsBeforeAlert(now,kTargetsWorstMs)&&
+         platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
+}
+/** One request for the report of alerts.in.ua. A failed one changes nothing
+ *  of what the panel knows about the alert. */
+USP_STEP void MiniClient::serviceBallistic() {
+  BallisticScan scan(ballistic_.start());
+  ScanSink<BallisticScan> sink(scan,PSTR("report incomplete"));
+  FetchDiag diag;
+  const char* error="";
+  bool tooLarge=false;
+#if defined(ARDUINO_ARCH_ESP8266)
+  const char* const trust=kGoogleRsaRoot;
+#else
+  const char* const trust=alertRoots(AlertServer::Kyiv);
+#endif
+  // No saved session: this server starts a new one each time, and those of
+  // other servers must not be offered to it.
+  FetchRequest rq{kBallisticUrl,trust,kTargetsRx,nullptr};
+  rq.rsaOnly=true;
+  rq.handshakeMs=uint16_t{kBallisticConnectMs};
+  rq.httpMs=uint16_t{kBallisticHttpMs};
+  rq.maxAgeSec=uint32_t{kBallisticMaxAgeSec};
+  rq.tag=ballistic_.mark();
+  rq.dated=true;
+  if(fetchBody(rq,sink,FetchReport{diag,error,tooLarge})&&
+     diag.status!=HTTP_CODE_NOT_MODIFIED&&!scan.done())error=PSTR("report has another form");
+  networkDone_=millis();
+  networkTried_=true;
+  ballistic_.finish(scan.found(),diag.status,error,networkDone_);
 }
 #endif  // USP_MINI_TARGETS
 #if USP_MINI_ALERT_MAP
@@ -2560,7 +2742,6 @@ void MiniClient::setAlertMap(bool enabled) {
   if(enabled==mapEnabled_)return;
   mapEnabled_=enabled;
   mapStore_.clear();
-  sirenTag_[0]=0;   // the next check brings the levels of all regions
   mapTried_=false;
   mapStatus_=0;
   mapError_=enabled?PSTR("not checked"):PSTR("disabled");
@@ -2570,11 +2751,13 @@ void MiniClient::noteAlertMap(const AlertMap& seen,uint32_t version) {
   mapError_=mapStore_.accept(seen,version,millis())?"":PSTR("conflicting list");
 }
 // True when the map should ask for the list itself now: nothing else reads
-// it, the wait after the last request is over, the request surely ends
+// it, the wait after the last request is over, NEPTUN did not ask the alert
+// checks for a pause, the request surely ends
 // before the next alert check, and there is enough free memory.
 bool MiniClient::alertMapDue(uint32_t now) const {
-  if(!mapEnabled_||!mapAsksItself(regionalMode(),alertsEnabled_))return false;
+  if(!mapEnabled_||!mapAsksItself(alertServer(),alertsEnabled_))return false;
   if(mapTried_&&uint32_t(now-mapAt_)<mapDelay_)return false;
+  if(source_.neptunRests(now))return false;
   if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
   return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
 }
@@ -2603,6 +2786,59 @@ USP_STEP void MiniClient::serviceAlertMap() {
   mapAt_=networkDone_=millis();
   mapDelay_=mapDelay(diag.status);
 }
+// Switched on or off, or another region enlarged: the kinds are forgotten.
+void MiniClient::setMapKinds(bool enabled,uint8_t enlarged) {
+  if(enabled==kindsEnabled_&&enlarged==kindsEnlarged_)return;
+  kindsEnabled_=enabled;
+  kindsEnlarged_=enlarged;
+  kindsStore_.clear();
+  kindsTried_=false;
+  kindsError_=enabled?PSTR("not checked"):PSTR("disabled");
+}
+// True when the map should ask for the target list itself now. During the
+// alert of the panel's own region serviceTargets() reads it, and the map
+// takes the kinds from there. Otherwise the rules are those of the map's
+// list of levels (alertMapDue()).
+bool MiniClient::mapKindsDue(uint32_t now) const {
+  if(!kindsEnabled_||ownTargets())return false;
+  if(kindsTried_&&uint32_t(now-kindsAt_)<mapKindsDelay(kindsRefused_))return false;
+  if(source_.neptunRests(now))return false;
+  if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
+  return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
+}
+/** One request of the map to the target list (NEPTUN). It changes nothing
+ *  of what the panel knows about its own alert. */
+USP_STEP void MiniClient::serviceMapKinds() {
+  RegionalTargets unused;   // the summary for the own region: not needed here
+  AreaKinds seen(kindsEnlarged_);
+  FetchDiag diag;
+  bool tooLarge=false;
+  RegionalChoice all;
+  all.kinds=&seen;
+  ParserSink<TargetScanner,RegionalTargets> sink(all,unused,
+      kTargetsMaxBytes,PSTR("target list incomplete or invalid"));
+  FetchRequest rq{kTargetsUrl,alertRoots(AlertServer::Neptun),kTargetsRx,&neptunSession};
+  rq.handshakeMs=uint16_t{kTargetsConnectMs};
+  rq.httpMs=uint16_t{kTargetsHttpMs};
+  if(fetchBody(rq,sink,FetchReport{diag,kindsError_,tooLarge}))kindsError_="";
+  else neptunSession.clear();
+  sourceFails_.note(Source::Targets,textEmpty(kindsError_));
+#if defined(ARDUINO_ARCH_ESP8266)
+  alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
+#endif
+  networkTried_=true;
+  networkDone_=millis();
+  finishMapKinds(seen,diag);
+}
+// After any request for the target list: keep the kinds of a list that was
+// read to its end (kindsError_ is ""), and plan the map's next request.
+void MiniClient::finishMapKinds(const AreaKinds& seen,const FetchDiag& diag) {
+  const bool ok=textEmpty(kindsError_);
+  kindsAt_=millis();
+  if(ok)kindsStore_.accept(seen,kindsAt_);
+  kindsTried_=true;
+  kindsRefused_=diag.status==403||diag.status==429;
+}
 #endif  // USP_MINI_ALERT_MAP
 
 /** Book-keeping after any alert request: buffer size, timing, next check,
@@ -2620,6 +2856,9 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   alertSkip_.finish(alertAt_,alertError_,seen.free,seen.block);
   networkTried_=true;
   alertDelay_=alertRetryDelay(status,alertError_,alertRetry_);
+#if USP_MINI_SPORTS
+  if(alertStarvedAgain())yieldSports();
+#endif
   if(regionalMode())noteAlertServer(status,tooLarge);
 }
 
@@ -2646,9 +2885,6 @@ void MiniClient::acceptRegional(RegionalFrame& frame,const AlertMap* seen) {
   const uint32_t now=millis();
   if(alertDiag_.status==HTTP_CODE_NOT_MODIFIED) {
     if(!regional_.repeat(now))alertError_=PSTR("regional list unknown");
-#if USP_MINI_ALERT_MAP
-    if(seen)mapStore_.repeat(now);
-#endif
     return;
   }
   // siren.pp.ua gives its lists no version: they are counted here.
@@ -2665,12 +2901,12 @@ void MiniClient::acceptRegional(RegionalFrame& frame,const AlertMap* seen) {
 }
 
 namespace {
-/** Read the list of siren.pp.ua or of NEPTUN into `frame`. */
+/** Read the answer of siren.pp.ua or of NEPTUN into `frame`. */
 bool fetchRegional(bool siren,const FetchRequest& rq,const RegionalChoice& choice,
                    RegionalFrame& frame,const FetchReport& out) {
   const char* const failure=PSTR("regional body incomplete or invalid");
   if(siren) {
-    ParserSink<SirenParser,RegionalFrame> sink(choice,frame,kSirenMax,failure);
+    ParserSink<SirenParser,RegionalFrame> sink(choice,frame,kRegionalMax,failure);
     return fetchBody(rq,sink,out);
   }
   ParserSink<RegionalParser,RegionalFrame> sink(choice,frame,kRegionalMax,failure);
@@ -2687,7 +2923,7 @@ void writeDayAgo(char (&out)[20]) {
 }
 }  // namespace
 
-/** One check of the chosen region: NEPTUN or, when it fails, siren.pp.ua
+/** One check of the chosen region: siren.pp.ua or, when it fails, NEPTUN
  *  (MiniAlertSource.h). */
 USP_STEP void MiniClient::serviceRegionalAlert() {
   const AlertServer server=source_.server();
@@ -2704,15 +2940,17 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   // A community stops counting after a day also when the list stays the
   // same: read all of it again then.
   if(sirenOldest_[0]&&strcmp(sirenOldest_,dayAgo)<0)sirenTag_[0]=0;
+  char placeUrl[64];
+  if(siren)sirenPlaceUrl(placeUrl,alertRegion(),alertDistrict_);
 #if USP_MINI_ALERT_MAP
-  AlertMap levels;   // the same answer has the levels of all regions
-  if(mapEnabled_)choice.map=&levels;
+  AlertMap levels;   // the list of NEPTUN has the levels of all regions
+  if(mapEnabled_&&!siren)choice.map=&levels;
   const AlertMap* const seen=choice.map;
 #else
   const AlertMap* const seen=nullptr;
 #endif
   SessionCache& session=siren?alertSession:neptunSession;
-  FetchRequest rq{siren?kSirenUrl:kRegionalUrl,alertRoots(server),alertRx_,&session};
+  FetchRequest rq{siren?placeUrl:kRegionalUrl,alertRoots(server),alertRx_,&session};
   rq.alertPoll=true;
   if(siren) { rq.tag=sirenTag_; rq.maxAgeSec=uint32_t{kSirenMaxAgeSec}; }
   const bool ok=fetchRegional(siren,rq,choice,frame,FetchReport{alertDiag_,alertError_,tooLarge});
@@ -2736,6 +2974,10 @@ USP_STEP void MiniClient::serviceKyivAlert() {
     uint8_t threats=0;
     if (parseAlert(doc.as<JsonVariantConst>(),active,threats)) {
       alerts_.accept(active,millis(),threats);
+#if USP_MINI_TARGETS
+      ballistic_.follow(active,doc[USP_KEY("current")][USP_KEY("created_at")].as<const char*>(),
+                        doc[USP_KEY("stats")][USP_KEY("total_alerts")]|int32_t(-1));
+#endif
     } else alertError_=PSTR("invalid alert");
   }
   finishAlert(alertDiag_.status,tooLarge);
@@ -2881,15 +3123,19 @@ USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
   uint8_t due=0;
   if(weather2Due(now))due|=RunCity2;
   if(updateDue(now))due|=RunUpdate;
+#if USP_MINI_CURRENCY
   if(currencyDue(now))due|=RunCurrency;
+#endif
+#if USP_MINI_CRYPTO
   if(cryptoDue(now))due|=RunCrypto;
+#endif
   if(airDue(now))due|=RunAir;
 #if USP_MINI_FUEL
   const int fuelFile=fuelDue(now);
   if(fuelFile>=0)due|=RunFuel;
 #endif
 #if USP_MINI_SPORTS
-  if(sportsDue(now))due|=RunSports;
+  if(sportsDue(now)>=0)due|=RunSports;
 #endif
   if(!due||!lowPriorityReady())return 0;
   return nextBackground(due,firstBackground_);
@@ -2913,8 +3159,12 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
   switch(turn){
     case RunCity2: serviceWeather2();break;
     case RunUpdate: serviceUpdate();break;
+#if USP_MINI_CURRENCY
     case RunCurrency: serviceCurrency();break;
+#endif
+#if USP_MINI_CRYPTO
     case RunCrypto: serviceCrypto();break;
+#endif
     case RunAir: serviceAir();break;
 #if USP_MINI_FUEL
     case RunFuel: {
@@ -2924,7 +3174,11 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
     }
 #endif
 #if USP_MINI_SPORTS
-    case RunSports: serviceSports();break;
+    case RunSports: {
+      const int file=sportsDue(now);
+      if(file>=0)serviceSports(file);
+      break;
+    }
 #endif
   }
   return turn!=0;
@@ -2973,12 +3227,17 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
 void MiniClient::service() {
   uint32_t now=millis();
   expireUpdateNotice(now);
+#if USP_MINI_CURRENCY
   expireRates(now);
+#endif
+#if USP_MINI_CRYPTO
   expireCrypto(now);
+#endif
   expireAir(now);
   alertSuccess_.tick(now);   // a very old answer stays very old
 #if USP_MINI_ALERT_MAP
   mapStore_.tick(now);
+  kindsStore_.tick(now);
 #endif
 #if USP_MINI_POWER
   serviceHostWatch(now);   // in the background: needs no free network turn
@@ -3016,6 +3275,7 @@ void MiniClient::service() {
   }
 #if USP_MINI_TARGETS
   if (targetsDue(now)) { loopdiag::mark('T'); serviceTargets(); return; }
+  if (ballisticDue(now)) { loopdiag::mark('B'); serviceBallistic(); return; }
 #endif
   // The weather waits when its download could make the alert check late.
   if (weatherEnabled_ && (!weatherTried_ || uint32_t(now-weatherAt_)>=weatherDelay_) &&
@@ -3027,6 +3287,7 @@ void MiniClient::service() {
   }
 #if USP_MINI_ALERT_MAP
   if (alertMapDue(now)) { loopdiag::mark('M'); serviceAlertMap(); return; }
+  if (mapKindsDue(now)) { loopdiag::mark('K'); serviceMapKinds(); return; }
 #endif
   loopdiag::mark('L');
   if (serviceLan(now,true)) return;

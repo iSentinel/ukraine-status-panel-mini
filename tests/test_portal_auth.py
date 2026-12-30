@@ -51,6 +51,10 @@ class PortalAuthTests(unittest.TestCase):
                        "uspmini::kWidgetMaxBytes"), rows)
         self.assertIn(("/api/widgets", "GET", "handleWidgetsGet", "0"), rows)
 
+    def test_events_route_is_in_the_table(self):
+        self.assertIn(("/api/events", "POST", "handleEventsPost",
+                       "uspmini::kEventListBytes"), routes(PORTAL.read_text(encoding="utf-8")))
+
     def test_every_post_has_a_body_limit(self):
         """A POST row with the limit 0 would refuse every body, a GET row
         with a limit would let a body in where none is read."""

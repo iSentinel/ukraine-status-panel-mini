@@ -128,6 +128,9 @@ static void texts() {
   uspmini::updateReminderText(Language::En, "0.6.2", 0xC0A80132u, out, sizeof(out));
   check("English text", !std::strcmp(out, "New version 0.6.2. Update it at 192.168.1.50"));
   check("width of the first Ukrainian line", cardWidth("Нова версія 0.6.2.") == 176);
+  // A line break ends a line that has room for more (the date of an event).
+  const char* next = uspmini::noticeLine("29.12 18:54\nA b", line, cardWidth);
+  check("a line break ends the line", !std::strcmp(line, "29.12 18:54") && !std::strcmp(next, "A b"));
   // A word wider than the card: kept alone on its line (as /api/notify
   // messages always were drawn), the next word starts the next line, and
   // the text is reported as not fitting.

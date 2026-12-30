@@ -58,6 +58,8 @@ SAME_AS = {
     "aida64-priority-stale": "clock-uk",
     "aida64-priority-alert": "alert-kyiv-ballistic-uk",
     "aida64-priority-test-alert": "alert-test-uk",
+    # A reminder waits until the alert is over.
+    "events-reminder-alert": "alert-kyiv-ballistic-uk",
     "own-alert": "alert-kyiv-ballistic-uk",
     # Under an alert every colour theme gives way to the usual one.
     "theme-alert": "alert-kyiv-ballistic-uk",
@@ -90,6 +92,7 @@ SOURCES = [
     TESTS / "host_screen" / "live_panel.cpp",
     ROOT / "src" / "MiniMode.cpp",
     ROOT / "src" / "MiniAlertMapDraw.cpp",
+    ROOT / "src" / "MiniOblastDraw.cpp",
     ROOT / "src" / "MiniFont.cpp",
     ROOT / "src" / "MiniSmoothText.cpp",
     ROOT / "src" / "Gfx.cpp",

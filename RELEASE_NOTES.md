@@ -1,6 +1,102 @@
 # Next version (0.7.0)
 
-Nothing yet.
+**Known problems**
+
+- **SDC2 and SmallTV ESP32-C2:** the program for these boards is built in a new
+  way, without C++ exceptions, so that all functions fit. It was checked by
+  tests on a computer only, not yet on a real board (issue 532).
+
+**What is new**
+
+- **Two views of the alert map.** The map can show signs of the reported
+  threats (drones, missiles and others), and it can show one region large,
+  with the signs where the targets are. The page sets which views take turns
+  ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)). Checked on the SmallTV Ultra.
+- **Ballistic missiles in Kyiv.** Kyiv Digital often names only "missile"
+  when the Air Force warns of ballistic missiles. During an alert in Kyiv the
+  panel now also reads the public report of alerts.in.ua about every 30
+  seconds, and the alert screen turns purple when it names ballistic missiles
+  over Kyiv. Only Kyiv Digital starts and ends an alert, as before
+  ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)). Checked by tests with real
+  reports. A real panel read the report for 30 minutes without delaying the
+  alert checks; the purple screen has not been seen on it in a real alert yet.
+- **siren.pp.ua is the first source for the alerts of a region or district.**
+  Its author made a short request for these panels. When it does not answer,
+  the panel asks NEPTUN about 5 seconds later and tries siren.pp.ua again
+  after 2 minutes. The settings do not change. The city of Kyiv still uses
+  Kyiv Digital; the districts of Crimea and four districts of Luhansk region
+  have only NEPTUN ([docs/ALERT_SOURCES.md](docs/ALERT_SOURCES.md)).
+- **Your own alert server as an additional source.** Off by default. A small
+  program on a computer at home asks several alert services every few seconds
+  and tells the panel about an alert at once. The panel keeps asking its usual
+  sources: an alert of either one is shown, the all-clear needs both, and
+  without the server everything works as before
+  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)). Checked on the SmallTV Ultra
+  in a short test, not yet over a whole day.
+- **Sport screen: more of Formula 1, and football.** Besides the next race
+  weekend the screen can show the result of the last race, the standings of
+  drivers and teams, football matches and a league table. Football
+  competitions: Champions League, Ukrainian clubs in the European cups, Europa
+  League, Conference League, the Premier League of England and the Bundesliga.
+  Choose the views in the Screens tab. Results are not live: they come some
+  hours after the race or the match ([docs/SPORTS.md](docs/SPORTS.md)). Works
+  on every board; checked on the SmallTV Ultra.
+- **Your own events and reminders.** Enter up to 8 events in the Screens tab,
+  or let a small program on your computer send them from Google Calendar,
+  Outlook, iCloud or another calendar. The panel shows the next events and
+  reminds of each with a message on the whole screen for 30 seconds. It can
+  also remind of races and football matches 15, 30 or 60 minutes before. An
+  alert always comes first ([docs/EVENTS.md](docs/EVENTS.md)). Works on every
+  board; checked on the SmallTV Ultra.
+- **monobank rates are back on the SmallTV Ultra and the other ESP8266
+  models.** The bank sends its whole list of rates in one piece of 8.5 KB,
+  which these panels cannot receive. So the project asks the bank once an hour
+  and publishes a small file with the US dollar, the euro and the Polish
+  zloty; the panel reads that file. The rates can be an hour or two older than
+  the bank's, and are marked as old after three hours. The ESP32 boards keep
+  asking the bank themselves
+  ([docs/MONOBANK_RATES_FILE.md](docs/MONOBANK_RATES_FILE.md)).
+- **Flip cards for the clock.** The Clock tab lets you put the large clock on
+  split cards, as on a split-flap clock. They work with every time format, the
+  second clock and your own colours ([docs/FLIP_CLOCK.md](docs/FLIP_CLOCK.md)).
+  Seen on the SmallTV Ultra with compact seconds and a second clock; the other
+  layouts were checked on a computer only.
+
+**Fixed**
+
+- **The page confirms an update only after a real restart** (issue 511). A
+  change of the computer's clock during the update, or an update started before
+  the page had read the status, could give "Done" for a panel that had not
+  restarted.
+- **After an update the page waits for a slow panel** (issue 491). A panel that
+  needed more than 3 seconds for an answer was reported as not come back,
+  although it was running. The page now waits up to 8 seconds for each answer.
+- **One save at a time** (issue 473). A double tap on "Save & connect" sent the
+  settings twice. When the panel's answer to a save is lost, the page no longer
+  hangs: after 20 seconds it says that the outcome is not known and keeps what
+  you typed.
+- **A failed Wi-Fi search says so** (issue 476). It looked like a search that
+  found no networks. On the ESP32 boards a search now ends after 15 seconds at
+  most.
+- **A long region or district name** at the bottom of the screen no longer runs
+  into the green dot.
+- **SmallTV Ultra: an answer that stops in the middle** (issue 488) no longer
+  holds the panel up to twice the allowed time. Its page and the next alert
+  check come sooner.
+- **The loader tries three times** (issue 527). One short loss of the
+  connection ended the installation from the Internet, and it had to be started
+  again by hand.
+- **ESP32 boards: memory of vanished connections comes back sooner** (issue
+  421). The same change that the SmallTV Ultra got in 0.6.2, for the SDC2,
+  SmallTV ESP32-C2, NM-TV-154 and Pro. In a computer test with their network
+  library one such connection held up to about 6 KB for 32 minutes, now about
+  11 seconds. Not yet tried on a real board.
+- **ESP32 boards: SvitloBot no longer delays an alert check** (issue 489). When
+  the home router was slow to look up the address of SvitloBot, the request
+  could take longer than planned and the next alert check came late. Looking up
+  the address now has a time limit too. Not yet tried on a real board.
+- **ESP32 boards: the record of a lost Wi-Fi connection keeps the real reason**
+  (issue 436). Disconnections made by the panel itself no longer replace it.
 
 # 0.6.2
 

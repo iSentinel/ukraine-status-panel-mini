@@ -92,7 +92,7 @@ class FeatureListTests(unittest.TestCase):
     def test_dependent_features_go_too(self):
         self.assertEqual(with_dependents(set()), set())
         self.assertEqual(with_dependents({"USP_MINI_SPORTS"}),
-                         {"USP_MINI_SPORTS"})
+                         {"USP_MINI_SPORTS", "USP_MINI_EVENTS"})
         self.assertEqual(with_dependents({"USP_MINI_FUEL"}),
                          {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE"})
         # Either of the two features it needs is enough to lose it.

@@ -46,6 +46,7 @@ NAMES = {
     "clock.miniAlerts": "Air raid alerts",
     "clock.miniAlertRegion": "Alert region (number)",
     "clock.miniDistrict": "Alert district",
+    "clock.miniMap": "Views of the alert map",
     "clock.miniOffAbroad": "Switched off by the web page abroad (number)",
     "clock.miniAlertPriority": "Alert takes the whole screen",
     "clock.miniAlertInRotation": "Alert as one of the screens",
@@ -56,6 +57,7 @@ NAMES = {
     "clock.miniTimeFormat": "Time format",
     "clock.miniDateFormat": "Date format",
     "clock.miniSecondsPosition": "Place of the seconds",
+    "clock.miniClockFace": "Look of the clock (number)",
     "clock.miniBackground": "Background colour",
     "clock.miniClockColors": "Clock colour",
     "clock.miniCurrency": "Currency screen",
@@ -87,6 +89,7 @@ NAMES = {
     "mqtt": "MQTT",
     "aida64": "AIDA64 (computer readings)",
     "aida64.limits": "AIDA64: yellow and red level",
+    "alertRelay": "Own alert server",
     "aida64.largeTemperature": "AIDA64: temperature in large digits",
 }
 

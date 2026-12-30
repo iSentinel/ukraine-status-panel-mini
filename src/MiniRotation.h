@@ -124,7 +124,9 @@ constexpr uint32_t kDotsScreens=dotsBit(Page::Own2)*2-1;  // every bit of dotsBi
 
 /**
  * The screens to keep in the settings file: every known screen, also one
- * this build leaves out (the Formula 1 screen of a build with
+ * this build leaves out (the currency screen of a build with
+ * USP_MINI_CURRENCY=0, the crypto screen of a build with
+ * USP_MINI_CRYPTO=0, the Formula 1 screen of a build with
  * USP_MINI_SPORTS=0, the diagnostics screen of a build with
  * USP_MINI_DIAG_SCREEN=0, the home server screen of a build with
  * USP_MINI_WIDGETS=0, the alert map of a build without
@@ -145,6 +147,12 @@ inline uint16_t visibleScreens(uint16_t mask) {
   mask&=kPageMask;
 #if defined(USP_MINI_POWER) && !USP_MINI_POWER
   mask&=~kSvitlobotPageMask;
+#endif
+#if defined(USP_MINI_CURRENCY) && !USP_MINI_CURRENCY
+  mask&=~kCurrencyPageMask;
+#endif
+#if defined(USP_MINI_CRYPTO) && !USP_MINI_CRYPTO
+  mask&=~kCryptoPageMask;
 #endif
 #if defined(USP_MINI_SPORTS) && !USP_MINI_SPORTS
   mask&=~kSportsPageMask;
@@ -228,7 +236,12 @@ inline const char* pageName(Page page) {
  */
 inline bool namedPage(uint8_t index,Page& out) {
   static constexpr Page kPages[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,
-                                  Page::Currency,Page::Crypto,
+#if !defined(USP_MINI_CURRENCY) || USP_MINI_CURRENCY
+                                  Page::Currency,
+#endif
+#if !defined(USP_MINI_CRYPTO) || USP_MINI_CRYPTO
+                                  Page::Crypto,
+#endif
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
                                   Page::Svitlobot,
 #endif
@@ -345,6 +358,13 @@ struct ScreenPlan {
   uint8_t events=0;                 // kEventOutage | kEventMains (MiniScreenEvents.h)
 };
 
+/** Seconds one turn of `page` lasts: the owner's time for this screen, or
+ *  the common time `sec`. @param plan nullptr: no own times. */
+inline uint16_t screenTurn(const ScreenPlan* plan, Page page, uint16_t sec) {
+  const uint16_t own=plan?plan->seconds[page==Page::Alert?7:uint8_t(page)]:0;
+  return screenInterval(own?own:sec);
+}
+
 /** Picks the screen to show: one switched-on screen after another. */
 class Rotation {
  public:
@@ -422,8 +442,7 @@ class Rotation {
   uint16_t turnSec(uint16_t sec,uint16_t widgetsSec,const ScreenPlan* plan) const {
     const Page page=slotPage(slot_);
     if(widgetsSec&&page==Page::Widgets)return screenInterval(widgetsSec);
-    const uint16_t own=plan?plan->seconds[page==Page::Alert?7:uint8_t(page)]:0;
-    return own?screenInterval(own):sec;
+    return screenTurn(plan,page,sec);
   }
   // Go to the pinned screen and start its turn again. False when there is
   // none, it cannot be shown now, or the alert screen is in the rotation.

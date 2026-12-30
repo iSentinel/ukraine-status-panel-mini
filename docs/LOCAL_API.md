@@ -45,8 +45,11 @@ Returns JSON. Useful fields:
 | `miniSportsError`, `miniSportsHttp` | Formula 1 calendar (`docs/SPORTS.md`): `disabled` while the Formula 1 screen is off, empty after a good answer, otherwise a short reason (`invalid sports data`: the file was refused); and the HTTP code of the last request. A build without the screen sends neither |
 | `miniSportsCustom` | Only in a device-check build with its own calendar address or wait (`docs/SPORTS.md`): the text `USP-SPORTS-CUSTOM-BUILD`; with it `miniSportsTries` (calendar requests ended so far, good or not, a request refused by the memory check included; switching the screen off does not reset it) and `miniSportsSinceSec` (seconds since the last one ended; left out before the first, and wraps after about 49 days of uptime) and `miniSportsTrust` (certificates of the next request on the ESP8266: `x1` or `full`). A published build never sends them |
 | `miniSportsTime`, `miniSportsWeekends` | when the calendar on the panel was collected (Unix time, seconds) and how many race weekends it has (0 to 2). Left out while the panel has no calendar |
+| `miniF1TablesError`, `miniF1TablesHttp`, `miniF1TablesTime` | the same for the file with the last race result and the standings of Formula 1; `disabled` while no view that needs it is chosen |
+| `miniFootballError`, `miniFootballHttp`, `miniFootballTime` | the same for the football file |
 | `miniMapError`, `miniMapHttp` | the list of all regions for the alert map (`docs/ALERT_MAP.md`): `disabled` while the map screen is off, empty after a good list, otherwise a short reason (`conflicting list`: two lists with the same version did not say the same); and the HTTP code of the map's own last request (0 while the map uses the list of the alert check). A build without the map sends neither |
 | `miniMapAgeSec`, `miniMapAlerts` | how old the levels of the map are, in seconds, and in how many of the 26 areas there is an alert. Left out while the panel has no list |
+| `miniMapKindsError`, `miniMapKindsAgeSec` | the kinds of targets for the threat signs of the alert map: `disabled` while the signs are off, empty after a good target list, otherwise a short reason; and how old the kinds are, in seconds (left out while there are none young enough to show). A build without the map sends neither |
 | `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
 | `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one was not taken (empty when it was). Only in builds with that topic (Ultra and Pro) |
@@ -129,6 +132,17 @@ authenticated valid save and read-back, invalid 8192-byte payload and separate
 8193-byte 413 check. Record flash/RAM, alert counters, heap/block before,
 immediately after and after idle; do not declare the issue resolved from
 host tests alone. This diagnostic build is not a release candidate.
+
+### Own alert server
+
+Only while the own alert server ([ALERT_RELAY.md](ALERT_RELAY.md)) is
+switched on in the settings:
+
+| Field | Meaning |
+|---|---|
+| `miniRelayOnline` | the connection to the server is open; with a wrong key it is also open for a moment at each new try, until the first message is refused |
+| `miniRelayMessages` | good messages since it was switched on |
+| `miniRelayError` | why the server is not used: `setup`, `connect`, `closed`, `silent`, `key`, `clock`, `no data` or `memory`; empty while all is well |
 
 ### Average fuel file
 
@@ -238,6 +252,13 @@ rest_command:
     content_type: "application/x-www-form-urlencoded"
     payload: "text={{ text | urlencode }}&sec=15"
 ```
+
+## Send events and reminders
+
+`POST /api/events` takes the next events of a calendar, one in a line. The
+panel shows them on the screen "Sport and events" and reminds of them. The
+format, a script for calendars and a Home Assistant example:
+[EVENTS.md](EVENTS.md).
 
 ## Show values from a home server
 
@@ -471,7 +492,7 @@ the memory the panel needs for its alerts:
 | Address | Largest body |
 |---|---|
 | `/api/config`, `/api/import` | 8192 bytes |
-| `/api/notify`, `/api/widgets` | 512 bytes |
+| `/api/notify`, `/api/widgets`, `/api/events` | 512 bytes |
 | `/api/screen` | 128 bytes |
 | `/api/reboot`, `/api/factory`, `/api/crash/clear` | 64 bytes |
 | any other address | no body |

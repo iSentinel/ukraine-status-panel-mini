@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Check which certificates the fuel and calendar requests load (#321).
+"""Check which certificates the fuel and sports requests load (#321).
 
 src/MiniClient.cpp needs the chip's network libraries and does not build
 on a computer. This test cuts the three functions it checks out of that
 file, unchanged, and builds them with a stand-in for the download
 (tests/host_data_files/data_file_cases.cpp). It checks that:
 
-1. each fuel file and the sports calendar ask with ISRG Root X1 only;
+1. each fuel file and each sports file ask with ISRG Root X1 only;
 2. after a chain that X1 cannot check, only the next request of the same
    source loads the full list, also when memory refuses that request;
 3. the sources do not change each other's choice;
 4. no source file switches the certificate check off;
-5. the two fuel files share one growing pause (src/MiniSourceFails.h).
+5. the two fuel files share one growing pause (src/MiniSourceFails.h), and
+   so do the three sports files.
 
 Run: ARDUINOJSON=<folder> python3 tests/test_data_file_requests.py
 """
@@ -36,6 +37,8 @@ FUNCTIONS = (
     "void MiniClient::fuelNewest(",
     "int MiniClient::fuelShownFile(",
     "USP_STEP void MiniClient::serviceFuel(",
+    "bool MiniClient::readSportsFile(",
+    "bool MiniClient::sportsAllGood(",
     "USP_STEP void MiniClient::serviceSports(",
 )
 # Folders of header files; the stand-ins of the chip come first.
