@@ -380,6 +380,8 @@ One test alone: `WEBUI_HTML=src/webui.html node tests/place_search.cjs`.
 alert districts (every district of every region, and that its key and
 name fit the panel's fields), the brightness schedules, the Shelly meter
 and the colours. A new field of one of these tabs gets its check there.
+`tests/page_language.cjs` finds sentences without a Ukrainian or Russian
+text: a new text needs its row in the `I18N` table of the page.
 
 The same tests on the page of every build, also the ones that leave out
 parts of a turned-off feature (CI runs this too):
