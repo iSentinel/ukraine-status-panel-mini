@@ -74,6 +74,11 @@
   most.
 - **A long region or district name** at the bottom of the screen no longer runs
   into the green dot.
+- **ESP32 boards: memory of vanished connections comes back sooner** (issue
+  421). The same change that the SmallTV Ultra got in 0.6.2, for the SDC2,
+  SmallTV ESP32-C2, NM-TV-154 and Pro. In a computer test with their network
+  library one such connection held up to about 6 KB for 32 minutes, now about
+  11 seconds. Not yet tried on a real board.
 - **ESP32 boards: SvitloBot no longer delays an alert check** (issue 489). When
   the home router was slow to look up the address of SvitloBot, the request
   could take longer than planned and the next alert check came late. Looking up
