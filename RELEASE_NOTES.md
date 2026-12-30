@@ -1,4 +1,4 @@
-# 0.7.0 (not released yet)
+# Next version (0.7.0)
 
 **What is new**
 
@@ -127,6 +127,12 @@
 
 **Fixes and smaller changes**
 
+- **The outage schedule works again during wide emergency outages.** With
+  emergency outages in many regions the first answer of SvitloPulse became
+  longer than the 8 KB the panel accepted. The panel refused it as "stale or
+  oversized" and showed no current schedule; 0.6.0 and 0.6.1 do the same.
+  Now it accepts up to 32 KB. Checked on the SmallTV Ultra with an answer
+  of 10 KB.
 - **A backup source for the outage schedule.** When SvitloPulse does
   not answer or its data is old, the panel takes the schedule from
   outage-data-ua, for 20 operators, Kyiv among them. The title of the Power

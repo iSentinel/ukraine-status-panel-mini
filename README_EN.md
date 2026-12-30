@@ -60,7 +60,17 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
   <img src="tests/screens/svitlobot-uk.png" width="200" alt="SvitloBot as a timer">
   <img src="tests/screens/clock-no-dots.png" width="200" alt="Clock with the status dots hidden">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.0; the last three rows: 0.6.1), with made-up data.</sub></p>
+<p align="center">
+  <img src="tests/screens/theme-blue-yellow-weather-uk.png" width="200" alt="Colour themes">
+  <img src="tests/screens/own-home-uk.png" width="200" alt="A screen of your own">
+  <img src="tests/screens/timer-round-uk.png" width="200" alt="Timer">
+</p>
+<p align="center">
+  <img src="tests/screens/power-stats-uk.png" width="200" alt="Power statistics">
+  <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Battery of a UPS or a power station">
+  <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Large values from the home server">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.2), with made-up data.</sub></p>
 
 | Screen | What you see |
 |---|---|
@@ -186,9 +196,9 @@ What depends on the model:
 
 ⁴ Nobody has run these functions on a real NM-TV-154. This board got them in 0.7.0, checked only by trial builds and tests on a computer. Make a backup before installing, and tell us how it went. There is no Shelly build for it.
 
-The tables describe the code in development (after 0.6.1), not the files of an older release: the 0.6.1 files, for example, have no backup source of the outage schedule yet. A new feature that some builds leave out gets its row here when it is added.
+The tables describe 0.6.2 and the code in development after it, not the files of an older release: the 0.6.1 files, for example, have no backup source of the outage schedule. A new feature that some builds leave out gets its row here when it is added.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.1](firmware/0.6.1/) folder.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.2](firmware/0.6.2/) folder.
 
 Every update file of the current source and the version of each update list: [docs/FIRMWARE_MATRIX.md](docs/FIRMWARE_MATRIX.md) (kept current by CI).
 
