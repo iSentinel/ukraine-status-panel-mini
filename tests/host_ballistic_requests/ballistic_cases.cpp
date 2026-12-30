@@ -16,14 +16,13 @@
 #include "MiniFlashText.h"
 #include "MiniPollPolicy.h"
 #include "MiniSirenAlerts.h"
+#include "MiniTrustDer.h"   // the real numbers of the certificate lists
 #define private public   // the test starts single requests
 #include "MiniClient.h"
 #undef private
 
 namespace uspmini {
 namespace {
-const char kAlertRoots[] = "alert certificates";
-const char kGoogleRsaRoot[] = "Google RSA root";
 const char kAlertUrl[] = "kyiv", kBallisticUrl[] = "report";
 constexpr int HTTP_CODE_NOT_MODIFIED = 304;
 constexpr uint16_t kTargetsRx = 4096;
@@ -42,7 +41,7 @@ uint32_t platformMaxFreeBlock() { return freeBlock; }
 
 struct FetchRequest {
   const char* url;
-  const char* trust;
+  TrustRef trust;
   uint16_t rx;
   SessionCache* session;
   uint16_t handshakeMs = 0;
@@ -147,7 +146,7 @@ bool fetch(const FetchRequest&, JsonDocument& doc, const FetchReport& out) {
 }  // namespace
 
 // Parts of the panel that this test does not look at.
-const char* MiniClient::alertRoots(AlertServer) const { return kAlertRoots; }
+TrustRef MiniClient::alertRoots(AlertServer) const { return kAlertRoots; }
 RegionalDisplay MiniClient::regionalDisplay() const { return RegionalDisplay::Unknown; }
 bool MiniClient::targetsRecent() const { return false; }
 void MiniClient::forgetTargets() {}

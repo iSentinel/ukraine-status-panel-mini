@@ -68,6 +68,9 @@
   (Poltava and Dnipro)
   ([docs/POWER_BACKUP.md](docs/POWER_BACKUP.md)). Checked by tests with real
   files, not yet on a real panel.
+- **SmallTV Ultra: more room for new functions** (issue 481). The program no
+  longer carries a second, unused copy of the certificates it trusts. The
+  certificates and the checks of a connection are the same.
 
 **Fixed**
 

@@ -257,6 +257,19 @@ jobs:
           python3 tools/check_flash_bindings.py --compile-db compile_commands.json \
             --elf ".pio/build/${{ matrix.variant }}/firmware.elf"
 
+      # ESP8266 only: the trusted certificates are in the program in binary
+      # form. The same certificates as text must not come back: they take
+      # more than 15 KB of flash (issue 481). The loader is not checked: it
+      # does use the text.
+      - name: Check that no certificate is in the program as text
+        if: startsWith(matrix.variant, 'usp_mini_release')
+        run: |
+          if grep -aF -m1 -e '-----BEGIN CERTIFICATE-----' \
+              ".pio/build/${{ matrix.variant }}/firmware.elf"; then
+            echo "A certificate text is in the program: see src/TrustRef.h"
+            exit 1
+          fi
+
       # SDC2, C2 and NM-TV-154: the finished program must have no C++
       # exceptions, and a request for memory that fails must give nullptr,
       # not a restart. The internal checks of the Espressif libraries have

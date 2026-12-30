@@ -18,6 +18,7 @@
 #include "MiniPowerBudget.h"
 #include "MiniPowerPoll.h"
 #include "MiniPowerSpan.h"
+#include "MiniTrustDer.h"   // the real numbers of the certificate lists
 #include "MiniWeatherTrust.h"
 #define private public   // the test calls the request itself
 #include "MiniClient.h"
@@ -27,9 +28,6 @@
 
 namespace uspmini {
 namespace {
-
-const char kWeatherRoots[] = "full list";
-const char kWeatherX1[] = "X1";
 
 constexpr int64_t kToday = 1798063200LL;      // 2026-12-24 00:00 in Kyiv
 constexpr int64_t kTomorrow = kToday + 86400;
@@ -46,7 +44,7 @@ uint32_t platformMaxFreeBlock() { return 20000; }
 // The parts of the request types of MiniClient.cpp that are used here.
 struct FetchRequest {
   const char* url;
-  const char* trust;
+  TrustRef trust;
   uint16_t rx;
   void* session;
   uint16_t handshakeMs = 0;

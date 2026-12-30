@@ -4,7 +4,6 @@
 #include "MiniClient.h"
 #include "config.h"
 #include "BuildInfo.h"
-#include "MiniTrust.h"
 #include "TlsRoots.h"
 #include "MiniPollPolicy.h"
 #include "MiniHttpBody.h"
@@ -858,7 +857,7 @@ class BufferSink final : public BodySink {
 /** What one HTTPS request asks for (fetchBody()). */
 struct FetchRequest {
   const char* url;              // borrowed address, or nullptr for a one-shot URL
-  const char* trust;            // PEM list of trusted certificates
+  TrustRef trust;               // list of trusted certificates
   uint16_t rx;                  // TLS receive buffer, bytes
   SessionCache* session;        // optional saved TLS session of this server
   uint16_t handshakeMs{kHandshakeMs};   // connection and handshake limit
@@ -1372,7 +1371,7 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
 }
 
 /** The certificates for the next request to raw.githubusercontent.com. */
-const char* dataFileRoots(const DataFileTrustPolicy& choice) {
+TrustRef dataFileRoots(const DataFileTrustPolicy& choice) {
 #if defined(ARDUINO_ARCH_ESP8266)
   if(choice.profile()==WeatherTrustProfile::X1)return kWeatherX1;
 #else
@@ -1795,7 +1794,7 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,bool& tooLarge
     memcpy_P(url.get(),kPowerSummaryUrl,base);
     USP_SNPRINTF(url.get()+base,capacity-base,"/groups/%s/%s",p.op,p.group);
   }
-  const char* trust=kWeatherRoots;
+  TrustRef trust=kWeatherRoots;
 #if defined(ARDUINO_ARCH_ESP8266)
   p.admission.profile=p.trustPolicy.profile();
   if(p.admission.profile==PowerTrustProfile::Compact)trust=kPowerCompactRoots;
@@ -2110,7 +2109,7 @@ bool MiniClient::airDue(uint32_t now) const {
 // Ask Open-Meteo Air Quality once. Good values replace the old ones; after
 // a failure the old values stay until they are 3 hours old (expireAir()).
 USP_STEP void MiniClient::serviceAir() {
-  const char* trust=kWeatherRoots;
+  TrustRef trust=kWeatherRoots;
 #if defined(ARDUINO_ARCH_ESP8266)
   if(airTrust_.profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
 #endif
@@ -2407,7 +2406,7 @@ void MiniClient::serviceCurrency() {
   const uint8_t index=uint8_t(currencySource_);
   // The ESP8266 reads the monobank rates from the project's small file.
   const bool fromFile=currencySource_==CurrencySource::Mono&&monoFromFile(kCurrencyOnEsp8266);
-  const char* trust=fromFile?dataFileRoots(currencyTrust_):
+  TrustRef trust=fromFile?dataFileRoots(currencyTrust_):
       currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
   std::unique_ptr<CurrencyScan> scan;
   // Currency requests do not reuse TLS sessions.
@@ -2598,7 +2597,7 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
 #endif  // USP_MINI_POWER
 /** The certificates for the next request to an alert server. siren.pp.ua has
  *  one from Let's Encrypt, like the weather server; the others from Google. */
-const char* MiniClient::alertRoots(AlertServer server) const {
+TrustRef MiniClient::alertRoots(AlertServer server) const {
   const bool siren=server==AlertServer::Siren;
 #if defined(ARDUINO_ARCH_ESP8266)
   if(!alertTrust_[uint8_t(server)].full())return siren?kWeatherX1:kAlertGoogleRoots;
@@ -2712,9 +2711,9 @@ USP_STEP void MiniClient::serviceBallistic() {
   const char* error="";
   bool tooLarge=false;
 #if defined(ARDUINO_ARCH_ESP8266)
-  const char* const trust=kGoogleRsaRoot;
+  const TrustRef trust=kGoogleRsaRoot;
 #else
-  const char* const trust=alertRoots(AlertServer::Kyiv);
+  const TrustRef trust=alertRoots(AlertServer::Kyiv);
 #endif
   // No saved session: this server starts a new one each time, and those of
   // other servers must not be offered to it.
@@ -3004,7 +3003,7 @@ struct MiniClient::ForecastJob {
  * @return true when `job.out` got a good forecast.
  */
 USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
-  const char* trust=kWeatherRoots;
+  TrustRef trust=kWeatherRoots;
 #if defined(ARDUINO_ARCH_ESP8266)
   if(weatherTrust_.profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
 #endif

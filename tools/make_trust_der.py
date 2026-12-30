@@ -7,9 +7,10 @@ costs extra memory and leaves gaps in it. The same certificates in binary
 (DER) form are copied in one piece instead. This tool makes the binary
 copies once, on the computer, so the panel never decodes PEM text.
 
-The panel still finds each list by its PEM name (kAlertRoots and so on),
-so the rest of the code does not change. A certificate that appears in
-several lists is stored only once.
+Each list keeps its name (kAlertRoots and so on), but on the ESP8266 the
+name stands for a number (src/TrustRef.h), so the PEM text itself is not
+in the program. A certificate that appears in several lists is stored only
+once.
 
 Examples:
     python3 tools/make_trust_der.py           # write src/MiniTrustDer.h
@@ -44,9 +45,10 @@ HEADER = """\
 // Made by tools/make_trust_der.py from MiniTrust.h. Do not edit by hand:
 // change MiniTrust.h and run the tool again (a host test checks this).
 // All tables are in flash (PROGMEM): read them with memcpy_P().
+// ESP8266 only: the other boards use the PEM text of MiniTrust.h.
 #pragma once
 #include <Arduino.h>
-#include "MiniTrust.h"
+#include "TrustRef.h"
 
 namespace uspmini {
 
@@ -58,7 +60,6 @@ struct DerCert {
 
 /** The binary copies of one PEM list of MiniTrust.h. */
 struct DerTrustList {
-  const char* pem;        // the PEM list this replaces
   const DerCert* certs;   // its certificates, in the same order
   uint8_t count;
 };
@@ -79,16 +80,6 @@ def read_lists(text):
     if not lists:
         raise ValueError("no PEM lists found")
     return lists
-
-
-def guard_of(text, name):
-    """Return the #if line around list `name` in MiniTrust.h, or None."""
-    before = text[: text.index(f"const char {name}[]")]
-    opened = before.rfind("#if ")
-    closed = before.rfind("#endif")
-    if opened > closed:
-        return before[opened : before.index("\n", opened)]
-    return None
 
 
 def c_array(name, data):
@@ -118,22 +109,19 @@ def render(text):
     for der, name in names.items():
         out += c_array(name, der)
     out.append("")
-    entries = []
     for list_name, certs in lists:
-        guard = guard_of(text, list_name)
-        out += [guard] if guard else []
         items = ",".join(f"{{{names[d]},{len(d)}}}" for d in certs)
         out.append(
-            f"static const DerCert {list_name}Der[] PROGMEM = " f"{{{items}}};"
+            f"static const DerCert {list_name}Der[] PROGMEM = {{{items}}};"
         )
-        out += ["#endif"] if guard else []
-        entry = f"  {{{list_name},{list_name}Der,{len(certs)}}},"
-        entries.append((guard, entry))
-    out.append("// Every PEM list and its binary copy, found by the PEM name.")
+    out.append("// Every list, in the order of its number. The first is 1.")
     out.append("static const DerTrustList kDerTrustLists[] PROGMEM = {")
-    for guard, line in entries:
-        out += [guard, line, "#endif"] if guard else [line]
-    out += ["};", "", "}  // namespace uspmini", ""]
+    out += [f"  {{{name}Der,{len(certs)}}}," for name, certs in lists]
+    out.append("};")
+    out.append(f"constexpr uint8_t kDerTrustListCount = {len(lists)};")
+    for number, (name, _) in enumerate(lists, start=1):
+        out.append(f"constexpr TrustRef {name}{{{number}}};")
+    out += ["", "}  // namespace uspmini", ""]
     return "\n".join(out)
 
 

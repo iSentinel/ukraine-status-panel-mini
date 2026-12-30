@@ -24,6 +24,7 @@
 #include "MiniPollPolicy.h"
 #include "MiniPowerBudget.h"
 #include "MiniPowerCalendar.h"
+#include "MiniTrustDer.h"   // the real numbers of the certificate lists
 #include "MiniWeatherTrust.h"
 #include "Net.h"
 #include "TlsGate.h"
@@ -74,8 +75,6 @@ struct PowerRuntime {   // no power schedule here
   struct { bool groupNext() const { return false; } } poll;
 };
 namespace {
-const char kAlertRoots[] = "full list", kAlertGoogleRoots[] = "short list";
-const char kWeatherRoots[] = "full list", kWeatherX1[] = "X1";
 const char kAlertUrl[] = "kyiv";
 constexpr uint32_t kPowerStackGate = 1800, kPowerHeapGate = 24576;
 constexpr uint32_t kPowerFaultHoldMs = 900000;
@@ -96,7 +95,7 @@ bool startPowerDay(PowerSnapshot&, int64_t) { return false; }
 // The parts of FetchRequest and FetchReport that these requests use.
 struct FetchRequest {
   const char* url;
-  const char* trust;
+  TrustRef trust;
   uint16_t rx;
   void* session;
   uint16_t handshakeMs = 0;

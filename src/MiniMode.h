@@ -132,6 +132,7 @@ class MiniMode {
   uint32_t lastPanelIP_=0;
   uint32_t lastUpdateRevision_=0;   // miniClient.updateRevision() last drawn
   uint8_t lastTimeFormat_=255,lastDateFormat_=255;
+  uspmini::FlipMotion flip_;    // the flip cards of the clock screen turn
   uint32_t lastClockLook_=0;    // uspmini::clockLookKey() last drawn
   uint32_t lastCurrencyRevision_=0;   // miniClient.currencyRevision() last drawn
   uint8_t lastCurrencySource_=255,lastCurrencyList_=0;

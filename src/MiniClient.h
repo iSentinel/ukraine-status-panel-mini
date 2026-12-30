@@ -30,6 +30,7 @@
 #include "MiniPollPolicy.h"
 #include "MiniCryptoRates.h"
 #include "MiniTlsAdmission.h"
+#include "TrustRef.h"
 
 namespace uspmini {
 struct PowerRuntime;
@@ -467,7 +468,7 @@ class MiniClient {
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
                    const char* body,size_t size);
   void finishAlert(int status,bool tooLarge);
-  const char* alertRoots(AlertServer server) const;
+  TrustRef alertRoots(AlertServer server) const;
   void noteAlertServer(int status,bool tooLarge);
   void acceptRegional(RegionalFrame& frame,const AlertMap* seen);
   void serviceRegionalAlert();
