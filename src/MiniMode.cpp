@@ -728,22 +728,43 @@ void timeFace(const tm& now,bool valid,uint16_t bg,bool minuteChanged,const Cloc
   if(minuteChanged)clockText(font,hm,x,p.clockTop,k.digits,k.colon,bg);
   if(format==2)clockText(kSmoothMid,ss,x+width,p.secondsTop,k.seconds,k.colon,bg);
 }
+const SmoothFont& flipFont(uspmini::FlipDigits digits) {
+  using uspmini::FlipDigits;
+  return digits==FlipDigits::Huge?kSmoothHuge:digits==FlipDigits::Clock?kSmoothClock:kSmoothBig;
+}
 // Digits `text` in the middle of flip card number `card` (from 0). The gap
-// between the halves of the card is drawn over them.
+// between the halves of the card is drawn over them. With `was` the card
+// turns from those digits: picture `step` of the turn is drawn.
 void flipDigits(const uspmini::FlipLayout& at,int card,const char* text,
-                uint16_t color,uint16_t tile,uint16_t bg) {
+                const uspmini::FlipColors& colors,const char* was=nullptr,uint8_t step=0) {
   using namespace uspmini;
-  const SmoothFont& font=at.digits==FlipDigits::Huge?kSmoothHuge:
-                         at.digits==FlipDigits::Clock?kSmoothClock:kSmoothBig;
+  const SmoothFont& font=flipFont(at.digits);
   const int x=at.x+card*(at.width+at.gap),mid=at.top+at.height/2;
-  smoothText(font,text,x+(at.width-smoothWidth(font,text))/2,topFor(font,mid),color,tile);
-  gfxDev()->fillRect(x,mid-kFlipHinge/2,at.width,kFlipHinge,bg);
+  const int textX=x+(at.width-smoothWidth(font,text))/2,top=topFor(font,mid);
+  if(was){smoothFlip(font,was,text,textX,top,flipStep(step),colors);return;}
+  smoothText(font,text,textX,top,colors.digits,colors.card);
+  gfxDev()->fillRect(x,mid-kFlipHinge/2,at.width,kFlipHinge,colors.gap);
+}
+// The next picture of the cards that turn: only a card whose digits change.
+// The last picture is the standing digits.
+void flipTurn(const uspmini::FlipLayout& at,const char* hours,const char* minutes,
+              const uspmini::FlipColors& colors,uspmini::FlipMotion& motion) {
+  using namespace uspmini;
+  const uint8_t step=motion.due(millis());
+  if(step==FlipMotion::kNone)return;
+  char was[2][3];
+  writeClockPair(was[0],motion.from()/60);
+  writeClockPair(was[1],motion.from()%60);
+  const char* const now[2]={hours,minutes};
+  for(int card=0;card<2;++card)
+    if(strcmp(was[card],now[card]))
+      flipDigits(at,card,now[card],colors,step<kFlipSteps?was[card]:nullptr,step);
 }
 // Large clock on flip cards (MiniFlipClock.h), in place of timeFace(). The
 // empty cards are drawn only on a full repaint, "HH:MM" also when the
-// minute changed, the seconds every time.
-void flipFace(const tm& now,bool valid,uint16_t bg,bool repaint,bool minuteChanged,
-              const ClockSettings& clock,const uspmini::TimeLayout& place) {
+// minute changed or while the cards turn, the seconds every second.
+void flipFace(const tm& now,bool valid,uint16_t bg,bool repaint,bool minuteChanged,bool secondChanged,
+              const ClockSettings& clock,const uspmini::TimeLayout& place,uspmini::FlipMotion& motion) {
   using namespace uspmini;
   const uint8_t format=timeFormat(clock);
   const FlipLayout at=flipLayout(place.large,format);
@@ -759,12 +780,14 @@ void flipFace(const tm& now,bool valid,uint16_t bg,bool repaint,bool minuteChang
       gfxDev()->fillRoundRect(x,at.top+half+kFlipHinge,at.width,half,kFlipRadius,tile);
     }
   }
-  if(minuteChanged) {
-    const uint16_t color=clockInk(clock,ClockRole::Digits,tile);
-    flipDigits(at,0,hm,color,tile,bg);
-    flipDigits(at,1,hm+3,color,tile,bg);
+  const FlipColors colors={clockInk(clock,ClockRole::Digits,tile),tile,bg};
+  if(motion.on())flipTurn(at,hm,hm+3,colors,motion);
+  else if(minuteChanged) {
+    flipDigits(at,0,hm,colors);
+    flipDigits(at,1,hm+3,colors);
   }
-  if(at.cards==3)flipDigits(at,2,ss+1,clockInk(clock,ClockRole::Seconds,tile),tile,bg);
+  if(!secondChanged&&!repaint)return;
+  if(at.cards==3)flipDigits(at,2,ss+1,{clockInk(clock,ClockRole::Seconds,tile),tile,bg});
   else if(format==2)smoothText(kSmoothMid,ss+1,at.secondsX,at.secondsTop,
                                clockInk(clock,ClockRole::Seconds,bg),bg);
 }
@@ -4795,10 +4818,17 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
   const bool ownClock=v.newYear==uspmini::NewYear::Fireworks||v.newYear==uspmini::NewYear::Day;
   // needsRepaint covers clock sync and loss. Two unset times are unchanged.
   const bool minute=repaint||lastSecond_/60!=v.second/60;
-  if(!ownClock&&(minute||(timeFormat(c)!=0&&v.second!=lastSecond_))) {
+  const bool cards=uspmini::ClockFace(c.miniClockFace)==uspmini::ClockFace::Flip;
+  // The cards turn only when the clock just went on to the next minute and
+  // the turn ends before the next alert check: that check may hold the
+  // screen for a moment, and the cards would stop half way.
+  if(minute)flip_.stop();
+  if(cards&&minute&&!repaint&&uint32_t(v.second-lastSecond_)<=2&&
+     miniClient.lanStepFits(uspmini::kFlipMs))
+    flip_.start(millis(),uint16_t(lastSecond_/60));
+  if(!ownClock&&(flip_.on()||minute||(timeFormat(c)!=0&&v.second!=lastSecond_))) {
     const uspmini::TimeLayout& at=timeLayout(c,v.newYear);
-    if(uspmini::ClockFace(c.miniClockFace)==uspmini::ClockFace::Flip)
-      flipFace(v.now,v.valid,v.bg,repaint,minute,c,at);
+    if(cards)flipFace(v.now,v.valid,v.bg,repaint,minute,v.second!=lastSecond_,c,at,flip_);
     else timeFace(v.now,v.valid,v.bg,minute,c,at);
   }
   if(!ownClock&&c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);

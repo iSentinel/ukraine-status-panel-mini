@@ -25,6 +25,7 @@ uint8_t MiniHistory::statsRevision() const { return 0; }
 #endif
 
 // ---- alerts -------------------------------------------------------------
+bool MiniClient::lanStepFits(uint32_t) const { return !world.alertCheckSoon; }
 void MiniClient::setAlertsEnabled(bool enabled) {
   alertsEnabled_ = enabled;
   alertRetry_.skips = world.alertSkips;

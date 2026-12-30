@@ -6,6 +6,35 @@ namespace uspmini {
 // The generator checks that every character fits this buffer.
 constexpr int kMaxAdvance = 48;
 
+// The rows of one character cell, from font.inkTop down, one after another.
+class SmoothCellRows {
+ public:
+  SmoothCellRows(const SmoothFont& font, const SmoothGlyph& g)
+      : g_(g), pixels_(font.bits + g.offset), at_(font.inkTop) {}
+
+  // Write the next row, g.advance pixels.
+  void next(uint16_t* row, const uint16_t (&palette)[16]) {
+    // Fill only the margins. The decoder writes every visible ink pixel.
+    int c = 0;
+    if (at_ >= g_.dy && at_ < g_.dy + g_.h) {
+      for (; c < g_.dx && c < g_.advance; ++c) row[c] = palette[0];
+      // Consume both overhangs even when they fall outside the cell.
+      for (c = g_.dx; c < g_.dx + g_.w; ++c) {
+        const uint8_t level = pixels_.next();
+        if (c >= 0 && c < g_.advance) row[c] = palette[level];
+      }
+      if (c < 0) c = 0;
+    }
+    for (; c < g_.advance; ++c) row[c] = palette[0];
+    ++at_;
+  }
+
+ private:
+  const SmoothGlyph& g_;
+  SmoothReader pixels_;
+  int at_;
+};
+
 // The display accepts contiguous pixels and may overwrite them on transfer.
 // Pack complete rows into the existing buffer, then refill it from scratch.
 template <typename Write>
@@ -13,22 +42,10 @@ void smoothRows(const SmoothFont& font, const SmoothGlyph& g,
                 const uint16_t (&palette)[16], Write write) {
   if (!g.advance || g.advance > kMaxAdvance) return;
   uint16_t buffer[kMaxAdvance];
-  SmoothReader pixels(font.bits + g.offset);
+  SmoothCellRows rows(font, g);
   int used = 0;
   for (int r = font.inkTop; r < font.inkBottom; ++r) {
-    uint16_t* row = buffer + used;
-    // Fill only the margins. The decoder writes every visible ink pixel.
-    int c = 0;
-    if (r >= g.dy && r < g.dy + g.h) {
-      for (; c < g.dx && c < g.advance; ++c) row[c] = palette[0];
-      // Consume both overhangs even when they fall outside the cell.
-      for (c = g.dx; c < g.dx + g.w; ++c) {
-        const uint8_t level = pixels.next();
-        if (c >= 0 && c < g.advance) row[c] = palette[level];
-      }
-      if (c < 0) c = 0;
-    }
-    for (; c < g.advance; ++c) row[c] = palette[0];
+    rows.next(buffer + used, palette);
     used += g.advance;
     if (used + g.advance > kMaxAdvance || r + 1 == font.inkBottom) {
       write(buffer, used);

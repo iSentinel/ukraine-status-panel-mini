@@ -1735,6 +1735,77 @@ bool checkFeedSettings() {
          !miniClient.alertsEnabled();
 }
 
+/** The clock on flip cards at 14:25:59, one second before they turn. */
+void beforeTurn(MiniMode& m, Settings& s) {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  flipClock(s, 2);
+  world.zone = s.clock.tzPosix;
+  world.now += 59;
+  m.service(s);
+}
+
+/** Pictures of the cards while they turn, in steps of 20 ms; ends with the
+ *  standing cards. */
+std::vector<std::vector<uint16_t>> turnPictures(MiniMode& m, const Settings& s) {
+  std::vector<std::vector<uint16_t>> seen;
+  ++world.now;
+  for (int ms = 0; ms < 500; ms += 20) {
+    m.service(s);
+    if (seen.empty() || picture() != seen.back()) seen.push_back(picture());
+    hostMillis += 20;
+  }
+  return seen;
+}
+
+/** The flip cards turn once at a new minute, leave nothing behind, turn at
+ *  once when an alert check is near, and give way to an alert half way. */
+bool checkFlipTurn() {
+  Settings s;
+  MiniMode turning;
+  beforeTurn(turning, s);
+  const auto pictures = turnPictures(turning, s);
+  turning.invalidate(s);
+  turning.service(s);
+  const bool turned = pictures.size() == kFlipSteps + 1u && picture() == pictures.back();
+
+  MiniMode busy;   // the panel is held up in the middle of the turn
+  beforeTurn(busy, s);
+  ++world.now;
+  busy.service(s);
+  wait(1);
+  busy.service(s);
+  const std::vector<uint16_t> late = picture();
+  busy.invalidate(s);
+  busy.service(s);
+  const bool caughtUp = picture() == late;
+
+  MiniMode waiting;
+  beforeTurn(waiting, s);
+  world.alertCheckSoon = true;
+  const bool atOnce = turnPictures(waiting, s).size() == 1;
+
+  MiniMode alerted;
+  beforeTurn(alerted, s);
+  ++world.now;
+  alerted.service(s);
+  hostMillis += 100;
+  kyivAlert(Missile);
+  alerted.service(s);
+  const bool gaveWay = alerted.page() == Page::Alert;
+  const std::vector<uint16_t> alarm = picture();
+  alerted.invalidate(s);
+  alerted.service(s);
+  const bool whole = picture() == alarm;
+  if (!turned) std::printf("FAIL flip cards: %u pictures\n", unsigned(pictures.size()));
+  if (!caughtUp || !atOnce || !gaveWay || !whole)
+    std::printf("FAIL flip cards: late %d, at once %d, alert %d %d\n", caughtUp, atOnce, gaveWay, whole);
+  return turned && caughtUp && atOnce && gaveWay && whole;
+}
+
 /** The screen shown after `seconds` more. */
 Page pageAfter(MiniMode& m, const Settings& s, int seconds) {
   wait(seconds);
@@ -2500,6 +2571,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL feed configuration or polling after settings change\n");
     return 1;
   }
+  if (!checkFlipTurn()) return 1;   // it has named what is wrong
   int drawn = 0, failed = 0;
   for (const Case& c : kCases) {
     if (!wanted(c.name, count, names)) continue;

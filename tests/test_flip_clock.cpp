@@ -6,7 +6,7 @@
 // Checks in every layout that the cards stay between the city name and the
 // line under the clock, that the digits of the real fonts fit on them, that
 // the compact seconds touch nothing, and that the digits can be read on the
-// cards of every theme.
+// cards of every theme. Then the order and the time of the pictures of a turn.
 #include <cstdio>
 
 #include "MiniClockLook.h"
@@ -78,10 +78,34 @@ int checkTheme(uint8_t theme) {
   return ok ? 0 : 1;
 }
 
+/** The turn: its pictures in order, each once, also over the overflow of
+ *  millis(); a late update ends it. */
+int checkMotion() {
+  FlipMotion motion;
+  int failed = motion.on();
+  motion.start(0xFFFFFF00u, 865);
+  for (uint32_t ms = 0; ms < kFlipMs; ms += 10) {
+    const uint8_t want = ms % kFlipStepMs ? FlipMotion::kNone : uint8_t(ms / kFlipStepMs);
+    failed += motion.due(0xFFFFFF00u + ms) != want || !motion.on();
+  }
+  failed += motion.from() != 865;
+  failed += motion.due(0xFFFFFF00u + kFlipMs) != kFlipSteps || motion.on();
+  motion.start(1000, 1);
+  failed += motion.due(1000) != 0 || motion.due(9000) != kFlipSteps || motion.on();
+  // The upper half gets lower, then the lower half gets higher.
+  for (uint8_t step = 0; step < kFlipSteps; ++step) {
+    const FlipStep now = flipStep(step);
+    failed += now.lower != (step >= 3) || now.part < 1 || now.part > 5;
+    if (step % 3) failed += (now.part > flipStep(step - 1).part) != now.lower;
+  }
+  std::printf("the turn of the cards %s\n", failed ? "FAIL" : "PASS");
+  return failed;
+}
+
 }  // namespace
 
 int main() {
-  int failed = 0;
+  int failed = checkMotion();
   for (int large = 0; large < 2; ++large)
     for (uint8_t format = 0; format < 3; ++format) failed += checkLayout(large != 0, format);
   for (uint8_t theme = 0; theme < kThemeCount; ++theme) failed += checkTheme(theme);
