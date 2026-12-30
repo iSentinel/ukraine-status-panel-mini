@@ -520,9 +520,10 @@ to save room in the program slot. A failed check still restarts the panel,
 but the serial port shows its address, not its file and line;
 `firmware.elf` of the same build turns the address into both.
 
-The NM-TV-154 builds have no C++ exceptions, which saves more room. This
-was checked in the finished program and by tests on a computer only: it
-has never run on a real NM-TV-154, because nobody in the project has one.
+The SDC2, C2 and NM-TV-154 builds have no C++ exceptions, which saves
+more room. On the NM-TV-154 this was checked in the finished program and
+by tests on a computer only: it has never run on a real one, because
+nobody in the project has it.
 Do not use `try`, `catch` or `throw` in `src/`. `new (std::nothrow)`
 still returns `nullptr` when the memory is over: `src/NothrowNew.cpp`
 takes care of it, because the version in the ESP-IDF library would
