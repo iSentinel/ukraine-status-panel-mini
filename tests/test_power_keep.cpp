@@ -56,10 +56,10 @@ std::string text(const Answer& a) {
 }
 
 // Put an answer into `s`, which holds the answer before it.
-bool read(const Answer& a, PowerSnapshot& s) {
+bool read(const Answer& a, PowerSnapshot& s, bool* noPlan = nullptr) {
   const std::string body = text(a);
   const PowerSummary summary{kRev, kAt, true, 0};
-  return spanGroup(body.data(), body.size(), "yasno", "1.1", kNow, summary, s);
+  return spanGroup(body.data(), body.size(), "yasno", "1.1", kNow, summary, s, noPlan);
 }
 
 // A panel that has a good plan of today and tomorrow.
@@ -207,6 +207,46 @@ int testOtherAnswers() {
   return failed;
 }
 
+// The answer says that it has no plan for today, so the backup is asked.
+bool saysNoPlan(const Answer& a, PowerSnapshot s = {}) {
+  bool noPlan = !a.today[0];   // must be set in both cases
+  return read(a, s, &noPlan) && noPlan;
+}
+
+// Vinnytsia, Ternopil and Ivano-Frankivsk, 2026-12-30: "applies", not old,
+// and two empty days.
+int testNoPlanToday() {
+  Answer empty, old, emergency;
+  empty.today = empty.tomorrow = old.today = emergency.today = "";
+  old.stale = true;
+  emergency.status = "emergency";
+  int failed = check("a good answer without today's plan says so", saysNoPlan(empty));
+  failed += check("not one with a plan, an old one or an emergency",
+                  !saysNoPlan(Answer{}) && !saysNoPlan(old) && !saysNoPlan(emergency));
+  PowerSnapshot s;
+  failed += check("such an answer alone: plan incomplete, not power all day",
+                  read(empty, s) && title(s, kNow) == PowerTitle::Incomplete);
+
+  PowerSnapshot backup = goodPlan();
+  backup.backup = true;
+  s = backup;
+  failed += check("it does not replace today's plan of the backup source",
+                  read(empty, s) && s.backup && s.fresh && drawn(s, kNow, 0) && saysNoPlan(empty, s));
+  failed += check("an emergency does, and the plan stays drawn",
+                  read(emergency, s) && !s.backup && s.emergency && drawn(s, kNow, 0));
+  s = backup;
+  Answer other;
+  other.today = kOtherToday;
+  failed += check("a plan of the main source does", read(other, s) && !s.backup && drawn(s, kNow, 480));
+  s = backup;
+  s.snapshotAt = kNow - 2701;
+  failed += check("it replaces a backup plan that is too old", read(empty, s) && !s.backup);
+  s = backup;
+  s.today.date = s.tomorrow.date = 20261201;
+  failed += check("and one of another day", read(empty, s) && !s.backup);
+  return failed;
+}
+
 int testMidnight() {
   PowerSnapshot s = goodPlan();
   int failed = check("before midnight nothing moves",
@@ -243,7 +283,7 @@ int testMidnight() {
 
 int main() {
   const int failed = testOldAnswer() + testEmergency() + testRealAnswers() +
-                     testOtherAnswers() + testMidnight();
+                     testOtherAnswers() + testNoPlanToday() + testMidnight();
   std::printf("%s: %d failed\n", failed ? "FAILED" : "ALL PASSED", failed);
   return failed ? 1 : 0;
 }

@@ -640,6 +640,22 @@ void devices() {
          !s.clock.miniPowerOperator[0] && !s.clock.miniShellyHost[0]);
 }
 
+// Chernivtsi has the groups 1 to 12, every other operator two numbers.
+void outageGroups() {
+  const auto stored = [](const char* op, const char* group) {
+    Settings s = fresh();
+    apply(s, (std::string("{\"clock\":{\"miniPower\":{\"operator\":\"") + op +
+              "\",\"group\":\"" + group + "\"}}}").c_str());
+    return !strcmp(s.clock.miniPowerOperator, op) && !strcmp(s.clock.miniPowerGroup, group);
+  };
+  const char* const own = "chernivtsioblenergo";
+  expect("Chernivtsi: 1 and 12 are taken", stored(own, "1") && stored(own, "12"));
+  expect("Chernivtsi: 0, 13 and 1.1 are refused",
+         !stored(own, "0") && !stored(own, "13") && !stored(own, "1.1"));
+  expect("another operator: only a group with two numbers",
+         stored("dtek-kem", "10.1") && !stored("dtek-kem", "10"));
+}
+
 // The page password: a stored password is what locks the page.
 void pagePassword() {
   Settings s = fresh();
@@ -1078,6 +1094,7 @@ int main(int argc, char** argv) {
   alertPlace();
   otherClocks();
   devices();
+  outageGroups();
   pagePassword();
   pagePasswordInFile();
   hotspotPassword();

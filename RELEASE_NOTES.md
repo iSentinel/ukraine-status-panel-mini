@@ -61,6 +61,14 @@
   second clock and your own colours ([docs/FLIP_CLOCK.md](docs/FLIP_CLOCK.md)).
   Seen on the SmallTV Ultra with compact seconds and a second clock; the other
   layouts were checked on a computer only.
+- **The backup outage schedule helps in more cases.** Chernivtsi region has a
+  schedule now: enter your group as one number, 1 to 12 (a group such as 1.1
+  saved for this region before is cleared). When SvitloPulse
+  answers but has no schedule for today, the panel asks the backup source for
+  it. The backup source also recognises more messages about emergency outages
+  (Poltava and Dnipro)
+  ([docs/POWER_BACKUP.md](docs/POWER_BACKUP.md)). Checked by tests with real
+  files, not yet on a real panel.
 - **SmallTV Ultra: more room for new functions** (issue 481). The program no
   longer carries a second, unused copy of the certificates it trusts. The
   certificates and the checks of a connection are the same.

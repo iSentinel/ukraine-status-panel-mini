@@ -1441,6 +1441,7 @@ struct PowerRuntime {
 #endif
   char op[41]{},group[13]{};
   uint16_t rx=4096;
+  bool noPlan=false;   // the last good answer had no plan for today
 #if USP_MINI_POWER
   PowerBackup backup;
 #endif
@@ -1613,7 +1614,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
 
 void MiniClient::setPower(bool enabled,const char* op,const char* group) {
   // A build without the schedule (USP_MINI_POWER 0) keeps it switched off.
-  enabled=USP_MINI_POWER&&enabled&&safeId(op,false)&&safeId(group,true);
+  enabled=USP_MINI_POWER&&enabled&&validPowerChoice(op,group);
   if(!enabled){
     sourceFails_.forgetPause(Source::Power);
     if(powerRuntime_){delete powerRuntime_;powerRuntime_=nullptr;++powerRevision_;}
@@ -1764,10 +1765,12 @@ bool MiniClient::acceptPower(PowerRuntime& p,bool summary,const PowerSummary& st
   }
   if(summary){p.summary=streamed;powerError_="";return true;}
   const bool parsed=spanGroup(body,size,p.op,p.group,int64_t(time(nullptr)),
-                              p.summary,p.snapshot);
-  // The plan of the backup source stays while the answer is not a good one.
+                              p.summary,p.snapshot,&p.noPlan);
+  // The plan of the backup source stays while the answer is not a good one
+  // or has no plan for today.
   const bool kept=p.snapshot.backup;
-  const bool valid=parsed&&!kept&&p.snapshot.matchingSummary&&p.snapshot.fresh;
+  const bool valid=parsed&&(p.noPlan||
+      (!kept&&p.snapshot.matchingSummary&&p.snapshot.fresh));
   ++powerRevision_;
   // Say exactly which check failed, for /api/status.
   powerError_=valid?"":!parsed?PSTR("invalid group data"):
@@ -1940,7 +1943,7 @@ bool MiniClient::servicePower(uint32_t now) {
   p.diag.elapsedMs=networkDone_-started;
   p.rx=nextRx(p.rx,tooLarge);
   p.poll.finish(request,networkDone_,valid,p.diag.status,
-      powerFailPause(sourceFails_,request,valid,p.diag.status));
+      powerFailPause(sourceFails_,request,valid,p.diag.status),p.noPlan);
   return true;
 }
 

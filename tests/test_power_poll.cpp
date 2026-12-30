@@ -3,6 +3,7 @@
 #include "MiniSourceFails.h"
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
 
 using namespace uspmini;
 
@@ -107,6 +108,45 @@ static void checkBackup(uint32_t start) {
   assert(poll.backupNext());
 }
 
+// Ends a good group request whose answer has no plan for today.
+static void answerNoPlan(PowerPoll& poll,uint32_t now) {
+  answer(poll,now,PowerRequest::Summary,true);
+  assert(poll.next(now+2000,true,true,false)==PowerRequest::Group);
+  assert(poll.finish(PowerRequest::Group,now+2000,true,200,0,true));
+}
+
+// The main source answers well but has no plan for today: the backup source
+// is asked after each such answer, and the main one every 15 minutes.
+static void checkNoPlan(uint32_t before) {
+  const uint32_t start=before+300000;
+  PowerPoll poll,alone;   // `alone`: the backup source has no such operator
+  for(PowerPoll* p:{&poll,&alone}){
+    p->reset(before);
+    assert(p->next(before,true,true,false)==PowerRequest::Summary);
+    assert(p->finish(PowerRequest::Summary,before,false,-1));
+  }
+  poll.setBackup(true);
+  answerNoPlan(poll,start);
+  answer(poll,start+4000,PowerRequest::BackupNote,true);
+  answer(poll,start+6000,PowerRequest::BackupPlan,true);
+  answerNoPlan(poll,start+906000);
+  answer(poll,start+910000,PowerRequest::BackupNote,true);
+  answer(poll,start+912000,PowerRequest::BackupPlan,false);   // no plan there either
+  // The main source fails and comes back sooner than the backup is due.
+  answer(poll,start+1812000,PowerRequest::Summary,false);
+  answer(poll,start+1814000,PowerRequest::BackupNote,true);
+  answer(poll,start+1816000,PowerRequest::BackupPlan,true);
+  answerNoPlan(poll,start+2116000);
+  assert(!poll.backupNext());
+  // With a plan for today the backup is not asked.
+  answer(poll,start+3018000,PowerRequest::Summary,true);
+  answer(poll,start+3020000,PowerRequest::Group,true);
+  assert(!poll.backupNext());
+
+  answerNoPlan(alone,start);
+  assert(!alone.backupNext());
+}
+
 // Ends a request for a part that came from another version of the file.
 static void answerChanged(PowerPoll& poll,uint32_t now,PowerRequest due) {
   assert(poll.next(now-1,true,true,false)==PowerRequest::None);
@@ -207,6 +247,8 @@ int main() {
   checkLongerPause();
   checkBackup(0);
   checkBackup(UINT32_MAX-5000);
+  checkNoPlan(0);
+  checkNoPlan(UINT32_MAX-5000);
   checkBackupChanged(PowerRequest::BackupPlan);
   checkBackupChanged(PowerRequest::BackupTomorrow);
   checkBackupBlocked();
