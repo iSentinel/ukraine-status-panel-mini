@@ -60,7 +60,17 @@
   <img src="tests/screens/svitlobot-uk.png" width="200" alt="Світлобот як таймер">
   <img src="tests/screens/clock-no-dots.png" width="200" alt="Годинник зі схованими крапками стану">
 </p>
-<p align="center"><sub>Картинки намальовані на комп'ютері тим самим кодом, що й у прошивці (від 0.5.4 до 0.6.0; три останні ряди: 0.6.1), з вигаданими даними.</sub></p>
+<p align="center">
+  <img src="tests/screens/theme-blue-yellow-weather-uk.png" width="200" alt="Кольорові теми">
+  <img src="tests/screens/own-home-uk.png" width="200" alt="Власний екран">
+  <img src="tests/screens/timer-round-uk.png" width="200" alt="Таймер">
+</p>
+<p align="center">
+  <img src="tests/screens/power-stats-uk.png" width="200" alt="Статистика світла">
+  <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Батарея ДБЖ або зарядної станції">
+  <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Великі значення з домашнього сервера">
+</p>
+<p align="center"><sub>Картинки намальовані на комп'ютері тим самим кодом, що й у прошивці (від 0.5.4 до 0.6.2), з вигаданими даними.</sub></p>
 
 | Екран | Що на ньому |
 |---|---|
@@ -183,9 +193,9 @@
 
 ⁴ На справжній NM-TV-154 ці функції ніхто не запускав. Плата отримала їх у 0.7.0, перевірено лише пробні збірки й тести на комп'ютері. Перед встановленням зробіть резервну копію й напишіть нам, як пройшло. Збірки з Shelly для неї немає.
 
-Таблиці описують код у розробці (після 0.6.1), а не файли попередніх випусків: наприклад, у файлах 0.6.1 запасного джерела графіка ще немає. Нова функція, якої немає в частині збірок, отримує тут рядок, коли її додають.
+Таблиці описують 0.6.2 і код у розробці після неї, а не файли попередніх випусків: наприклад, у файлах 0.6.1 немає запасного джерела графіка. Нова функція, якої немає в частині збірок, отримує тут рядок, коли її додають.
 
-Файли — у розділі [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) або в теці [firmware/0.6.1](firmware/0.6.1/).
+Файли — у розділі [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) або в теці [firmware/0.6.2](firmware/0.6.2/).
 
 Усі файли оновлення поточного коду й версія кожного списку оновлень: [docs/FIRMWARE_MATRIX.md](docs/FIRMWARE_MATRIX.md) (CI стежить, щоб дані були актуальні; сторінка англійською).
 

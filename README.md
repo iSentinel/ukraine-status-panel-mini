@@ -54,7 +54,17 @@
   <img src="tests/screens/svitlobot-uk.png" width="200" alt="SvitloBot as a timer">
   <img src="tests/screens/clock-no-dots.png" width="200" alt="Clock with the status dots hidden">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.0; the last three rows: 0.6.1), with made-up data.</sub></p>
+<p align="center">
+  <img src="tests/screens/theme-blue-yellow-weather-uk.png" width="200" alt="Colour themes">
+  <img src="tests/screens/own-home-uk.png" width="200" alt="A screen of your own">
+  <img src="tests/screens/timer-round-uk.png" width="200" alt="Timer">
+</p>
+<p align="center">
+  <img src="tests/screens/power-stats-uk.png" width="200" alt="Power statistics">
+  <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Battery of a UPS or a power station">
+  <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Large values from the home server">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.2), with made-up data.</sub></p>
 
 ## Supported devices
 
@@ -102,7 +112,7 @@ What else differs between the builds and the models (monobank, fuel prices, toda
 
 Nobody has run the firmware on a real NM-TV-154: its functions were checked only by trial builds and tests on a computer. The experimental touch build for this board is made without the outage schedule and is not published.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.6.1](firmware/0.6.1/) folder, with `SHA256SUMS`.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.6.2](firmware/0.6.2/) folder, with `SHA256SUMS`.
 Keep a private full backup before switching builds (it needs a page password: System tab, Password). Saving on NoPower drops the SvitloBot key. Builds without MQTT omit its settings.
 
 ## Install
