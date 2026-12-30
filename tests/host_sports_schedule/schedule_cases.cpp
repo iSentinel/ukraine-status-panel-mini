@@ -181,6 +181,7 @@ bool MiniClient::updateDue(uint32_t) const { return false; }
 bool MiniClient::cryptoDue(uint32_t) const { return false; }
 bool MiniClient::airDue(uint32_t) const { return false; }
 bool MiniClient::targetsDue(uint32_t) { return false; }
+bool MiniClient::ballisticDue(uint32_t) const { return false; }
 bool MiniClient::servicePower(uint32_t) { return false; }
 bool MiniClient::serviceLan(uint32_t, bool) { return false; }
 RegionalDisplay MiniClient::regionalDisplay() const { return RegionalDisplay::Unknown; }
@@ -190,6 +191,7 @@ void MiniClient::serviceUpdate() {}
 void MiniClient::serviceCrypto() {}
 void MiniClient::serviceAir() {}
 void MiniClient::serviceTargets() {}
+void MiniClient::serviceBallistic() {}
 void MiniClient::serviceWeather() {}
 void MiniClient::serviceRegionalAlert() {}
 void MiniClient::serviceHostWatch(uint32_t) {}

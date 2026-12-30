@@ -36,6 +36,8 @@ HELPERS = (
 )
 MEMBERS = (
     "Alert MiniClient::alert(",
+    "Alert MiniClient::ownAlert(",
+    "RegionalDisplay MiniClient::ownDisplay(",
     "uint32_t MiniClient::alertSilentMs(",
     "bool MiniClient::lowPriorityReady(",
     "bool MiniClient::fitsBeforeAlert(",

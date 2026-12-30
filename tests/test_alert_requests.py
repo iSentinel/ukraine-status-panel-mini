@@ -69,7 +69,6 @@ FUNCTIONS = (
     "RegionalDisplay MiniClient::regionalDisplay(",
     "Alert MiniClient::alert(",
     "Alert MiniClient::ownAlert(",
-    "bool MiniClient::fitsBeforeAlert(",
     "bool MiniClient::lanStepFits(",
 )
 # The connection to the owner's own alert server: everything between its
