@@ -868,6 +868,7 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   smalltv::writeAlertSkip(out, c.alertSkip(), platformUptimeSec(), millis());
   smalltv::writeLinkWatch(out, c.linkWatch(), platformUptimeSec(), millis());
   smalltv::writeSourceFails(out, c.sourceFails());
+  smalltv::writeFailSteps(out, c.failSteps());
 }
 
 #if USP_MINI_ALERT_RELAY

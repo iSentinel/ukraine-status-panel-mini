@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdio>
 
+#include "MiniFailSteps.h"
 #include "MiniNameLookup.h"
 #include "MiniPollPolicy.h"
 #include "MiniPowerBudget.h"
@@ -48,20 +49,23 @@ void testOneLimitToConnect() {
   assert(good.open() && good.took() >= 1600 && good.took() <= 1610);
   assert(good.client.handshakeMs() == good.took());
 
-  const Network cases[] = {
-      slow(kNever, 0, 0),        // no answer from the name server
-      slow(9000, 0, 0),          // it comes much too late
-      slow(100, 60000, 0),       // the server does not take the connection
-      slow(100, 100, 60000),     // it takes it and then says nothing
-      slow(2000, 2000, 2000),    // every step alone would be in time
-      slow(1400, 1400, 1400),
-      slow(2998, 0, 60000),
-      slow(2999, 60000, 0),      // the address comes in the last moment
+  assert(good.state.step == FailStep::Answer);
+
+  struct Case { Network net; FailStep step; };   // and the step that is noted
+  const Case cases[] = {
+      {slow(kNever, 0, 0), FailStep::Name},             // no answer from the name server
+      {slow(9000, 0, 0), FailStep::Name},               // it comes much too late
+      {slow(100, 60000, 0), FailStep::Connection},      // the server does not take the connection
+      {slow(100, 100, 60000), FailStep::Tls},           // it takes it and then says nothing
+      {slow(2000, 2000, 2000), FailStep::Connection},   // every step alone would be in time
+      {slow(1400, 1400, 1400), FailStep::Tls},
+      {slow(2998, 0, 60000), FailStep::Tls},
+      {slow(2999, 60000, 0), FailStep::Connection},     // the address comes in the last moment
   };
-  for (const Network& next : cases) {
-    net = next;
+  for (const Case& next : cases) {
+    net = next.net;
     Request late;
-    assert(!late.open());
+    assert(!late.open() && late.state.step == next.step);
     assert(late.took() >= kConnectMs && late.took() <= kConnectMs + 5);
   }
 }
@@ -76,7 +80,7 @@ void testLookupAnswers() {
   net = slow(50, 0, 0);
   net.nameExists = false;
   Request missing;
-  assert(!missing.open() && missing.took() < 60);
+  assert(!missing.open() && missing.took() < 60 && missing.state.step == FailStep::Name);
 }
 
 // The answer to a question the panel gave up on must not serve the next one.
