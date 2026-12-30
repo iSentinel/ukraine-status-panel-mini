@@ -1432,6 +1432,8 @@ static bool validMiniLooks(JsonObjectConst clock) {
 #endif
   if(!validNumber(clock[USP_KEY("miniSecondsPosition")],uspmini::validSecondsPosition))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
+  if(!validNumber(clock[USP_KEY("miniClockFace")],uspmini::validClockFace))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid clock look"})"));
 #if USP_MINI_SAVING
   if(!validNumber(clock[USP_KEY("miniSaveBattery")],uspmini::validSavingCharge)||
      !validNumber(clock[USP_KEY("miniSaveLevel")],uspmini::validSavingLevel))

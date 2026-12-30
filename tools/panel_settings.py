@@ -57,6 +57,7 @@ NAMES = {
     "clock.miniTimeFormat": "Time format",
     "clock.miniDateFormat": "Date format",
     "clock.miniSecondsPosition": "Place of the seconds",
+    "clock.miniClockFace": "Look of the clock (number)",
     "clock.miniBackground": "Background colour",
     "clock.miniClockColors": "Clock colour",
     "clock.miniCurrency": "Currency screen",

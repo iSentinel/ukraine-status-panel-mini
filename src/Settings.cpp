@@ -142,6 +142,7 @@ static void defaultLooks(ClockSettings& c) {
   c.miniDotsHidden = 0;    // the dots on every screen
   c.miniBackground = kDefaultBackground;
   c.miniSecondsPosition = 0;   // as before 0.5.3
+  c.miniClockFace = 0;
   for (uint32_t& color : c.miniClockColors) color = uspmini::kNoOwnColor;
   c.miniCurrencySource = uint8_t(uspmini::CurrencySource::Privat);
   c.miniCurrencyList = uspmini::kCurrencyDefault;
@@ -249,6 +250,7 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
 #endif
   o[USP_KEY("miniBackground")] = colorText(c.miniBackground, color);
   o[USP_KEY("miniSecondsPosition")] = c.miniSecondsPosition;
+  o[USP_KEY("miniClockFace")] = c.miniClockFace;
   auto colors = o[USP_KEY("miniClockColors")].to<JsonObject>();
   for (int i = 0; i < uspmini::kClockRoleCount; i++)
     colors[kClockRoleKeys[i]] = colorText(c.miniClockColors[i], color);
@@ -553,6 +555,7 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
 #endif
   colorFromJson(o[USP_KEY("miniBackground")], miniBackground);
   readValid(o[USP_KEY("miniSecondsPosition")], miniSecondsPosition, uspmini::validSecondsPosition);
+  readValid(o[USP_KEY("miniClockFace")], miniClockFace, uspmini::validClockFace);
   // Each part on its own: a missing or wrong value keeps that part's colour.
   JsonObjectConst colors=o[USP_KEY("miniClockColors")];
   for(int i=0;i<uspmini::kClockRoleCount;i++)
