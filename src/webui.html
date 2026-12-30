@@ -2331,7 +2331,11 @@ function firstStepsShow(ck){
  $('firstStepsPower').hidden=$('navPower').hidden;
  //@endif
 }
-// "What is new" card: the panel remembers that its button was pressed, so
+// "What is new" card. A page left open while another browser updated the
+// panel has the texts of the old version: it must not show them as news.
+function newsShow(s){var card=$('newsCard');
+ card.hidden=!s.miniNews||card.textContent.match(/\d+\.\d+\.\d+/)[0]!==String(s.version).split('-')[0]}
+// "Got it" on that card: the panel remembers that its button was pressed, so
 // the card is gone in every browser until the next update.
 function newsSeen(){j('/api/news/seen',{method:'POST'}).then(function(){$('newsCard').hidden=true}).catch(function(e){toast(e.message)})}
 // One save at a time (#473): settingsBusy(true) before it, settingsBusy(false)
@@ -3294,7 +3298,7 @@ function savingShown(s){
 }
 //@endif
 function showStatus(s){
- showHealth(s); $('newsCard').hidden=!s.miniNews;
+ showHealth(s); newsShow(s);
  //@if USP_MINI_SAVING
  savingShown(s);
  //@endif

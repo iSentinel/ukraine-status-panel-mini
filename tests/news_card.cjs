@@ -7,7 +7,9 @@
 //      page: Ukrainian, Russian or English;
 //   3. its button tells the panel and hides the card; when the panel could
 //      not save that, the card stays;
-//   4. a panel without news, or with older firmware, does not show it.
+//   4. a panel without news, or with older firmware, does not show it;
+//   5. a page left open while the panel was updated from another browser
+//      does not show its old texts as the news of the new version.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/news_card.cjs
 const assert = require('node:assert/strict');
@@ -22,9 +24,10 @@ const TITLES = {en: 'What is new in ', uk: 'Що нового в ', ru: 'Что 
 
 // Opens the page in the language `lang`. `news`: the field miniNews of the
 // status (undefined: older firmware). `code`: the answer to the button.
-async function openPanel(browser, {lang = 'en', news, code = 200} = {}) {
+// `version`: the firmware the panel reports.
+async function openPanel(browser, {lang = 'en', news, code = 200, version = VERSION} = {}) {
   const page = await browser.newPage();
-  const seen = {errors: [], posts: 0};
+  const seen = {errors: [], posts: 0, version};
   page.on('pageerror', e => seen.errors.push(e.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url()).pathname;
@@ -35,7 +38,7 @@ async function openPanel(browser, {lang = 'en', news, code = 200} = {}) {
     }
     if (url === '/api/status') {
       return route.fulfill({json: {fw: 'USP Mini', mode: 'sta', connected: true,
-        version: VERSION, miniNews: news}});
+        version: seen.version, miniNews: news}});
     }
     if (url === '/api/news/seen' && route.request().method() === 'POST') {
       seen.posts++;
@@ -88,6 +91,16 @@ async function main() {
       assert(!await page.isVisible('#newsCard'), 'a card without news');
       await page.close();
     }
+
+    // 5. A test build has the news of its version; then the panel is updated.
+    ({page, seen} = await openPanel(browser, {news: true, version: VERSION + '-dev1'}));
+    assert(await page.isVisible('#newsCard'), 'no card in a test build');
+    seen.version = '999.0.0';
+    await page.evaluate(() => loadStatus());
+    await page.waitForFunction(() => document.getElementById('newsCard').hidden);
+    assert.equal(seen.posts, 0);
+    assert.deepEqual(seen.errors, []);
+    await page.close();
   } finally {
     await browser.close();
   }

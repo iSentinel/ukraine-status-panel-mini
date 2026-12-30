@@ -10,12 +10,12 @@
 #include "MiniAlertRecap.h"
 #include "MiniCurfew.h"
 #include "MiniUpdateReminder.h"
+#include "MiniNews.h"
 #include "MiniWidget.h"
 #include "MiniTimer.h"
 #include "MiniMqttPacket.h"   // USP_MINI_MQTT_WIDGETS
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniNoticeQueue.h"
-#include "MiniNews.h"
 #endif
 #include <memory>
 
