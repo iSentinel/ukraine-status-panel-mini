@@ -3,12 +3,14 @@
 // The made-up panel is a small web server on this computer, because it must
 // be able to stop in the middle of an answer. The browser's clock is a
 // made-up one, so the time limits pass at once. Checked for "Save & connect",
-// "Save settings", "Save rates" and the import of a settings file:
+// "Save settings", "Save rates", "Save fuel" (on a page that has it) and the
+// import of a settings file:
 //   - two taps send one save, and no other save can start meanwhile;
 //   - without an answer, or with half of one, the save ends after its time
 //     limit, says that the outcome is not known, keeps what was typed and is
 //     never sent again by itself; the page then asks for the status again;
 //   - an answer that comes after the limit changes nothing;
+//   - Retry, which replaces what is typed, does nothing while a save runs;
 //   - a refused save says why, and the buttons work again;
 //   - before a planned restart the buttons stay off.
 //
@@ -28,8 +30,10 @@ const SETTINGS = {mode: 'mini', brightness: 60, chip: 'esp32', rotation: 0, apPa
     miniScreens: 11, miniRotateSec: 15, nightLevel: 5, miniAlertRegion: 31,
     miniDistrict: {key: '', name: ''}, miniPower: {operator: '', group: ''}}};
 const STATUS = {fw: 'USP Mini', mode: 'sta', connected: true, version: '0.7.0', uptime: 100,
-  miniPowerEnabled: false};
-const SAVES = ['saveWifi()', 'saveAll()', 'saveRatesOnly()', 'importCfg()'];
+  miniPowerEnabled: false, miniFuelError: ''};   // it has fuel prices
+const HAS_FUEL = html.includes('id="saveFuel"');
+const SAVES = ['saveWifi()', 'saveAll()', 'saveRatesOnly()', 'importCfg()',
+  ...(HAS_FUEL ? ['saveRatesOnly(true)'] : [])];
 
 // How the panel answers a request: `mode` is 'good', 'reboot', 'refuse',
 // 'silent' (nothing comes) or 'half' (the answer stops in the middle).
@@ -92,6 +96,7 @@ async function openPage(browser, panel) {
   await page.clock.install();
   await page.goto(`http://127.0.0.1:${panel.server.address().port}/`);
   await until(() => free(page), 'the settings');
+  await until(() => page.evaluate(() => fwStatus !== null), 'the status');
   await page.evaluate(name => { document.querySelector('#wifiTable .ws').value = name; }, TYPED);
   await page.setInputFiles('#cfgFile', {name: 'c.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(SETTINGS))});
@@ -141,6 +146,28 @@ async function testLostAnswer(browser, panel, save) {
   await page.close();
 }
 
+// After a save with a lost answer the owner saves again. Until that save is
+// over, Retry must not read the settings over what is typed.
+async function testRetryWaits(browser, panel, save) {
+  const page = await openPage(browser, panel);
+  panel.save = 'silent';
+  await page.evaluate(code => { eval(code); }, save);
+  await until(() => panel.saves === 1, `${save} reaches the panel`);
+  await page.clock.runFor(SAVE_MS + 100);
+  await until(async () => await free(page) && await noticeShown(page), `${save} ends`);
+  await page.evaluate(code => { eval(code); }, save);
+  await until(() => panel.saves === 2, `${save} reaches the panel again`);
+  const retry = page.locator('#retryConfig');
+  assert(await retry.isVisible() && await retry.isDisabled(), `${save}: Retry is off`);
+  await page.evaluate(() => document.getElementById('retryConfig').click());
+  await realPause(150);
+  assert.equal(await page.inputValue('#wifiTable .ws'), TYPED);
+  reply(panel.open[1], 'refuse');
+  await until(() => free(page), `${save} is refused`);
+  assert(await retry.isEnabled());
+  await page.close();
+}
+
 async function testHalfAnswer(browser, panel, save) {
   const page = await openPage(browser, panel);
   panel.save = 'half';
@@ -185,6 +212,7 @@ async function main() {
   try {
     for (const save of SAVES) {
       await testLostAnswer(browser, panel, save);
+      await testRetryWaits(browser, panel, save);
       await testHalfAnswer(browser, panel, save);
       await testAnswers(browser, panel, save);
     }
