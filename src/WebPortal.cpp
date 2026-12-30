@@ -1454,8 +1454,7 @@ static bool currencyGiven(JsonObjectConst clock,bool restoring) {
   const int screens=clock[USP_KEY("miniScreens")]|int(stored.miniScreens);
   const auto source=uspmini::CurrencySource(currency[USP_KEY("source")]|int(stored.miniCurrencySource));
   const uint8_t list=uint8_t(currency[USP_KEY("list")]|int(stored.miniCurrencyList));
-  return uspmini::currencySaveAllowed(restoring,screens&uspmini::kCurrencyPageMask,source,list,
-                                      uspmini::kCurrencyOnEsp8266);
+  return uspmini::currencySaveAllowed(restoring,screens&uspmini::kCurrencyPageMask,source,list);
 }
 
 // Where the data comes from: outage group, currency (source 0..2 and a

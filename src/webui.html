@@ -507,7 +507,7 @@ THEME_MEDIA.onchange=applyTheme;
     <div class="chk"><input id="scrCurrency" type="checkbox"><label for="scrCurrency">Show in rotation / Показувати в ротації / Показывать в ротации</label></div>
     <label for="miniCurrencySource">Source / Джерело / Источник</label>
     <select id="miniCurrencySource"><option value="0">PrivatBank, card rates / ПриватБанк, картка / ПриватБанк, карта</option><option value="1">monobank</option><option value="2">National Bank (official) / НБУ (офіційний) / НБУ (официальный)</option></select>
-    <small class="hint" id="monoOff" hidden>monobank does not work on this panel: there is not enough memory. Choose another source. / monobank на цій панелі не працює: не вистачає пам'яті. Виберіть інше джерело. / monobank на этой панели не работает: не хватает памяти. Выберите другой источник.</small>
+    <small class="hint" id="monoFile" hidden>On this panel the monobank rates come from this project's hourly file, not from the bank itself, so they can be an hour or two older. / На цій панелі курси monobank надходять із щогодинного файлу цього проєкту, а не від самого банку, тому можуть бути на годину-дві старшими. / На этой панели курсы monobank приходят из ежечасного файла этого проекта, а не от самого банка, поэтому могут быть на час-два старше.</small>
     <div class="rateChoices">
      <label><input type="checkbox" id="curUSD" checked>USD</label>
      <label><input type="checkbox" id="curEUR" checked>EUR</label>
@@ -2331,11 +2331,10 @@ function loadConfig(){
  $('otaControls').hidden=c.manualOta===false;
  $('otaUnavailable').hidden=c.manualOta!==false;
  var chE=$('chip'); if(chE&&chipName){chE.textContent=chipName;chE.style.display='inline-block';}
- // An ESP8266 build can ask monobank only with its second memory area
- // (USP_MINI_MONO_IRAM, off in the release builds); it then says so.
- var mono=document.querySelector('#miniCurrencySource option[value="1"]');
- var noMono=c.chip==='esp8266'&&c.monoIram!==true;
- if(mono){mono.disabled=noMono; $('monoOff').hidden=!noMono;}
+ // An ESP8266 build asks monobank itself only with its second memory area
+ // (USP_MINI_MONO_IRAM, off in the release builds; it then says so).
+ // Without it the rates come from the project's file, and a note says so.
+ $('monoFile').hidden=!(c.chip==='esp8266'&&c.monoIram!==true);
  // clock slice
  fillTz(); var ck=c.clock||{};
  tzSelect('tz',ck.tz||'',ck.tzPosix); zoneClockLoad('clock2',ck.clock2); worldClocksLoad(ck.worldClocks); sv('lang',ck.lang||'en'); applyLang(gv('lang')); sc('nightEnabled',!!ck.nightEnabled);
@@ -2706,11 +2705,8 @@ function selectedCoins(){
 // The ticked currencies as bits: 1 USD, 2 EUR, 4 PLN.
 function chosenCurrencies(){return (gc('curUSD')?1:0)|(gc('curEUR')?2:0)|(gc('curPLN')?4:0)}
 // The currencies the chosen source gives, as the same bits (review CUR-01):
-// PrivatBank has no PLN card rate; monobank is switched off on an ESP8266
-// build without its second memory area.
-function currencyGiven(){
- var sel=$('miniCurrencySource'),opt=sel.options[sel.selectedIndex];
- return opt&&opt.disabled?0:Number(sel.value)===0?3:7}
+// PrivatBank has no PLN card rate.
+function currencyGiven(){return Number(gv('miniCurrencySource'))===0?3:7}
 // Greys out the currencies the chosen source does not give. A tick stays
 // as it was and is saved, so it counts again when another source is chosen.
 function currencyBoxes(){

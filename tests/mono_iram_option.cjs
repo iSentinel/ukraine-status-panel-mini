@@ -1,9 +1,10 @@
 // Offline Chromium test of the monobank choice on the rates tab.
-// An ESP8266 build without the second memory area cannot fetch monobank, so
-// the page greys the choice out and says why. The release builds are without
-// it. A trial build with that area (docs/ULTRA_MONOBANK_IRAM.md) sends
-// "monoIram": true in /api/config: the choice is then offered like on the
-// other boards.
+// Every panel offers monobank. An ESP8266 build without the second memory
+// area (the release builds) reads the rates from the project's hourly file
+// (docs/MONOBANK_RATES_FILE.md), and a note under the choice says so. A
+// trial build with that area (docs/ULTRA_MONOBANK_IRAM.md) sends
+// "monoIram": true in /api/config and asks the bank itself, like the ESP32
+// boards: no note there.
 // Needs: USP_MINI_CURRENCY
 // Point WEBUI_HTML at the decompressed build asset.
 const assert = require('node:assert/strict');
@@ -37,12 +38,17 @@ async function openRates(browser, chip, monoIram) {
 
 // One case: what the choice and the note under it look like for this chip
 // and flag.
-async function check(browser, chip, monoIram, disabled, label) {
+async function check(browser, chip, monoIram, fromFile) {
  const {page, errors, mono} = await openRates(browser, chip, monoIram);
- assert.equal(await mono.isDisabled(), disabled, chip + ' ' + monoIram);
- assert.equal((await mono.textContent()).trim(), label, chip + ' ' + monoIram);
- assert.equal(await page.locator('#monoOff').getAttribute('hidden') === null, disabled,
+ assert.equal(await mono.isDisabled(), false, chip + ' ' + monoIram);
+ assert.equal((await mono.textContent()).trim(), 'monobank', chip + ' ' + monoIram);
+ assert.equal(await page.locator('#monoFile').getAttribute('hidden') === null, fromFile,
   'note ' + chip + ' ' + monoIram);
+ // With monobank chosen all three currencies can be ticked.
+ await page.click('#navRates');
+ await page.selectOption('#miniCurrencySource', '1');
+ for (const box of ['curUSD', 'curEUR', 'curPLN'])
+  assert.equal(await page.locator('#' + box).isDisabled(), false, box + ' ' + chip);
  assert.deepEqual(errors, []);
  await page.close();
 }
@@ -56,10 +62,10 @@ async function check(browser, chip, monoIram, disabled, label) {
  }
  const browser = await chromium.launch(launch);
  try {
-  await check(browser, 'esp8266', undefined, true, 'monobank');     // release build
-  await check(browser, 'esp8266', false, true, 'monobank');         // flag present but off
-  await check(browser, 'esp8266', true, false, 'monobank');         // trial build
-  await check(browser, 'esp32', undefined, false, 'monobank');
+  await check(browser, 'esp8266', undefined, true);    // release build
+  await check(browser, 'esp8266', false, true);        // flag present but off
+  await check(browser, 'esp8266', true, false);        // trial build
+  await check(browser, 'esp32', undefined, false);
   console.log('mono_iram_option: OK');
  } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

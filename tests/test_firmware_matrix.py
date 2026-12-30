@@ -75,21 +75,21 @@ class FirmwareMatrixTests(unittest.TestCase):
                 self.assertEqual(len(row), len(columns))
                 cells = dict(zip(columns, row))
                 # The ESP8266 builds have no monobank (issue 431).
-                expected = "—" if "esp8266" in row[0] else "Yes"
+                expected = "File" if "esp8266" in row[0] else "Yes"
                 self.assertEqual(cells["monobank"], expected)
                 # Every board has the features of the Ultra.
                 for name in ("AIDA64", "Alert map", "Own alert server", "Widgets",
                              "MQTT in", "MQTT out"):
                     self.assertEqual(cells[name], "Yes")
 
-    def test_monobank_needs_its_flag_on_esp8266(self):
+    def test_monobank_from_the_file_on_esp8266_without_its_flag(self):
         flag = [matrix.MONOBANK_FLAG]
-        self.assertTrue(matrix.has_monobank("esp8266-noshelly", flag))
-        self.assertFalse(matrix.has_monobank("esp8266-noshelly", []))
-        self.assertFalse(matrix.has_monobank(
-            "esp8266", ["USP_MINI_MONO_IRAM=0"]))
-        self.assertTrue(matrix.has_monobank("pro", []))
-        self.assertTrue(matrix.has_monobank("sdc2-nopower", []))
+        self.assertEqual(matrix.monobank_cell("esp8266-noshelly", flag), "Yes")
+        self.assertEqual(matrix.monobank_cell("esp8266-noshelly", []), "File")
+        self.assertEqual(matrix.monobank_cell(
+            "esp8266", ["USP_MINI_MONO_IRAM=0"]), "File")
+        self.assertEqual(matrix.monobank_cell("pro", []), "Yes")
+        self.assertEqual(matrix.monobank_cell("sdc2-nopower", []), "Yes")
 
     def test_version_is_shown(self):
         self.assertIn(f"`{matrix.source_version()}`", matrix.builds_text())

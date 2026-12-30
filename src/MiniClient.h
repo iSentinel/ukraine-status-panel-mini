@@ -389,8 +389,8 @@ class MiniClient {
 #if USP_MINI_CURRENCY
   inline bool currencyDue(uint32_t now) const;
   void serviceCurrency();
+  void takeRates(const CurrencyScan& scan,bool fromFile);
   void expireRates(uint32_t now);
-  bool monoTooLarge() const;
 #endif
 #if USP_MINI_CRYPTO
   inline bool cryptoDue(uint32_t now) const;
@@ -542,6 +542,7 @@ class MiniClient {
   uint16_t currencyRx_ = 4096;            // grows when a TLS record does not fit
   FetchDiag currencyDiag_;
   const char* currencyError_ = "disabled";
+  DataFileTrustPolicy currencyTrust_;     // certificates for the rates file (ESP8266)
 #endif
 #if USP_MINI_CRYPTO
   bool cryptoEnabled_ = false;

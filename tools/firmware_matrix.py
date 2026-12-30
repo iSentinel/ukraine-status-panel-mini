@@ -16,8 +16,10 @@ The AIDA64 screen and the alert map have the default 0, so they are on
 only where a build sets their flag to 1.
 A feature that needs another one (tools/feature_list.py) is off whenever
 that one is off, for example the Shelly meter without the outage schedule.
-An ESP8266 build has monobank only with the flag USP_MINI_MONO_IRAM=1
-(docs/ULTRA_MONOBANK_IRAM.md); the ESP32 builds always have it.
+Every build has monobank. An ESP8266 build asks the bank itself only with
+the flag USP_MINI_MONO_IRAM=1 (docs/ULTRA_MONOBANK_IRAM.md); without it
+the rates come from the project's file (docs/MONOBANK_RATES_FILE.md), and
+the table says "File".
 
 Each table sits between its own marker lines in the page (marker()).
 
@@ -62,8 +64,9 @@ FEATURES = {
     "Alert map": "USP_MINI_ALERT_MAP",
     "Own alert server": "USP_MINI_ALERT_RELAY",
 }
-# The board whose panels ask monobank only when the build has MONOBANK_FLAG
-# (MiniClient::monoTooLarge, src/MiniMonoIram.h).
+# The board whose panels ask monobank itself only when the build has
+# MONOBANK_FLAG; otherwise they read the project's file with its rates
+# (monoFromFile() in src/MiniCurrency.h).
 MONOBANK_FLAG_BOARD = "esp8266"
 MONOBANK_FLAG = "USP_MINI_MONO_IRAM=1"
 
@@ -103,10 +106,12 @@ def release_builds():
     return builds
 
 
-def has_monobank(variant, defines):
-    """True when the build of status `variant` can ask monobank."""
-    return (not variant.startswith(MONOBANK_FLAG_BOARD)
-            or MONOBANK_FLAG in defines)
+def monobank_cell(variant, defines):
+    """The monobank cell of the build of status `variant`: "Yes" when it
+    asks the bank itself, "File" when it reads the project's file."""
+    direct = (not variant.startswith(MONOBANK_FLAG_BOARD)
+              or MONOBANK_FLAG in defines)
+    return "Yes" if direct else "File"
 
 
 def mark(present):
@@ -123,7 +128,7 @@ def build_rows(ini):
         cells = [f"`{variant}`", f"`usp-mini-<v>{suffix}.bin`"]
         cells += [mark(flag in on) for flag in FEATURES.values()]
         cells.insert(2 + list(FEATURES).index("MQTT out"),
-                     mark(has_monobank(variant, defines)))
+                     monobank_cell(variant, defines))
         rows.append(cells)
     return rows
 

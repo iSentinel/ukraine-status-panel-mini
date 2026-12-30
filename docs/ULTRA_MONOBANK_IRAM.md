@@ -4,6 +4,8 @@
 of the instruction cache. Some panels lost their connection with 0.6.1, the
 first release that had it; that the cache is the cause is likely, not proven.
 The code and this page stay, so that a trial build can still use it.
+The release builds read the monobank rates from the project's small file
+instead ([MONOBANK_RATES_FILE.md](MONOBANK_RATES_FILE.md)).
 
 With the flags below a panel build asks monobank with a direct HTTPS
 request. No service, token or change to the settings file format is required.
@@ -18,9 +20,10 @@ For a trial build add `${usp_mini_mono_iram_flags.build_flags}` to the
 pio run -e usp_mini_release
 ```
 
-A build without the flags never asks monobank: the settings page greys
-the choice out, and a saved monobank choice shows "monobank needs more
-memory than the ESP8266 has". So on such a build select PrivatBank or NBU.
+A build without the flags never asks the bank itself: it reads the
+project's file with the monobank rates. Versions 0.6.2 and older without
+the flags have no monobank at all: there the settings page greys the
+choice out.
 
 ## Why a second heap
 

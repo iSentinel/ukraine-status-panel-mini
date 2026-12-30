@@ -2369,7 +2369,7 @@ void drawCurrency(Language lang,const ClockSettings& clock,int secondOfDay,uint1
   // Only the chosen currencies that the source gives (review CUR-01):
   // PrivatBank has no PLN, so a chosen PLN gets no empty row there.
   const uint8_t shown=currencyShown(CurrencySource(clock.miniCurrencySource),
-                                    clock.miniCurrencyList,kCurrencyOnEsp8266);
+                                    clock.miniCurrencyList);
   if(!shown)currencyNotGiven(lang,bg);
   int top=kRateRowTop;
   for(int i=0;i<kCurrencyCount;i++) {

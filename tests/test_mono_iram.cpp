@@ -30,11 +30,8 @@ static void testAdmission() {
 
 static void testSelection() {
   for (bool esp8266 : {false, true}) {
-    assert(currencyShown(CurrencySource::Mono, 7, esp8266) == 7);
-    assert(currencyShown(CurrencySource::Mono, 4, esp8266) == 4);
-    assert(currencySaveAllowed(false, true, CurrencySource::Mono, 4, esp8266));
-    assert(!currencySaveAllowed(false, true, CurrencySource::Privat, 4, esp8266));
-    assert(currencyShown(CurrencySource::Nbu, 7, esp8266) == 7);
+    // With the second heap the bank itself is asked, never the file.
+    assert(!monoFromFile(esp8266));
   }
 }
 
