@@ -24,7 +24,7 @@ from feeds import FEEDS, REGIONS_URL, Places
 from report import print_report
 from threats import print_threats
 
-MAX_BYTES = 10_000_000      # a longer answer is not read (mapa.ua sent over 1 MB)
+MAX_BYTES = 10_000_000      # a longer answer is not read (target lists can pass 1 MB)
 REFUSED_PAUSE_S = 600       # pause after "too many requests" or "forbidden"
 WRITE_LOCK = threading.Lock()
 
