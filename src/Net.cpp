@@ -126,7 +126,7 @@ static void onApClient(bool joined) { logEvent(wifilog::kApClient, joined ? 1 : 
 #endif
 
 #if defined(ARDUINO_ARCH_ESP32)
-// Every disconnect counts here, also our own ones.
+// Every disconnect comes here, also our own ones: WifiDrops.h picks what counts.
 static void noteDropEvent(WiFiEvent_t e, const WiFiEventInfo_t& info) {
   const uint32_t now = millis();
   portENTER_CRITICAL(&g_dropsLock);
