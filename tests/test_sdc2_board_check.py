@@ -36,9 +36,9 @@ class Clock:
         self.now += seconds
 
 
-def losses(*items):
-    """Return the status field with these Wi-Fi losses."""
-    return {"miniWifiDrops": {"count": len(items), "longestMs": 1, "last": list(items)}}
+def losses(*items, count=None):
+    """Return the status field with these Wi-Fi losses, `count` in all."""
+    return {"miniWifiDrops": {"count": count or len(items), "longestMs": 1, "last": list(items)}}
 
 
 class LoadTests(unittest.TestCase):
@@ -137,7 +137,7 @@ class ReturnTests(unittest.TestCase):
             {"uptime": 120, "miniAlertGoodAgeSec": 2, "ssid": "Other", **losses(LOSS)},
             {"uptime": 125, "miniAlertGoodAgeSec": 7, "ssid": "Other", **losses(LOSS)})
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["goodAlertSec"], 18)
+        self.assertEqual(rows[0]["goodAlertAtMostSec"], 18)
         self.assertEqual((rows[0]["askedOther"], rows[0]["joinedOther"]), (True, True))
         self.assertFalse(rows[0]["wrongNetwork"])
 
@@ -153,14 +153,38 @@ class ReturnTests(unittest.TestCase):
         rows, _ = self.see({"uptime": 95}, {"uptime": 200, "miniAlertGoodAgeSec": 1,
                                             **losses(LOSS, {**LOSS, "at": 150})})
         self.assertEqual([row["wrongNetwork"] for row in rows], [None, None])
+        # The good check at 199 s came after the second loss: it is no result
+        # for the first one.
+        self.assertEqual([row["goodAlertAtMostSec"] for row in rows], [None, 49])
+
+    def test_next_loss_before_a_good_check(self):
+        """A check after the second loss is not counted for the first one."""
+        second = {**LOSS, "at": 150}
+        rows, _ = self.see({"uptime": 95}, {"uptime": 115, **losses(LOSS)},
+                           {"uptime": 200, "miniAlertGoodAgeSec": 5, **losses(LOSS, second)})
+        self.assertEqual([(row["at"], row["goodAlertAtMostSec"]) for row in rows],
+                         [(100, None), (150, 45)])
+
+    def test_several_checks_between_reads(self):
+        """Only the latest check is known: the time is an upper limit."""
+        rows, _ = self.see({"uptime": 95}, {"uptime": 175, "miniAlertGoodAgeSec": 2,
+                                            **losses(LOSS)})
+        self.assertEqual(rows[0]["goodAlertAtMostSec"], 73)
+
+    def test_more_losses_than_the_panel_keeps(self):
+        kept = [{**LOSS, "at": at} for at in (300, 320, 340, 360)]
+        rows, _ = self.see({"uptime": 95, **losses(LOSS)},
+                           {"uptime": 400, "miniAlertGoodAgeSec": 1, **losses(*kept, count=7)})
+        self.assertEqual(rows[0], {"missedLosses": 2})
+        self.assertEqual([row["at"] for row in rows[1:]], [300, 320, 340, 360])
 
     def test_earlier_losses_are_left_out(self):
         rows, watch = self.see({"uptime": 300, "miniAlertGoodAgeSec": 1, **losses(LOSS)})
-        self.assertEqual((rows, watch.waiting), ([], []))
+        self.assertEqual((rows, watch.waiting), ([], None))
 
     def test_restart_ends_the_waiting(self):
         rows, _ = self.see({"uptime": 95}, {"uptime": 115, **losses(LOSS)}, {"uptime": 9})
-        self.assertIsNone(rows[0]["goodAlertSec"])
+        self.assertIsNone(rows[0]["goodAlertAtMostSec"])
         self.assertEqual(rows[1], {"restarted": True})
 
     def test_watch_survives_the_outage(self):

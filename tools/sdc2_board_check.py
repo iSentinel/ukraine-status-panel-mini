@@ -220,50 +220,70 @@ class ReturnWatch:
     def __init__(self):
         self.uptime = None  # of the last reply
         self.network = None  # name of the network before the loss
-        self.last_at = -1  # when the last known loss began
-        self.waiting = []  # losses without a good alert check after them
+        self.count = 0  # losses that the panel has counted so far
+        self.waiting = None  # the last loss, while no good alert check followed
 
     def see(self, status):
         """Take one status reply and return the rows that are complete now."""
         uptime = status.get("uptime")
         require(type(uptime) is int, "this is not the status of a panel")
-        losses = (wifi_drops(status) or {}).get("last", [])
-        losses = [loss for loss in losses if "at" in loss and "ms" in loss]
-        rows = []
+        # The panel does not send its losses before the first one.
+        drops = wifi_drops(status) or {}
+        count, rows = drops.get("count", 0), []
         if self.uptime is None:
-            # Losses from before the watch are not part of it.
-            self.last_at = max((loss["at"] for loss in losses), default=-1)
+            self.count = count  # losses from before the watch are not part of it
         elif uptime < self.uptime:
-            rows = [*self.waiting, {"restarted": True}]
-            self.waiting, self.last_at = [], -1
+            rows = [*self.finish(), {"restarted": True}]
+            self.count = 0
         self.uptime = uptime
-        self._add([loss for loss in losses if loss["at"] > self.last_at], status.get("ssid"))
+        rows += self._add(count - self.count, drops.get("last", []), status.get("ssid"))
+        self.count = count
         return rows + self._complete(uptime, status.get("miniAlertGoodAgeSec"))
 
-    def _add(self, losses, network):
-        """Remember new losses and which network the panel came back to."""
-        for loss in losses:
-            # With two saved networks an odd number of moves ends at the other one.
-            asked = loss["moves"] % 2 == 1 if "moves" in loss else None
-            joined = None
-            if loss is losses[-1] and len(losses) == 1 and self.network and network:
-                joined = network != self.network
-            wrong = None if asked is None or joined is None else asked != joined
-            self.waiting.append({**loss, "askedOther": asked, "joinedOther": joined,
-                                 "wrongNetwork": wrong, "goodAlertSec": None})
-            self.last_at = loss["at"]
-        self.network = network or self.network
+    def finish(self):
+        """Return the waiting loss as it is: nothing more will be known of it."""
+        rows = [self.waiting] if self.waiting else []
+        self.waiting = None
+        return rows
+
+    def _add(self, new, kept, network):
+        """Take the `new` latest losses; return the rows that end with that."""
+        before, self.network = self.network, network or self.network
+        if new <= 0:
+            return []
+        rows = self.finish()  # a later check says nothing exact about it
+        losses = [loss for loss in kept[-new:] if "at" in loss and "ms" in loss]
+        if len(losses) < new:
+            # The panel keeps only the last few losses.
+            rows.append({"missedLosses": new - len(losses)})
+        joined = network != before if new == 1 and before and network else None
+        rows += [self._row(loss, joined) for loss in losses]
+        if losses:
+            self.waiting = rows.pop()
+        return rows
+
+    @staticmethod
+    def _row(loss, joined):
+        """Return the result of one loss, without the alert check after it."""
+        # With two saved networks an odd number of moves ends at the other one.
+        asked = loss["moves"] % 2 == 1 if "moves" in loss else None
+        wrong = None if asked is None or joined is None else asked != joined
+        return {**loss, "askedOther": asked, "joinedOther": joined,
+                "wrongNetwork": wrong, "goodAlertAtMostSec": None}
 
     def _complete(self, uptime, age):
-        """Return the losses that have a good alert check after them."""
-        if type(age) is not int:
+        """Return the waiting loss when a good alert check came after it.
+
+        The panel tells only its latest good check. There can have been an
+        earlier one between two reads, so the time is an upper limit.
+        """
+        if not self.waiting or type(age) is not int:
             return []
-        good_at = uptime - age
-        done = [row for row in self.waiting if good_at >= row["at"] + row["ms"] // 1000]
-        self.waiting = [row for row in self.waiting if row not in done]
-        for row in done:
-            row["goodAlertSec"] = good_at - row["at"]
-        return done
+        good_at, loss = uptime - age, self.waiting
+        if good_at < loss["at"] + loss["ms"] // 1000:
+            return []
+        loss["goodAlertAtMostSec"] = good_at - loss["at"]
+        return self.finish()
 
 
 def watch_return(client, host, seconds, save):
@@ -284,7 +304,7 @@ def watch_return(client, host, seconds, save):
             continue
         for row in watch.see(status):
             save(row)
-    for row in watch.waiting:
+    for row in watch.finish():
         save(row)
 
 

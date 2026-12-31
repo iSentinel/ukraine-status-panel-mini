@@ -95,12 +95,15 @@ Each loss gives one line:
 | `ms` | how long the panel had no address |
 | `reason`, `lastReason` | the first and the last reason code |
 | `joins`, `moves` | joins that the panel started, and how many of them went to another saved network |
-| `goodAlertSec` | from the beginning of the loss to the first good alert check |
+| `goodAlertAtMostSec` | from the beginning of the loss to the latest good alert check seen after it. The first good check may have been earlier, so the real time is this or less |
 | `askedOther` | the panel asked for the other network last |
 | `joinedOther` | it joined the other network |
 | `wrongNetwork` | **true is the fault**: it asked for one network and joined the other |
 
-`null` means not known, for example because two losses came between two reads.
+`null` means not known, for example because two losses came between two reads,
+or because the next loss came before a good alert check was seen.
+`{"missedLosses": 2}` means that two more losses are only counted: the panel
+keeps the details of the last four.
 `{"restarted": true}` means that the panel restarted.
 
 If `wrongNetwork` is true, add the line and the firmware version to issue 553.
