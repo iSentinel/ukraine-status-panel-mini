@@ -11,6 +11,7 @@ on a computer and change nothing on a panel.
 | How does the page behave on a bad connection? | `tools/mock_panel.py --link` |
 | Does a panel stay healthy under load? | `tools/panel_stress.py` |
 | Did the panel lose the Wi-Fi after a restart? | `tools/wifi_log_check.py` |
+| How does an SDC2 behave under load and after a Wi-Fi loss? | `tools/sdc2_board_check.py`, see [SDC2_BOARD_CHECK.md](SDC2_BOARD_CHECK.md) |
 
 Every tool explains its options with `--help`.
 
