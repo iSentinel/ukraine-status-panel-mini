@@ -18,7 +18,7 @@ struct Weather {
   float wind = -1;          // metres per second; -1 when the answer has none
   uint8_t code = 0;
   uint8_t forecastDays=0;
-  Day days[3];
+  Day days[kForecastDaysMax];
 };
 
 inline bool number(JsonVariantConst v, float low, float high, float& out) {

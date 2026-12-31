@@ -894,24 +894,29 @@ void drawPanelIP(uint32_t ip,const char* update,uint16_t bg) {
 // points wide. A text too wide for `size` gets a smaller size (each letter
 // of the built-in font is 6 points wide at size 1).
 void cardText(const char* text,int x,int width,int y,int size,uint16_t color) {
-  const int room=width-8;   // 4 points free on each side
+  const int room=width-4;   // at least 2 points free on each side
   const int letters=int(strlen(text));
   while(size>1&&letters*6*size>room)--size;
   textAt(text,x+(width-letters*6*size)/2,y,size,color,tile());
 }
-// Forecast for 2 or 3 days in cards at y 140..196, each one with the date,
-// the day temperature (large) and the night temperature (smaller).
+// Forecast in cards at y 140..196 that share the width of the screen, each
+// one with the date, the day temperature (large) and the night temperature
+// (smaller). In the narrow cards of 5 days both temperatures have the
+// smaller size, and their colours tell them apart.
 void drawForecast(const uspmini::Weather& w) {
   const int count=w.forecastDays;
-  if(count!=2 && count!=3)return;
-  const int width=count==2?110:72;
+  if(count==0)return;
+  constexpr int kGap=4;                          // between two cards
+  const int width=(224+kGap)/count-kGap;         // 110, 72 or 41 points
+  const int left=(240+kGap-(width+kGap)*count)/2;
+  const int highSize=count==uspmini::kForecastDaysMax?2:3;
   for(int i=0;i<count;++i) {
-    const int x=8+(width+4)*i;
+    const int x=left+(width+kGap)*i;
     gfxDev()->fillRoundRect(x,140,width,57,6,tile());
     cardText(w.days[i].date,x,width,144,1,muted());
     char v[16];
     USP_SNPRINTF(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].high));
-    cardText(v,x,width,155,3,ink());
+    cardText(v,x,width,155,highSize,ink());
     USP_SNPRINTF(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].low));
     cardText(v,x,width,179,2,accent());
   }
@@ -1179,14 +1184,17 @@ void compactWeatherDetails(Language lang,const uspmini::Weather& w,uint8_t lines
     miniUaText(value,156,y,scale,ink());
   }
 }
-// One-line high/low forecast (up to three days) for the primary summary.
+// One-line high/low forecast for the primary summary. Five days need more
+// width: "-12/-20" takes 42 points, so they start nearer to the edge.
 void compactForecast(const uspmini::Weather& w,int y,uint16_t bg) {
   const int n=w.forecastDays;
-  if(n!=2&&n!=3)return;
+  if(n==0)return;
+  const int left=n==uspmini::kForecastDaysMax?6:8;
+  const int step=n==uspmini::kForecastDaysMax?46:224/n;
   for(int i=0;i<n;++i) {
     char value[24];
     snprintf_P(value,sizeof(value),PSTR("%+.0f/%+.0f"),uspmini::shownDegrees(w.days[i].high),uspmini::shownDegrees(w.days[i].low));
-    const int x=8+i*(224/n);
+    const int x=left+i*step;
     textAt(value,x,y,1,ink(),bg);
   }
 }
