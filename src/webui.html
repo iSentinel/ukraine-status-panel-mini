@@ -1246,6 +1246,8 @@ var I18N=[
  ['Downloading from GitHub…','Завантажую з GitHub…','Скачиваю с GitHub…'],
  ['Checksum OK','Контрольна сума збігається','Контрольная сумма совпадает'],
  ['Checksum does not match; nothing was installed','Контрольна сума не збігається; нічого не встановлено','Контрольная сумма не совпадает; ничего не установлено'],
+ ['The panel does not answer; nothing was installed','Панель не відповідає; нічого не встановлено','Панель не отвечает; ничего не установлено'],
+ ['The panel has another firmware now; nothing was installed','На панелі вже інша прошивка; нічого не встановлено','На панели уже другая прошивка; ничего не установлено'],
  ['Download failed','Не вдалося завантажити','Не удалось скачать'],
  ["The chosen build (this panel's own build at first) is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.",
   'Вибрана збірка (спершу та, що стоїть на панелі) завантажується зі сторінки проєкту на GitHub, браузер перевіряє її суму SHA-256 і передає панелі. Браузеру потрібен інтернет; сама панель нічого не завантажує.',
@@ -4410,32 +4412,38 @@ function fileToInstall(version,variant,f){
 // board (history-<board>.json, tools/make_history_lists.py) is read only
 // after a tick at "Show earlier versions". The longest list, in characters:
 var HISTORY_MAX=16384;
-// The releases in the text of a list that are older than the panel's
-// version and have a right file for its own build, the newest first. A
-// wrong or repeated entry is left out. Throws when it is not a list at all.
-function olderReleases(text){
+// The firmware ({version, variant}) that the releases in onlineList are for.
+var olderFor=null;
+function sameFirmware(a,b){return a.version===b.version&&(a.variant||'')===(b.variant||'')}
+// The releases in the text of a list that are older than firmware `own`
+// and have a right file for its build, the newest first. A wrong or
+// repeated entry is left out. Throws when it is not a list at all.
+function olderReleases(text,own){
  var versions=text.length<=HISTORY_MAX&&JSON.parse(text).versions,seen={};
  if(!Array.isArray(versions))throw Error();
  return versions.filter(function(m){
   if(!m||!m.files||!plainVersion(m.version)||seen[m.version])return false;
-  if(versionOrder(m.version,fwStatus.version)>=0)return false;
-  if(!goodFile(m.files[fwStatus.variant],m.version,fwStatus.variant))return false;
+  if(versionOrder(m.version,own.version)>=0)return false;
+  if(!goodFile(m.files[own.variant],m.version,own.variant))return false;
   return seen[m.version]=true;
  }).sort(function(a,b){return versionOrder(b.version,a.version)});
 }
 // Reads the list and fills "Version". Only the answer of the latest check
 // is used. A panel with a private build has no version to compare with.
 function checkOlder(){
- var check=onlineClear(),none='No earlier version for this build on GitHub';
- if(!plainVersion(fwStatus.version)&&!testVersion(fwStatus.version)){$('onlMsg').textContent=none;return}
+ var check=onlineClear(),own=fwStatus,none='No earlier version for this build on GitHub';
+ if(!plainVersion(own.version)&&!testVersion(own.version)){$('onlMsg').textContent=none;return}
  $('onlMsg').textContent='Checking GitHub…';
- fetchWithin(FW_BASE+'history-'+boardOf(fwStatus.variant)+'.json',FW_LIST_MS,function(r){
+ fetchWithin(FW_BASE+'history-'+boardOf(own.variant)+'.json',FW_LIST_MS,function(r){
   // no list for this board
   if(r.status===404)return '{"versions":[]}';
   if(!r.ok)throw Error();return r.text();
  }).then(function(text){
   if(check!==onlineCheck)return;
-  try{onlineList=olderReleases(text)}catch(e){fieldNote('onlMsg','The list on GitHub is not valid');return}
+  // the panel got another firmware meanwhile: read the list for that one
+  if(!sameFirmware(own,fwStatus)){checkOlder();return}
+  olderFor=own;
+  try{onlineList=olderReleases(text,own)}catch(e){fieldNote('onlMsg','The list on GitHub is not valid');return}
   if(!onlineList.length){$('onlMsg').textContent=none;return}
   $('onlVersion').innerHTML=onlineList.map(function(m){return '<option>'+esc(m.version)+'</option>'}).join('');
   $('onlVersionBox').hidden=false;
@@ -4444,10 +4452,11 @@ function checkOlder(){
 }
 // Offers the release picked in "Version", for the panel's own build.
 function showOlder(){
- var m=onlineList[$('onlVersion').selectedIndex],own=fwStatus.variant;
+ if(!sameFirmware(olderFor,fwStatus)){checkOlder();return}
+ var m=onlineList[$('onlVersion').selectedIndex],own=olderFor.variant;
  onlineFile=fileToInstall(m.version,own,m.files[own]);
- onlineFile.from=fwStatus.version;
- $('onlMsg').textContent=fwStatus.version+' → '+m.version+', '+T(buildName(own));
+ onlineFile.from=olderFor.version;
+ $('onlMsg').textContent=olderFor.version+' → '+m.version+', '+T(buildName(own));
  $('onlNotes').href=releasePage(m.version);$('onlNotes').hidden=false;
  $('onlBtn').textContent='Install the earlier version';$('onlBtn').hidden=false;
 }
@@ -4456,12 +4465,20 @@ function installQuestion(f){
  if(!f.from)return T('Download the firmware from GitHub and install it? The panel restarts.');
  return f.from+' → '+f.version+'\n\n'+T('Install the earlier version? Settings that it does not know are lost. First save a copy with "Export settings". The panel restarts. / Встановити попередню версію? Налаштування, яких вона не знає, зникнуть. Спершу збережіть копію кнопкою «Експортувати налаштування». Панель перезапуститься. / Установить прежнюю версию? Настройки, которых она не знает, пропадут. Сначала сохраните копию кнопкой «Экспортировать настройки». Панель перезапустится.');
 }
+// Asks the panel itself, just before the upload of an earlier version: the
+// download takes time, and another page may have installed something since.
+function checkStillRuns(f){
+ return quiet(fetchWithin('/api/status',STATUS_TIMEOUT_MS,function(r){if(!r.ok)throw Error();return r.json()}))
+  .catch(function(){throw Error('The panel does not answer; nothing was installed')})
+  .then(function(s){
+   if(!s||!sameFirmware(s,{version:f.from,variant:f.variant}))throw Error('The panel has another firmware now; nothing was installed')});
+}
 // Downloads the offered file, checks its size and SHA-256, then uploads it.
 function installOnline(){
  var f=onlineFile;
  if(!f||fwBusy)return;
  // The panel got another firmware since the offer: offer again.
- if(f.from&&(f.from!==fwStatus.version||f.variant!==fwStatus.variant)){checkOnline();return}
+ if(f.from&&!sameFirmware(olderFor,fwStatus)){checkOnline();return}
  if(!confirm(installQuestion(f)))return;
  var done=function(){setFwBusy(false)};
  setFwBusy(true);fieldClear('onlMsg');$('onlMsg').textContent='Downloading from GitHub…';
@@ -4470,10 +4487,11 @@ function installOnline(){
  }).then(function(buf){
   if(buf.byteLength!==f.size||sha256Hex(buf)!==f.sha256)throw Error('Checksum does not match; nothing was installed');
   $('onlMsg').textContent='Checksum OK';
-  sendFirmware(new Blob([buf]),f.name,done,{version:f.version,variant:f.variant});
+  return Promise.resolve(f.from&&checkStillRuns(f)).then(function(){
+   sendFirmware(new Blob([buf]),f.name,done,{version:f.version,variant:f.variant})});
  }).catch(function(e){
   done();
-  fieldNote('onlMsg',/^Checksum/.test(e.message)?e.message:'Download failed');
+  fieldNote('onlMsg',/nothing was installed$/.test(e.message)?e.message:'Download failed');
  });
 }
 //@include web/sha256.js

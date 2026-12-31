@@ -12,7 +12,10 @@
 //   - a list that is broken, too long, missing or late offers nothing;
 //   - the answer of a check is dropped after the tick is changed;
 //   - nothing is sent to the panel after "Cancel", with a wrong checksum or
-//     after the panel got another firmware;
+//     after the panel got another firmware, also while the file is being
+//     downloaded (the panel itself is asked before the upload);
+//   - a panel that changes while its list is read, or before another
+//     version is picked, is offered what fits its new firmware;
 //   - the panel is asked to run the picked version, and another one after
 //     the restart is reported;
 //   - the lists in firmware/ are accepted by the page.
@@ -43,11 +46,14 @@ function release(version, change = {}, build = 'esp8266') {
 // What the made-up GitHub answers: file name -> {status, body, wait}.
 let github = {};
 let asked = [];
+// The firmware that the made-up panel reports; null: it does not answer.
+let panel = null;
 
 async function answer(route) {
   const url = new URL(route.request().url());
   if (url.hostname === 'mock.test' && url.pathname === '/')
     return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
+  if (url.pathname === '/api/status' && panel) return route.fulfill({json: panel});
   if (url.hostname !== 'raw.githubusercontent.com') return route.abort();
   const name = url.pathname.split('/').pop();
   asked.push(name);
@@ -59,6 +65,7 @@ async function answer(route) {
 // Sets the panel's firmware and the tick, and forgets the last offer.
 function setPanel(page, version, variant = 'esp8266', older = true) {
   asked = [];
+  panel = {version, variant, uptime: 100};
   return page.evaluate(([version, variant, older]) => {
     fwStatus = {version, variant, uptime: 100, at: performance.now()};
     document.getElementById('onlOlder').checked = older;
@@ -163,10 +170,41 @@ async function testLateAnswer(page) {
   await page.evaluate(() => { FW_LIST_MS = 20000; });
 }
 
+// The panel gets another firmware while the page has an offer or waits for one.
+async function testPanelChanged(page) {
+  const both = release('0.6.2');
+  Object.assign(both.files, release('0.6.2', {name: 'usp-mini-0.6.2-nopower.bin'}, 'esp8266-nopower').files);
+  const change = () => page.evaluate(() => { fwStatus = {...fwStatus, variant: 'esp8266-nopower'}; });
+  const settled = () => page.waitForFunction(() => !/^Checking/.test($('onlMsg').textContent));
+  for (const [list, text] of [[both, /^0\.7\.0 → 0\.6\.2, Alerts only/], [release('0.6.2'), new RegExp(NONE)]]) {
+    // while the list is read
+    let send;
+    setList({versions: [list]});
+    github['history-esp8266.json'].wait = new Promise(resolve => { send = resolve; });
+    await setPanel(page, '0.7.0');
+    await page.evaluate(() => checkOnline());
+    await change();
+    send();
+    await settled();
+    assert.match((await offer(page)).text, text);
+    // before another version is picked
+    setList({versions: [list]});
+    await setPanel(page, '0.7.0');
+    await check(page);
+    await change();
+    await page.evaluate(() => showOlder());
+    await settled();
+    assert.match((await offer(page)).text, text);
+  }
+}
+
 // Presses "Install" for 0.6.2. `sent`: what went to the panel, or null.
-async function install(page, {agree = true, body = IMAGE, change = () => {}} = {}) {
+// `change` runs in the page before that, `during` here while the file is
+// being downloaded.
+async function install(page, {agree = true, body = IMAGE, change = () => {}, during} = {}) {
   setList({versions: [release('0.6.2')]});
-  github['usp-mini-0.6.2-shelly.bin'] = {body};
+  github['usp-mini-0.6.2-shelly.bin'] = {body,
+    wait: during && new Promise(resolve => setTimeout(() => { during(); resolve(); }, 100))};
   await setPanel(page, '0.7.0');
   await check(page);
   await page.evaluate(change);
@@ -191,9 +229,18 @@ async function testInstall(page) {
   const damaged = await install(page, {body: Buffer.from('made-up firmwarE')});
   assert.equal(damaged.sent, null);
   assert.equal(damaged.text, 'Checksum does not match; nothing was installed');
-  const replaced = await install(page, {change: () => { fwStatus.variant = 'esp8266-nopower'; }});
+  const replaced = await install(page, {change: () => { fwStatus = {...fwStatus, variant: 'esp8266-nopower'}; }});
   assert.equal(replaced.sent, null);
   assert.equal(replaced.question, '');
+  const other = 'The panel has another firmware now; nothing was installed';
+  for (const [during, text] of [
+    [() => { panel = {...panel, version: '0.7.1'}; }, other],
+    [() => { panel = {...panel, variant: 'esp8266-nopower'}; }, other],
+    [() => { panel = null; }, 'The panel does not answer; nothing was installed']]) {
+    const late = await install(page, {during});
+    assert.equal(late.sent, null);
+    assert.equal(late.text, text);
+  }
 }
 
 async function testRestart(page) {
@@ -227,7 +274,7 @@ async function main() {
     await page.goto('http://mock.test/');
     await page.evaluate(() => { statusHold(); applyLang('en'); });   // no status requests
     for (const test of [testUsualCheck, testChoice, testWrongEntries, testNothingOffered,
-      testLateAnswer, testInstall, testRestart, testPublishedLists]) await test(page);
+      testLateAnswer, testPanelChanged, testInstall, testRestart, testPublishedLists]) await test(page);
   } finally {
     await browser.close();
   }
