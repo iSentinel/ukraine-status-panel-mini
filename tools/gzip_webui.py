@@ -82,6 +82,13 @@ FILES = [
         "Gzip-compressed upload page of the loader, served from PROGMEM with\n"
         "// `Content-Encoding: gzip` by src/loader/LoaderMain.cpp.",
     ),
+    (
+        "web/diag.html",
+        "web/diag_page.h",
+        "DIAG_HTML_GZ",
+        "Gzip-compressed page /diag of the diagnostic firmware (MiniDiag.h),\n"
+        "// served from PROGMEM by handleDiagPage in WebPortal.cpp.",
+    ),
 ]
 
 # A line that pulls in a shared file, for example "//@include web/sha256.js".

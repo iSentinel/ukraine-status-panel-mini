@@ -22,6 +22,7 @@
 #include "MiniMode.h"
 #include "MiniMqtt.h"
 #include "MiniHistory.h"
+#include "MiniDiag.h"
 #include "MiniAida64.h"
 #include "MiniAlertRelay.h"
 #include "Clock.h"
@@ -289,6 +290,10 @@ void setup() {
   // here cannot cause a restart loop before the web page is available.
   if (!g_safeMode) clockReapply(g_settings);
 
+#if USP_MINI_DIAG_REPORTS
+  uspmini::miniDiag.begin(g_restartWhy == RestartWhy::Crash || g_restartWhy == RestartWhy::Frozen);
+#endif
+
   Serial.println(F("[boot] web"));
   webPortalBegin(g_settings);
 
@@ -304,6 +309,11 @@ void setup() {
     // Show which network we joined and how to reach the web UI, long enough to read.
     gfxStaInfo(netSSID().c_str(), netIP().c_str(), netHostname());
     delay(3500);
+#if USP_MINI_DIAG_REPORTS
+    // Whoever sees the panel must know which firmware it is.
+    gfxMessage("DIAGNOSTIC", "sends reports", C_YELLOW);
+    delay(2500);
+#endif
   }
   g_setupDoneMs = millis();   // the confirmation time counts from here
 }
@@ -386,6 +396,9 @@ void loop() {
 #endif
 #if USP_MINI_HISTORY
   uspmini::miniHistory.service(g_settings);   // the history of events, when switched on
+#endif
+#if USP_MINI_DIAG_REPORTS
+  uspmini::miniDiag.service(g_settings);
 #endif
   delay(5);
 }

@@ -226,6 +226,8 @@ THEME_MEDIA.onchange=applyTheme;
 </nav>
 <main>
  <div id="configNotice" class="req" role="status"><span id="configMessage">Loading settings…</span> <button class="btn sec" id="retryConfig" onclick="loadConfig().catch(function(){})">Retry</button></div>
+ <!-- Shown only by the diagnostic firmware (src/MiniDiag.h). -->
+ <p id="diagNote" class="req" hidden><a href="/diag" style="color:var(--link)">Diagnostic firmware: it sends reports to its author / Діагностична прошивка: надсилає звіти автору / Диагностическая прошивка: отправляет отчёты автору</a></p>
  <!-- STATUS -->
  <section id="status" class="tab active">
   <!-- What is new after an update (src/MiniNews.h). Write it anew for every FW_VERSION: tests/news_card.cjs compares the version. -->
@@ -3615,6 +3617,7 @@ function showStatus(s){
 //@endif
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
+ $('diagNote').hidden=!s.miniDiag;
  featureShown(['planStatsOption'],s.miniPowerStats===true);
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
  featureShown(['planFactOption'],s.miniShelly!==undefined&&s.miniPowerEnabled!==undefined);

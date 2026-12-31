@@ -4,7 +4,8 @@ import subprocess
 import sys
 
 # Only the Ultra applications with the power service use this core ABI.
-if env.subst("$PIOENV") in ("usp_mini_release", "usp_mini_release_noshelly"):
+if env.subst("$PIOENV") in ("usp_mini_release", "usp_mini_release_noshelly",
+                            "usp_mini_ultra_diag"):
     env.Append(CPPDEFINES=[("USP_POWER_CONNECT_TRACE", 1)])
     env.Append(LINKFLAGS=["-Wl,--wrap=_ZN10WiFiClient7connectE9IPAddresst"])
 

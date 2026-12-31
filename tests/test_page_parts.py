@@ -274,6 +274,7 @@ class Variants(unittest.TestCase):
         # has no settings page). The build for test
         # runs gets the page with every part, as the main Ultra build does.
         self.assertEqual(off.pop("usp_mini_ultra_soak"), set())
+        self.assertEqual(off.pop("usp_mini_ultra_diag"), set())
         for name, flags in off.items():
             without = name.endswith("_loader")
             for flag in RealPage.ONLY_WHEN_SET:

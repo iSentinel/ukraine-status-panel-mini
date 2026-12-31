@@ -227,6 +227,65 @@ paths:
         "500": {$ref: "#/components/responses/NotSaved"}
         default: {$ref: "#/components/responses/Refused"}
 
+  /diag:
+    get:
+      tags: [service]
+      summary: Page of the diagnostic firmware (docs/DIAG_FIRMWARE.md)
+      x-feature: USP_MINI_DIAG_REPORTS
+      responses:
+        "200":
+          description: The page, compressed with gzip
+          content:
+            text/html:
+              schema: {type: string}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/diag:
+    get:
+      tags: [state]
+      summary: State of the reports of the diagnostic firmware
+      x-feature: USP_MINI_DIAG_REPORTS
+      responses:
+        "200":
+          description: Number of the panel and what happened to its reports
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string, description: Random number of the panel}
+                  waiting: {type: boolean, description: A report waits to be sent}
+                  forget: {type: boolean, description: The data on the server is to be deleted}
+                  status: {type: integer, description: "HTTP code of the last request, 0: none yet"}
+                  takenAgo: {type: integer, description: "Seconds since the server took a report, -1: none since the start"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/diag/report:
+    get:
+      tags: [state]
+      summary: The last report in full, as it was or will be sent
+      x-feature: USP_MINI_DIAG_REPORTS
+      responses:
+        "200":
+          description: The report
+          content:
+            application/json:
+              schema: {type: object}
+        "404": {description: No report yet}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/diag/forget:
+    post:
+      tags: [service]
+      summary: Ask the server to delete the reports of this panel
+      x-feature: USP_MINI_DIAG_REPORTS
+      x-max-body: 64
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "503": {$ref: "#/components/responses/NotSaved"}
+        default: {$ref: "#/components/responses/Refused"}
+
   /api/config:
     get:
       tags: [settings]
