@@ -40,6 +40,9 @@ not copied to firmware/: there such a board keeps its older list, and the
 new release reaches it only through its test list (docs/BUILD.md,
 "Publishing a release"). Nothing is uploaded or flashed.
 
+Every panel image gets the smaller settings page (docs/BUILD.md, "Smaller
+settings page"). This needs Node.js and, once, "npm ci" in the project folder.
+
 Examples:
     python tools/build_release_set.py
     python tools/build_release_set.py --loader ~/Downloads/loader.bin
@@ -62,6 +65,7 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import page_builds  # noqa: E402
+import webui_minify  # noqa: E402
 from build_names import FORMER_BUILDS, board_builds  # noqa: E402
 from check_release_dir import (  # noqa: E402
     BUILD_VERSION,
@@ -304,9 +308,32 @@ def sha256_of(path):
 def build(env):
     """Build one PlatformIO environment; stop the script if it fails."""
     logger.info("Building {}", env)
-    result = subprocess.run(["pio", "run", "-e", env], cwd=ROOT)
+    result = subprocess.run(["pio", "run", "-e", env], cwd=ROOT,
+                            env=dict(os.environ, USP_WEBUI_MINIFY="1"))
     if result.returncode != 0:
         sys.exit(f"build failed: {env}")
+
+
+def check_minify_tools():
+    """Stop before the first build when terser or clean-css-cli is missing."""
+    try:
+        for name in webui_minify.PACKAGES:
+            webui_minify.tool_path(name)
+    except RuntimeError as exc:
+        sys.exit(str(exc))
+
+
+def check_page(env):
+    """Stop when a built image does not hold its smaller settings page.
+
+    An image left in .pio/build by an ordinary build must not be taken
+    into a release by --skip-build.
+    """
+    folder = ROOT / ".pio" / "build" / env
+    problems = page_builds.check_image(env, folder / "firmware.bin", folder,
+                                       minify=True)
+    if problems:
+        sys.exit(f"{env}: " + "; ".join(problems))
 
 
 def board_images(board):
@@ -469,6 +496,7 @@ def collect_set(envs, version, args):
     for env, (suffix, variant) in envs.items():
         if not args.skip_build:
             build(env)
+        check_page(env)
         images[variant] = collect_image(
             env,
             f"usp-mini-{version}{suffix}.bin",
@@ -484,6 +512,7 @@ def main():
     refuse_test_settings(os.environ)
     refuse_version_flags(os.environ, release_envs(), page_builds.read_ini())
     version = firmware_version()
+    check_minify_tools()
     args.out.mkdir(parents=True, exist_ok=True)
     images = collect_set(IMAGES, version, args)
     for board in ESP32_BOARDS:

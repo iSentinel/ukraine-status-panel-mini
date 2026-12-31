@@ -143,16 +143,17 @@ jobs:
       # The same tests on the page of every distinct set of feature flags
       # that a variant turns off (docs/WEB_PAGE_PARTS.md): a test of a
       # feature left out is skipped, a page where no test ran fails.
+      # --minify: the smaller page that the published builds hold.
       - name: Run the web page tests on the page of each build
-        run: python3 tools/run_web_tests.py --each-build
+        run: python3 tools/run_web_tests.py --minify --each-build
 
       # No variant leaves out the currency or the crypto card yet, so
       # their pages are named here.
       - name: Run the web page tests without the currency and crypto cards
         run: |
-          python3 tools/run_web_tests.py --off USP_MINI_CURRENCY
-          python3 tools/run_web_tests.py --off USP_MINI_CRYPTO
-          python3 tools/run_web_tests.py --off USP_MINI_CURRENCY --off USP_MINI_CRYPTO --off USP_MINI_FUEL
+          python3 tools/run_web_tests.py --minify --off USP_MINI_CURRENCY
+          python3 tools/run_web_tests.py --minify --off USP_MINI_CRYPTO
+          python3 tools/run_web_tests.py --minify --off USP_MINI_CURRENCY --off USP_MINI_CRYPTO --off USP_MINI_FUEL
 
   # Reads the list of firmware variants from platformio.ini, so a new
   # variant is built here without editing this file.
@@ -177,6 +178,10 @@ jobs:
       fail-fast: false
       matrix:
         variant: ${{ fromJSON(needs.variants.outputs.list) }}
+    env:
+      # The smaller settings page, as in the published builds
+      # (docs/BUILD.md, "Smaller settings page")
+      USP_WEBUI_MINIFY: "1"
     steps:
       - *get-code
 
@@ -187,8 +192,14 @@ jobs:
           path: ~/.platformio
           key: platformio-${{ matrix.variant }}-${{ hashFiles('platformio.ini') }}
 
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
       - name: Build ${{ matrix.variant }}
         run: |
+          npm ci --no-audit --no-fund
           pip install --quiet platformio zopfli==0.4.3
           pio run -e "${{ matrix.variant }}" | tee build.log
 
@@ -318,7 +329,7 @@ jobs:
       # (docs/WEB_PAGE_PARTS.md). The loader has no settings page.
       - name: Check the settings page inside the image
         if: matrix.variant != 'usp_mini_loader'
-        run: python3 tools/page_builds.py --check "${{ matrix.variant }}"
+        run: python3 tools/page_builds.py --minify --check "${{ matrix.variant }}"
 
       # The build commit (tools/build_commit.py) must be the exact commit of
       # this run, not "-dirty" or "unknown", and must be inside the image.
@@ -371,7 +382,14 @@ jobs:
             echo "NOT COMPARED: new variant, the base commit $BASE_SHA has no $VARIANT" | tee compare.txt
             exit 0
           fi
-          if ! (cd "$base_dir" && pio run -e "$VARIANT") > base.log; then
+          # The base gets the page it was built with itself: an older commit
+          # without terser in package.json has the ordinary page.
+          base_minify=0
+          if grep -q '"terser"' "$base_dir/package.json"; then
+            base_minify=1
+            (cd "$base_dir" && npm ci --no-audit --no-fund)
+          fi
+          if ! (cd "$base_dir" && USP_WEBUI_MINIFY="$base_minify" pio run -e "$VARIANT") > base.log; then
             echo "::error::The base commit $BASE_SHA does not build $VARIANT"
             exit 1
           fi
@@ -431,7 +449,7 @@ jobs:
             echo "::error::WebPortal.cpp was not compiled again after the page changed"
             exit 1
           fi
-          python3 tools/page_builds.py --check "$VARIANT"
+          python3 tools/page_builds.py --minify --check "$VARIANT"
 
   # The installer for SDC2 clocks that still run their factory firmware
   # (installer_sdc2/README.md). A TEST build: it is kept with this run for

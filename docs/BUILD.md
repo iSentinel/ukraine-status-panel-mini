@@ -250,6 +250,25 @@ pio run -e usp_mini_release
 ```
 
 The local image is `.pio/build/usp_mini_release/firmware.bin`.
+
+#### Smaller settings page
+
+The published images hold a settings page whose JavaScript and CSS are made
+smaller by `terser` and `clean-css-cli` (`tools/webui_minify.py`). It works
+the same and takes about 2 KB less flash. An ordinary `pio run` does not do
+this and does not need Node.js. To build an image with the same page as a
+published one, install Node.js 22 and then, in the project folder:
+
+```
+npm ci
+USP_WEBUI_MINIFY=1 pio run -e usp_mini_release
+```
+
+The versions of both tools are fixed in `package.json` and
+`package-lock.json`; the build stops when another version is installed.
+`tools/build_release_set.py` and CI always switch this on. The script stops
+when an image does not hold this page.
+
 #### Build commit
 
 The build prints `Build commit: …`, the git commit the source came from
@@ -301,6 +320,7 @@ Storage that USP Mini already used is never formatted automatically.
 
 ## Release files
 
+Install Node.js 22 and run `npm ci` once (see "Smaller settings page").
 `python tools/build_release_set.py` builds every release image, checks each
 one with the check of its board (`tools/verify_release_images.py`, the same
 check the release job runs) and puts them into `dist/` with a `SHA256SUMS`
@@ -394,8 +414,9 @@ panel, and to explain connection trouble:
 [LINK_AND_PAGE_TOOLS.md](LINK_AND_PAGE_TOOLS.md).
 
 The same tests on the page of every build, also the ones that leave out
-parts of a turned-off feature (CI runs this too):
-`python3 tools/run_web_tests.py --each-build`. How a part of the
+parts of a turned-off feature:
+`python3 tools/run_web_tests.py --each-build`. CI runs this with `--minify`,
+on the smaller pages of the published images. How a part of the
 page is marked for a feature flag: [WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md).
 
 ### Tests with places all over the world
