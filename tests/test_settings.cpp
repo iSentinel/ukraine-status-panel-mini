@@ -840,6 +840,24 @@ void saving() {
   expect("what was saved is what is loaded", text(again, true) == text(changed, true));
 }
 
+#if USP_MINI_ALERT_RELAY
+// A deleted key of the own alert server is gone from the settings file too,
+// so it does not come back after a restart.
+void relayKeyRemoved() {
+  const char kKey[] = "0123456789abcdefghijklmnopqrstuv";
+  LittleFS = HostFs();
+  Settings s = fresh();
+  apply(s, R"({"alertRelay":{"enabled":true,"host":"192.168.1.10","key":"0123456789abcdefghijklmnopqrstuv"}})");
+  expect("the relay key is in the full copy", saveSettings(s) && has(text(s, true), kKey));
+  apply(s, R"({"alertRelay":{"removeKey":true}})");
+  Settings again;
+  expect("the file is saved and loaded without the relay key",
+         saveSettings(s) && !has(LittleFS.files["/config.json"], kKey) && loadSettings(again));
+  expect("after a restart there is no key and the relay is off",
+         !has(text(again, true), kKey) && !again.alertRelay.enabled() && !again.alertRelay.get()->key[0]);
+}
+#endif
+
 // Start with a file system in the state `prepare` leaves it in.
 // Gives the result of loadSettings(); `mounted` says whether the volume opened.
 template <class Prepare>
@@ -1164,6 +1182,9 @@ int main(int argc, char** argv) {
   wifiList();
   brightnessSource();
   saving();
+#if USP_MINI_ALERT_RELAY
+  relayKeyRemoved();
+#endif
   brokenFile();
   firstInstall();
   wifiFromChip();
