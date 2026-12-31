@@ -384,6 +384,11 @@ and the colours. A new field of one of these tabs gets its check there.
 tab, and that every tab fits the width of a phone and of a computer.
 `tests/page_language.cjs` finds sentences without a Ukrainian or Russian
 text: a new text needs its row in the `I18N` table of the page.
+`tests/bad_link.cjs` opens the page on a bad connection.
+
+To look through every tab in every language and width, also on a real
+panel, and to explain connection trouble:
+[LINK_AND_PAGE_TOOLS.md](LINK_AND_PAGE_TOOLS.md).
 
 The same tests on the page of every build, also the ones that leave out
 parts of a turned-off feature (CI runs this too):
@@ -796,6 +801,9 @@ they have no data lines on the USB socket.
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
 | `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |
 | `tools/ota_upload.py` | Uploads a firmware image over Wi-Fi |
+| `tools/usp_link_check.py`, `tools/usp_link_report.py` | Watch the connection of a panel, then explain the measurements |
+| `tools/mock_panel.py`, `tools/link_faults.py` | A made-up panel for the settings page, also with a bad connection |
+| `tools/check_page.cjs` | Looks through every tab of the settings page, of a made-up or a real panel |
 | `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
 | `factory_test/` | Test on a real Ultra: factory firmware, loader, USP Mini on the same Wi-Fi, and back ([README](../factory_test/README.md)) |
 | `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
