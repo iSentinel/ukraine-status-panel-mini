@@ -32,6 +32,13 @@ the whole screen at once and leave nothing behind. It also shows the alert
 as a frame only, over each of them, and changes the values: the frame at the
 edge of the screen must stay whole.
 
+Updates that come every second or two must not blink: no point may show for
+a moment a colour that is neither its old nor its new one. The run checks
+this for the alert timer, the seconds of the clocks, the timer, the voltage
+and the PC readings (`checkSmoothUpdates()`). New text has to cover the old
+one, with only the place beside it cleared (`smoothRow()` in
+`src/MiniSmoothText.h`).
+
 The start-up, Wi-Fi setup and fault screens (`src/Gfx.cpp`) are drawn
 once each. They show a fixed version (0.9.0), so a new release does not
 change the pictures.
