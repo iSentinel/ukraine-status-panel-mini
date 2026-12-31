@@ -17,18 +17,8 @@ namespace uspmini {
 MiniHistory miniHistory;
 
 namespace {
-// The longest time one write may take: the flash chip needs up to 0.4 s to
-// erase a block, and a write can need two. A write starts only when it
-// surely ends before the next alert check.
-constexpr uint32_t kWriteWorstMs = 1000;
 // After a failed write the next try comes a minute later.
 constexpr uint32_t kRetryMs = 60000;
-// Opening a file needs a little memory; alert checks need it more.
-constexpr uint32_t kMinBlock = 4096;
-
-// Asked last, only when a file is about to be opened: finding the largest
-// free piece takes the Ultra a walk through its whole memory.
-bool memoryFits() { return platformMaxFreeBlock() >= kMinBlock; }
 
 // The mains as the panel knows them. The Shelly or the pinged device of the
 // SvitloBot settings comes first: its state already waits out short pauses
@@ -88,7 +78,8 @@ void MiniHistory::service(const Settings& settings) {
   }
   on_ = on;
   const bool retryLater = failed_ && uint32_t(millis() - failedAt_) < kRetryMs;
-  if (log_.waitingCount() && !retryLater && miniClient.lanStepFits(kWriteWorstMs) && memoryFits())
+  if (log_.waitingCount() && !retryLater && miniClient.lanStepFits(kFileWriteWorstMs) &&
+      fileMemoryFits())
     save();
 }
 

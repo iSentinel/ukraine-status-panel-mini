@@ -93,6 +93,7 @@ HOST_SETTINGS_TESTS = (
     "test_settings_alert_relay",
     "test_event_log",
     "test_news",
+    "test_power_day_file",
     "test_mode_no_widgets",
     "test_history_service",
 )

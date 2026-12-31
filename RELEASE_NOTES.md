@@ -6,6 +6,11 @@
   gone, from the screen and from the Power tab. A panel that showed them now
   shows today by itself: the plan and the hours with and without power. The
   event history stays.
+- **A restart does not clear today's hours of power any more.** The panel
+  keeps the measurements of today in a small file. It writes the file every 10
+  minutes and before a restart that it does itself. When the power of the
+  panel goes off suddenly, up to 10 minutes before that are missing. They, and
+  the time without the panel, count as unknown, not as an outage.
 
 # Next version (0.7.0)
 
