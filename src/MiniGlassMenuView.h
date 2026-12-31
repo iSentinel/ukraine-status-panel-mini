@@ -224,8 +224,8 @@ bool MiniMode::doMenu(const View& v,const uspmini::MenuAction& action,const Page
   }
 }
 
-/** Show the window that is open now, with fresh data. */
-void MiniMode::showMenu(const View& v,const Page* pages,uint8_t count) {
+/** Show the window that is open now, with fresh data. False: no memory. */
+bool MiniMode::showMenu(const View& v,const Page* pages,uint8_t count) {
   using uspmini::Layer;
   s_menuLook=roundLook(v,duration_.seconds());
   s_curtainHeight=menu_.curtainHeight();
@@ -242,7 +242,7 @@ void MiniMode::showMenu(const View& v,const Page* pages,uint8_t count) {
     fillBattery(v,batteryDay_,batteryRun_);
     return uspmini::squareWindow(batteryWindow);
   }
-  uspmini::squareWindow(nullptr);
+  return uspmini::squareWindow(nullptr);
 }
 
 /** One look at the finger, before every drawing of the screen. True when it
@@ -256,7 +256,12 @@ bool MiniMode::serviceMenu(const View& v) {
   // What the window shows: draw it again only when that has changed.
   const uint32_t key=uint32_t(menu_.curtainHeight())|uint32_t(menu_.layer())<<10|uint32_t(menu_.part())<<12|
       (millis()/1000&0xffff)<<16;
-  if(action.kind!=uspmini::MenuAction::None||key!=lastMenuKey_)showMenu(v,pages,count);
-  lastMenuKey_=key;
+  if(action.kind!=uspmini::MenuAction::None||key!=lastMenuKey_) {
+    lastMenuKey_=key;
+    if(!showMenu(v,pages,count)) {   // nobody sees it, so it must not take a tap
+      menu_.close();
+      lastMenuKey_=UINT32_MAX;       // the next try draws it anew
+    }
+  }
   return other;
 }

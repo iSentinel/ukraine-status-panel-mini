@@ -45,6 +45,7 @@
 #include "picture.h"
 #include "MiniAida64Display.h"
 #if USP_SQUARE_SCREEN
+#include <esp_heap_caps.h>
 #include "fake_input.h"
 #endif
 #if USP_ROUND_SCREEN

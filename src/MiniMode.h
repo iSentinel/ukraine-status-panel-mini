@@ -127,7 +127,7 @@ class MiniMode {
   bool serviceMenu(const View&);
   uspmini::MenuAction readMenu(const View&,uint8_t screens);
   bool doMenu(const View&,const uspmini::MenuAction&,const uspmini::Page* pages,uint8_t count);
-  void showMenu(const View&,const uspmini::Page* pages,uint8_t count);
+  bool showMenu(const View&,const uspmini::Page* pages,uint8_t count);
   uspmini::GlassMenu menu_;
   uint32_t lastMenuKey_=0;      // what the open window showed last
   uint16_t menuScreens_=0;      // screens in rotation at the last update

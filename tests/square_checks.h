@@ -13,6 +13,7 @@ struct Touched {
   explicit Touched(const char* lang = "uk") {
     world = FakeWorld();
     input = FakeInput();
+    hostMillis = kStartMillis;   // the picture stands at the same place each time
     input.battery = {true, false, false, 74, 3920};
     powerScreen(s, PowerLayout::Bands, lang);
     show(s, kTimePageMask | kWeatherPageMask | kPowerPageMask | kCurrencyPageMask, lang);
@@ -30,6 +31,31 @@ struct Touched {
 bool expectThat(bool good, const char* what) {
   if (!good) std::printf("FAIL windows: %s\n", what);
   return good;
+}
+
+/** No memory for the screen below a window: nothing opens and no hidden part
+ *  takes a tap. The memory is asked for again after a minute only, and then
+ *  the window opens. Runs first: the panel keeps this memory for good. */
+bool checkNoMemory() {
+  Touched t;
+  const auto screen = picture();
+  hostHeap = HostHeap();
+  hostHeap.failAt = 1;
+  bool good = true;
+  for (const Gesture way : {Gesture::PullTop, Gesture::PullBottom, Gesture::PullTop}) {
+    t.finger(way);
+    t.tap(curtainTile(2));
+    t.tap(curtainTile(0));
+    good = good && picture() == screen && t.m.page() == Page::Time;
+  }
+  good = expectThat(good && t.m.timer().phase == TimerPhase::Off && !world.night,
+                    "a window without memory takes no tap") &
+         expectThat(hostHeap.calls == 1, "the memory is asked for once a minute");
+  wait(60);
+  t.finger(Gesture::PullTop);
+  t.tap(curtainTile(2));
+  return expectThat(hostHeap.calls == 2 && picture() != screen && t.m.timer().phase == TimerPhase::Work,
+                    "the curtain opens when there is memory again") && good;
 }
 
 /** The curtain in the picture folder, and the same picture after it. */
@@ -149,7 +175,7 @@ bool checkFlipFace(const char* folder) {
 
 /** All the checks of the square glass. */
 bool checkWindows(const char* folder) {
-  const bool good = checkCurtain(folder) & checkTiles(folder) & checkScreenList(folder) &
+  const bool good = checkNoMemory() && checkCurtain(folder) & checkTiles(folder) & checkScreenList(folder) &
                     checkBattery(folder) & checkAlertCloses() & checkFlipFace(folder);
   input = FakeInput();
   return good;

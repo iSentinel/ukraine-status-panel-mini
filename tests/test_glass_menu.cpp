@@ -78,6 +78,20 @@ void testLight() {
   assert(g.step().kind == MenuAction::None);
 }
 
+/** A window that could not be shown is closed: its parts take no tap. */
+void testNotShown() {
+  Glass g;
+  g.gesture(Gesture::PullTop);
+  g.menu.close();
+  assert(g.shows(Layer::None) && g.menu.curtainHeight() == 0);
+  assert(g.tap(curtainTile(2)).kind == MenuAction::Tap);   // a tap on the screen itself
+  g.in.finger = {true, 100, 90, 0};
+  assert(g.step().kind == MenuAction::None);
+  g.in.finger = {};
+  g.gesture(Gesture::PullTop);
+  assert(g.tap(curtainTile(2)).kind == MenuAction::Timer);
+}
+
 void testScreens() {
   Glass g;
   g.gesture(Gesture::PullBottom);
@@ -147,6 +161,7 @@ int main() {
   testScreen();
   testCurtain();
   testLight();
+  testNotShown();
   testScreens();
   testBattery();
   testIdle();

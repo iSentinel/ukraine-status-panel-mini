@@ -60,6 +60,12 @@ class GlassMenu {
     const MenuAction action = react(in);
     return action.kind == MenuAction::None ? light : action;
   }
+  /** The window could not be shown: a finger must not reach its parts. */
+  void close() {
+    layer_ = Layer::None;
+    pulled_ = 0;
+    sliding_ = false;
+  }
   Layer layer() const { return layer_; }
   /** How much of the curtain can be seen: it follows the finger. */
   int curtainHeight() const {

@@ -20,8 +20,9 @@ Picture squarePicture();
 /** Draws a window above the screen. */
 using GlassWindow = void (*)(FrameCanvas&);
 /** Lay `window` above every picture from now on and draw it now; call it
- *  again when it changed. nullptr takes it away. */
-void squareWindow(GlassWindow window);
+ *  again when it changed. nullptr takes it away. False: there is no memory
+ *  for it, nothing is drawn; it is asked for again after a minute. */
+bool squareWindow(GlassWindow window);
 
 /** A new screen stands in the canvas: show it. */
 void squareShow();

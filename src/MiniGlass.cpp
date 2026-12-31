@@ -1,6 +1,7 @@
 #include "MiniGlass.h"
 #if USP_SQUARE_SCREEN
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 #include <string.h>
 #include "Gfx.h"
 #include "MiniEnlarge.h"
@@ -36,7 +37,14 @@ void movePicture(uint16_t* points, PixelShift by) {
 
 /** Keep the screen, so the window can move without drawing it again. */
 bool keepScreen() {
-  if (!s_below) s_below = static_cast<uint16_t*>(malloc(kBytes));   // large: external memory
+  static bool failed = false;
+  static uint32_t failedAt = 0;
+  if (!s_below) {
+    if (failed && uint32_t(millis() - failedAt) < FrameCanvas::kRetryMs) return false;
+    s_below = static_cast<uint16_t*>(heap_caps_malloc(kBytes, MALLOC_CAP_SPIRAM));
+    failed = !s_below;
+    failedAt = millis();
+  }
   if (s_below) memcpy(s_below, squareCanvas().pixels(), kBytes);
   return s_below;
 }
@@ -49,13 +57,14 @@ FrameCanvas& squareCanvas() {
 
 Picture squarePicture() { return {squareCanvas().pixels(), kSize, kSize}; }
 
-void squareWindow(GlassWindow window) {
-  if ((!window && !s_window) || !squareCanvas().begin()) return;
-  if (!s_window && !keepScreen()) return;   // no memory: no window
+bool squareWindow(GlassWindow window) {
+  if (!window && !s_window) return true;
+  if (!squareCanvas().begin() || (!s_window && !keepScreen())) return false;
   s_window = window;
   memcpy(squareCanvas().pixels(), s_below, kBytes);
   if (window) window(squareCanvas());
   squareCanvas().show();
+  return true;
 }
 
 bool squareMoveDue() { return minuteNow() != s_shownMinute; }
