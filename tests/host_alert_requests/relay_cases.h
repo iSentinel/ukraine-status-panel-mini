@@ -120,7 +120,7 @@ bool turn(const RelaySettings* settings) {
   relayService(settings);
   const uint32_t now = millis();
   MiniClient& client = miniClient;
-  const bool ready = !client.regionalMode() || client.source_.ready(now);
+  const bool ready = client.source_.ready(now);
   if (!ready || !alertCheckDue(true, client.alertTried_, now, client.alertAt_, client.alertDelay_))
     return false;
   client.serviceAlertCheck(now);
