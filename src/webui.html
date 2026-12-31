@@ -3521,8 +3521,9 @@ function powerTile(s,lost){
  var mains={'power on':'Power is on / Світло є / Свет есть','power off':'No power / Світла немає / Света нет'}[s.miniSvitlobot];
  var plan=s.miniPowerEmergency?'Emergency outages / Аварійні відключення / Аварийные отключения':
   ['No schedule / Графіка немає / Графика нет','Schedule received / Графік отримано / График получен','The schedule is old / Графік застарів / График устарел'][s.miniPowerState]||NOT_KNOWN;
- var valid=!lost&&!viewOld()&&s.miniPowerState===1&&!s.miniPowerEmergency&&view.minute>=0;
  var now=view.minute+Math.floor((Date.now()-viewAt)/60000);
+ // after midnight the days of the last reply are those of yesterday
+ var valid=!lost&&!viewOld()&&s.miniPowerState===1&&!s.miniPowerEmergency&&view.minute>=0&&now<1440;
  var soon=valid&&planText(now),lasts=mains&&forText(s.miniMainsMinutes*60,!s.miniMainsExact);
  var name=T('Power')+(view.group?' · '+view.group:''),pic=planPicture(now,valid);
  if(lost)return tile('powerSettings','old',name,NOT_KNOWN,lastKnown((mains?T(mains)+' '+lasts+' · ':'')+T(plan)),pic);

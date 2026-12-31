@@ -150,6 +150,16 @@ async function checkSchedule(browser) {
   for (const tomorrow of [undefined, [], [[60, 1440, 1]], [[0, 60, 3], [60, 1440, 1]], [[0, 120, 2]]]) {
     assert.equal(await main({...night, tomorrow}), 'Schedule received', 'after midnight: ' + JSON.stringify(tomorrow));
   }
+  // midnight comes before the next reply: its "today" is over
+  const rollover = {minute: 1439, today: [[0, 1440, 1]], tomorrow: [[0, 60, 1], [60, 120, 2], [120, 1440, 1]]};
+  assert.equal(await main(rollover), 'No more outages today');
+  assert.equal(await count(t, '[data-open=powerSettings] .pic.dim'), 0);
+  await t.page.evaluate(() => { viewAt -= 65000; overview(overviewOf); });
+  assert.deepEqual(await text(t, 'powerSettings', 'b'), ['Schedule received']);
+  assert.equal(await count(t, '[data-open=powerSettings] .pic.dim'), 1, 'the bars of yesterday are grey');
+  assert.equal(await count(t, '.plan u'), 0);
+  assert.equal(await main({minute: 0, today: rollover.tomorrow, tomorrow: undefined}), 'Outage in 1:00');
+  assert.equal(await count(t, '[data-open=powerSettings] .pic.dim'), 0);
   // a possible outage or an unknown time ahead: nothing is promised
   for (const today of [[[0, 1200, 1], [1200, 1440, 3]], [[0, 1200, 1]], [[0, 900, 1], [960, 1440, 1]], []]) {
     assert.equal(await main({today}), 'Schedule received', JSON.stringify(today));
