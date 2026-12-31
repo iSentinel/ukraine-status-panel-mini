@@ -4404,6 +4404,9 @@ void MiniMode::service(const Settings& settings) {
 #if USP_MINI_SAVING
   updateSaving(settings.clock);
 #endif
+#if USP_SQUARE_SCREEN
+  uspmini::amoledInputTurn(settings.rotation);
+#endif
   const auto lang=settings.clock.lang=="ru"?Language::Ru:
       settings.clock.lang=="en"?Language::En:Language::Uk;
   // Both optional allocations retry on their own timers inside the setters.
@@ -4650,9 +4653,15 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   if(settings.aida64.inRotation && pcFresh)screens|=uspmini::kAida64LiveMask;
   v.pc=&settings.aida64;
 #endif
+  const uspmini::ScreenPlan* plan=USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr;
+#if USP_SQUARE_SCREEN
+  menuScreens_=screens;
+  uspmini::ScreenPlan held=c.miniScreenPlan;
+  if(heldPage_!=uspmini::kNoPin){held.pinned=heldPage_;plan=&held;}
+#endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
-      widgetsSec,USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr,c.ownSlots());
+      widgetsSec,plan,c.ownSlots());
   v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
   screenAction_=uspmini::ScreenAction::None;
 #if USP_MINI_AIDA64
@@ -4661,6 +4670,10 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   if(settings.aida64.priority && pcFresh)pageWanted_=false;
 #endif
   applyWebRequests(v,screens);
+#if USP_SQUARE_SCREEN
+  // While the screens are on hold, another one that was asked for stays.
+  if(v.asked&&heldPage_!=uspmini::kNoPin&&uint8_t(v.page)<uspmini::kScreenIds)heldPage_=uint8_t(v.page);
+#endif
 #if USP_MINI_SMART_ROTATION && USP_MINI_POWER
   if(v.second!=lastSecond_)noteEvents(c,screens);   // once a second is enough
 #if USP_MINI_AIDA64
@@ -5244,10 +5257,16 @@ __attribute__((noinline)) void MiniMode::remindEvents(const View& v) {
 
 #if USP_FRAME_CANVAS
 #include "MiniRoundView.h"
+#if USP_SQUARE_SCREEN
+#include "MiniGlassMenuView.h"
+#endif
 #endif
 
 void MiniMode::render(const Settings& settings,Language lang) {
-  const View v=read(settings,lang);
+  View v=read(settings,lang);
+#if USP_SQUARE_SCREEN
+  if(serviceMenu(v))v=read(settings,lang);
+#endif
 #if USP_MINI_EVENTS
   expireHomeEvents();
   remindEvents(v);

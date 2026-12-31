@@ -50,10 +50,12 @@ FrameCanvas& squareCanvas() {
 Picture squarePicture() { return {squareCanvas().pixels(), kSize, kSize}; }
 
 void squareWindow(GlassWindow window) {
-  if (window == s_window || !squareCanvas().begin()) return;
+  if ((!window && !s_window) || !squareCanvas().begin()) return;
   if (!s_window && !keepScreen()) return;   // no memory: no window
   s_window = window;
-  squareShowWindow();
+  memcpy(squareCanvas().pixels(), s_below, kBytes);
+  if (window) window(squareCanvas());
+  squareCanvas().show();
 }
 
 bool squareMoveDue() { return minuteNow() != s_shownMinute; }
@@ -63,13 +65,6 @@ void squareShow() {
   s_shownMinute = minuteNow();
   movePicture(squareCanvas().pixels(), pixelShift(s_shownMinute));
   if (s_window && keepScreen()) s_window(squareCanvas());
-  squareCanvas().show();
-}
-
-void squareShowWindow() {
-  if (!s_below) return;
-  memcpy(squareCanvas().pixels(), s_below, kBytes);
-  if (s_window) s_window(squareCanvas());
   squareCanvas().show();
 }
 

@@ -24,5 +24,9 @@ int main() {
   assert(!read(100, 300, 0x06, 3).down);
   assert(!read(100, 300, 0x06, 1, 0x00).down);               // no end mark
   assert(!read(4095, 300).down && !read(100, 4095).down);    // outside the glass
+  const TouchPoint once = turnedPoint(p, 1, 480), twice = turnedPoint(p, 2, 480);
+  assert(once.down && once.x == 100 && once.y == 299);       // the picture is turned by a quarter
+  assert(twice.x == 299 && twice.y == 379);
+  assert(turnedPoint(p, 0, 480).x == p.x && turnedPoint(turnedPoint(p, 3, 480), 1, 480).y == p.y);
   std::puts("PASS: touch places, no finger and damaged answers");
 }

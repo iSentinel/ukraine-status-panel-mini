@@ -19,6 +19,7 @@ QueueHandle_t s_gestures = nullptr;
 portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;   // for the two values below
 FingerNow s_finger{};
 BatteryState s_battery;
+volatile uint8_t s_rotation = 0;           // how the picture is turned
 volatile bool s_touched = false;           // the touch chip has news
 
 void IRAM_ATTR touchNews() { s_touched = true; }
@@ -77,15 +78,18 @@ void lookAtTouch(GesturePolicy& policy) {
   if (s_touched || policy.touching()) {
     s_touched = false;
     if (!readTouch(point)) point.down = false;
+    point = turnedPoint(point, s_rotation, kScreenSize);
   }
   const Gesture found = policy.sample(millis(), point.down, point.x, point.y);
+  if (found != Gesture::None) {
+    const GestureEvent event{found, policy.x(), policy.y()};
+    xQueueSend(s_gestures, &event, 0);   // full: the owner has touched too often, drop it
+  }
+  // After the gesture: who sees the finger gone can already take it.
   const FingerNow finger{policy.touching(), policy.x(), policy.y(), policy.pulledTop()};
   portENTER_CRITICAL(&s_lock);
   s_finger = finger;
   portEXIT_CRITICAL(&s_lock);
-  if (found == Gesture::None) return;
-  const GestureEvent event{found, policy.x(), policy.y()};
-  xQueueSend(s_gestures, &event, 0);   // full: the owner has touched too often, drop it
 }
 
 void inputTask(void*) {
@@ -118,6 +122,8 @@ bool amoledInputBegin() {
   attachInterrupt(digitalPinToInterrupt(TOUCH_INT), touchNews, FALLING);
   return xTaskCreatePinnedToCore(inputTask, "input", 4096, nullptr, 2, nullptr, 0) == pdPASS;
 }
+
+void amoledInputTurn(uint8_t rotation) { s_rotation = rotation; }
 
 GestureEvent amoledGesture() {
   GestureEvent event{Gesture::None, 0, 0};

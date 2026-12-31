@@ -28,4 +28,11 @@ inline TouchPoint touchPoint(const uint8_t* data, int16_t size) {
   const int16_t x = int16_t(size - rawY);
   return {true, x > last ? last : x, rawX > last ? last : rawX};
 }
+
+/** The same place on a picture turned by `rotation` quarters (0..3), as in
+ *  GlassCo5300::setRotation(). */
+inline TouchPoint turnedPoint(TouchPoint p, uint8_t rotation, int16_t size) {
+  for (rotation &= 3; rotation; --rotation) p = {p.down, p.y, int16_t(size - 1 - p.x)};
+  return p;
+}
 }  // namespace uspmini

@@ -19,13 +19,12 @@ Picture squarePicture();
 
 /** Draws a window above the screen. */
 using GlassWindow = void (*)(FrameCanvas&);
-/** Lay `window` above every picture from now on; nullptr takes it away. */
+/** Lay `window` above every picture from now on and draw it now; call it
+ *  again when it changed. nullptr takes it away. */
 void squareWindow(GlassWindow window);
 
 /** A new screen stands in the canvas: show it. */
 void squareShow();
-/** The screen is the same, but the window above it changed. */
-void squareShowWindow();
 /** Enlarge the small picture into the canvas and show it, when something
  *  was drawn in it. */
 void squareShowSmall();

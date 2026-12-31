@@ -240,7 +240,23 @@ bool clockSunText(const Settings& s, char* buf, size_t n) {
   return true;
 }
 
+#if USP_SQUARE_SCREEN
+// Asked from the curtain: it counts until the night mode of the settings
+// switches the next time.
+static bool s_nightAsked = false, s_nightWish = false, s_nightThen = false;
+
+void clockAskNight(bool on) {
+  s_nightAsked = true;
+  s_nightWish = on;
+  s_nightThen = s_nightActive;
+}
+bool clockNightActive() {
+  if (s_nightThen != s_nightActive) s_nightAsked = false;
+  return s_nightAsked ? s_nightWish : s_nightActive;
+}
+#else
 bool clockNightActive() { return s_nightActive; }
+#endif
 bool clockNightHeld()   { return s_nightHeld; }
 
 String clockTimeStr() {

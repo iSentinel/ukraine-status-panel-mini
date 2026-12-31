@@ -141,7 +141,7 @@ def main():
     """Write the header with both fonts."""
     args = parse_args()
     code = HEADER + "\n".join([
-        font_code("kOutlineText", args.font, TEXT),
+        font_code("kOutlineText", args.font, TEXT + "€"),
         font_code("kOutlineFlip", args.flip_font, "0123456789-"),
     ]) + "}  // namespace uspmini\n"
     Path(args.output).write_text(code, encoding="utf-8")

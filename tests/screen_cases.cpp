@@ -44,6 +44,9 @@
 #include "live_panel.h"
 #include "picture.h"
 #include "MiniAida64Display.h"
+#if USP_SQUARE_SCREEN
+#include "fake_input.h"
+#endif
 
 namespace uspmini {
 static Aida64Sample pc;
@@ -1623,6 +1626,34 @@ const Case kCases[] = {
        show(s, kTimePageMask, "en");
        world.updateVersion = "0.9.1";
      }, nullptr, nullptr, 5},   // the reminder stays for 8 seconds
+#if USP_SQUARE_SCREEN
+    // ---- only on the square glass: full-screen flip clock, a long alert,
+    // the clock at night and the battery ----
+    {"square-flip-uk", [](Settings& s) { show(s, kTimePageMask); flipClock(s, 0); }},
+    {"square-flip-seconds", [](Settings& s) { show(s, kTimePageMask); flipClock(s, 1); }},
+    {"square-flip-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       flipClock(s, 1);
+       world.clockSet = false;
+     }},
+    {"square-night-uk", [](Settings& s) { show(s, kTimePageMask); world.night = true; }},
+    {"square-alert-long-uk", [](Settings& s) {
+       show(s, kTimePageMask | kAlertMapPageMask);
+       usualAlerts();
+       usualThreats(s);
+       kyivAlert(Ballistic);
+     }, nullptr, nullptr, 100},
+    {"square-alert-long-en", [](Settings& s) {
+       show(s, kTimePageMask | kAlertMapPageMask, "en");
+       usualAlerts();
+       usualThreats(s);
+       kyivAlert(Missile | Drone);
+     }, nullptr, nullptr, 100},
+    {"square-battery-low-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       input.battery = {true, false, false, 12, 3500};
+     }},
+#endif
 };
 
 // ---- start-up, setup and fault screens (src/Gfx.cpp) --------------------
@@ -1692,6 +1723,9 @@ int differences(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, 
  *  screen twice, as the panel does (see the top). */
 void startCase(const Case& c, Settings& s, MiniMode& m) {
   pc = {};
+#if USP_SQUARE_SCREEN
+  input = FakeInput();
+#endif
   world = FakeWorld();
   uspmini::miniClient = uspmini::MiniClient();   // no data left from the last case
   hostMillis = kStartMillis;
@@ -2680,6 +2714,10 @@ bool insideCircle(const char* name) {
 bool insideCircle(const char*) { return true; }   // a square glass
 #endif
 
+#if USP_SQUARE_SCREEN
+#include "square_checks.h"
+#endif
+
 #if USP_FRAME_CANVAS
 /** Every case on a larger glass, also the screens made for 240 x 240, and
  *  an alert that begins and ends over each of them. */
@@ -2690,6 +2728,9 @@ int checkLargeGlass(const char* folder) {
     failed += !(drawCase(c, folder) && stayedInside(c.name) && insideCircle(c.name));
   }
   if (!checkAlertOverCases()) ++failed;   // it has named the case
+#if USP_SQUARE_SCREEN
+  if (!checkWindows(folder)) ++failed;    // it has named what is wrong
+#endif
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
   return failed ? 1 : 0;
 }

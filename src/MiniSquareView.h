@@ -4,6 +4,7 @@
 // namespace: that file has the parts that both kinds of large glass share.
 
 uspmini::FlipFace s_flipFace;
+bool s_homeOn=false;   // the main screen is on the glass: its tiles can be tapped
 
 // The first minute of an alert colours the whole glass; then only its edge.
 constexpr uint32_t kSquareFirstSeconds=60;
@@ -73,6 +74,7 @@ void showSquareHome(const MiniMode::View& v,const uspmini::RoundLook& look) {
   squareChange(v.lang,home.power,change,at);
   if(at[0])snprintf(home.change,sizeof(home.change),"%s %s",change,at);
   drawSquareHome(s_canvas,look,home);
+  s_homeOn=true;
 }
 
 void showSquarePower(const MiniMode::View& v,const uspmini::RoundLook& look) {
@@ -213,6 +215,7 @@ bool roundPage(const MiniMode::View& v) {
 
 /** Draw the page of `v` for the square glass. */
 void drawLargePage(const MiniMode::View& v,uint32_t alertSeconds) {
+  s_homeOn=false;
   if(v.page==Page::Alert)return showSquareAlert(v,alertSeconds);
   uspmini::RoundLook look=roundLook(v,alertSeconds);
   if(look.word[0]&&!look.more[0])roundRegion(v.lang,look.more);   // there is room for the place

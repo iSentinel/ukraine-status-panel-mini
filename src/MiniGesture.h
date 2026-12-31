@@ -13,6 +13,11 @@
 namespace uspmini {
 enum class Gesture : uint8_t { None, Tap, Left, Right, Up, Down, PullTop, PullBottom };
 
+/** A finished gesture; for a tap, its place. */
+struct GestureEvent { Gesture kind; int16_t x, y; };
+/** Where the finger is now, and how far it has pulled from the upper edge. */
+struct FingerNow { bool down; int16_t x, y, pulledTop; };
+
 class GesturePolicy {
  public:
   /** @param size width and height of the square screen, in points */

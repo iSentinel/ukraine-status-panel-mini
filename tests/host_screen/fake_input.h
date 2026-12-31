@@ -11,6 +11,7 @@ struct FakeInput {
   uspmini::GestureEvent gesture{uspmini::Gesture::None, 0, 0};
   uspmini::FingerNow finger{};
   uspmini::BatteryState battery{};
+  uint8_t light = 55;   // brightness in percent, as the curtain sets it
 };
 extern FakeInput input;
 #endif

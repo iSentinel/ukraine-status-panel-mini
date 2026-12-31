@@ -5,6 +5,7 @@
 #include <string.h>
 #include "Gfx.h"
 #include "MiniClockDigits.h"
+#include "MiniGlassMenu.h"
 #include "MiniOutlineFont.h"
 
 namespace uspmini {
@@ -59,9 +60,10 @@ void drawBand(FrameCanvas& c, const RoundPower& colors, const PowerDay* plan, in
 }
 
 void homeWeather(FrameCanvas& c, const RoundLook& look, const SquareHome& home) {
-  constexpr int kLeft = 16, kTop = 218, kWidth = 220, kHeight = 186, kCentre = kLeft + kWidth / 2;
+  constexpr Area at = kHomeWeatherArea;
+  constexpr int kCentre = at.x + at.w / 2;
   const RoundWeather& w = home.weather;
-  c.card(kLeft, kTop, kWidth, kHeight, 22, look.tile);
+  c.card(at.x, at.y, at.w, at.h, 22, look.tile);
   squareText(c, 34, 244, {w.city, 17, look.muted, Side::Left, 184});
   if (w.degrees[0]) {
     weatherPicture(c, look, 66, 298, 56, w.icon);
@@ -72,9 +74,10 @@ void homeWeather(FrameCanvas& c, const RoundLook& look, const SquareHome& home) 
 }
 
 void homePower(FrameCanvas& c, const RoundLook& look, const SquareHome& home) {
-  constexpr int kLeft = 244, kTop = 218, kWidth = 220, kHeight = 186, kCentre = kLeft + kWidth / 2;
+  constexpr Area at = kHomePowerArea;
+  constexpr int kCentre = at.x + at.w / 2;
   const RoundPower& p = home.power;
-  c.card(kLeft, kTop, kWidth, kHeight, 22, look.tile);
+  c.card(at.x, at.y, at.w, at.h, 22, look.tile);
   squareText(c, 262, 244, {p.title, 17, look.muted, Side::Left, 156});
   squareSign(c, Sign::Bolt, 440, 244, 24, p.off ? squareInks().cut : squareInks().good);
   squareText(c, kCentre, 292, {p.left, 50, look.ink, Side::Middle});
