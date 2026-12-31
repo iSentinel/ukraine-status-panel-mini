@@ -19,6 +19,7 @@ import argparse
 from collections import Counter, defaultdict
 from datetime import datetime
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -30,12 +31,14 @@ GAP_SEC = 300
 PINGS = {"ping32": "short pings", "ping1400": "long pings"}
 TIMES = {"tcp_ms": "connection", "first_ms": "first byte", "total_ms": "whole answer"}
 # Counters since the start of the panel: what they count.
+DROPS = "miniWifiDrops"
 COUNTERS = {
     "miniAlertChecks": "alert checks",
     "miniAlertGoodChecks": "good alert checks",
     "miniLink.joins": "Wi-Fi joins asked for by the panel",
-    "miniWifiDrops": "Wi-Fi losses",
+    DROPS: "Wi-Fi losses",
 }
+LOWEST = ("heap", "maxblk", "rssi")
 
 # Reasons of a bad measurement: what it looks like, and what to check next.
 REASONS = {
@@ -70,6 +73,29 @@ def parse_args():
     return parser.parse_args()
 
 
+def is_number(value):
+    """True for a finite number; true and false are not numbers here."""
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def is_sound(row):
+    """True when every field that the report uses has the right kind of value.
+
+    A field may be missing, except those that every measurement has.
+    """
+    drops = row.get(DROPS, {})
+    if not isinstance(drops, dict):
+        return False
+    texts = [row[key] for key in ("panel", "path", "result")]
+    texts += [row[key] for key in (*PINGS, "build") if key in row]
+    times = [row["total_ms"]] + [row[key] for key in TIMES if key in row]
+    others = [row[key] for key in ("uptime", *LOWEST, *COUNTERS) if key in row and key != DROPS]
+    others += [drops["count"]] if "count" in drops else []
+    return (all(isinstance(value, str) for value in texts)
+            and all(is_number(value) for value in times + others)
+            and min(times) >= 0)
+
+
 def read_rows(path):
     """Read one file. Return its measurements and the number of unusable lines.
 
@@ -80,11 +106,10 @@ def read_rows(path):
         try:
             row = json.loads(line)
             row["when"] = datetime.fromisoformat(row["utc"]).astimezone()
-            row = {**row, "total_ms": float(row["total_ms"])}
-            known = all(isinstance(row[key], str) for key in ("panel", "path", "result"))
-        except (ValueError, KeyError, TypeError):
-            known = False
-        if known:
+            sound = is_sound(row)
+        except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
+            sound = False
+        if sound:
             rows.append(row)
         else:
             bad += 1
@@ -135,8 +160,17 @@ def lost_pings(rows):
 
 def counter(row, key):
     """A counter of the panel; Wi-Fi losses are kept one level deeper."""
-    value = row.get(key)
-    return value.get("count") if isinstance(value, dict) else value
+    return row.get(DROPS, {}).get("count") if key == DROPS else row.get(key)
+
+
+def growth(old, new, key, restarted):
+    """How much a counter grew between two answers; None when it is not known."""
+    now, before = counter(new, key), counter(old, key)
+    if restarted:
+        before = 0
+    elif before is None and key == DROPS and old.get("build") == new.get("build"):
+        before = 0   # the panel leaves this field out until the first loss
+    return None if now is None or before is None else max(0, now - before)
 
 
 def since_start(rows):
@@ -148,12 +182,11 @@ def since_start(rows):
         if restarted:
             restarts.append(new["when"].isoformat(timespec="seconds"))
         for key in COUNTERS:
-            now = counter(new, key)
-            before = 0 if restarted else counter(old, key) or 0
-            if now is not None:
-                grown[key] += max(0, now - before)
+            more = growth(old, new, key, restarted)
+            if more is not None:
+                grown[key] += more
     lowest = {key: min(row[key] for row in states if key in row)
-              for key in ("heap", "maxblk", "rssi") if any(key in row for row in states)}
+              for key in LOWEST if any(key in row for row in states)}
     return {"restarts": restarts, "grown": dict(grown), "lowest": lowest,
             "builds": sorted({row["build"] for row in states if "build" in row})}
 

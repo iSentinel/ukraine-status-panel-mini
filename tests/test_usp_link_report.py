@@ -94,6 +94,20 @@ class SummaryTests(unittest.TestCase):
         facts = summary(row(0, uptime=1), row(1, uptime=2, miniWifiDrops={"count": 1}))["panel"]
         self.assertEqual(facts["grown"], {"miniWifiDrops": 1})
 
+    def test_counter_without_a_known_start(self):
+        """A counter that appears without a restart says nothing about growth."""
+        states = [row(0, uptime=100), row(1, uptime=130, miniAlertChecks=500)]
+        self.assertEqual(summary(*states)["panel"]["grown"], {})
+        states += [row(2, uptime=160), row(3, uptime=190, miniAlertChecks=510),
+                   row(4, uptime=220, miniAlertChecks=513), row(5, uptime=9, miniAlertChecks=2)]
+        self.assertEqual(summary(*states)["panel"]["grown"], {"miniAlertChecks": 5})
+
+    def test_losses_of_another_build(self):
+        """An older firmware never sends the losses, so their start is not known."""
+        facts = summary(row(0, uptime=100, build="old"),
+                        row(1, uptime=130, build="new", miniWifiDrops={"count": 4}))["panel"]
+        self.assertEqual((facts["grown"], facts["builds"]), ({}, ["new", "old"]))
+
     def test_bad_intervals(self):
         facts = summary(row(0), lost(1), lost(2, ping1400="no_reply"), row(3), lost(4), lost(30))
         self.assertEqual([item["count"] for item in facts["bad"]], [2, 1, 1])
@@ -124,6 +138,22 @@ class ProgramTests(unittest.TestCase):
         code, text, _ = self.run_main("\n".join(lines))
         self.assertEqual(code, 0)
         self.assertIn("6 lines could not be read", text)
+
+    def test_wrong_kinds_of_values(self):
+        """Such a line is counted as unusable and never stops the report."""
+        wrong = [("tcp_ms", None), ("first_ms", "5"), ("total_ms", float("nan")),
+                 ("total_ms", float("inf")), ("total_ms", None), ("tcp_ms", -1), ("tcp_ms", True),
+                 ("uptime", "bad"), ("uptime", None), ("heap", []), ("rssi", "x"), ("ping32", []),
+                 ("build", 5), ("miniAlertChecks", "7"), ("miniAlertChecks", None),
+                 ("miniWifiDrops", 3), ("miniWifiDrops", None), ("miniWifiDrops", {"count": "1"}),
+                 ("miniLink.joins", {}), ("utc", 5), ("total_ms", 10 ** 400)]
+        for key, value in wrong:
+            text = "\n".join(map(json.dumps, [row(uptime=1), {**row(1, uptime=2), key: value}]))
+            with self.subTest(key=key, value=str(value)[:9]):
+                code, output, _ = self.run_main(text)
+                self.assertEqual(code, 0)
+                self.assertIn("1 measurements", output)
+                self.assertIn("1 lines could not be read", output)
 
     def test_json(self):
         code, text, _ = self.run_main(json.dumps(row()), "--json")
