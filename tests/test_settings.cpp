@@ -172,6 +172,30 @@ void roundTrip() {
   expect("it differs from a new panel", file != text(fresh(), true));
 }
 
+// The statistics of 7 and 30 days are gone; a panel that showed them shows
+// today instead, by the device that tells about the mains.
+void retiredStatistics() {
+  using uspmini::PowerLayout;
+  // A build without the power screens has no comparison: the usual look.
+  const auto today = [](PowerLayout layout) {
+    return uint8_t(USP_MINI_POWER ? layout : PowerLayout::Bands);
+  };
+  Settings s = fresh();
+  expect("statistics without a device become the usual look",
+         apply(s, R"({"clock":{"miniPowerLayout":5}})") &&
+             s.clock.miniPowerLayout == uint8_t(PowerLayout::Bands));
+  expect("statistics with a pinged device become its comparison",
+         apply(s, R"({"clock":{"miniPowerLayout":5,
+           "miniSvitlobot":{"mode":3,"offSec":120,"host":"192.168.1.7"}}})") &&
+             s.clock.miniPowerLayout == today(PowerLayout::CompareHost));
+  expect("statistics with a Shelly become its comparison",
+         apply(s, R"({"clock":{"miniPowerLayout":5,
+           "miniShelly":{"host":"192.168.1.50","type":0,"phase":0}}})") &&
+             s.clock.miniPowerLayout == today(PowerLayout::Compare));
+  expect("the next save has no statistics",
+         text(s, true).find("\"miniPowerLayout\":5") == std::string::npos);
+}
+
 // The views of the sports screen: a new panel, and one with the settings of
 // an older firmware, shows the race calendar as before.
 void sportsViews() {
@@ -1155,6 +1179,7 @@ int main(int argc, char** argv) {
   optionalScreensKept();
   optionalScreensOnly();
   olderOrder();
+  retiredStatistics();
   sportsViews();
   ownEvents();
   dotsTakenAway();
