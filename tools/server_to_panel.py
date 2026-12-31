@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Send the state of Proxmox or of a GitHub repository to the panel.
+"""Send the state of Proxmox, of GitHub or the limits of AI services to the panel.
 
 The values appear on the "Home server" screen (docs/LOCAL_API.md):
 
     proxmox   processor, memory, the fullest storage and running guests
     github    result of the checks on the main branch, passed runs, open
               pull requests and open issues
+    ai        how much of the limits of a Claude or ChatGPT (Codex)
+              subscription is left; asks the program "claude" or "codex",
+              which must be installed and signed in on this computer
 
 Each call reads the source once and sends the values once, so run the
 script again and again, for example with cron. First switch the screen on:
@@ -29,6 +32,7 @@ Examples:
     python3 tools/server_to_panel.py proxmox --url https://192.168.1.5:8006 \\
         --ca pve-root-ca.pem --panel http://192.168.1.50
     python3 tools/server_to_panel.py github --repo owner/name --show --lang en
+    python3 tools/server_to_panel.py ai claude codex --panel http://192.168.1.50
 
 Needs: Python 3.8+, loguru (pip install loguru) and the file
 ups_to_panel.py in the same folder.
@@ -37,11 +41,17 @@ ups_to_panel.py in the same folder.
 import argparse
 import json
 import os
+import queue
 import re
+import shutil
 import ssl
+import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
+from datetime import datetime
 
 from loguru import logger
 
@@ -52,6 +62,8 @@ RUNS = 20                       # how many of the last GitHub runs are counted
 GITHUB = "https://api.github.com"
 FAILED = {"failure", "timed_out", "startup_failure"}    # results of a failed run
 NO_RESULT = {"skipped", "neutral"}      # the run had nothing to check
+AI_WAIT = 40                    # seconds to wait for "claude" or "codex"
+AI_LOW = (20, 5)                # percent left: below them yellow, then red
 
 # Percent: above the first number a value is yellow, above the second red.
 LIMITS = {"cpu": (80, 95), "memory": (85, 95), "storage": (80, 90)}
@@ -60,15 +72,18 @@ WORDS = {
     "uk": {"cpu": "Процесор", "memory": "Пам'ять", "storage": "Сховище",
            "guests": "ВМ працюють", "nodes": "Сервери", "checks": "Перевірки",
            "passed": "Успішні", "pulls": "Відкриті PR", "issues": "Задачі",
-           "ok": "успішно", "bad": "помилка", "wait": "тривають", "unclear": "неясно"},
+           "ok": "успішно", "bad": "помилка", "wait": "тривають", "unclear": "неясно",
+           "hours": "год", "days": "дн", "until": "до", "ai": "ШІ: залишок"},
     "ru": {"cpu": "Процессор", "memory": "Память", "storage": "Хранилище",
            "guests": "ВМ работают", "nodes": "Серверы", "checks": "Проверки",
            "passed": "Успешные", "pulls": "Открытые PR", "issues": "Задачи",
-           "ok": "успешно", "bad": "ошибка", "wait": "идут", "unclear": "неясно"},
+           "ok": "успешно", "bad": "ошибка", "wait": "идут", "unclear": "неясно",
+           "hours": "ч", "days": "дн", "until": "до", "ai": "ИИ: остаток"},
     "en": {"cpu": "CPU", "memory": "Memory", "storage": "Storage",
            "guests": "VMs running", "nodes": "Servers", "checks": "Checks",
            "passed": "Passed", "pulls": "Open PRs", "issues": "Issues",
-           "ok": "passed", "bad": "failed", "wait": "running", "unclear": "unclear"},
+           "ok": "passed", "bad": "failed", "wait": "running", "unclear": "unclear",
+           "hours": "h", "days": "d", "until": "to", "ai": "AI limits left"},
 }
 
 
@@ -216,6 +231,166 @@ def read_github(options, words):
             {"name": words["issues"], "v": max(0, about["open_issues_count"] - pulls)}]
 
 
+# --- Limits of AI services --------------------------------------------------
+
+def ask_program(command, requests, answer_of):
+    """Start a program, send it lines of JSON and wait for its answer.
+
+    `answer_of` gets every message of the program and returns the answer,
+    or None for a message about something else. The program is always
+    stopped at the end.
+    """
+    path = shutil.which(command[0])
+    if not path:
+        raise ValueError(f'the program "{command[0]}" was not found')
+    lines = queue.Queue()
+
+    def read_lines(stream):
+        """Pass on every line; None marks the end."""
+        with stream:
+            for line in stream:
+                lines.put(line)
+        lines.put(None)
+
+    program = subprocess.Popen([path, *command[1:]], stdin=subprocess.PIPE, encoding="utf-8",
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    # Reading waits in a thread of its own, so that the time limit holds.
+    threading.Thread(target=read_lines, args=(program.stdout,), daemon=True).start()
+    try:
+        program.stdin.write("".join(json.dumps(request) + "\n" for request in requests))
+        program.stdin.flush()
+        return wait_for_answer(lines, answer_of, command[0])
+    finally:
+        program.kill()
+        program.wait()
+        # A program that "claude" or "codex" itself started ends when its
+        # input is closed.
+        program.stdin.close()
+
+
+def wait_for_answer(lines, answer_of, name):
+    """The first answer among the `lines` of the program `name`."""
+    end = time.monotonic() + AI_WAIT
+    while True:
+        try:
+            line = lines.get(timeout=max(0, end - time.monotonic()))
+        except queue.Empty:
+            raise ValueError(f"{name} did not answer in {AI_WAIT} seconds") from None
+        if line is None:
+            raise ValueError(f"{name} ended without an answer")
+        answer = answer_of(json.loads(line))
+        if answer is not None:
+            return answer
+
+
+def limit_item(service, minutes, used, resets, options, words):
+    """One limit: how many percent are left.
+
+    `minutes` is the length of the limit's period, `resets` the time when
+    it starts again, in seconds since 1970. Each may be None: not known.
+    """
+    period = ""
+    if minutes:
+        period = (f" {minutes // 1440}{words['days']}" if minutes >= 1440
+                  else f" {minutes // 60}{words['hours']}")
+    item = {"name": service + period, "v": None, "u": "%", "d": 0}
+    if used is None:
+        return item
+    left = min(100, max(0, 100 - round(used)))
+    item["v"] = left
+    if left < AI_LOW[0]:
+        item["st"] = "bad" if left < AI_LOW[1] else "warn"
+    if options.layout == "rows" and resets:
+        # A time within the next 24 hours, otherwise a date.
+        form = "%H:%M" if resets - time.time() < 86400 else "%d.%m"
+        item["u"] = f"% {words['until']} {datetime.fromtimestamp(resets):{form}}"
+    return item
+
+
+def claude_answer(message):
+    """The limits in a message of Claude Code; None for another message."""
+    if message.get("type") != "control_response":
+        return None
+    response = message["response"]
+    if response["subtype"] != "success":
+        raise ValueError(f"claude: {response.get('error')}")
+    limits = response["response"].get("rate_limits")
+    if not limits:
+        raise ValueError("claude knows no limits: sign in with a Claude subscription")
+    return limits
+
+
+def read_claude(options, words):
+    """Ask Claude Code for the limits, as its command /usage shows them.
+
+    No question goes to a model, so asking uses up nothing. In the safe
+    mode the user's own hooks and MCP servers are not started.
+    """
+    limits = ask_program(
+        ["claude", "-p", "--safe-mode", "--no-session-persistence", "--verbose",
+         "--input-format", "stream-json", "--output-format", "stream-json"],
+        [{"type": "control_request", "request_id": "1",
+          "request": {"subtype": "get_usage", "skip_behaviors": True}}], claude_answer)
+    items = []
+    for name, minutes in (("five_hour", 300), ("seven_day", 10080)):
+        limit = limits.get(name) or {}
+        resets = limit.get("resets_at")
+        if resets:
+            # Python before 3.11 does not know the "Z" of UTC.
+            resets = datetime.fromisoformat(resets.replace("Z", "+00:00")).timestamp()
+        items.append(limit_item("Claude", minutes, limit.get("utilization"), resets,
+                                options, words))
+    return items
+
+
+def codex_answer(message):
+    """The limits in a message of Codex; None for another message."""
+    if message.get("id") != 1:
+        return None
+    if "error" in message:
+        raise ValueError("codex: " + message["error"]["message"])
+    result = message["result"]
+    return (result.get("rateLimitsByLimitId") or {}).get("codex") or result["rateLimits"]
+
+
+def read_codex(options, words):
+    """Ask Codex for the limits that it shares with ChatGPT.
+
+    Some subscriptions have two limits, others only one for the week.
+    """
+    limits = ask_program(
+        ["codex", "app-server"],
+        [{"id": 0, "method": "initialize",
+          "params": {"clientInfo": {"name": "server-to-panel", "version": "1"}}},
+         {"method": "initialized"},
+         {"id": 1, "method": "account/rateLimits/read"}], codex_answer)
+    periods = [limits[name] for name in ("primary", "secondary") if limits.get(name)]
+    if not periods:
+        raise ValueError("codex reports no limits for this account")
+    return [limit_item("Codex", limit.get("windowDurationMins"), limit["usedPercent"],
+                       limit.get("resetsAt"), options, words) for limit in periods]
+
+
+AI_SERVICES = {"claude": ("Claude", read_claude), "codex": ("Codex", read_codex)}
+
+
+def read_ai(options, words):
+    """Ask every chosen service; one that does not answer gets a dash."""
+    items, failed = [], []
+    services = dict.fromkeys(options.services)      # each one once
+    for service in services:
+        name, read = AI_SERVICES[service]
+        try:
+            items += read(options, words)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            logger.warning("No limits from {}: {}", service, error)
+            failed.append(service)
+            items.append(limit_item(name, None, None, None, options, words))
+    if len(failed) == len(services):
+        raise ValueError("no service answered")
+    return items
+
+
 # --- Sending ----------------------------------------------------------------
 
 def repository(text):
@@ -238,7 +413,7 @@ def arguments(argv):
     where = common.add_mutually_exclusive_group(required=True)
     where.add_argument("--panel", help="address of the panel, such as http://192.168.1.50")
     where.add_argument("--show", action="store_true", help="print the text, send nothing")
-    common.add_argument("--title", help="title of the screen (default: Proxmox or GitHub)")
+    common.add_argument("--title", help="title of the screen (default: the name of the source)")
     common.add_argument("--lang", choices=sorted(WORDS), default="uk",
                         help="language of the words on the screen (default: uk)")
     parser = argparse.ArgumentParser(
@@ -250,17 +425,27 @@ def arguments(argv):
     proxmox.add_argument("--ca", help="its file /etc/pve/pve-root-ca.pem; not needed "
                                       "when the server has a public certificate")
     # How long the values stay fresh and then stay as old ones, in seconds.
-    proxmox.set_defaults(name="Proxmox", read=read_proxmox, ttl=180, keep=600)
+    proxmox.set_defaults(name="Proxmox", read=read_proxmox, ttl=180, keep=600,
+                         layout="rows")
     github = sources.add_parser("github", parents=[common], help="a GitHub repository")
     github.add_argument("--repo", required=True, type=repository, help="its name: owner/name")
-    github.set_defaults(name="GitHub", read=read_github, ttl=900, keep=1800)
+    github.set_defaults(name="GitHub", read=read_github, ttl=900, keep=1800, layout="rows")
+    ai_limits = sources.add_parser("ai", parents=[common], help="limits of AI services")
+    ai_limits.add_argument("services", nargs="+", choices=sorted(AI_SERVICES),
+                           help="whose limits to show")
+    ai_limits.add_argument("--layout", choices=("cards", "rows"), default="cards",
+                           help="cards: large numbers with bars (default); "
+                                "rows: also when each limit starts again")
+    ai_limits.set_defaults(name=None, read=read_ai, ttl=900, keep=1800)
     return parser.parse_args(argv)
 
 
 def screen(options):
     """Read the source and make the text for the panel."""
-    return encode({"title": options.title or options.name, "ttl": options.ttl,
-                   "keep": options.keep, "items": options.read(options, WORDS[options.lang])})
+    words = WORDS[options.lang]
+    return encode({"title": options.title or options.name or words["ai"], "ttl": options.ttl,
+                   "keep": options.keep, "layout": options.layout,
+                   "items": options.read(options, words)})
 
 
 def main(argv=None):

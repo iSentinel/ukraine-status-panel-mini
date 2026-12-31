@@ -1,4 +1,4 @@
-# PC sensors, Proxmox and GitHub on the panel
+# PC sensors, Proxmox, GitHub and AI limits on the panel
 
 Two scripts bring more sources to two screens the panel already has. The
 firmware does not change, and the panel never gets a key or a password of
@@ -10,6 +10,7 @@ these services.
 | HWiNFO | `tools/pc_sensors.py hwinfo` | PC sensors (AIDA64) | the Windows PC |
 | Proxmox VE | `tools/server_to_panel.py proxmox` | Home server | any computer that is always on |
 | GitHub | `tools/server_to_panel.py github` | Home server | any computer that is always on |
+| Limits of Claude and ChatGPT (Codex) | `tools/server_to_panel.py ai` | Home server | a computer signed in to Claude Code or Codex |
 
 Both need Python 3.8 or newer and `pip install loguru`. `--help` explains
 every option, and `--show` prints the values without a panel. Which files
@@ -121,11 +122,58 @@ For a private repository make a fine-grained personal access token for
 this one repository with read access to Actions, Metadata and Pull
 requests, and put it into the file with the keys as `GITHUB_TOKEN`.
 
+## Limits of Claude and ChatGPT
+
+The screen shows how many percent of the limits of your own subscription
+are left: for Claude the 5 hours and the 7 days, for Codex the limits that
+OpenAI reports. OpenAI counts ChatGPT and Codex together on
+[many subscriptions](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits);
+some have only a limit for the week.
+
+The script needs no key. It asks the program `claude` (Claude Code) or
+`codex` (Codex CLI) on the same computer, where you are already signed in.
+Your sign-in stays with these programs, and the panel gets only the names
+and the numbers. No question goes to a model, so asking uses up nothing.
+What you use on the web, on a phone or on another computer counts too,
+because the numbers come from the service.
+
+1. Switch the screen on: Screens, Screen rotation, Home server.
+2. Check that the programs are signed in: `claude auth status` and
+   `codex login status`. A key for the API has no such limits.
+3. Look at the values without a panel:
+
+   ```sh
+   python3 server_to_panel.py ai claude codex --show
+   ```
+
+   Name only the services you have, for example `ai claude`.
+4. Run it every 5 minutes (`crontab -e`), as the same user who is signed
+   in. Cron does not look for programs in your home folder, so give it the
+   folders that `command -v claude codex` names:
+
+   ```text
+   PATH=/home/me/.local/bin:/usr/local/bin:/usr/bin:/bin
+   */5 * * * * python3 /opt/usp/server_to_panel.py ai claude codex --panel http://192.168.1.50
+   ```
+
+With `--layout rows` the screen shows a list with the time or the date when
+each limit starts again, by the clock of this computer. Below 20 % a value
+is yellow, below 5 % red. A dash means "not known", never zero.
+
+Claude Code calls the request that the script uses (`get_usage`)
+experimental. If a later version changes it, the script says so in its log
+and the panel shows a dash or takes the screen out of the rotation; it does
+not show wrong numbers as current.
+
 ## Several sources on the Home server screen
 
 The screen keeps one text: the last one sent replaces the one before. To
 see two sources in turn, send them at different minutes, for example
 Proxmox at `*/2` and a UPS at `1-59/2`.
+
+Do not send anything else to a panel that watches the charge of a UPS for
+its energy saving ([ENERGY_SAVING.md](ENERGY_SAVING.md)): while other values
+are on the screen, the panel does not know the charge.
 
 ## When something is wrong
 
@@ -134,7 +182,10 @@ Proxmox at `*/2` and a UPS at `1-59/2`.
 - `503`: the panel needs its memory for the alert checks just now. The next
   call sends the values again.
 - The source does not answer: nothing is sent. Proxmox values turn grey
-  after 3 minutes and leave after 13, GitHub values after 15 and 45.
+  after 3 minutes and leave after 13, GitHub values and AI limits after 15
+  and 45.
+- `the program "claude" was not found`: cron does not know its folder, see
+  the line `PATH` above.
 
 ## What was checked
 
@@ -148,5 +199,8 @@ Proxmox at `*/2` and a UPS at `1-59/2`.
 - A real Proxmox VE 9.3.1 (26.12.2026): with a read-only key made as above
   the values agreed with those of the server, and the key could not change
   anything.
+- AI limits: the real programs Claude Code 2.1.358 and Codex 0.180.0 were
+  asked without a subscription and refused as expected. The screen was
+  drawn by the screen simulator with made-up limits.
 - Not checked yet: a real PC with LibreHardwareMonitor or HWiNFO, and the
   values on a panel.

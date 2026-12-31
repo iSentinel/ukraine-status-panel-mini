@@ -11,8 +11,10 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
@@ -283,6 +285,143 @@ class WholeWayTests(unittest.TestCase):
     def test_without_a_key_nothing_is_asked(self):
         self.assertEqual(self.run_tool(*self.ca(), token="")[0], 1)
         self.assertEqual(self.proxmox.seen, [])
+
+
+# A made-up "claude" or "codex": it notes what it was asked, answers with the
+# lines of the file "answer" and then waits, as the real ones do.
+PROGRAM = """#!{python}
+import pathlib, sys
+folder = pathlib.Path(__file__).parent
+with open(folder / "asked", "a") as asked:
+    for _ in range({requests}):
+        asked.write(sys.stdin.readline())
+print((folder / "{name}.answer").read_text(), flush=True, end="")
+sys.stdin.read()
+"""
+
+
+def claude_says(limits, **changes):
+    """The lines of Claude Code: a message about something else, the answer."""
+    answer = dict({"subtype": "success", "request_id": "1",
+                   "response": {"rate_limits_available": bool(limits),
+                                "rate_limits": limits}}, **changes)
+    return [{"type": "autocompact_state"}, {"type": "control_response", "response": answer}]
+
+
+def codex_says(primary, secondary=None):
+    """The lines of "codex app-server": the start, a notice, the answer."""
+    limits = {"limitId": "codex", "primary": primary, "secondary": secondary}
+    return [{"id": 0, "result": {}}, {"method": "configWarning", "params": {}},
+            {"id": 1, "result": {"rateLimits": limits, "rateLimitsByLimitId": None}}]
+
+
+CLAUDE = claude_says({"five_hour": {"utilization": 28, "resets_at": "2027-01-01T10:00:00Z"},
+                      "seven_day": {"utilization": 85.4, "resets_at": None}})
+CODEX = codex_says({"usedPercent": 97, "windowDurationMins": 300, "resetsAt": 1798800000},
+                   {"usedPercent": 100, "windowDurationMins": 10080, "resetsAt": 1799200000})
+
+
+@unittest.skipIf(os.name == "nt", "the made-up programs need a Unix shell")
+class AiTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def install(self, name, lines):
+        """Make the program `name` that answers with `lines`."""
+        program = self.folder / name
+        program.write_text(PROGRAM.format(python=sys.executable, name=name,
+                                          requests=1 if name == "claude" else 3))
+        program.chmod(0o755)
+        text = "".join(json.dumps(line) + "\n" for line in lines)
+        (self.folder / f"{name}.answer").write_text(text)
+
+    def run_tool(self, *arguments):
+        """Run the script with --show; returns its exit code, text and log."""
+        with mock.patch.dict(os.environ, {"PATH": str(self.folder)}), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as shown, \
+                mock.patch.object(tool, "logger") as log:
+            code = tool.main(["ai", *arguments, "--show", "--lang", "en"])
+        return code, json.loads(shown.getvalue() or "null"), str(log.mock_calls)
+
+    def values(self, *arguments):
+        """The names, values and colours of a run that must succeed."""
+        code, shown, _ = self.run_tool(*arguments)
+        self.assertEqual(code, 0)
+        return [(item["name"], item["v"], item.get("st")) for item in shown["items"]]
+
+    def test_both_services(self):
+        self.install("claude", CLAUDE)
+        self.install("codex", CODEX)
+        self.assertEqual(self.values("claude", "codex"), [
+            ("Claude 5h", 72, None), ("Claude 7d", 15, "warn"),
+            ("Codex 5h", 3, "bad"), ("Codex 7d", 0, "bad")])
+        asked = [json.loads(line) for line in (self.folder / "asked").read_text().splitlines()]
+        self.assertEqual(asked[0]["request"]["subtype"], "get_usage")
+        self.assertEqual([line["method"] for line in asked[1:]],
+                         ["initialize", "initialized", "account/rateLimits/read"])
+
+    def test_service_named_twice_is_asked_once(self):
+        self.install("claude", CLAUDE)
+        self.assertEqual(len(self.values("claude", "claude")), 2)
+
+    def test_text_fits_the_panel_in_every_language(self):
+        self.install("claude", CLAUDE)
+        self.install("codex", CODEX)
+        for lang in tool.WORDS:
+            for layout in ("cards", "rows"):
+                _, shown, _ = self.run_tool("claude", "codex", "--layout", layout, "--lang", lang)
+                self.assertEqual(shown["layout"], layout)
+                self.assertLessEqual(len(shown["title"].encode()), 32)
+                for item in shown["items"]:
+                    self.assertLessEqual(len(item["name"].encode()), 24)
+                    self.assertLessEqual(len(item["u"].encode()), 12)
+
+    def test_one_limit_only(self):
+        """Some subscriptions have only the limit for the week."""
+        self.install("codex", codex_says({"usedPercent": 40, "windowDurationMins": 10080}))
+        self.assertEqual(self.values("codex"), [("Codex 7d", 60, None)])
+
+    def test_named_limit_of_codex_wins(self):
+        lines = codex_says({"usedPercent": 1})
+        lines[2]["result"]["rateLimitsByLimitId"] = {"codex": {"primary": {"usedPercent": 70}}}
+        self.install("codex", lines)
+        self.assertEqual(self.values("codex"), [("Codex", 30, None)])
+
+    def test_not_known_is_not_zero(self):
+        self.install("claude", claude_says({"five_hour": None, "seven_day": {"utilization": 0}}))
+        self.assertEqual(self.values("claude"),
+                         [("Claude 5h", None, None), ("Claude 7d", 100, None)])
+
+    def test_one_service_fails(self):
+        self.install("claude", CLAUDE)
+        self.assertEqual(self.values("claude", "codex")[2:], [("Codex", None, None)])
+
+    def test_no_service_answers(self):
+        """Nothing is shown, so the panel keeps the last values as old ones."""
+        failures = {"without a subscription": claude_says(None),
+                    "refused": claude_says(None, subtype="error", error="unknown request"),
+                    "silent": [], "another form": [{"type": "control_response"}]}
+        for name, lines in failures.items():
+            with self.subTest(name):
+                self.install("claude", lines)
+                with mock.patch.object(tool, "AI_WAIT", 1):
+                    code, shown, _ = self.run_tool("claude")
+                self.assertEqual((code, shown), (1, None))
+
+    def test_codex_is_not_signed_in(self):
+        self.install("codex", [{"id": 1, "error": {"message": "authentication required"}}])
+        code, _, log = self.run_tool("codex")
+        self.assertEqual(code, 1)
+        self.assertIn("authentication required", log)
+
+    def test_start_of_the_next_period(self):
+        """A time within a day, otherwise a date; both of this computer."""
+        options, now = mock.Mock(layout="rows"), time.time()
+        for after, form in ((3600, "%H:%M"), (3 * 86400, "%d.%m")):
+            item = tool.limit_item("Claude", 300, 10, now + after, options, tool.WORDS["en"])
+            self.assertEqual(item["u"], f"% to {datetime.fromtimestamp(now + after):{form}}")
 
 
 class RedirectTests(unittest.TestCase):
