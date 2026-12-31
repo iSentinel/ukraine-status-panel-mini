@@ -1,4 +1,4 @@
-// Which server is asked for the alerts of a region (src/MiniAlertSource.h).
+// Which server is asked for the alerts of a place (src/MiniAlertSource.h).
 // Build: g++ -std=c++17 -I src tests/test_alert_source.cpp
 #undef NDEBUG
 #include <cassert>
@@ -8,6 +8,7 @@
 using namespace uspmini;
 
 namespace {
+constexpr auto kKyiv = AlertServer::Kyiv;
 constexpr auto kSiren = AlertServer::Siren;
 constexpr auto kNeptun = AlertServer::Neptun;
 
@@ -20,7 +21,7 @@ constexpr uint32_t kUsual = 10000, kError = 30000, kRefusal = 120000;
 
 void testFirstFailureGoesToNeptunSoon() {
   AlertSource source;
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   assert(source.ready(0) && source.choose(0) == kSiren);
   assert(source.finish(good(), 1000, kUsual) == kUsual && source.server() == kSiren);
   assert(source.finish(lost(), 12000, kError) == AlertSource::kSoonMs);
@@ -30,7 +31,7 @@ void testFirstFailureGoesToNeptunSoon() {
 // Back to siren.pp.ua after two minutes; a new failure costs one check.
 void testSirenGetsAnotherTry() {
   AlertSource source;
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   source.finish(lost(), 0, kError);
   source.finish(good(), 5000, kUsual);
   assert(source.choose(AlertSource::kReturnMs - 1) == kNeptun);
@@ -42,7 +43,7 @@ void testSirenGetsAnotherTry() {
 // Both fail: they take turns, with the usual pauses.
 void testBothFail() {
   AlertSource source;
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   source.finish(lost(), 0, kError);
   assert(source.finish(lost(), 5000, kError) == kError && source.server() == kSiren);
   assert(source.finish(lost(), 35000, kError) == kError && source.server() == kNeptun);
@@ -52,7 +53,7 @@ void testBothFail() {
 // when the other one is lost.
 void testRefusedServerRests() {
   AlertSource source;
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   assert(source.finish(refused(), 0, kRefusal) == AlertSource::kSoonMs);
   assert(source.server() == kNeptun);
   assert(source.finish(lost(), 60000, kError) == kError && source.server() == kNeptun);
@@ -64,7 +65,7 @@ void testRefusedServerRests() {
 // server whose pause it was. `start` near the end of millis() tests its wrap.
 void testBothRefuse(uint32_t start) {
   AlertSource source;
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   source.finish(refused(), start, kRefusal);
   const uint32_t wait = source.finish(refused(), start + 5000, kRefusal);
   assert(wait == AlertSource::kRestMs - 5000);
@@ -80,18 +81,18 @@ void testBothRefuse(uint32_t start) {
 // A pause that is over long ago does not come back after millis() wraps.
 void testOldPauseStaysOver() {
   AlertSource source;
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   source.finish(refused(), 1000, kRefusal);
   assert(source.ready(1000 + AlertSource::kRestMs));
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   assert(source.ready(1500) && source.choose(1500) == kSiren);
 }
 
 // The alert map asks when NEPTUN rests. The answer has to be right also
-// without ready(), which only the checks of a region call.
+// without ready().
 void testNeptunRests(uint32_t start) {
   AlertSource source;
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   source.finish(refused(), start, kRefusal);
   assert(!source.neptunRests(start));   // that was siren.pp.ua
   source.finish(refused(), start + 5000, kRefusal);
@@ -103,12 +104,12 @@ void testNeptunRests(uint32_t start) {
 // A new region does not end the pause of a server.
 void testNewPlaceKeepsThePause() {
   AlertSource source;
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   source.finish(refused(), 0, kRefusal);
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   assert(source.ready(1000) && source.choose(1000) == kNeptun);
   source.finish(refused(), 2000, kRefusal);
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   assert(!source.ready(3000));
 }
 
@@ -116,14 +117,14 @@ void testNewPlaceKeepsThePause() {
 // that was not sent for another reason, or needs a larger buffer, stays.
 void testWhatIsNotTheServersFault() {
   AlertSource source;
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   assert(source.finish(noMemory(), 0, 3000) == 3000 && source.server() == kSiren);
   source.finish(good(), 3000, kUsual);
   source.finish(noMemory(), 13000, 3000);
   assert(source.server() == kSiren);
   source.finish(noMemory(), 16000, 3000);
   assert(source.server() == kNeptun);
-  source.reset(true);
+  source.reset(kSiren, kNeptun);
   source.finish({false, 0, false, false}, 0, kError);     // no Wi-Fi
   source.finish({false, -1, false, true}, 1000, kError);  // a record that did not fit
   assert(source.server() == kSiren);
@@ -133,7 +134,7 @@ void testWhatIsNotTheServersFault() {
 // nobody is asked during the pause of NEPTUN.
 void testUnknownDistrict() {
   AlertSource source;
-  source.reset(false);
+  source.reset(kNeptun, kNeptun);
   assert(source.choose(0) == kNeptun);
   source.finish(lost(), 0, kError);
   assert(source.choose(10 * AlertSource::kReturnMs) == kNeptun);
@@ -142,6 +143,37 @@ void testUnknownDistrict() {
   assert(!source.ready(at + AlertSource::kRestMs - 1));
   assert(source.ready(at + AlertSource::kRestMs));
   assert(source.choose(at + AlertSource::kRestMs) == kNeptun);
+}
+
+// The city of Kyiv: a new source asks Kyiv Digital, siren.pp.ua stands in and
+// NEPTUN is never asked. After two minutes Kyiv Digital gets another try.
+void testKyiv() {
+  AlertSource source;
+  assert(source.ready(0) && source.choose(0) == kKyiv);
+  assert(source.servers() == (serverBit(kKyiv) | serverBit(kSiren)));
+  assert(source.finish(lost(), 10000, kError) == AlertSource::kSoonMs && source.server() == kSiren);
+  source.finish(good(), 15000, kUsual);
+  assert(source.choose(10000 + AlertSource::kReturnMs - 1) == kSiren);
+  assert(source.choose(10000 + AlertSource::kReturnMs) == kKyiv);
+}
+
+// siren.pp.ua is often silent for some seconds: as the backup of Kyiv it is asked
+// once more soon, each time anew after a good answer or a change of servers.
+void testKyivBackupIsAskedAgain() {
+  AlertSource source;
+  source.finish(lost(), 0, kError);
+  for (int round = 0; round < 2; ++round) {
+    assert(source.finish(lost(), 5000, kError) == AlertSource::kSoonMs && source.server() == kSiren);
+    source.finish(good(), 10000, kUsual);
+  }
+  source.finish(lost(), 20000, kError);
+  assert(source.finish(lost(), 25000, kError) == kError && source.server() == kKyiv);
+  assert(source.finish(lost(), 55000, kError) == kError && source.server() == kSiren);
+  assert(source.finish(lost(), 85000, kError) == AlertSource::kSoonMs && source.server() == kSiren);
+  // A server that asked for a pause is not asked again.
+  source.finish(good(), 90000, kUsual);
+  source.finish(refused(), 100000, kRefusal);
+  assert(source.server() == kKyiv);
 }
 }  // namespace
 
@@ -159,5 +191,8 @@ int main() {
   testNewPlaceKeepsThePause();
   testWhatIsNotTheServersFault();
   testUnknownDistrict();
-  std::puts("PASS: alert source: siren.pp.ua first, NEPTUN when it fails");
+  testKyiv();
+  testKyivBackupIsAskedAgain();
+  std::puts("PASS: alert source: siren.pp.ua first, NEPTUN when it fails; "
+            "Kyiv Digital first in Kyiv, siren.pp.ua when it fails");
 }

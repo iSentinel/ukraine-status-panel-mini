@@ -9,7 +9,7 @@ Every panel build has it.
 
 ## What the panel does with it
 
-The panel keeps asking its usual sources (Kyiv Digital in Kyiv; in the
+The panel keeps asking its usual sources (in Kyiv Kyiv Digital, and siren.pp.ua when it does not answer; in the
 regions siren.pp.ua, and NEPTUN when siren.pp.ua does not answer or does not
 know the place) exactly as before, and joins the two answers. A server at home that is slow or switched
 off does not delay these checks and does not count as a lost connection:

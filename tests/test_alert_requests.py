@@ -17,7 +17,9 @@ Kyiv, the check of a region and the target list that:
    owner's alert as they were (#341);
 6. energy saving does not change the pause before the next request;
 7. a region is asked from siren.pp.ua, and from NEPTUN after a failed
-   check; the answer "not changed" keeps what the list before it said;
+   check; the answer "not changed" keeps what the list before it said.
+   Kyiv is asked from Kyiv Digital, and from siren.pp.ua after a failed
+   check, which ends an alert only after a minute without one;
 8. each check asks the web page for as much memory as it needs (#307);
 9. the panel joins the network again when alert checks stay without
    an answer (#436);
@@ -50,6 +52,8 @@ FUNCTIONS = (
     "void MiniClient::noteUnplaced(",
     "void MiniClient::finishAlert(",
     "void MiniClient::noteAlertServer(",
+    "void MiniClient::alertServerChanged(",
+    "void MiniClient::acceptKyivBackup(",
     "void MiniClient::acceptRegional(",
     "bool fetchRegional(",
     "void writeDayAgo(",
@@ -62,6 +66,8 @@ FUNCTIONS = (
     "bool MiniClient::alertMapDue(",
     "bool MiniClient::fitsBeforeAlert(",
     "USP_STEP void MiniClient::serviceAlertMap(",
+    "bool MiniClient::targetsRecent(",
+    "uint8_t MiniClient::threats(",
     "bool MiniClient::regionalReported(",
     "bool MiniClient::ownTargets(",
     "bool MiniClient::targetsDue(",
