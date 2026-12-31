@@ -3,7 +3,7 @@
 #include "BoardImageStaging.h"
 #include "config.h"
 #include "BoardOtaLayout.h"
-#include <mbedtls/sha256.h>
+#include "Sha256Stream.h"
 
 namespace uspmini {
 // Development-only adapter. No route, no activation, no implicit retry.
@@ -59,18 +59,17 @@ class BoardOtaEsp32 {
     return selectBoardTarget(policy_, running_, target_);
   }
   bool hashPartition(size_t bytes,uint8_t* out) const {
-    mbedtls_sha256_context ctx;
-    mbedtls_sha256_init(&ctx);
-    bool ok=mbedtls_sha256_starts(&ctx,0)==0;
+    Sha256Stream sha;
+    sha.begin();
+    bool ok=true;
     uint8_t buf[256];
     for(size_t off=0;ok && off<bytes;){
       const size_t n=bytes-off<sizeof(buf)?bytes-off:sizeof(buf);
-      ok=esp_partition_read(target_,off,buf,n)==ESP_OK &&
-         mbedtls_sha256_update(&ctx,buf,n)==0;
+      ok=esp_partition_read(target_,off,buf,n)==ESP_OK;
+      if(ok)sha.add(buf,n);
       off+=n;
     }
-    if(ok)ok=mbedtls_sha256_finish(&ctx,out)==0;
-    mbedtls_sha256_free(&ctx);
+    ok=sha.finish(out) && ok;
     return ok;
   }
   AppBoardPolicy policy_{};
