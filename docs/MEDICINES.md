@@ -95,7 +95,7 @@ The letter is the state: `A` to come, `D` due, `L` put off, `N` not confirmed,
 `T` taken, `S` skipped. Then the time of the dose (Unix seconds), its key, and
 the name and the dose with `|` between them.
 
-`POST /api/meds` with `do=taken`, `do=skip` or `do=later` and the `at` and `key`
+`POST /api/meds` with `do=T` (taken), `do=S` (skipped) or `do=L` (later) and the `at` and `key`
 of a dose keeps an answer; `do=clear` deletes all. The answer is `200`, `404`
 when there is no such dose, `409` when it cannot be put off, or `503` when it
 was not saved: send it again.

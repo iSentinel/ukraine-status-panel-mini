@@ -27,6 +27,9 @@
 //
 // Empty lines between them mean nothing.
 //
+// Times are Unix seconds in 32 bits (enough until 2106): 64-bit ones take
+// more flash.
+//
 // Plain C++ without the chip: tested on a computer (tests/test_meds.cpp).
 #include <stdint.h>
 #include <stdlib.h>
@@ -50,13 +53,13 @@ constexpr size_t kMedListBytes = 768;     // longest list
 constexpr int kMedLines = 8;              // most medicines
 constexpr int kMedTimes = 4;              // most times of a day of one medicine
 constexpr size_t kMedTextBytes = 48;      // longest name and longest dose
-constexpr long kMedDueSec = 4L * 3600;    // so long the panel reminds of a dose
-constexpr long kMedRepeatSec = 10 * 60;   // a reminder nobody answered comes again
+constexpr int32_t kMedDueSec = 4L * 3600;    // so long the panel reminds of a dose
+constexpr int32_t kMedRepeatSec = 10 * 60;   // a reminder nobody answered comes again
 constexpr int kMedLaterMin = 30;          // the button "Later"
 constexpr uint8_t kMedShownSec = 60;      // how long a reminder stays on the screen
 // The longest time one write to the flash may take, as in MiniHistory.cpp.
 constexpr uint32_t kMedWriteMs = 1000;
-constexpr long kMedBackSec = 24L * 3600;  // older doses are only in the history
+constexpr int32_t kMedBackSec = 24L * 3600;  // older doses are only in the history
 constexpr size_t kMedFileBytes = 8192;    // largest file; there are two
 // Line end, letter, two times, name|dose|, line end and the end mark.
 constexpr size_t kMedLogLine = 1 + 2 + 11 + 11 + 2 * kMedTextBytes + 2 + 2;
@@ -177,12 +180,12 @@ enum class DoseState : char {
 
 /** One dose of the list. */
 struct Dose {
-  time_t at = 0;
+  uint32_t at = 0;
   uint16_t key = 0;    // tells apart the doses of one time: doseKey()
   DoseState state = DoseState::Ahead;
   bool noted = false;  // the state is in the file
   bool today = false;  // by the panel's calendar
-  time_t wake = 0;     // when to remind: `at`, or later when the owner asked
+  uint32_t wake = 0;     // when to remind: `at`, or later when the owner asked
   Dose() {}
   bool answered() const { return state == DoseState::Taken || state == DoseState::Skipped; }
 };
@@ -203,7 +206,7 @@ inline uint16_t doseKey(const char* name, size_t bytes) {
 class DoseNotes {
  public:
   /** Fill in the state of `dose`, whose time and key are set. */
-  void look(Dose& dose, time_t now) const {
+  void look(Dose& dose, uint32_t now) const {
     const Note* note = find(dose.at, dose.key);
     const char answer = note ? note->answer : 0;
     dose.wake = dose.at + (note ? note->laterMin * 60L : 0);
@@ -215,9 +218,9 @@ class DoseNotes {
     else dose.state = dose.wake > now ? DoseState::Later : DoseState::Due;
   }
   /** Keep the answer `state` (Taken, Skipped or Missed). */
-  void answer(time_t at, uint16_t key, DoseState state) { place(at, key).answer = char(state); }
+  void answer(uint32_t at, uint16_t key, DoseState state) { place(at, key).answer = char(state); }
   /** Remind of this dose kMedLaterMin minutes after `now`. */
-  void later(time_t at, uint16_t key, time_t now) {
+  void later(uint32_t at, uint16_t key, uint32_t now) {
     const long minutes = long(now - at) / 60 + kMedLaterMin;
     place(at, key).laterMin = uint8_t(minutes < 255 ? minutes : 255);   // past kMedDueSec
   }
@@ -227,18 +230,18 @@ class DoseNotes {
   // All doses that can be asked for: those of today and of the day before.
   static constexpr uint8_t kRoom = 2 * kMedLines * kMedTimes;
 
-  const Note* find(time_t at, uint16_t key) const {
+  const Note* find(uint32_t at, uint16_t key) const {
     for (uint8_t i = 0; i < count_; ++i)
-      if (notes_[i].at == uint32_t(at) && notes_[i].key == key) return &notes_[i];
+      if (notes_[i].at == at && notes_[i].key == key) return &notes_[i];
     return nullptr;
   }
   // The note of a dose; a new one takes the place of the oldest when full.
-  Note& place(time_t at, uint16_t key) {
+  Note& place(uint32_t at, uint16_t key) {
     if (const Note* old = find(at, key)) return const_cast<Note&>(*old);
     uint8_t to = count_;
     if (count_ < kRoom) ++count_;
     else for (uint8_t i = to = 0; i < kRoom; ++i) if (notes_[i].at < notes_[to].at) to = i;
-    notes_[to] = {uint32_t(at), key, 0, 0};
+    notes_[to] = {at, key, 0, 0};
     return notes_[to];
   }
   Note notes_[kRoom];
@@ -251,10 +254,11 @@ class DoseNotes {
  */
 class DoseWalk {
  public:
-  DoseWalk(const char* list, const DoseNotes& notes, time_t now)
+  DoseWalk(const char* list, const DoseNotes& notes, uint32_t now)
       : at_(list), notes_(notes), now_(now) {
     struct tm local;
-    localtime_r(&now, &local);
+    const time_t clock = time_t(now);
+    localtime_r(&clock, &local);
     today_ = int32_t(localSeconds(local) / 86400);
   }
   /** The next dose; false after the last one. */
@@ -266,7 +270,7 @@ class DoseWalk {
       }
       const int minute = medicine_.minute[slot_++];
       if (!planned(minute)) continue;
-      out.at = eventTime(1970, 1, int(day_) + 1, minute);
+      out.at = uint32_t(eventTime(1970, 1, int(day_) + 1, minute));
       if (now_ - out.at >= kMedBackSec && day_ < today_) continue;
       out.key = doseKey(medicine_.text, medicine_.nameBytes);
       out.today = day_ == today_;
@@ -288,7 +292,7 @@ class DoseWalk {
   }
   const char* at_;
   const DoseNotes& notes_;
-  const time_t now_;
+  const uint32_t now_;
   Medicine medicine_;
   int32_t today_ = 0;
   int32_t day_ = INT32_MAX - 1;   // so the first step reads the first medicine
@@ -305,7 +309,7 @@ struct DoseCheck {
 };
 
 /** Look through all doses. @param shownAt when the last reminder came. */
-inline void checkDoses(const char* list, const DoseNotes& notes, time_t now, time_t shownAt,
+inline void checkDoses(const char* list, const DoseNotes& notes, uint32_t now, uint32_t shownAt,
                        DoseCheck& out) {
   DoseWalk walk(list, notes, now);
   Dose dose;
@@ -331,35 +335,38 @@ struct DoseRow {
   DoseRow() {}
 };
 
+constexpr int kDoseRows = 4;   // as many as fit on the screen
+
+/** The place of a dose on the screen: those nobody answered come last. */
+inline uint32_t doseOrder(const Dose& dose) {
+  return dose.at + (dose.state == DoseState::Missed ? 2u * kMedBackSec : 0u);
+}
+
 /**
  * Collect the doses for the screen: those that are due or still to come in
  * the order of time, then the ones of today nobody answered.
  *
  * @param dueOnly only what the reminder is about.
- * @return how many there are in all; `out` has the first N of them.
+ * @return how many there are in all; `out` has the first of them.
  */
-template <int N>
-int doseRows(const char* list, const DoseNotes& notes, time_t now, bool dueOnly, DoseRow (&out)[N]) {
+inline int doseRows(const char* list, const DoseNotes& notes, uint32_t now, bool dueOnly,
+                    DoseRow (&out)[kDoseRows]) {
   int count = 0;
   DoseWalk walk(list, notes, now);
   Dose dose;
-  const auto order = [](const Dose& d) {
-    return int64_t(d.at) + (d.state == DoseState::Missed ? 2 * kMedBackSec : 0);
-  };
   while (walk.next(dose)) {
-    if (dose.answered() || (dueOnly && dose.state != DoseState::Due) ||
-        (dose.state == DoseState::Missed && !dose.today)) continue;
-    int place = count < N ? count : N;
+    if (dueOnly ? dose.state != DoseState::Due
+                : dose.answered() || (dose.state == DoseState::Missed && !dose.today)) continue;
+    int place = count < kDoseRows ? count : kDoseRows;
     ++count;
-    while (place > 0 && order(out[place - 1].dose) > order(dose)) {
-      if (place < N) out[place] = out[place - 1];
-      --place;
-    }
-    if (place >= N) continue;
+    for (; place > 0 && doseOrder(out[place - 1].dose) > doseOrder(dose); --place)
+      if (place < kDoseRows) out[place] = out[place - 1];
+    if (place >= kDoseRows) continue;
+    const Medicine& medicine = walk.medicine();
     out[place].dose = dose;
-    out[place].line = walk.medicine().text;
-    out[place].nameBytes = walk.medicine().nameBytes;
-    out[place].textBytes = walk.medicine().textBytes;
+    out[place].line = medicine.text;
+    out[place].nameBytes = medicine.nameBytes;
+    out[place].textBytes = medicine.textBytes;
   }
   return count;
 }
@@ -390,7 +397,7 @@ struct MedFileName {
  * @return true when the file has the whole line afterwards.
  */
 template <class FileSystem>
-bool saveAnswer(FileSystem& fs, DoseState state, time_t at, time_t now, const char* text) {
+bool saveAnswer(FileSystem& fs, DoseState state, uint32_t at, uint32_t now, const char* text) {
   // The line end in front keeps this line apart from the rest of a write
   // that was cut off.
   char line[kMedLogLine];
@@ -419,11 +426,11 @@ bool saveAnswer(FileSystem& fs, DoseState state, time_t at, time_t now, const ch
 }
 
 /** Take one line of the file into `notes`; other lines are left out. */
-inline void readAnswer(const char* line, time_t now, DoseNotes& notes) {
+inline void readAnswer(const char* line, uint32_t now, DoseNotes& notes) {
   const size_t size = strlen(line);
   if (size < 5 || line[size - 1] != '|' || !strchr("TSN", line[0]) || line[1] != ' ') return;
   char* end;
-  const time_t at = time_t(strtoul(line + 2, &end, 10));
+  const uint32_t at = uint32_t(strtoul(line + 2, &end, 10));
   if (*end != ' ' || now - at >= 2 * kMedBackSec) return;
   strtoul(end + 1, &end, 10);
   const char* bar = *end == ' ' ? strchr(end + 1, '|') : nullptr;
@@ -432,7 +439,7 @@ inline void readAnswer(const char* line, time_t now, DoseNotes& notes) {
 
 /** Read the answers of the last days from both files, the older one first. */
 template <class FileSystem>
-void loadAnswers(FileSystem& fs, time_t now, DoseNotes& notes) {
+void loadAnswers(FileSystem& fs, uint32_t now, DoseNotes& notes) {
   for (const bool old : {true, false}) {
     const MedFileName name(old);
     if (!fs.exists(name.text)) continue;

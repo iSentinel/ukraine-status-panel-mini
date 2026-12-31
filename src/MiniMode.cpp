@@ -2969,7 +2969,8 @@ void doseName(Language lang,const uspmini::DoseRow& row,bool hidden,char (&out)[
 // "08:00" at `x`; returns where the next text begins.
 int doseTime(const uspmini::DoseRow& row,int x,int top,uint16_t bg) {
   struct tm local;
-  localtime_r(&row.dose.at,&local);
+  const time_t at=time_t(row.dose.at);
+  localtime_r(&at,&local);
   char line[8];
   USP_SNPRINTF(line,sizeof(line),"%02d:%02d",local.tm_hour,local.tm_min);
   return uspmini::smoothText(kSmoothSmall,line,x,top,muted(),bg);
@@ -2998,10 +2999,10 @@ void drawDose(Language lang,const uspmini::DoseRow& row,bool hidden,int top,uint
 // An answered dose leaves the list.
 void drawMeds(Language lang,const ClockSettings& clock,bool valid,uint16_t bg) {
   using namespace uspmini;
-  DoseRow rows[kMatchRows];
+  DoseRow rows[kDoseRows];
   const DoseNotes* notes=valid?g_miniMode.doseNotes(clock):nullptr;
   const int count=notes?doseRows(clock.miniMeds.c_str(),*notes,time(nullptr),false,rows):0;
-  for(int i=0;i<count&&i<kMatchRows;i++)
+  for(int i=0;i<count&&i<kDoseRows;i++)
     drawDose(lang,rows[i],clock.miniMedsPrivate,kMatchTop+i*kMatchStep,bg);
   if(count)return;
   char line[48];
@@ -4815,7 +4816,7 @@ void remindDose(Language lang,const uspmini::DoseRow& row,bool hidden,int top) {
 // to be taken now, up to four doses, and where to answer.
 void medsScreen(Language lang,const ClockSettings& clock,const uspmini::DoseNotes& notes) {
   using namespace uspmini;
-  DoseRow rows[kMatchRows];
+  DoseRow rows[kDoseRows];
   const int count=doseRows(clock.miniMeds.c_str(),notes,time(nullptr),true,rows);
   gfxDev()->fillScreen(base());
   gfxDev()->fillRoundRect(8,8,224,224,10,tile());
@@ -4823,10 +4824,10 @@ void medsScreen(Language lang,const ClockSettings& clock,const uspmini::DoseNote
   copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Час прийняти ліки"),
       MINI_LABEL_LITERAL("Приём лекарств"),MINI_LABEL_LITERAL("Time for medicine")));
   smoothCentered(kSmoothText,line,20,C_YELLOW,tile());
-  for(int i=0;i<count&&i<kMatchRows;i++)
+  for(int i=0;i<count&&i<kDoseRows;i++)
     remindDose(lang,rows[i],clock.miniMedsPrivate,54+i*36);
   char more[8]="";
-  if(count>kMatchRows)USP_SNPRINTF(more,sizeof(more),"+%d · ",count-kMatchRows);
+  if(count>kDoseRows)USP_SNPRINTF(more,sizeof(more),"+%d · ",count-kDoseRows);
   const uint32_t ip=netIPv4();
   USP_SNPRINTF(line,sizeof(line),"%s%u.%u.%u.%u",more,unsigned(ip>>24),unsigned(ip>>16&255),
                unsigned(ip>>8&255),unsigned(ip&255));
@@ -5310,12 +5311,12 @@ int MiniMode::answerDose(const ClockSettings& clock,uint32_t at,uint16_t key,
                          uspmini::DoseState state) {
   using namespace uspmini;
   if(!doseNotes(clock))return clock.miniMeds.length()?503:404;
-  const time_t now=time(nullptr);
+  const uint32_t now=uint32_t(time(nullptr));
   DoseWalk walk(clock.miniMeds.c_str(),*doses_,now);
   Dose dose;
   do {
     if(!walk.next(dose))return 404;
-  } while(uint32_t(dose.at)!=at||dose.key!=key);
+  } while(dose.at!=at||dose.key!=key);
   if(state==DoseState::Later) {
     if(dose.state!=DoseState::Due&&dose.state!=DoseState::Later)return 409;
     doses_->later(dose.at,key,now);
@@ -5346,7 +5347,7 @@ __attribute__((noinline)) void MiniMode::remindMeds(const View& v) {
   if(uint32_t(millis()-dosesAt_)<10000)return;
   dosesAt_=millis();
   if(!doseNotes(*v.clock))return;
-  const time_t now=time(nullptr);
+  const uint32_t now=uint32_t(time(nullptr));
   DoseCheck check;
   checkDoses(v.clock->miniMeds.c_str(),*doses_,now,dosesShownAt_,check);
   // The file is written only when that surely ends before the next alert
@@ -5354,10 +5355,10 @@ __attribute__((noinline)) void MiniMode::remindMeds(const View& v) {
   if(check.missed.at&&miniClient.lanStepFits(kMedWriteMs)&&
      saveAnswer(LittleFS,DoseState::Missed,check.missed.at,now,check.text))
     doses_->answer(check.missed.at,check.missed.key,DoseState::Missed);
-  if(!check.due||(!check.fresh&&now-time_t(dosesShownAt_)<kMedRepeatSec))return;
+  if(!check.due||(!check.fresh&&now-dosesShownAt_<uint32_t(kMedRepeatSec)))return;
   if(!showNotice("",kMedShownSec))return;
   noticeMeds_=true;
-  dosesShownAt_=uint32_t(now);
+  dosesShownAt_=now;
 }
 #endif
 

@@ -3680,9 +3680,9 @@ async function medsRead(query,size){
 var MED_STATES={A:'Scheduled / Заплановано / Запланировано',D:'Take it now / Час прийняти / Пора принять',
  L:'Put off / Відкладено / Отложено',N:'Not confirmed / Не підтверджено / Не подтверждено',
  T:'Taken / Прийнято / Принято',S:'Skipped / Пропущено / Пропущено'};
-var MED_WISHES=[['taken','Taken / Прийнято / Принято',function(state){return state!=='T'}],
- ['later','In 30 min / Через 30 хв / Через 30 мин',function(state){return state==='D'||state==='L'}],
- ['skip','Skip / Пропустити / Пропустить',function(state){return state!=='S'}]];
+var MED_WISHES=[['T','Taken / Прийнято / Принято'],
+ ['L','In 30 min / Через 30 хв / Через 30 мин'],
+ ['S','Skip / Пропустити / Пропустить']];
 var MED_FAILED='The panel did not answer as expected, try again / Панель не відповіла як слід, спробуйте ще / Панель не ответила как надо, попробуйте ещё';
 // "Vitamin D, 1 tablet" as it was written: never translated (I18N_SKIP).
 function medText(name,dose){
@@ -3701,7 +3701,8 @@ function medDose(dose){
  row.className='medDose'; state.textContent=MED_STATES[dose[1]]||'';
  text.append(medDay(dose[2])+' ',medText(dose[4],dose[5]),' ',state); row.append(text);
  MED_WISHES.forEach(function(wish){
-  if(!wish[2](dose[1]))return;
+  // the answer given already; and only what is due can be put off
+  if(wish[0]==='L'?!/[DL]/.test(dose[1]):wish[0]===dose[1])return;
   var button=document.createElement('button');
   button.type='button';button.className='btn sec';button.textContent=wish[1];
   button.onclick=function(){medsSend({do:wish[0],at:dose[2],key:dose[3]}).then(medsToday,function(){$('medNote').textContent=MED_FAILED})};

@@ -45,7 +45,7 @@ function answerMeds(route,req,url,panel) {
   panel.wishes.push(req.postData());
   const form=new URLSearchParams(req.postData());
   if(form.get('do')==='clear')panel.files={old:'',new:''};
-  panel.doses=panel.doses.map(d=>d.includes(' '+form.get('at')+' ')?{taken:'T',skip:'S',later:'L'}[form.get('do')]+d.slice(1):d);
+  panel.doses=panel.doses.map(d=>d.includes(' '+form.get('at')+' ')?form.get('do')+d.slice(1):d);
   return route.fulfill({json:{ok:true}});
  }
  const from=Number(url.searchParams.get('from')),file=url.searchParams.get('file');
@@ -119,7 +119,7 @@ async function checkToday(browser) {
  await page.waitForFunction(()=>document.querySelectorAll('.medDose')[1].textContent.includes('Відкладено'));
  await dose(1).locator('button').nth(0).click();
  await page.waitForFunction(()=>document.querySelectorAll('.medDose')[1].querySelectorAll('button').length===1);
- assert.deepEqual(panel.wishes,['do=later&at='+at(15)+'&key=9','do=taken&at='+at(15)+'&key=9']);
+ assert.deepEqual(panel.wishes,['do=L&at='+at(15)+'&key=9','do=T&at='+at(15)+'&key=9']);
  panel.fail=true;
  await dose(0).locator('button').first().click();
  await page.waitForFunction(()=>document.getElementById('medNote').textContent.includes('спробуйте'));

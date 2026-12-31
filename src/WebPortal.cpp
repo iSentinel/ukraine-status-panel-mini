@@ -1967,6 +1967,17 @@ static void handleEventsPost() {
 }
 #endif  // USP_MINI_EVENTS
 
+#if USP_MINI_MEDS || USP_MINI_HISTORY
+// Send one part of a list that the page reads in parts. An empty answer
+// tells the page that there is no more. The type is kept in flash.
+static void sendPart(const __FlashStringHelper* typeName, const char* part, size_t size) {
+  server.sendHeader("Cache-Control", "no-store");
+  const String type(typeName);
+  if (size) sendBytes(200, type.c_str(), part, size);
+  else server.send(200, type.c_str(), "");
+}
+#endif
+
 #if USP_MINI_MEDS
 // The largest answer of GET /api/meds. The page asks again for the next
 // part, so an alert check can run between two of them.
@@ -2010,28 +2021,21 @@ static void handleMedsGet() {
     size = uspmini::readMedFile(LittleFS, server.arg(F("file")) == F("old"), size_t(from),
                                 reinterpret_cast<uint8_t*>(part.get()), kMedsPart);
   else if (from >= 0 && notes) size = doseLines(*notes, from, part.get());
-  server.sendHeader("Cache-Control", "no-store");
-  const String type(F("text/plain; charset=utf-8"));   // from flash: no RAM all the time
-  if (size) sendBytes(200, type.c_str(), part.get(), size);
-  else server.send(200, type.c_str(), "");
+  sendPart(F("text/plain; charset=utf-8"), part.get(), size);
 }
 
-// POST /api/meds: do=taken|skip|later with the time and the key of a dose as
-// GET gives them ("at", "key"), or do=clear: delete the file of the answers.
+// POST /api/meds: do=T|S|L (taken, skipped, remind later: DoseState) with the
+// time and the key of a dose as GET gives them ("at", "key"), or do=clear:
+// delete the files of the answers.
 static void handleMedsPost() {
   if (!requireAuth()) return;
   const String& wish = server.arg(F("do"));
+  const char state = wish.length() == 1 ? wish[0] : 0;
   int code = 400;
-  if (wish == F("clear")) {
-    code = g_miniMode.clearDoses() ? 200 : 503;
-  } else {
-    const uint32_t at = uint32_t(strtoul(server.arg(F("at")).c_str(), nullptr, 10));
-    const uint16_t key = uint16_t(server.arg(F("key")).toInt());
-    using uspmini::DoseState;
-    if (wish == F("taken")) code = g_miniMode.answerDose(S->clock, at, key, DoseState::Taken);
-    else if (wish == F("skip")) code = g_miniMode.answerDose(S->clock, at, key, DoseState::Skipped);
-    else if (wish == F("later")) code = g_miniMode.answerDose(S->clock, at, key, DoseState::Later);
-  }
+  if (wish == F("clear")) code = g_miniMode.clearDoses() ? 200 : 503;
+  else if (state == 'T' || state == 'S' || state == 'L')
+    code = g_miniMode.answerDose(S->clock, uint32_t(strtoul(server.arg(F("at")).c_str(), nullptr, 10)),
+                                 uint16_t(server.arg(F("key")).toInt()), uspmini::DoseState(state));
   if (code == 200) sendOk();
   else server.send_P(code, "application/json", PSTR("{\"ok\":false,\"error\":\"Not saved\"}"));
 }
@@ -2056,10 +2060,7 @@ static void handleHistoryGet() {
   const long from = server.arg(F("from")).toInt();
   const size_t size = from < 0 ? 0 : uspmini::miniHistory.read(
       old, uint32_t(from), reinterpret_cast<uint8_t*>(part.get()), kHistoryPart);
-  server.sendHeader("Cache-Control", "no-store");
-  const String type(F("application/octet-stream"));   // from flash: no RAM all the time
-  if (size) sendBytes(200, type.c_str(), part.get(), size);
-  else server.send(200, type.c_str(), "");
+  sendPart(F("application/octet-stream"), part.get(), size);
 }
 
 // POST /api/history/clear: delete the history. It goes on from now when it
@@ -2087,19 +2088,18 @@ static void handleCrashClear() {
 
 static void handleFactory() {
   if (!requireAuth()) return;
-#if USP_MINI_HISTORY
   // First, and only with success: a new owner must not see the old history.
-  if (!uspmini::miniHistory.clear()) {
+  bool cleared = true;
+#if USP_MINI_HISTORY
+  cleared = uspmini::miniHistory.clear();
+#endif
+#if USP_MINI_MEDS
+  cleared = g_miniMode.clearDoses() && cleared;
+#endif
+  if (!cleared) {
     server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"History not deleted; settings unchanged\"}"));
     return;
   }
-#endif
-#if USP_MINI_MEDS
-  if (!g_miniMode.clearDoses()) {
-    server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"Medicine history not deleted; settings unchanged\"}"));
-    return;
-  }
-#endif
   const bool saved=factoryReset(*S);
   if(!saved){
     server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"Reset not saved; settings unchanged\"}"));
