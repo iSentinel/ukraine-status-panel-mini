@@ -2,8 +2,8 @@ name: Build without each feature
 
 # One build without each feature (tools/feature_sizes.py): shows that every
 # feature can be left out and what it costs. About 30 builds one after
-# another, so it runs on a click, once a week, and in a pull request only
-# when the list of features or these tools change.
+# another (half an hour), so it runs on a click and once a week, never in a
+# pull request.
 on:
   workflow_dispatch:
     inputs:
@@ -13,12 +13,6 @@ on:
         options: [ultra, sdc2, c2, nmtv, pro]
   schedule:
     - cron: "17 1 * * 0"
-  pull_request:
-    paths:
-      - tools/feature_list.py
-      - tools/feature_sizes.py
-      - tools/build_custom.py
-      - .github/workflows/feature-sizes.yml
 
 permissions:
   contents: read
