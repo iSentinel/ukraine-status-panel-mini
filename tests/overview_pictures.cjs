@@ -1,0 +1,269 @@
+// Offline Chromium check of the pictures on the cards of the overview: the
+// alert map, the outage schedule and the weather (issue 542).
+//
+// Run: WEBUI_HTML=src/webui.html node tests/overview_pictures.cjs
+// (tools/run_web_tests.py --each-build runs it on every page).
+//
+// 1. The pictures say what GET /api/view says; what is not known is left out.
+// 2. Old numbers are grey and give no countdown.
+// 3. After a save the numbers of the old settings go, also a reply that was
+//    on its way. A refused save changes nothing.
+// 4. The panel gets one request at a time, and none for the pictures while
+//    the page is hidden or another tab is open.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {chromium} = require('playwright-core');
+const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
+const hasPower = html.includes('id="navPower"');
+const hasMap = html.includes('function drawMap');
+
+// The table the panel sends for GET /api/map.
+const shapes = fs.readFileSync(path.join(__dirname, '../src/MiniAlertMapShapes.h'), 'utf8')
+  .split('USP_FLASH = {')[1].split('};')[0].match(/\d+/g).map(Number);
+const CONFIG = {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0, apPassSet: true,
+  mqtt: {}, aida64: {enabled: false, host: '', port: 8080},
+  clock: {lang: 'en', miniRotateSec: 15, miniAlertRegion: 31, miniScreens: 1, miniSvitlobot: {mode: 0}}};
+const STATUS = {fw: 'USP Mini', mode: 'sta', connected: true, synced: true, version: '0.7.0', build: 'abc123',
+  ssid: 'Home', rssi: -58, heap: 30000, uptime: 600, miniAlert: 'clear', miniAlertError: '',
+  miniAlertRegion: 'Kyiv city', miniAlertRegionId: 31, miniWeatherCity: 'Kyiv', miniWeatherSeen: true,
+  miniWeatherFresh: true, sun: '07:53-15:55',
+  ...(hasPower ? {miniPowerEnabled: true, miniPowerState: 1, miniPowerError: '', miniSvitlobot: 'off'} : {})};
+const WEATHER = {place: 'Kyiv', fresh: true, temp: -2, feels: -7, humidity: 84, wind: 5, code: 73,
+  days: [['01.01', 0, -6], ['02.01', 3, -1]]};
+// Area 1 yellow, area 2 with red districts, Kyiv (the last one) red.
+const VIEW = {minute: 600, map: '16000000000000000000000002', mapFresh: true, mapAgeSec: 60,
+  weather: WEATHER, group: '3.1', today: [[0, 240, 1], [240, 480, 2], [480, 720, 1], [720, 960, 2], [960, 1440, 1]],
+  tomorrow: [[0, 120, 3], [120, 1440, 1]]};
+
+// A page whose panel answers with t.status and t.view (null: no answer).
+// t.busy: requests in hand now, t.most: the most at one time.
+async function openPage(browser, view = VIEW, width = 1280) {
+  const t = {status: STATUS, view, errors: [], asked: [], busy: 0, most: 0, wait: 0, save: {ok: true}};
+  t.page = await browser.newPage({viewport: {width, height: 900}});
+  t.page.on('pageerror', e => t.errors.push(e.message));
+  await t.page.route('**/*', async route => {
+    const name = new URL(route.request().url()).pathname;
+    if (name === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
+    if (name === '/api/config') {
+      return route.fulfill({json: route.request().method() === 'POST' ? t.save : CONFIG});
+    }
+    t.asked.push(name);
+    t.most = Math.max(t.most, ++t.busy);
+    const answer = {'/api/status': t.status, '/api/view': t.view}[name];
+    if (name === '/api/view') await new Promise(done => setTimeout(done, t.wait));
+    t.busy--;
+    if (name === '/api/map' && hasMap) {
+      return route.fulfill({contentType: 'application/octet-stream', body: Buffer.from(shapes)});
+    }
+    return answer ? route.fulfill({json: answer}) : route.abort();
+  });
+  t.page.setDefaultTimeout(5000);
+  await t.page.goto('http://mock.test/');
+  await t.page.waitForFunction(() => window.configReady && lastStatusAt && !statusRead);
+  return t;
+}
+
+// Reads the status and the pictures again, with the changes given.
+async function again(t, view, status) {
+  t.view = view && {...VIEW, ...view};
+  t.status = status === null ? null : {...STATUS, ...status};
+  await t.page.evaluate(async () => { viewAsked = 0; await loadStatus(); });
+}
+const text = (t, tab, part) => t.page.locator(`.tile[data-open=${tab}] ${part}`).allTextContents();
+const count = (t, selector) => t.page.locator(selector).count();
+
+// Colours of some points of the map, as "r,g,b".
+const colours = (t, points) => t.page.evaluate(list => {
+  const g = document.querySelector('#tiles canvas').getContext('2d');
+  return list.map(p => [...g.getImageData(p[0], p[1], 1, 1).data].slice(0, 3).join());
+}, points);
+
+// Where each area is, from the same table: all its points off its borders.
+function insides() {
+  const cells = [];
+  for (let at = 0; at < shapes.length;) {
+    const area = shapes[at] >> 3, size = shapes[at++] & 7 || shapes[at++];
+    for (let i = 0; i < size; i++) cells.push(area);
+  }
+  assert.equal(cells.length, 232 * 154, 'the table fills the map');
+  const points = {};
+  cells.forEach((area, i) => {
+    if (area && cells[i - 1] === area && cells[i - 232] === area) (points[area] ||= []).push([i % 232, i / 232 | 0]);
+  });
+  return points;
+}
+
+async function checkMap(browser) {
+  const t = await openPage(browser);
+  if (!hasMap) {
+    assert.equal(await count(t, '#tiles canvas'), 0);
+    assert.ok(!t.asked.includes('/api/map'));
+    return t.page.close();
+  }
+  const land = '41,81,82', yellow = '246,189,32', red = '222,52,69', points = insides();
+  assert.deepEqual(new Set(await colours(t, points[3])), new Set([land]));
+  assert.deepEqual(new Set(await colours(t, points[1])), new Set([yellow]));
+  assert.deepEqual(new Set(await colours(t, points[2])), new Set([land, red]), 'stripes: some districts');
+  assert.deepEqual(new Set(await colours(t, points[26])), new Set([red]));
+  assert.match((await text(t, 'alertSettings', '.cap')).join(), /^with an alert: 3\/26NEPTUN \d/);
+
+  assert.equal(t.asked.filter(n => n === '/api/map').length, 1);
+  await again(t, {mapFresh: false});
+  assert.equal(await count(t, '[data-open=alertSettings] .pic.dim'), 1, 'old levels are grey');
+  assert.equal(t.asked.filter(n => n === '/api/map').length, 1, 'the shapes are read once');
+  await again(t, {map: undefined});
+  assert.equal(await count(t, '#tiles canvas'), 0, 'the map screen is off');
+  assert.deepEqual(t.errors, []);
+  await t.page.close();
+}
+
+async function checkSchedule(browser) {
+  const t = await openPage(browser);
+  if (!hasPower) {
+    assert.equal(await count(t, '.plan'), 0);
+    return t.page.close();
+  }
+  const main = async (view, status) => {
+    await again(t, view, status);
+    return (await text(t, 'powerSettings', 'b')).join();
+  };
+  assert.equal(await main({}), 'Outage in 2:00');
+  assert.deepEqual(await text(t, 'powerSettings', '.name'), ['Power · 3.1']);
+  assert.equal(await count(t, '.plan'), 3, 'two bars for today, one for tomorrow');
+  assert.equal(await count(t, '.plan u'), 1, 'one mark for now');
+  assert.match(await t.page.getAttribute('[data-open=powerSettings] .pic', 'aria-label'), /04:00–08:00, 12:00–16:00/);
+  assert.equal(await main({minute: 300}), 'Outage ends in 3:00');
+  assert.equal(await main({minute: 1000}), 'No more outages today');
+  // an outage that goes on after midnight
+  const night = {minute: 1380, today: [[0, 1320, 1], [1320, 1440, 2]], tomorrow: [[0, 120, 2], [120, 1440, 1]]};
+  assert.equal(await main(night), 'Outage ends in 3:00');
+  // a possible outage or an unknown time ahead: nothing is promised
+  for (const today of [[[0, 1200, 1], [1200, 1440, 3]], [[0, 1200, 1]], [[0, 900, 1], [960, 1440, 1]], []]) {
+    assert.equal(await main({today}), 'Schedule received', JSON.stringify(today));
+  }
+  assert.equal(await main({minute: -1}), 'Schedule received', 'the panel does not know the time');
+  assert.equal(await main({}, {miniPowerEmergency: true}), 'Emergency outages');
+  assert.equal(await count(t, '[data-open=powerSettings] .pic.dim'), 1, 'the schedule is not in force');
+  assert.equal(await main({}, {miniPowerState: 2}), 'The schedule is old');
+  const mains = {miniSvitlobot: 'power on', miniMainsMinutes: 192, miniMainsExact: true};
+  assert.equal(await main({}, mains), 'Outage in 2:00');
+  assert.match(await t.page.textContent('[data-open=powerSettings]'), /Power is on for 3:12/);
+  assert.equal(await main({today: undefined, tomorrow: undefined}, mains), 'Power is on');
+  assert.equal(await count(t, '.plan'), 0);
+  assert.deepEqual(t.errors, []);
+  await t.page.close();
+}
+
+async function checkWeather(browser) {
+  const t = await openPage(browser);
+  assert.deepEqual(await text(t, 'weatherSettings', '.name'), ['Weather · Kyiv']);
+  assert.deepEqual(await text(t, 'weatherSettings', '.wx'), ['-2°Snow']);
+  assert.match(await t.page.textContent('[data-open=weatherSettings]'),
+    /feels like -7° · humidity 84% · wind 5 m\/s · ☀ 07:53-15:55/);
+  assert.deepEqual(await text(t, 'weatherSettings', '.days>span'), ['01.010°-6°', '02.01+3°-1°']);
+  const words = {0: 'Clear', 3: 'Cloudy', 45: 'Fog', 57: 'Drizzle', 66: 'Rain', 82: 'Rain', 86: 'Snow', 99: 'Thunderstorm', 42: 'Not known'};
+  for (const [code, word] of Object.entries(words)) {
+    await again(t, {weather: {...WEATHER, code: Number(code)}});
+    assert.deepEqual(await text(t, 'weatherSettings', '.wx>span'), [word], 'code ' + code);
+  }
+  await again(t, {weather: {...WEATHER, wind: undefined, fresh: false, place: '<i>x</i>'}});
+  assert.doesNotMatch(await t.page.textContent('[data-open=weatherSettings]'), /wind/);
+  assert.deepEqual(await text(t, 'weatherSettings', '.name'), ['Weather · <i>x</i>']);
+  assert.equal(await count(t, '.old[data-open=weatherSettings]'), 1);
+  await again(t, {weather: undefined});
+  assert.deepEqual(await text(t, 'weatherSettings', 'b'), ['Kyiv'], 'no numbers yet: the card without a picture');
+  assert.deepEqual(t.errors, []);
+  await t.page.close();
+}
+
+// What happens to the numbers when the panel is silent or was changed.
+async function checkOldNumbers(browser) {
+  const t = await openPage(browser);
+  await again(t, {}, null);
+  assert.equal(await count(t, '.tile:not(.old)'), 0, 'no answer: every card is old');
+  if (hasPower) assert.deepEqual(await text(t, 'powerSettings', 'b'), ['Not known'], 'no countdown');
+  await again(t, {});
+  assert.ok(await count(t, '.pic') > 0);
+  await again(t, null);
+  assert.equal(await count(t, '.tile.old'), 0, 'one lost reply: the numbers are still good');
+  await t.page.evaluate(() => { viewAt -= VIEW_OLD_MS + 1000; overview(overviewOf); });
+  assert.equal(await count(t, '.pic'), await count(t, '.dim, .old .pic'), 'old pictures are grey');
+
+  // back to a page that was hidden for long: grey until the panel answers
+  await again(t, {});
+  const look = await t.page.evaluate(() => {
+    lastStatusAt = new Date(Date.now() - 60000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    return document.querySelector('.tile').className;
+  });
+  assert.match(look, /old/);
+  await t.page.waitForFunction(() => !statusRead);
+  assert.equal(await count(t, '.tile.old'), 0);
+  assert.deepEqual(t.errors, []);
+  await t.page.close();
+}
+
+async function checkSaves(browser) {
+  const t = await openPage(browser);
+  const save = answer => t.page.evaluate(a => configSaved(a), answer);
+  await save({ok: false, error: 'no'});
+  await t.page.evaluate(() => overview(overviewOf));
+  assert.ok(await count(t, '.wx') === 1, 'a refused save: the numbers are still those of the panel');
+
+  // a reply with the old settings is on its way while the new ones are saved
+  t.wait = 400;
+  await t.page.evaluate(() => { viewAsked = 0; window.late = loadStatus(); });
+  await t.page.waitForTimeout(150);
+  await save({ok: true});
+  await t.page.evaluate(() => late.then(() => overview(overviewOf)));
+  assert.equal(await count(t, '.pic'), 0, 'numbers of the old settings never come back');
+  t.view = {...VIEW, weather: {...WEATHER, place: 'Lviv'}};
+  await t.page.evaluate(() => loadStatus());
+  assert.deepEqual(await text(t, 'weatherSettings', '.name'), ['Weather · Lviv']);
+  assert.deepEqual(t.errors, []);
+  await t.page.close();
+}
+
+async function checkRequests(browser) {
+  const t = await openPage(browser);
+  assert.deepEqual(t.asked, ['/api/status', '/api/view', ...(hasMap ? ['/api/map'] : [])]);
+  t.asked = [];
+  t.wait = 100;
+  for (let i = 0; i < 3; i++) await t.page.evaluate(() => Promise.all([loadStatus(), loadStatus()]));
+  assert.deepEqual(t.asked, Array(3).fill('/api/status'), 'the numbers are asked for every 30 seconds');
+  await t.page.evaluate(() => { viewAsked = 0; openTab('update'); return loadStatus(); });
+  assert.ok(!t.asked.includes('/api/view'), 'not on another tab');
+  await t.page.evaluate(() => { openTab('status'); return loadStatus(); });
+  assert.equal(t.asked.pop(), '/api/view');
+  await t.page.evaluate(() => { statusRead = null; viewAsked = 0; statusHold(); return loadView(); });
+  assert.notEqual(t.asked.pop(), '/api/view', 'not during a long request');
+  assert.equal(t.most, 1, 'one request at a time');
+  assert.deepEqual(t.errors, []);
+  await t.page.close();
+}
+
+// The cards with pictures fit every width in every language.
+async function checkWidth(browser, width) {
+  const t = await openPage(browser, VIEW, width);
+  for (const lang of ['uk', 'ru', 'en']) {
+    await t.page.evaluate(l => applyLang(l), lang);
+    const out = await t.page.$$eval('.tile, .tile *', all => all.filter(e =>
+      e.getBoundingClientRect().right > e.closest('.tile').getBoundingClientRect().right + 1).map(e => e.outerHTML));
+    assert.deepEqual(out, [], `${lang}, ${width} px`);
+    assert.ok(await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await t.page.close();
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    await Promise.all([checkMap, checkSchedule, checkWeather, checkOldNumbers, checkSaves, checkRequests]
+      .map(check => check(browser)));
+    await Promise.all([320, 390, 900, 1280].map(width => checkWidth(browser, width)));
+  } finally {
+    await browser.close();
+  }
+  console.log('PASS: overview pictures: map, schedule, weather, old numbers, saves, requests, widths');
+})().catch(e => { console.error(e); process.exit(1); });

@@ -63,7 +63,7 @@ main{padding:16px;max-width:760px}
 .card,.tile,#statusNotice{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
 #statusNotice{border-color:#d29922}
 /* Overview: one card for each subject. "on" is an alert, "old" is what the page can not confirm now */
-#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0 14px}
+#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:0 14px}
 .tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-family:inherit;font-size:13px;line-height:1.45;text-align:left;color:var(--mut);cursor:pointer}
 .tile:hover{border-color:var(--mut)}
 .tile .name{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:4px}
@@ -72,6 +72,23 @@ main{padding:16px;max-width:760px}
 .tile.on b,.tile.on svg{color:var(--red)}
 .tile.old{border-style:dashed}
 .tile.old b,.tile.old svg{color:var(--mut)}
+/* Pictures of the cards: the map, the schedule, the weather. "dim" is not valid now */
+.pic{width:100%;margin-top:8px}.dim,.old .pic{filter:grayscale(1);opacity:.55}
+.cap{display:flex;justify-content:space-between}
+/*@if USP_MINI_ALERT_MAP*/
+.pic canvas{display:block;width:100%;max-width:464px;margin:auto;image-rendering:pixelated}
+/*@endif*/
+/*@if USP_MINI_POWER*/
+.plan{display:block;position:relative;height:22px;margin:2px 0 6px;background:var(--in);outline:1px solid var(--bd)}
+.plan i{position:absolute;top:0;bottom:0;background:#2a9630}.plan .k2{background:#ff8c00}.plan .k3{background:#858585}
+.plan u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--fg);outline:1px solid var(--card)}
+.plan.thin{height:10px}
+/*@endif*/
+.wx{display:flex;align-items:center;gap:14px;color:var(--fg)}
+.tile .wx b{font-size:38px;font-weight:600}.tile .wx svg{width:60px;height:60px;stroke-width:1.5}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:8px;margin-top:12px;text-align:center}
+.days>span{background:var(--in);border-radius:9px;padding:8px 4px}
+.days em{display:block;font:600 19px system-ui;color:var(--fg)}.days em+em{font-size:14px;color:var(--link)}
 summary{cursor:pointer;color:var(--link);padding:8px 0}
 #saveBar{position:sticky;bottom:0;z-index:4;padding:10px 16px;background:var(--bg);border-top:1px solid var(--bd);text-align:center}
 #saveBar:has([hidden]){display:none}
@@ -3154,6 +3171,7 @@ async function powerLoadOperators(){
 function configSaved(r){
  if(!r.ok){toast(r.error||'Save failed',true);return false}
  $('configNotice').hidden=true;   // of an earlier save without an answer
+ viewForget();
  if(r.reboot){
   rebootPlanned=true;
   toast('Saved — rebooting...');
@@ -3301,13 +3319,16 @@ function loadStatus(){
   $('statusNotice').hidden=true;
   $('clockNow').hidden=false;
   $('sunNow').hidden=false;
- }).catch(statusUnavailable).then(function(){
+ }).then(function(){clearTimeout(kill);return loadView()},statusUnavailable).then(function(){
   clearTimeout(kill);statusRead=null;statusNext()});
  return statusRead;
 }
 function statusNext(){clearTimeout(statusTimer);statusTimer=0;if(!document.hidden&&!statusHeld)statusTimer=setTimeout(loadStatus,STATUS_MS)}
 document.addEventListener('visibilitychange',function(){
- if(document.hidden){clearTimeout(statusTimer);statusTimer=0}else loadStatus()});
+ if(document.hidden){clearTimeout(statusTimer);statusTimer=0;return}
+ // what was shown before a long pause is not the state of now
+ if(overviewOf&&Date.now()-lastStatusAt>VIEW_MS)overview(overviewOf,true);
+ loadStatus()});
 function recoveryStatus(s){
  var safe=s.miniSafeMode===true;
  var known=typeof s.miniSafeMode==='boolean';
@@ -3368,8 +3389,8 @@ function savingShown(s){
 }
 //@endif
 // ---- overview: the cards at the top of the Status tab ----
-// They are drawn from the status reply alone, so each names the region and
-// the place this reply is about, not what is being typed in the settings.
+// They are drawn from the replies of the panel alone, so each names the region
+// and the place its reply is about, not what is being typed in the settings.
 var overviewOf=null;   // the last good status reply
 var NOT_KNOWN='Not known / Невідомо / Неизвестно';
 var ALERT_WORDS={clear:'No alert / Тривоги немає / Тревоги нет',active:'Alert / Тривога / Тревога',
@@ -3383,9 +3404,63 @@ var THREAT_WORDS={drone:TARGET_WORDS[1],missile:TARGET_WORDS[2],ballistic:TARGET
 function hoursText(sec){return Math.floor(sec/3600)+':'+('0'+Math.floor(sec/60)%60).slice(-2)}
 // atLeast: it began before the panel started to watch
 function forText(sec,atLeast){return T('for / вже / уже')+' '+(atLeast?'>':'')+hoursText(sec)}
-// One card. tab: the settings it opens; look: "", "on" or "old".
-function tile(tab,look,name,main,note){
- return '<button type="button" class="tile '+look+'" data-open="'+tab+'"><span class="name">'+icon(tab)+esc(name)+'</span><b>'+esc(T(main))+'</b><span>'+esc(note)+'</span></button>'}
+// The numbers behind the pictures (GET /api/view): asked for after a status
+// reply, only while the Status tab is open, and not more often than VIEW_MS.
+// When the last ones are older than VIEW_OLD_MS, the pictures are grey.
+var VIEW_MS=30000,VIEW_OLD_MS=90000,view={},viewAt=0,viewAsked=0;
+// After a save the pictures of the old settings go, a reply on its way too.
+function viewForget(){view={};viewAt=viewAsked=0}
+function viewOld(){return Date.now()-viewAt>VIEW_OLD_MS}
+function loadView(){
+ var now=Date.now(),asked=viewAsked;
+ if(statusHeld||document.hidden||!$('status').classList.contains('active')||overviewOf.mode==='ap'||asked&&Math.abs(now-asked)<VIEW_MS)return;
+ viewAsked=now;
+ return fetchWithin('/api/view',STATUS_TIMEOUT_MS,answer).then(function(v){
+  if(viewAsked!==now||!v||typeof v.minute!=='number')return;
+  view=v;viewAt=Date.now();
+  //@if USP_MINI_ALERT_MAP
+  return loadShapes();
+  //@endif
+ }).then(function(){overview(overviewOf)}).catch(function(){})}
+//@if USP_MINI_ALERT_MAP
+// The shapes of the regions (GET /api/map), the table of
+// src/MiniAlertMapShapes.h. They are the same until the next update.
+var mapRuns=null;
+function loadShapes(){
+ if(mapRuns||!view.map)return;
+ return fetchWithin('/api/map?'+encodeURIComponent(overviewOf.build||overviewOf.version),STATUS_TIMEOUT_MS,function(r){
+  if(!r.ok)throw Error();
+  return r.arrayBuffer()},{cache:'default'}).then(function(b){mapRuns=new Uint8Array(b)}).catch(function(){})}
+function mapPicture(){
+ if(!mapRuns||!view.map)return '';
+ var at=new Date(viewAt-view.mapAgeSec*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ return '<span class="pic'+(view.mapFresh&&!viewOld()?'':' dim')+'"><canvas width="232" height="154" role="img" aria-label="'+esc(T('Alert map / Мапа тривог / Карта тревог'))+'"></canvas><span class="cap"><span>'+
+  esc(T('with an alert / із тривогою / с тревогой'))+': '+view.map.replace(/0/g,'').length+'/'+view.map.length+'</span><span>NEPTUN '+esc(at)+'</span></span></span>'}
+// Region id -> area of the map, as mapArea() of src/MiniAlertMap.h.
+function mapArea(id){return id>=3&&id<=5?id-2:id>=8&&id<=28?id-4:id===9999?25:id===31?26:0}
+// Draws the map as src/MiniAlertMapDraw.cpp does, without the dots of the
+// occupied territory. A digit of view.map is the level of the whole area
+// plus 3 times the higher level of its districts: those get stripes.
+function drawMap(home){
+ var canvas=$('tiles').querySelector('canvas');if(!canvas)return;
+ var W=canvas.width,H=canvas.height,g=canvas.getContext('2d'),im=g.createImageData(W,H),px=new Uint32Array(im.data.buffer);
+ // colours as bytes a, b, g, r
+ var ink=[0xff525129,0xff20bdf6,0xff4534de],border=0xff8c7a6b,own=document.documentElement.dataset.theme==='light'?0xff000000:0xffffffff;
+ var above=new Uint8Array(W),at=0,left=0,area=0;
+ for(var y=0;y<H;y++)for(var x=0,before=0;x<W;x++){
+  // one run: (area << 3 | length), or (area << 3) and then the length
+  if(!left){area=mapRuns[at]>>3;left=mapRuns[at++]&7||mapRuns[at++]}
+  left--;
+  var level=Number(view.map[area-1]),part=level/3|0;
+  if(area!==above[x]||area!==before)px[y*W+x]=home&&(area===home||above[x]===home||before===home)?own:border;
+  else if(area)px[y*W+x]=ink[part&&((x+y)&3)<2?part:level%3];
+  above[x]=before=area}
+ g.putImageData(im,0,0)}
+//@endif
+// One card. tab: the settings it opens; look: "", "on" or "old"; pic: HTML
+// of its picture, if any.
+function tile(tab,look,name,main,note,pic){
+ return '<button type="button" class="tile '+look+'" data-open="'+tab+'"><span class="name">'+icon(tab)+esc(name)+'</span>'+(main?'<b>'+esc(T(main))+'</b>':'')+'<span>'+esc(note)+'</span>'+(pic||'')+'</button>'}
 // The region of the reply, in the words of the list on the Alerts tab.
 function regionText(s){
  var o=document.querySelector('#miniAlertRegion option[value="'+Number(s.miniAlertRegionId)+'"]');
@@ -3398,25 +3473,79 @@ function threatText(s){
 // on" may be over: it is never shown as the state of now.
 function lastKnown(text){return T('last known / останнє відоме / последнее известное')+': '+text}
 function alertTile(s,lost){
- var words=ALERT_WORDS[s.miniAlert]||NOT_KNOWN,name=T('Alerts')+regionText(s);
- if(C.clock&&C.clock.miniAlerts===false)return tile('alertSettings','old',name,'Switched off / Вимкнено / Выключено','');
- if(lost)return tile('alertSettings','old',name,NOT_KNOWN,lastKnown(T(words)));
+ var words=ALERT_WORDS[s.miniAlert]||NOT_KNOWN,name=T('Alerts')+regionText(s),pic='';
+ //@if USP_MINI_ALERT_MAP
+ pic=mapPicture();
+ //@endif
+ if(C.clock&&C.clock.miniAlerts===false)return tile('alertSettings','old',name,'Switched off / Вимкнено / Выключено','',pic);
+ if(lost)return tile('alertSettings','old',name,NOT_KNOWN,lastKnown(T(words)),pic);
  var on=/active$/.test(s.miniAlert),note=on?[forText(s.miniAlertObservedSec||0),threatText(s)]:[];
  if(s.miniAlertsToday!=null)note.push(T('today / сьогодні / сегодня')+': '+s.miniAlertsToday+', '+T('in total / разом / всего')+' '+hoursText(s.miniAlertsTodaySec||0));
- return tile('alertSettings',s.miniAlert==='active'?'on':s.miniAlert==='clear'?'':'old',name,words,note.filter(Boolean).join(' · '))}
+ return tile('alertSettings',s.miniAlert==='active'?'on':s.miniAlert==='clear'?'':'old',name,words,note.filter(Boolean).join(' · '),pic)}
 //@if USP_MINI_POWER
-// The mains as SvitloBot sees them, when it does; otherwise the plan.
+// The schedule of view.today in words, or '' when it says nothing certain.
+// A list of [start, end, kind]: 1 no outage, 2 outage, 3 possible outage.
+function planText(now){
+ var day=view.today||[],next=view.tomorrow||[];
+ var off=day.filter(function(d){return d[2]===2&&d[1]>now})[0];
+ if(off&&off[0]>now)return T('Outage in / До відключення / До отключения')+' '+hoursText((off[0]-now)*60);
+ if(off){
+  // it may go on after midnight
+  var more=off[1]===1440&&next[0]&&!next[0][0]&&next[0][2]===2?next[0][1]:0;
+  return T('Outage ends in / До кінця відключення / До конца отключения')+' '+hoursText((off[1]+more-now)*60)}
+ // every minute until midnight must be known to have no outage
+ var known=now;
+ day.forEach(function(d){if(d[2]===1&&d[0]<=known&&d[1]>known)known=d[1]});
+ return known===1440?T('No more outages today / Сьогодні більше без відключень / Сегодня больше без отключений'):''}
+// One bar of the schedule: minutes `from` to `to` of a day, a mark at `now`.
+function planBar(day,from,to,now){
+ var part=100/(to-from);
+ return '<span class="plan'+(now<0?' thin':'')+'">'+day.map(function(d){
+  var a=Math.max(d[0],from),b=Math.min(d[1],to);
+  return b>a?'<i class="k'+Number(d[2])+'" style="left:'+(a-from)*part+'%;width:'+(b-a)*part+'%"></i>':''}).join('')+
+  (now>=from&&now<to?'<u style="left:'+(now-from)*part+'%"></u>':'')+'</span>'}
+function planHours(list){return '<span class="cap">'+list.map(function(h){return '<span>'+('0'+h).slice(-2)+'</span>'}).join('')+'</span>'}
+// Today in two bars as on the panel's screen, tomorrow in a thin one.
+function planPicture(now,valid){
+ var day=view.today;if(!day)return '';
+ function clock(m){return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
+ var off=day.filter(function(d){return d[2]===2}).map(function(d){return clock(d[0])+'–'+clock(d[1])}).join(', ');
+ return '<span class="pic'+(valid?'':' dim')+'" role="img" aria-label="'+esc(T('Outages today / Відключення сьогодні / Отключения сегодня')+': '+(off||'-'))+'">'+
+  planHours([0,3,6,9,12])+planBar(day,0,720,now)+planHours([12,15,18,21,24])+planBar(day,720,1440,now)+
+  (view.tomorrow?'<span class="cap">'+esc(T('tomorrow / завтра / завтра'))+'</span>'+planBar(view.tomorrow,0,1440,-1):'')+'</span>'}
+// The time to the next change of the schedule, then the mains as SvitloBot sees
+// them. When the schedule tells no time, the mains come first.
 function powerTile(s,lost){
  if(!s.miniPowerEnabled)return '';
  var mains={'power on':'Power is on / Світло є / Свет есть','power off':'No power / Світла немає / Света нет'}[s.miniSvitlobot];
  var plan=s.miniPowerEmergency?'Emergency outages / Аварійні відключення / Аварийные отключения':
   ['No schedule / Графіка немає / Графика нет','Schedule received / Графік отримано / График получен','The schedule is old / Графік застарів / График устарел'][s.miniPowerState]||NOT_KNOWN;
- if(lost)return tile('powerSettings','old',T('Power'),NOT_KNOWN,lastKnown((mains?T(mains)+' '+forText(s.miniMainsMinutes*60,!s.miniMainsExact)+' · ':'')+T(plan)));
- return tile('powerSettings',!mains&&s.miniPowerState!==1?'old':'',T('Power'),mains||plan,
-  mains?forText(s.miniMainsMinutes*60,!s.miniMainsExact)+' · '+T(plan):'')}
+ var valid=!lost&&!viewOld()&&s.miniPowerState===1&&!s.miniPowerEmergency&&view.minute>=0;
+ var now=view.minute+Math.floor((Date.now()-viewAt)/60000);
+ var soon=valid&&planText(now),lasts=mains&&forText(s.miniMainsMinutes*60,!s.miniMainsExact);
+ var name=T('Power')+(view.group?' · '+view.group:''),pic=planPicture(now,valid);
+ if(lost)return tile('powerSettings','old',name,NOT_KNOWN,lastKnown((mains?T(mains)+' '+lasts+' · ':'')+T(plan)),pic);
+ return tile('powerSettings',!mains&&s.miniPowerState!==1?'old':'',name,soon||mains||plan,
+  !mains?'':soon?T(mains)+' '+lasts:lasts+' · '+T(plan),pic)}
 //@endif
+// Weather codes in words and pictures, the groups of src/MiniWeatherCodes.h.
+var CLOUD='M7 15a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.5 3.5 0 0 1 0 7z';
+var SKY=[[/^0$/,'Clear / Ясно / Ясно','M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2','#e0a100'],
+ [/^[123]$/,'Cloudy / Хмарно / Облачно',CLOUD],[/^4[58]$/,'Fog / Туман / Туман',CLOUD+'M6 18h12M8 21h8'],
+ [/^5\d/,'Drizzle / Мряка / Морось',CLOUD+'M9 18v1M13 18v1M17 18v1'],[/^(6\d|8[012])/,'Rain / Дощ / Дождь',CLOUD+'M9 18l-1 4M13 18l-1 4M17 18l-1 4'],
+ [/^(7\d|8[56])/,'Snow / Сніг / Снег','M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M9 3l3 3 3-3M9 21l3-3 3 3'],[/^9\d/,'Thunderstorm / Гроза / Гроза',CLOUD+'M13 15l-3 4h4l-2 4','#e0a100']];
+function degrees(n){return (n>0?'+':'')+Number(n)+'°'}
+function weatherPicture(w,sun){
+ var sky=SKY.filter(function(k){return k[0].test(w.code)})[0]||[0,NOT_KNOWN,CLOUD];
+ return '<span class="pic"><span class="wx"><svg viewBox="0 0 24 24" aria-hidden="true" style="color:'+(sky[3]||'#8fa3c7')+'"><path d="'+sky[2]+'"/></svg><b>'+degrees(w.temp)+'</b><span>'+esc(T(sky[1]))+'</span></span><span>'+
+  esc(T('feels like / відчувається / ощущается')+' '+degrees(w.feels)+' · '+T('humidity / вологість / влажность')+' '+w.humidity+'%'+
+   (w.wind==null?'':' · '+T('wind / вітер / ветер')+' '+w.wind+' '+T('m/s / м/с / м/с'))+(sun?' · ☀ '+sun:''))+'</span><span class="days">'+
+  w.days.map(function(d){return '<span>'+esc(d[0])+'<em>'+degrees(d[1])+'</em><em>'+degrees(d[2])+'</em></span>'}).join('')+'</span></span>'}
 function weatherTile(s,lost){
- var fresh=s.miniWeatherFresh&&!lost;
+ var fresh=s.miniWeatherFresh&&!lost,w=view.weather;
+ if(w){
+  fresh=w.fresh&&!lost&&!viewOld();
+  return tile('weatherSettings',fresh?'':'old',T('Weather')+' · '+w.place,'',fresh?'':T('the data is old / дані застаріли / данные устарели'),weatherPicture(w,s.sun))}
  return tile('weatherSettings',fresh?'':'old',T('Weather'),s.miniWeatherCity||'Not set / Не задано / Не задано',
   T(fresh?'data is fresh / дані свіжі / данные свежие':s.miniWeatherSeen?'the data is old / дані застаріли / данные устарели':'no data yet / даних ще немає / данных ещё нет'))}
 function overview(s,lost){
@@ -3433,6 +3562,9 @@ function overview(s,lost){
   $('tiles').innerHTML=$('tiles').drawn=html;
   chosen=chosen&&$('tiles').querySelector('[data-open='+chosen.dataset.open+']');
   if(chosen)chosen.focus({preventScroll:true})}
+ //@if USP_MINI_ALERT_MAP
+ drawMap(mapArea(Number(s.miniAlertRegionId)));
+ //@endif
  $('netLine').textContent='Wi-Fi: '+(s.ssid||'-')+(s.rssi?', '+s.rssi+' dBm':'')}
 $('tiles').onclick=function(e){var card=e.target.closest('.tile');if(card)openTab(card.dataset.open)};
 function showStatus(s){
