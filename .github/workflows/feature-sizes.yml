@@ -1,0 +1,61 @@
+name: Build without each feature
+
+# One build without each feature (tools/feature_sizes.py): shows that every
+# feature can be left out and what it costs. About 30 builds one after
+# another, so it runs on a click, once a week, and in a pull request only
+# when the list of features or these tools change.
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: Board
+        type: choice
+        options: [ultra, sdc2, c2, nmtv, pro]
+  schedule:
+    - cron: "17 1 * * 0"
+  pull_request:
+    paths:
+      - tools/feature_list.py
+      - tools/feature_sizes.py
+      - tools/build_custom.py
+      - .github/workflows/feature-sizes.yml
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash   # a step fails when any part of a pipe fails
+
+concurrency:
+  group: feature-sizes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sizes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      BOARD: ${{ inputs.board || 'ultra' }}
+    steps:
+      # Plain git: actions/checkout cannot fetch SHA-256 commit ids (ci.yml)
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --quiet origin "$GITHUB_REF"
+          git checkout --quiet --detach "$GITHUB_SHA"
+
+      - name: Keep the build tools between runs
+        uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: platformio-custom-${{ inputs.board || 'ultra' }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Build without each feature
+        run: |
+          pip install --quiet loguru platformio zopfli==0.4.3
+          python3 tools/feature_sizes.py --board "$BOARD" --output sizes.md
+
+      - name: Show the table
+        if: always()
+        run: test ! -f sizes.md || cat sizes.md >> "$GITHUB_STEP_SUMMARY"

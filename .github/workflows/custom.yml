@@ -1,0 +1,155 @@
+name: Build your own firmware
+
+# The constructor: choose a board and features, press "Run workflow" and
+# take the file from the page of the finished run ("Artifacts"). Only
+# people who may write to the repository can start it; others can do it in
+# their own copy (fork). The same on your computer: tools/build_custom.py.
+#
+# The name of a box is the name of the feature in tools/feature_list.py;
+# tests/test_build_custom.py checks that no feature is forgotten here.
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: Your panel
+        type: choice
+        options: [ultra, sdc2, c2, nmtv, pro]
+      power:
+        description: Outage schedule and SvitloBot
+        type: boolean
+        default: true
+      voltage:
+        description: Shelly voltage screen (not on nmtv)
+        type: boolean
+        default: true
+      mqtt:
+        description: MQTT and Home Assistant report
+        type: boolean
+        default: true
+      widgets:
+        description: Home server screen
+        type: boolean
+        default: true
+      currency:
+        description: Currency rates
+        type: boolean
+        default: true
+      crypto:
+        description: Crypto prices
+        type: boolean
+        default: true
+      fuel:
+        description: Fuel prices and generator cost
+        type: boolean
+        default: true
+      sports:
+        description: Sports screen
+        type: boolean
+        default: true
+      events:
+        description: Events and reminders
+        type: boolean
+        default: true
+      aida64:
+        description: PC sensors screen (AIDA64)
+        type: boolean
+        default: true
+      map:
+        description: Alert map of Ukraine
+        type: boolean
+        default: true
+      alertRelay:
+        description: Own alert server at home
+        type: boolean
+        default: true
+      world:
+        description: World clocks
+        type: boolean
+        default: true
+      diag:
+        description: Panel diagnostics screen
+        type: boolean
+        default: true
+      smartRotation:
+        description: Own time of a screen, pinned screen, screens on an event
+        type: boolean
+        default: true
+      ownScreens:
+        description: Screens the owner builds
+        type: boolean
+        default: true
+      themes:
+        description: Colour themes of the screens
+        type: boolean
+        default: true
+      timer:
+        description: Timer
+        type: boolean
+        default: true
+      saving:
+        description: Energy saving
+        type: boolean
+        default: true
+      history:
+        description: Event history
+        type: boolean
+        default: true
+      powerStats:
+        description: Power statistics by day, week and month
+        type: boolean
+        default: true
+      also_without:
+        description: >-
+          Small parts to leave out too, with commas: powerTotals, homeDiag,
+          mqttWidgets, fuelAverage, newYear, nearest, clockWeather
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash   # a step fails when any part of a pipe fails
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # Plain git: actions/checkout cannot fetch SHA-256 commit ids (ci.yml)
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --quiet origin "$GITHUB_REF"
+          git checkout --quiet --detach "$GITHUB_SHA"
+
+      - name: Keep the build tools between runs
+        uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: platformio-custom-${{ inputs.board }}-${{ hashFiles('platformio.ini') }}
+
+      # The choice comes in as data and is never part of a command.
+      - name: Build the firmware
+        env:
+          CHOICE: ${{ toJSON(inputs) }}
+        run: |
+          pip install --quiet loguru platformio zopfli==0.4.3
+          board=$(jq -r .board <<< "$CHOICE")
+          without=$(jq -r '[to_entries[] | select(.value == false) | .key]
+            + [.also_without // ""] | join(",")' <<< "$CHOICE")
+          python3 tools/build_custom.py --board "$board" --without "$without"
+
+      - name: Show the result
+        run: |
+          {
+            echo '```json'
+            cat dist/*-custom/build.json
+            echo '```'
+            echo 'Upload `firmware.bin` on the System tab of the panel. This set was not checked on a real panel.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: usp-mini-${{ inputs.board }}-custom
+          path: dist/*-custom/
+          if-no-files-found: error
