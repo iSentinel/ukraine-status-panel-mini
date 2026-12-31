@@ -11,8 +11,8 @@
 //   - two elements with the same id;
 //   - how long the page takes until its settings can be changed.
 //
-// Nothing is changed on a panel: only the page, its settings, status and
-// event history are read, and every other request is stopped. No button
+// Nothing is changed on a panel: only the page, its settings, status, event
+// history and doses of medicines are read, and every other request is stopped. No button
 // except the tabs is pressed.
 //
 // The help text below has the options and examples.
@@ -27,7 +27,8 @@ const HELP = `Check the whole settings page in a browser.
 
   --url URL      page of a real panel; without it a made-up panel is started
   --shots DIR    save a picture of every tab here. Pictures of a real panel
-                 show its network name, address and place: do not publish them
+                 show its network name, address, place and medicines: do not
+                 publish them
   --opens N      open the page N times first and show how long it took (1)
   --help         this text
 
@@ -48,7 +49,7 @@ const LANGS = ['uk', 'ru', 'en'];
 const THEMES = ['dark', 'light'];
 // All that may be asked of a panel. The panel's other addresses change
 // something, or take the radio away for a while (the search for networks).
-const READ_ONLY = ['/', '/api/config', '/api/status', '/api/history'];
+const READ_ONLY = ['/', '/api/config', '/api/status', '/api/history', '/api/meds'];
 const OPEN_MS = 60000;      // a busy panel may need this long for its page
 const MOCK_START_MS = 15000;
 
