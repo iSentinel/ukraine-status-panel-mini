@@ -139,7 +139,9 @@ because the numbers come from the service.
 
 1. Switch the screen on: Screens, Screen rotation, Home server.
 2. Check that the programs are signed in: `claude auth status` and
-   `codex login status`. A key for the API has no such limits.
+   `codex login status`. If not: `claude auth login`, `codex login`. The
+   sign-in of the Claude desktop app does not count for the program
+   `claude`. A key for the API has no such limits.
 3. Look at the values without a panel:
 
    ```sh
@@ -149,7 +151,8 @@ because the numbers come from the service.
    Name only the services you have, for example `ai claude`.
 4. Run it every 5 minutes (`crontab -e`), as the same user who is signed
    in. Cron does not look for programs in your home folder, so give it the
-   folders that `command -v claude codex` names:
+   folders that `command -v claude codex` names. The ChatGPT app for Linux
+   brings its own signed-in `codex` in `/usr/lib/chatgpt/resources`:
 
    ```text
    PATH=/home/me/.local/bin:/usr/local/bin:/usr/bin:/bin
@@ -199,8 +202,10 @@ are on the screen, the panel does not know the charge.
 - A real Proxmox VE 9.3.1 (26.12.2026): with a read-only key made as above
   the values agreed with those of the server, and the key could not change
   anything.
-- AI limits: the real programs Claude Code 2.1.358 and Codex 0.180.0 were
-  asked without a subscription and refused as expected. The screen was
-  drawn by the screen simulator with made-up limits.
+- AI limits (31.12.2026): the limits of a real ChatGPT subscription were
+  read from the `codex` of the ChatGPT app for Linux (0.180.0-alpha.5.1).
+  Claude Code (2.1.266 and 2.1.358) was asked only without a subscription
+  and refused as expected. The screen was drawn by the screen simulator with
+  made-up limits.
 - Not checked yet: a real PC with LibreHardwareMonitor or HWiNFO, and the
   values on a panel.

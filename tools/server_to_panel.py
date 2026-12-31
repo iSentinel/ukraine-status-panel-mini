@@ -316,7 +316,7 @@ def claude_answer(message):
         raise ValueError(f"claude: {response.get('error')}")
     limits = response["response"].get("rate_limits")
     if not limits:
-        raise ValueError("claude knows no limits: sign in with a Claude subscription")
+        raise ValueError("claude knows no limits: sign in with \"claude auth login\"")
     return limits
 
 
