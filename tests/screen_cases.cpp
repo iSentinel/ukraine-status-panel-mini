@@ -47,6 +47,10 @@
 #if USP_SQUARE_SCREEN
 #include "fake_input.h"
 #endif
+#if USP_ROUND_SCREEN
+#include <esp_heap_caps.h>
+#include "FrameCanvas.h"
+#endif
 
 namespace uspmini {
 static Aida64Sample pc;
@@ -2710,6 +2714,47 @@ bool insideCircle(const char* name) {
   return true;
 }
 
+/** Too little external memory, at the first or at the second block: the
+ *  usual screen stays and no block is kept. The memory is asked for again
+ *  only after a minute, and then the round screen comes. Runs before any
+ *  other drawing: the panel keeps its picture for good. */
+bool checkRoundMemory() {
+  for (const int failing : {1, 2}) {
+    FrameCanvas canvas;
+    hostHeap = HostHeap();
+    hostHeap.failAt = failing;
+    bool good = !canvas.begin() && !hostHeap.blocks && hostHeap.calls == failing;
+    hostMillis += FrameCanvas::kRetryMs - 1;
+    good = good && !canvas.begin() && hostHeap.calls == failing;
+    hostMillis += 1;
+    good = good && canvas.begin() && canvas.begin() && hostHeap.blocks == 2;
+    if (good && hostHeap.calls == failing + 2) continue;
+    std::printf("FAIL no memory for block %d of the round picture\n", failing);
+    return false;
+  }
+  hostHeap = HostHeap();
+  hostHeap.failAt = 2;
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  kCases[0].setup(s);
+  MiniMode first;
+  first.service(s);
+  const std::vector<uint16_t> usual = picture();   // without memory
+  MiniMode m;
+  startCase(kCases[0], s, m);   // drawn twice, 61 seconds apart
+  const bool back = hostHeap.calls == 4 && hostHeap.blocks == 2;
+  const std::vector<uint16_t> round = picture();
+  // The ring at the very top is only on the round screen.
+  const int top = 3 * Arduino_GFX::kWidth + Arduino_GFX::kWidth / 2;
+  const bool fellBack = usual[top] == usual[0] && round[top] != round[0];
+  hostHeap = HostHeap();
+  hostHeap.failAt = 2;
+  if (back && fellBack && repaintsTheSame(m, s) && picture() == round && !hostHeap.calls) return true;
+  std::printf("FAIL the round screen does not come when there is memory again\n");
+  return false;
+}
+
 #else
 bool insideCircle(const char*) { return true; }   // a square glass
 #endif
@@ -2722,6 +2767,9 @@ bool insideCircle(const char*) { return true; }   // a square glass
 /** Every case on a larger glass, also the screens made for 240 x 240, and
  *  an alert that begins and ends over each of them. */
 int checkLargeGlass(const char* folder) {
+#if USP_ROUND_SCREEN
+  if (!checkRoundMemory()) return 1;   // it has named what is wrong
+#endif
   int drawn = 0, failed = 0;
   for (const Case& c : kCases) {
     ++drawn;
