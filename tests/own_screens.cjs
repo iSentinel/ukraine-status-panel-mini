@@ -113,6 +113,26 @@ async function refused(browser) {
   await page.close();
 }
 
+// The rows about the panel itself. The age of the Shelly data is offered only
+// where the page has the settings of the Shelly; a saved one always stays.
+async function panelRows(browser) {
+  const saved = [{on: true, at: 1, layout: 'Panel|r20|A20Alerts'}, SAVED[1]];
+  const writes = [], page = await openPage(browser, saved, writes);
+  const offered = i => row(page, i).locator('.ownWhat option').evaluateAll(all => all.map(o => o.value));
+  const shelly = await page.locator('#miniShellyHost').count() > 0;
+  for (const kind of ['r', 'A', 'W']) assert((await offered(0)).includes(kind), kind);
+  assert.equal((await offered(0)).includes('S'), shelly);
+  await save(page);
+  assert.deepEqual(writes[0].miniOwn, saved);
+  await choose(page, 1, 0, 'W');
+  assert.equal(await problem(page), '');
+  await save(page);
+  assert.equal(writes[1].miniOwn[0].layout, 'Panel|r20|W20Alerts');
+  await page.evaluate(() => { ownNow().rows[1].kind = 'S'; ownShow(); });
+  assert((await offered(1)).includes('S'));
+  await page.close();
+}
+
 // The preview draws something for every kind of row.
 async function preview(browser) {
   const page = await openPage(browser, [{on: false, at: 16, layout: ''}, SAVED[1]], []);
@@ -124,7 +144,7 @@ async function preview(browser) {
   });
   assert.equal(await ink(), 0);
   await page.locator('#ownAdd').click();
-  for (const kind of ['c', 'd', 'w', ...(HOME_VALUES ? ['1', '4'] : [])]) {
+  for (const kind of ['c', 'd', 'w', 'r', 'A', 'W', ...(HOME_VALUES ? ['1', '4'] : [])]) {
     await choose(page, 0, 0, kind);
     assert(await ink() > 50, `nothing drawn for ${kind}`);
   }
@@ -137,6 +157,7 @@ async function preview(browser) {
     await unchanged(browser);
     await build(browser);
     await refused(browser);
+    await panelRows(browser);
     await preview(browser);
     // A panel without the home server screen does not offer its values.
     const plain = await openPage(browser, SAVED, [], false);
