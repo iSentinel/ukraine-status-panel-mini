@@ -807,7 +807,7 @@ they have no data lines on the USB socket.
 | `tools/check_page.cjs` | Looks through every tab of the settings page, of a made-up or a real panel |
 | `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
 | `factory_test/` | Test on a real Ultra: factory firmware, loader, USP Mini on the same Wi-Fi, and back ([README](../factory_test/README.md)) |
-| `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
+| `tools/leave_out_unused.py` | Build step that leaves out library functions nothing calls: pictures and video on the screen, old ciphers. It saves 34 KB on the Ultra |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |
 | `tools/verify_release_images.py` | Checks every file of a release folder with the check of its board |
