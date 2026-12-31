@@ -28,7 +28,23 @@ REFERENCES = screens.TESTS / "square_screens"
 # The same states as on the round glass, without the clock with hands, and
 # the ones only this glass has.
 SQUARE_CASES = [name for name in ROUND_CASES if not name.startswith("round-")] + [
-    "map-alerts-uk",
+    "map-signs-uk",
+    "map-alert-frame-uk",
+    "square-flip-uk",
+    "square-flip-seconds",
+    "square-flip-no-time",
+    "square-night-uk",
+    "square-alert-long-uk",
+    "square-alert-long-en",
+    "square-battery-low-ru",
+    "flip-turning",
+    "window-curtain-half-uk",
+    "window-curtain-uk",
+    "window-curtain-on-en",
+    "window-screens-ru",
+    "window-screens-all-ru",
+    "window-screens-all-second-ru",
+    "window-battery-uk",
 ]
 
 
