@@ -750,6 +750,13 @@ each section of `firmware.elf` that changed and of the 10 symbols that
 changed most. The ELF file is read by `tools/elf_sizes.py`, without a
 compiler tool.
 
+To find where a panel crashed, save its `/api/status` and run
+`python3 tools/crash_where.py status.json`. The status holds only addresses.
+The names of the functions are in `firmware.elf`, which is not published, so
+the tool builds the commit of the panel again, checks that the result is the
+published file and names each address. The status holds the name of the Wi-Fi
+network: publish the answer of the tool, not the status.
+
 The static RAM of each ESP8266 build (`usp_mini_release`,
 `usp_mini_release_noshelly`, `usp_mini_release_nopower`,
 `usp_mini_loader`) has a budget in `tools/ram_budget.json`. Every byte of
@@ -819,6 +826,7 @@ they have no data lines on the USB socket.
 | `src/TrustRef.h` | Names a list of trusted certificates: by its number on the ESP8266, by its text on the other boards |
 | `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
+| `tools/crash_where.py` | Tells in which functions a panel crashed, from its saved `/api/status` |
 | `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |
 | `tools/panel_stress.py` | Keeps a panel busy (settings page, status, screen switching, test alert, message) and checks that it does not restart; changes no setting |
 | `tools/weather2_rate_check.py` | Watches the request counter of the second weather place in the status and tells whether the log proves that requests were at least 60 seconds apart (PASS, FAIL or NOT PROVEN). Only reads the status. See `docs/SECOND_WEATHER_QUALIFICATION.md`, check 4b |
