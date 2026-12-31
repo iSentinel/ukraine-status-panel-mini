@@ -84,6 +84,15 @@ class RegionalState {
     expired_=false;
     return true;
   }
+  /** For Kyiv, before the next list of its backup is taken: the lists without
+   *  the place count only while the last of them is fresh. After a longer
+   *  silence the all-clear is earned again from the start. The last list
+   *  itself stays known (repeat()). */
+  void forgetOldMisses(uint32_t now) {
+    if(uint32_t(now-missAt_)<kObservationMs)return;
+    misses_=0;
+    clear_=false;
+  }
   /** The server says that its last accepted list has not changed: the same
    *  as reading that list again. False when no list is known. */
   bool repeat(uint32_t now) {

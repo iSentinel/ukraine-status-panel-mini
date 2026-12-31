@@ -102,9 +102,7 @@ class MiniClient {
   uint16_t alertRegion() const { return regional_.region(); }
   bool regionalMode() const { return alertRegion()!=31; }
   /** The server that the alert checks use now. */
-  AlertServer alertServer() const {
-    return regionalMode()?source_.server():AlertServer::Kyiv;
-  }
+  AlertServer alertServer() const { return source_.server(); }
   RegionalDisplay regionalDisplay() const;
   Alert alert() const;
   /** The same by the panel's own alert checks only, without the relay. The
@@ -473,6 +471,8 @@ class MiniClient {
   void finishAlert(int status,bool tooLarge);
   TrustRef alertRoots(AlertServer server) const;
   void noteAlertServer(int status,bool tooLarge);
+  void alertServerChanged();
+  void acceptKyivBackup();
   void acceptRegional(RegionalFrame& frame,const AlertMap* seen);
   void serviceRegionalAlert();
   void serviceKyivAlert();
@@ -539,7 +539,7 @@ class MiniClient {
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
   AlertRetry alertRetry_;          // how the last alert checks ended
-  AlertSource source_;             // the server for the alerts of a region
+  AlertSource source_;             // the server for the alert checks
   // The mark ("ETag") of the last list of siren.pp.ua that was accepted, ""
   // when the next check has to read the whole list.
   char sirenTag_[kListTagSize]={};
