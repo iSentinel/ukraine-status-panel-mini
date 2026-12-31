@@ -28,7 +28,7 @@
 #if defined(ARDUINO_ARCH_ESP32)
 #include <lwip/sockets.h>           // select(), for AnswerLink
 #endif
-#include <ArduinoJson.h>
+#include "JsonText.h"
 #include <LittleFS.h>
 #if USP_WEBUI_CUT
 // The page of a build that turns features off, made by extra_script.py in
@@ -1666,7 +1666,7 @@ static bool readSettingsBody(JsonDocument& doc) {
     server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
     return false;
   }
-  if (DeserializationError err = deserializeJson(doc, body)) {
+  if (DeserializationError err = readJson(doc, body.c_str(), body.length())) {
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
     if (err == DeserializationError::NoMemory)
       recordPortalMemory(PortalMemReason::JsonNoMemory, g_portalBodyBytes);
