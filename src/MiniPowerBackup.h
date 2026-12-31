@@ -18,6 +18,7 @@
 // Plain code with no network calls. Tests: tests/test_power_backup.cpp.
 #include <stdint.h>
 #include <string.h>
+#include "MiniFlashLabel.h"   // copyFlashLabel(), strcmp_P()
 #include "MiniFlashText.h"
 #include "MiniTextFinder.h"
 #include "MiniPowerIds.h"
@@ -46,41 +47,37 @@ constexpr char kBackupTomorrowRange[] USP_FLASH = "bytes=32768-73727";
 // Longest region name with its zero byte ("ivano-frankivsk").
 constexpr size_t kBackupRegionSize = 16;
 
-/** An operator of SvitloPulse and the file that has the same groups. */
-struct BackupFile {
-  char op[24];
-  char region[kBackupRegionSize];
-};
-
+// The operators of SvitloPulse, each with the file that has the same groups:
+// the texts stand one after another, an empty one ends the list.
+//
 // Checked on 2026-12-24 by comparing the groups of both sources; Chernivtsi
 // was added on 2026-12-30 (SvitloPulse has no groups for it, and the file
 // names them "1" to "12", not "1.1"). Left out on purpose: "cek-dnipro" (the
 // file of that region holds only the groups of DTEK, which have other hours)
 // and Vinnytsia (its file is new and was not compared yet). The other
 // operators have no file.
-constexpr BackupFile kBackupFiles[] USP_FLASH = {
-    {"cherkasyoblenergo", "cherkasy"},
-    {"chernihivoblenergo", "chernihiv"},
-    {"chernivtsioblenergo", "chernivtsi"},
-    {"dtek-dnem", "dnipro"},
-    {"dtek-kem", "kyiv"},
-    {"dtek-krem", "kyiv-region"},
-    {"dtek-oem", "odesa"},
-    {"kharkivoblenergo", "kharkiv"},
-    {"khmelnytskoblenergo", "khmelnytskyi"},
-    {"kirovohradoblenergo", "kirovohrad"},
-    {"lvivoblenergo", "lviv"},
-    {"mykolaivoblenergo", "mykolaiv"},
-    {"poltavaoblenergo", "poltava"},
-    {"prykarpattiaoblenergo", "ivano-frankivsk"},
-    {"rivneoblenergo", "rivne"},
-    {"sumyoblenergo", "sumy"},
-    {"ternopiloblenergo", "ternopil"},
-    {"volynoblenergo", "volyn"},
-    {"zakarpattiaoblenergo", "zakarpattia"},
-    {"zaporizhzhiaoblenergo", "zaporizhzhia"},
-    {"zhytomyroblenergo", "zhytomyr"},
-};
+constexpr char kBackupFiles[] USP_FLASH =
+    "cherkasyoblenergo\0cherkasy\0"
+    "chernihivoblenergo\0chernihiv\0"
+    "chernivtsioblenergo\0chernivtsi\0"
+    "dtek-dnem\0dnipro\0"
+    "dtek-kem\0kyiv\0"
+    "dtek-krem\0kyiv-region\0"
+    "dtek-oem\0odesa\0"
+    "kharkivoblenergo\0kharkiv\0"
+    "khmelnytskoblenergo\0khmelnytskyi\0"
+    "kirovohradoblenergo\0kirovohrad\0"
+    "lvivoblenergo\0lviv\0"
+    "mykolaivoblenergo\0mykolaiv\0"
+    "poltavaoblenergo\0poltava\0"
+    "prykarpattiaoblenergo\0ivano-frankivsk\0"
+    "rivneoblenergo\0rivne\0"
+    "sumyoblenergo\0sumy\0"
+    "ternopiloblenergo\0ternopil\0"
+    "volynoblenergo\0volyn\0"
+    "zakarpattiaoblenergo\0zakarpattia\0"
+    "zaporizhzhiaoblenergo\0zaporizhzhia\0"
+    "zhytomyroblenergo\0zhytomyr\0";
 
 /**
  * Find the file of the backup source for an operator.
@@ -92,13 +89,13 @@ constexpr BackupFile kBackupFiles[] USP_FLASH = {
  */
 inline bool backupRegion(const char* op, char (&region)[kBackupRegionSize]) {
   region[0] = 0;
-  for (const auto& file : kBackupFiles) {
-    // The table is in flash, so it is read byte by byte.
-    size_t at = 0;
-    while (op[at] && op[at] == char(USP_TEXT_BYTE(file.op, at))) ++at;
-    if (op[at] || USP_TEXT_BYTE(file.op, at)) continue;
-    for (at = 0; at < sizeof(region); ++at) region[at] = char(USP_TEXT_BYTE(file.region, at));
-    return true;
+  if (!op[0]) return false;
+  const char* file = kBackupFiles;
+  while (USP_TEXT_BYTE(file, 0)) {
+    const bool found = strcmp_P(op, file) == 0;
+    file += strlen_P(file) + 1;
+    if (found) return copyFlashLabel(region, file);
+    file += strlen_P(file) + 1;
   }
   return false;
 }

@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <time.h>
 #include "MiniEventLog.h"
+#include "MiniPowerCalendar.h"   // localTime()
 
 namespace uspmini {
 
@@ -43,15 +44,12 @@ struct StatsBounds {
 
 /**
  * The midnight that began the day `daysAgo` days before `now`, by the
- * panel's time zone. mktime() knows the days when the clocks change.
+ * panel's time zone, also when the clocks change between the two.
  */
 inline uint32_t dayStart(time_t now, int daysAgo) {
   struct tm day;
   localtime_r(&now, &day);
-  day.tm_hour = day.tm_min = day.tm_sec = 0;
-  day.tm_mday -= daysAgo;
-  day.tm_isdst = -1;   // not known: mktime() looks it up
-  return uint32_t(mktime(&day));
+  return uint32_t(localTime(day.tm_year + 1900, day.tm_mon + 1, day.tm_mday - daysAgo, 0));
 }
 
 /** All bounds for the time `now`. */

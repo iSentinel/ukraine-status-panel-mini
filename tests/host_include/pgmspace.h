@@ -11,3 +11,6 @@
 #define pgm_read_dword(p) (*(const uint32_t*)(p))
 #define strncpy_P strncpy
 #define strncmp_P strncmp
+#ifndef strcmp_P
+#define strcmp_P strcmp
+#endif

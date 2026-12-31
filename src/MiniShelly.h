@@ -59,13 +59,6 @@ inline bool shellyUrl(const char* host, ShellyType type, char* out, size_t size)
   return n > 0 && size_t(n) < size;
 }
 
-/** The JSON field with the voltage: "a_voltage".."c_voltage" for the Pro 3EM
- *  (phase 0..2), "voltage" for the others. */
-inline const char* shellyField(ShellyType type, uint8_t phase) {
-  static const char* const kPhases[3] = {"a_voltage", "b_voltage", "c_voltage"};
-  return type == ShellyType::ThreePhase ? kPhases[phase < 3 ? phase : 0] : "voltage";
-}
-
 /** A reading is believed only inside this range (volts). */
 inline bool plausibleVoltage(float v) { return v >= 0.0f && v <= 400.0f; }
 
@@ -89,5 +82,104 @@ struct ShellyStatus {
   float volts[3] = {0, 0, 0};   // all phases of a Pro 3EM, else only [0]
   uint8_t count = 0;            // phases read (0 until the first reading)
   uint32_t goodAt = 0;          // millis() of the last good reading
+};
+
+/**
+ * Finds the voltages in the answer of a Shelly, which comes byte by byte.
+ *
+ * The answer is one JSON object, for example
+ * {"id":0,"voltage":230.4,"aenergy":{"total":12.5}}. The Pro 3EM names its
+ * phases a_voltage, b_voltage and c_voltage. Only the fields directly in
+ * that object count; nothing else of the answer is kept.
+ */
+class ShellyScan {
+ public:
+  explicit ShellyScan(ShellyType type) : type_(type) {}
+
+  /** Take the next byte. False when this cannot be the answer of a Shelly. */
+  bool feed(char c) {
+    if (inText_) return feedText(c);
+    if (c == ' ' || c == '\r' || c == '\n' || c == '\t') return true;
+    if (!depth_ && c != '{') return false;
+    if (c == '"') {
+      inText_ = true;
+      phase_ = kNoPhase;   // a value in quotes is not a number
+      begin();
+    } else if (c == '{' || c == '[') {
+      phase_ = kNoPhase;
+      return ++depth_ < kDeepest;
+    } else if (c == ':') {
+      phase_ = depth_ == 1 ? phaseOfWord() : kNoPhase;
+      begin();
+    } else if (c == ',' || c == '}' || c == ']') {
+      if (phase_ != kNoPhase) takeNumber();
+      phase_ = kNoPhase;
+      if (c != ',') closed_ = !--depth_;
+    } else {
+      keep(c);
+    }
+    return true;
+  }
+
+  /** True after the last bracket of the answer. */
+  bool closed() const { return closed_; }
+
+  /** Copies the voltages; false when one is missing or cannot be right. */
+  bool result(ShellyStatus& out) const {
+    const uint8_t phases = type_ == ShellyType::ThreePhase ? 3 : 1;
+    if (found_ != (1u << phases) - 1) return false;
+    for (uint8_t i = 0; i < phases; ++i) out.volts[i] = volts_[i];
+    out.count = phases;
+    return true;
+  }
+
+ private:
+  static constexpr uint8_t kNoPhase = 255;
+  static constexpr uint8_t kDeepest = 10;   // brackets inside each other
+
+  bool feedText(char c) {
+    if (escaped_) escaped_ = false;
+    else if (c == '\\') escaped_ = true;
+    else if (c == '"') inText_ = false;
+    else keep(c);
+    return true;
+  }
+
+  void begin() { word_[size_ = 0] = 0; }
+
+  // Keeps the beginning of a name or a number; a longer one matches nothing.
+  void keep(char c) {
+    if (size_ < sizeof(word_) - 1) word_[size_++] = c;
+    word_[size_] = 0;
+  }
+
+  // The phase whose voltage has the name just read, kNoPhase for others.
+  uint8_t phaseOfWord() const {
+    if (type_ != ShellyType::ThreePhase) return USP_TEXT_IS(word_, "voltage") ? 0 : kNoPhase;
+    const bool known = word_[0] >= 'a' && word_[0] <= 'c' && USP_TEXT_IS(word_ + 1, "_voltage");
+    return known ? uint8_t(word_[0] - 'a') : kNoPhase;
+  }
+
+  // Reads "230.4". Anything else, such as null, is not a voltage.
+  void takeNumber() {
+    float value = 0, step = 0;
+    if (!size_) return;
+    for (uint8_t i = 0; i < size_; ++i) {
+      if (word_[i] == '.' && i && step == 0) { step = 1; continue; }
+      if (word_[i] < '0' || word_[i] > '9') return;
+      const float digit = float(word_[i] - '0');
+      if (step == 0) value = value * 10 + digit;
+      else value += digit * (step /= 10);
+    }
+    if (!plausibleVoltage(value)) return;
+    volts_[phase_] = value;
+    found_ |= 1u << phase_;
+  }
+
+  const ShellyType type_;
+  char word_[12] = "";
+  uint8_t size_ = 0, depth_ = 0, phase_ = kNoPhase, found_ = 0;
+  bool inText_ = false, escaped_ = false, closed_ = false;
+  float volts_[3] = {0, 0, 0};
 };
 }  // namespace uspmini

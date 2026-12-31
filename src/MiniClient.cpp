@@ -26,7 +26,7 @@
 #include "MiniFilePart.h"
 #include "MiniHostPing.h"
 #include "MiniFlashText.h"   // USP_FLASH, textEmpty(): addresses and reasons in flash
-#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_SHELLY
+#if USP_MINI_SHELLY
 #include "MiniShellyCompactReader.h"
 #endif
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -1222,7 +1222,6 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
 }
 
 #if USP_MINI_SHELLY
-#if defined(ARDUINO_ARCH_ESP8266)
 // HTTP/1.0 requests do not guarantee an identity-encoded response.
 class ShellyHTTPClient : public HTTPClient {
  public:
@@ -1232,44 +1231,34 @@ struct ShellyTiming {
   static uint32_t now(){return millis();}
   static void idle(){delay(1);}
 };
-// Experimental: one compact reader, no separate clock or polling adapter.
+// Reads the answer byte by byte; the voltages go to `out` only when the
+// whole answer came in time.
 static inline __attribute__((always_inline)) bool parseShellyBody(
     WiFiClient& client,int length,ShellyType type,ShellyStatus& out,
     const char*& error) {
   ShellyCompactReader<WiFiClient,ShellyTiming> reader(
       client,length,kShellyTimeoutMs);
   if(!reader.valid()){error=PSTR("body framing");return false;}
-  JsonDocument filter,doc;
-  const uint8_t phases=type==ShellyType::ThreePhase?3:1;
-  for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
-  if(deserializeJson(doc,reader,DeserializationOption::Filter(filter))
-      ||!reader.finish()){error=PSTR("body incomplete");return false;}
-  for(uint8_t i=0;i<phases;++i){
-    const auto v=doc[shellyField(type,i)];
-    if(!v.is<float>()||!plausibleVoltage(v.as<float>())){
-      error=PSTR("no voltage in the answer");return false;
-    }
-    out.volts[i]=v.as<float>();
+  ShellyScan scan(type);
+  while(!scan.closed()){
+    const int c=reader.read();
+    if(c<0||!scan.feed(char(c))){error=PSTR("body incomplete");return false;}
   }
-  out.count=phases;error="";return true;
+  if(!reader.finish()){error=PSTR("body incomplete");return false;}
+  if(!scan.result(out)){error=PSTR("no voltage in the answer");return false;}
+  error="";return true;
 }
-#endif
 /**
  * Ask the Shelly for its status over plain HTTP and read the voltages.
  *
- * Only the voltage fields are kept from the answer (a JSON filter), so the
- * parse needs a few hundred bytes. The short timeout keeps a switched-off
- * Shelly from holding the panel.
+ * Only the voltage fields are kept from the answer (ShellyScan). The short
+ * timeout keeps a switched-off Shelly from holding the panel.
  */
 bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
                  const char*& error) {
   WiFiClient client;
   client.setTimeout(kShellyTimeoutMs);
-#if defined(ARDUINO_ARCH_ESP8266)
   ShellyHTTPClient http;
-#else
-  HTTPClient http;
-#endif
   http.setTimeout(kShellyTimeoutMs);
   http.setReuse(false);
   http.useHTTP10(true);   // a plain body, never chunked
@@ -1280,27 +1269,10 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
     http.end();return false;
   }
   if(http.getSize()>int(kShellyBodyMax)){error=PSTR("answer too large");http.end();return false;}
-#if defined(ARDUINO_ARCH_ESP8266)
   if(!http.identityBody()){error=PSTR("body framing");http.end();return false;}
   const bool ok=parseShellyBody(http.getStream(),http.getSize(),type,out,error);
   http.end();
   return ok;
-#else
-  JsonDocument filter,doc;
-  const uint8_t phases=type==ShellyType::ThreePhase?3:1;
-  for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
-  const auto result=deserializeJson(doc,http.getStream(),DeserializationOption::Filter(filter));
-  http.end();
-  if(result){error=PSTR("invalid JSON");return false;}
-  for(uint8_t i=0;i<phases;++i){
-    const auto v=doc[shellyField(type,i)];
-    if(!v.is<float>()||!plausibleVoltage(v.as<float>())){error=PSTR("no voltage in the answer");return false;}
-    out.volts[i]=v.as<float>();
-  }
-  out.count=phases;
-  error="";
-  return true;
-#endif
 }
 #endif  // USP_MINI_SHELLY
 
