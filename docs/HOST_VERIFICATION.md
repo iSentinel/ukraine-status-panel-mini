@@ -24,13 +24,20 @@ Trust the reference package independently. The catalog binds exact SHA-256 diges
 to version, board, variant and the corresponding project layout. It does not sign
 the image, identify a PCB, verify actual flash partitions or approve installation.
 The Python tools read their own known_apps.json, never a manifest next to the BIN.
+In a copy of the repository they also accept the published files: every version
+folder in firmware/ with its SHA256SUMS. A new release needs no extra step.
+Before an old folder is deleted, tools/keep_known_apps.py adds its files to
+known_apps.json (see "Publishing a release" in BUILD.md).
 A rebuild can have a different digest even with the same sources. Keep this RC frozen.
 Review each new build independently before adding it to a new version of the catalog.
 
 The optional ota_upload.py client requires requests and loguru. Its --check-only
 mode contacts the panel for status without posting an image. It checks the reported
 firmware and board. Different feature sets on the same supported board are allowed.
-Unlisted images, old panels without variant information, loaders, factory images and
+A test build made on your own computer is accepted only when you give its exact
+SHA-256 with --sha256. Its board and features are read from the file, and the
+version is not compared, because the file does not name it.
+Other unlisted images, old panels without variant information, loaders, factory images and
 experimental board uploads are refused even with --yes. After an upload the client
 compares reported version and variant. This cannot prove which exact bytes booted.
 

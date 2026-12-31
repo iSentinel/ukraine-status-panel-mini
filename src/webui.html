@@ -16,11 +16,15 @@ header h1{font-size:17px;margin:0;font-weight:600}
 header .logo{width:26px;height:26px;flex:0 0 auto}
 header .dot{width:9px;height:9px;border-radius:50%;background:var(--mut)}
 header .dot.ok{background:var(--acc)}
-nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px;overflow-x:auto;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--bg);z-index:5}
-nav button{background:none;border:0;color:var(--mut);padding:8px 12px;border-radius:8px;font-size:14px;cursor:pointer;white-space:nowrap}
-nav button[hidden]{display:none}
-nav button.active{background:var(--card);color:var(--fg)}
-main{padding:16px;max-width:680px;margin:0 auto}
+nav{display:flex;gap:2px;padding:8px;overflow-x:auto;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--bg);z-index:5}
+nav button{display:flex;align-items:center;gap:10px;flex:none;min-height:42px;background:none;border:0;color:var(--mut);padding:6px 12px;border-radius:8px;font-size:14px;cursor:pointer;white-space:nowrap}
+nav button:hover,nav button.active{color:var(--fg)}
+nav button.active{background:var(--card)}
+nav span{display:none}
+nav svg,.tile svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav .active svg,.tile svg{color:var(--acc)}
+nav button:focus-visible,.tile:focus-visible{outline:2px solid var(--acc2);outline-offset:-2px}
+main{padding:16px;max-width:760px}
 [hidden]{display:none!important}
 .rateChoices{display:flex;gap:6px;margin:0 0 14px}
 /*@if USP_MINI_CRYPTO*/
@@ -56,8 +60,33 @@ main{padding:16px;max-width:680px;margin:0 auto}
 .rateChoices input{accent-color:var(--acc);margin:0}
 .rateChoices label:has(:checked){background:var(--acc2);border-color:var(--acc)}
 .tab{display:none}.tab.active{display:block}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
-h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:0 0 12px}
+.card,.tile,#statusNotice{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+#statusNotice{border-color:#d29922}
+/* Overview: one card for each subject. "on" is an alert, "old" is what the page can not confirm now */
+#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0 14px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-family:inherit;font-size:13px;line-height:1.45;text-align:left;color:var(--mut);cursor:pointer}
+.tile:hover{border-color:var(--mut)}
+.tile .name{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:4px}
+.tile b{font-size:20px;line-height:1.25;color:var(--fg);overflow-wrap:anywhere}
+.tile.on{border-color:var(--red);box-shadow:inset 0 0 0 99px #f851491f}
+.tile.on b,.tile.on svg{color:var(--red)}
+.tile.old{border-style:dashed}
+.tile.old b,.tile.old svg{color:var(--mut)}
+summary{cursor:pointer;color:var(--link);padding:8px 0}
+#saveBar{position:sticky;bottom:0;z-index:4;padding:10px 16px;background:var(--bg);border-top:1px solid var(--bd);text-align:center}
+#saveBar:has([hidden]){display:none}
+/* Wide window: the menu is a column on the left, in groups */
+@media(min-width:900px){
+body{display:grid;grid-template-columns:224px minmax(0,1fr);grid-template-rows:auto 1fr auto auto;min-height:100vh}
+header{grid-column:1/3}
+nav{grid-area:2/1/5/2;align-self:start;flex-direction:column;height:100vh;padding:10px;border:0;border-right:1px solid var(--bd)}
+nav button{min-height:34px}
+nav span{display:block;font-size:12px;color:var(--mut);padding:9px 12px 2px}
+main,#saveBar,#foot{grid-column:2}
+main:has(#status.active){max-width:1100px}
+#saveBar{text-align:left}
+}
+h2{font-size:17px;margin:0 0 12px}
 label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mut)}
 input[type=text],input[type=password],input[type=number],input[type=url],select{
  width:100%;padding:9px 10px;background:var(--in);border:1px solid var(--bd);border-radius:8px;color:var(--fg);font-size:15px}
@@ -78,7 +107,7 @@ td{padding:6px 4px}
 .symrow input{margin:0}
 .kv{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--bd)}
 .kv:last-child{border:0}.kv b{font-weight:600}
-.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--in);border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
+.toast{position:fixed;z-index:6;bottom:76px;left:50%;transform:translateX(-50%);background:var(--in);border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
 .toast.show{opacity:1}
 /*@if USP_MINI_POWER_STATS*/
 .statbar{display:flex;height:12px;min-width:80px;border-radius:3px;overflow:hidden;background:var(--bd)}
@@ -98,7 +127,7 @@ td{padding:6px 4px}
 small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .chip{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;letter-spacing:.03em;background:var(--acc2);color:#fff;vertical-align:middle}
 /*@if USP_MINI_AIDA64*/
-#aidaLimits input{width:90px;margin:2px 0}#aidaLimits th{font-size:12px;font-weight:400;color:var(--mut);text-align:left}
+#aidaLimits input{width:min(90px,21vw);margin:2px 0}#aidaLimits th{font-size:12px;font-weight:400;color:var(--mut);text-align:left}
 /*@endif*/
 #statusDots{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
 #screenOrder{padding:0;margin:10px 0 14px;counter-reset:pos}
@@ -153,15 +182,20 @@ THEME_MEDIA.onchange=applyTheme;
 <header><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="13" width="50" height="38" rx="6"/><polyline points="15,38 23,30 30,34 37,22 44,28 50,20"/><path d="M24 51v6M40 51v6M20 57h8M36 57h8"/></g></svg><span id="dot" class="dot"></span><h1>Ukraine Status Panel Mini</h1><span id="chip" class="chip" style="display:none"></span><span id="hi" class="muted"></span></header>
 <nav>
  <button data-t="status" class="active">Status</button>
- <button data-t="wifi">WiFi</button>
- <button data-t="weatherSettings" id="navWeather">Weather / Погода / Погода</button>
- <button data-t="clockSettings">Clock / Годинник / Часы</button>
- <button data-t="ratesSettings" id="navRates">Rates / Курси / Курсы</button>
+ <span>Panel</span>
  <button data-t="screenSettings">Screens</button>
+ <button data-t="clockSettings">Clock / Годинник / Часы</button>
  <button data-t="brightnessSettings">Brightness</button>
+ <span>Data / Дані / Данные</span>
  <button data-t="alertSettings" id="navAlerts">Alerts</button>
  <!--@if USP_MINI_POWER-->
  <button data-t="powerSettings" id="navPower">Power</button>
+ <!--@endif-->
+ <button data-t="weatherSettings" id="navWeather">Weather / Погода / Погода</button>
+ <button data-t="ratesSettings" id="navRates">Rates / Курси / Курсы</button>
+ <span>Connections / Підключення / Подключения</span>
+ <button data-t="wifi">WiFi</button>
+ <!--@if USP_MINI_POWER-->
  <button data-t="svitlobotSettings" id="navSvitlobot" hidden>SvitloBot</button>
  <!--@endif-->
  <!--@if USP_MINI_MQTT-->
@@ -170,6 +204,7 @@ THEME_MEDIA.onchange=applyTheme;
  <!--@if USP_MINI_AIDA64-->
  <button data-t="aidaSettings" id="navAida" hidden>AIDA64</button>
  <!--@endif-->
+ <span>Maintenance</span>
  <button data-t="update">System</button>
 </nav>
 <main>
@@ -200,7 +235,10 @@ THEME_MEDIA.onchange=applyTheme;
    <div class="kv" id="firstStepsPass"><span>Advice: set a password, so that only you can change the settings / Порада: задайте пароль, щоб змінювати налаштування могли лише ви / Совет: задайте пароль, чтобы менять настройки могли только вы</span><button class="btn sec" type="button" onclick="openTab('update');$('authPass').focus()">Open / Відкрити / Открыть</button></div>
    <div style="margin-top:12px"><button class="btn" type="button" onclick="firstStepsDone()">Done, hide this / Готово, сховати / Готово, скрыть</button></div>
   </div>
-  <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
+  <div id="statusNotice" role="status" hidden></div>
+  <div id="tiles"></div>
+  <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="netLine" class="muted"></div>
+   <details><summary>Details / Докладно / Подробно</summary><div id="statusBox" class="muted">Loading...</div></details></div>
   <!--@if USP_MINI_HISTORY-->
   <div class="card" id="historyCard"><h2>Event history / Історія подій / История событий</h2>
    <div class="chk"><input id="miniHistory" type="checkbox"><label for="miniHistory">Keep the history on the panel / Зберігати історію на панелі / Хранить историю на панели</label></div>
@@ -978,8 +1016,8 @@ THEME_MEDIA.onchange=applyTheme;
  </section>
 </main>
 
-<div style="text-align:center;padding:0 0 16px"><button class="btn" id="saveSettings" disabled onclick="saveAll()">Save settings</button></div>
-<div style="text-align:center;padding:0 0 24px;font-size:12px">
+<div id="saveBar"><button class="btn" id="saveSettings" disabled onclick="saveAll()">Save settings</button></div>
+<div id="foot" style="text-align:center;padding:14px 0 24px;font-size:12px">
  <a id="footRepo" href="https://github.com/iSentinel/ukraine-status-panel-mini" target="_blank" style="color:var(--acc2);text-decoration:none">GitHub: Ukraine Status Panel Mini</a>
  <span id="footVer" class="muted"></span>
 </div>
@@ -1774,11 +1812,23 @@ function answer(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.e
 function j(url,opt){return fetch(url,opt).then(answer)}
 
 // tabs
-document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){
+// Pictures of the tabs, for the menu and the overview: lines in a square of 24 x 24.
+var ICONS={status:'M3 12h4l3-8 4 16 3-8h4',wifi:'M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M9 17a5 5 0 0 1 6 0M12 20h0',
+ weatherSettings:'M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11 1 4 4 0 0 1 0 7z',clockSettings:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2',
+ ratesSettings:'M4 19V9M10 19V5M16 19v-7M22 19H2',screenSettings:'M3 4h18v12H3zM8 20h8',
+ brightnessSettings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1',
+ alertSettings:'M12 3l9 17H3zM12 10v4M12 17h0',powerSettings:'M13 2L5 14h6l-1 8 8-12h-6z',
+ svitlobotSettings:'M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11h6a6 6 0 0 0-3-11',mqttSettings:'M4 20a16 16 0 0 1 16-16M4 20a8 8 0 0 1 8-8M4 20h0',
+ aidaSettings:'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+ update:'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 2v4M12 18v4M2 12h4M18 12h4'};
+function icon(tab){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICONS[tab]+'"/></svg>'}
+document.querySelectorAll('nav button').forEach(function(b){b.insertAdjacentHTML('afterbegin',icon(b.dataset.t));b.onclick=function(){
  document.querySelectorAll('nav button').forEach(function(x){x.classList.remove('active')});
  document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('active')});
  b.classList.add('active');$(b.dataset.t).classList.add('active');
  $('saveSettings').hidden=b.dataset.t==='ratesSettings';
+ // on a phone the menu is one line: keep the chosen tab in sight
+ b.scrollIntoView({inline:'center',block:'nearest'});
  window.scrollTo(0,0);
 }});
 
@@ -3223,6 +3273,9 @@ function statusUnavailable(){
  if(notice.textContent!==message)notice.textContent=message;
  notice.hidden=false;
  $('statusBox').hidden=true;
+ // "Everything works" was true for the last reply only
+ $('healthBox').hidden=true;
+ if(overviewOf)overview(overviewOf,true);
  $('dot').className='dot';
  $('hi').textContent='Panel unavailable';
  $('clockNow').hidden=true;
@@ -3244,7 +3297,7 @@ function loadStatus(){
      typeof s.fw!=='string' || typeof s.version!=='string')throw Error('Invalid panel status');
   showStatus(s);
   lastStatusAt=new Date();
-  $('statusBox').hidden=false;
+  $('statusBox').hidden=$('healthBox').hidden=false;
   $('statusNotice').hidden=true;
   $('clockNow').hidden=false;
   $('sunNow').hidden=false;
@@ -3314,7 +3367,76 @@ function savingShown(s){
  $('savingNow').textContent=text;
 }
 //@endif
+// ---- overview: the cards at the top of the Status tab ----
+// They are drawn from the status reply alone, so each names the region and
+// the place this reply is about, not what is being typed in the settings.
+var overviewOf=null;   // the last good status reply
+var NOT_KNOWN='Not known / Невідомо / Неизвестно';
+var ALERT_WORDS={clear:'No alert / Тривоги немає / Тревоги нет',active:'Alert / Тривога / Тревога',
+ 'stale-active':'Alert, old data / Тривога, дані застаріли / Тревога, данные устарели'};
+// ThreatBits and the sides of nearestText(), in the words of the page.
+var TARGET_WORDS={1:'drone / дрон / дрон',2:'missile / ракета / ракета',4:'ballistic missile / балістика / баллистика',
+ 8:'MiG-31K / МіГ-31К / МиГ-31К',32:'guided bomb / керована бомба / управляемая бомба'};
+var SIDE_WORDS=['north / північ / север','north-east / північний схід / северо-восток','east / схід / восток','south-east / південний схід / юго-восток',
+ 'south / південь / юг','south-west / південний захід / юго-запад','west / захід / запад','north-west / північний захід / северо-запад'];
+var THREAT_WORDS={drone:TARGET_WORDS[1],missile:TARGET_WORDS[2],ballistic:TARGET_WORDS[4]};
+function hoursText(sec){return Math.floor(sec/3600)+':'+('0'+Math.floor(sec/60)%60).slice(-2)}
+// atLeast: it began before the panel started to watch
+function forText(sec,atLeast){return T('for / вже / уже')+' '+(atLeast?'>':'')+hoursText(sec)}
+// One card. tab: the settings it opens; look: "", "on" or "old".
+function tile(tab,look,name,main,note){
+ return '<button type="button" class="tile '+look+'" data-open="'+tab+'"><span class="name">'+icon(tab)+esc(name)+'</span><b>'+esc(T(main))+'</b><span>'+esc(note)+'</span></button>'}
+// The region of the reply, in the words of the list on the Alerts tab.
+function regionText(s){
+ var o=document.querySelector('#miniAlertRegion option[value="'+Number(s.miniAlertRegionId)+'"]');
+ return (o?' · '+o.text:'')+(s.miniAlertDistrict?', '+s.miniAlertDistrict:'')}
+function threatText(s){
+ if(s.miniNearestKm==null)return T(THREAT_WORDS[s.miniAlertType]||'');
+ return T(TARGET_WORDS[s.miniNearestKind]||'target / ціль / цель')+' ~'+s.miniNearestKm+' '+T('km / км / км')+', '+T(SIDE_WORDS[s.miniNearestSide&7])+
+  (s.miniNearestApproaching?', '+T('approaching / наближається / приближается'):'')}
+// lost: the panel does not answer now, so an earlier "no alert" or "power is
+// on" may be over: it is never shown as the state of now.
+function lastKnown(text){return T('last known / останнє відоме / последнее известное')+': '+text}
+function alertTile(s,lost){
+ var words=ALERT_WORDS[s.miniAlert]||NOT_KNOWN,name=T('Alerts')+regionText(s);
+ if(C.clock&&C.clock.miniAlerts===false)return tile('alertSettings','old',name,'Switched off / Вимкнено / Выключено','');
+ if(lost)return tile('alertSettings','old',name,NOT_KNOWN,lastKnown(T(words)));
+ var on=/active$/.test(s.miniAlert),note=on?[forText(s.miniAlertObservedSec||0),threatText(s)]:[];
+ if(s.miniAlertsToday!=null)note.push(T('today / сьогодні / сегодня')+': '+s.miniAlertsToday+', '+T('in total / разом / всего')+' '+hoursText(s.miniAlertsTodaySec||0));
+ return tile('alertSettings',s.miniAlert==='active'?'on':s.miniAlert==='clear'?'':'old',name,words,note.filter(Boolean).join(' · '))}
+//@if USP_MINI_POWER
+// The mains as SvitloBot sees them, when it does; otherwise the plan.
+function powerTile(s,lost){
+ if(!s.miniPowerEnabled)return '';
+ var mains={'power on':'Power is on / Світло є / Свет есть','power off':'No power / Світла немає / Света нет'}[s.miniSvitlobot];
+ var plan=s.miniPowerEmergency?'Emergency outages / Аварійні відключення / Аварийные отключения':
+  ['No schedule / Графіка немає / Графика нет','Schedule received / Графік отримано / График получен','The schedule is old / Графік застарів / График устарел'][s.miniPowerState]||NOT_KNOWN;
+ if(lost)return tile('powerSettings','old',T('Power'),NOT_KNOWN,lastKnown((mains?T(mains)+' '+forText(s.miniMainsMinutes*60,!s.miniMainsExact)+' · ':'')+T(plan)));
+ return tile('powerSettings',!mains&&s.miniPowerState!==1?'old':'',T('Power'),mains||plan,
+  mains?forText(s.miniMainsMinutes*60,!s.miniMainsExact)+' · '+T(plan):'')}
+//@endif
+function weatherTile(s,lost){
+ var fresh=s.miniWeatherFresh&&!lost;
+ return tile('weatherSettings',fresh?'':'old',T('Weather'),s.miniWeatherCity||'Not set / Не задано / Не задано',
+  T(fresh?'data is fresh / дані свіжі / данные свежие':s.miniWeatherSeen?'the data is old / дані застаріли / данные устарели':'no data yet / даних ще немає / данных ещё нет'))}
+function overview(s,lost){
+ overviewOf=s;
+ // in setup mode there is nothing to show yet
+ var html=s.mode==='ap'?'':alertTile(s,lost)+
+  //@if USP_MINI_POWER
+  powerTile(s,lost)+
+  //@endif
+  weatherTile(s,lost);
+ if($('tiles').drawn!==html){
+  // a card chosen with the keyboard stays chosen in the new cards
+  var chosen=document.activeElement.closest('.tile');
+  $('tiles').innerHTML=$('tiles').drawn=html;
+  chosen=chosen&&$('tiles').querySelector('[data-open='+chosen.dataset.open+']');
+  if(chosen)chosen.focus({preventScroll:true})}
+ $('netLine').textContent='Wi-Fi: '+(s.ssid||'-')+(s.rssi?', '+s.rssi+' dBm':'')}
+$('tiles').onclick=function(e){var card=e.target.closest('.tile');if(card)openTab(card.dataset.open)};
 function showStatus(s){
+ overview(s);
  showHealth(s); newsShow(s);
  //@if USP_MINI_SAVING
  savingShown(s);
@@ -4206,6 +4328,7 @@ function applyLang(lang){
  document.documentElement.lang=pageLang;
  try{localStorage.setItem('uspLang',pageLang)}catch(e){}
  i18nTree(document.body);refreshOrder();
+ if(overviewOf)overview(overviewOf,!$('statusNotice').hidden);
  //@if USP_MINI_OWN_SCREENS
  ownShow();
  //@endif

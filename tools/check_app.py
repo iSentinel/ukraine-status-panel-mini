@@ -11,10 +11,16 @@ from typing import NamedTuple
 
 from loguru import logger
 
+from build_names import board_builds
 from image_target import check_target, expected
 from verify_usp_mini_image import verify as esp8266
 
 CATALOG = Path(__file__).with_name("known_apps.json")
+# The published files: one folder for each version, with SHA256SUMS in it.
+FIRMWARE = Path(__file__).resolve().parent.parent / "firmware"
+# Stands for the version of a build that is allowed by its SHA-256 only: the
+# file does not say which version it is.
+TEST_BUILD = "test build"
 LAYOUTS = {
     "esp8266": "4m1m",
     "sdc2": "dual-180000",
@@ -41,11 +47,53 @@ def requires_descriptor(version):
     return version not in {"0.5.4", "0.6.0-rc1", "0.6.0-rc2", "0.6.0-rc3"}
 
 
-def identify(data):
-    """Use a local reference only. Ignore file names and adjacent manifest
-    files."""
+def published_apps():
+    """Return SHA-256 -> (version, variant) of the files in firmware/.
+
+    Loaders and factory images are left out: they are not updates.
+    """
+    apps = {}
+    for sums in FIRMWARE.glob("*/SHA256SUMS"):
+        version = sums.parent.name
+        names = {
+            f"usp-mini-{version}{ending}.bin": variant
+            for board in LAYOUTS
+            for variant, ending in board_builds(board).items()
+        }
+        for line in sums.read_text(encoding="utf-8").splitlines():
+            digest, name = line.split()
+            if name in names:
+                apps[digest] = (version, names[name])
+    return apps
+
+
+def known_apps():
+    """Return SHA-256 -> (version, variant) of all files that are accepted."""
+    return {
+        **json.loads(CATALOG.read_text(encoding="utf-8")),
+        **published_apps(),
+    }
+
+
+def tagged_variant(data):
+    """Return the variant that a build carries inside. A loader has none."""
+    for variant in VARIANTS:
+        if expected(variant).encode("ascii") + b"\0" in data:
+            return variant
+    raise ValueError("this file does not say for which panel it is")
+
+
+def identify(data, allowed=None):
+    """Find out what a file is by its content. Its name does not matter.
+
+    Args:
+        data: content of the file.
+        allowed: SHA-256 of one test build that is accepted as well.
+    """
     digest = hashlib.sha256(data).hexdigest()
-    row = json.loads(CATALOG.read_text(encoding="utf-8")).get(digest)
+    row = known_apps().get(digest)
+    if not row and digest == allowed:
+        row = (TEST_BUILD, tagged_variant(data))
     if not row:
         raise ValueError(
             "unknown app SHA-256 (modified, unlisted, factory or loader)"
@@ -115,7 +163,7 @@ def panel_check(app, status, after=False):
             raise ValueError("panel target and variant disagree")
         if app.version == "0.6.0-rc1":
             raise ValueError("unmarked RC1 is not a supported rollback")
-    if after and status["version"] != app.version:
+    if after and app.version not in (TEST_BUILD, status["version"]):
         raise ValueError(f"booted {status['version']}, expected {app.version}")
 
 
