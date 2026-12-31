@@ -95,6 +95,15 @@ class LeaveOutUnusedTests(unittest.TestCase):
         for block in blocks:
             self.assertIn("post:tools/leave_out_unused.py", block)
 
+    def test_every_build_has_the_stand_in(self):
+        """A build that names its files one by one needs LeftOut.cpp too."""
+        for name in ("platformio.ini", "factory_test/platformio.ini"):
+            ini = (ROOT / name).read_text(encoding="utf-8")
+            chosen = re.findall(r"^build_src_filter =\n[ \t]+-<\*>\n((?:[ \t]+.*\n)+)", ini, re.M)
+            self.assertGreater(len(chosen), 0)
+            for files in chosen:
+                self.assertIn("+<LeftOut.cpp>", files)
+
 
 if __name__ == "__main__":
     unittest.main()
