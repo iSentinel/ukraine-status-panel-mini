@@ -2134,9 +2134,9 @@ static bool beginImage() {
   constexpr uspmini::AppBoardPolicy policy{FW_BOARD, 0, 0x800000, 0x220000};
 #elif defined(USP_BOARD_NMTV)
   constexpr uspmini::AppBoardPolicy policy{FW_BOARD, 0, 0x400000, 0x180000};
-#elif defined(USP_BOARD_RADAR360)
-  // Refused by validBoardPolicy() until the flash layout of a real device
-  // is known: the test build takes no update from the web page.
+#elif defined(USP_BOARD_RADAR360) || defined(USP_BOARD_AMOLED216)
+  // Refused by validBoardPolicy() until a real device was checked:
+  // the test build takes no update from the web page.
   constexpr uspmini::AppBoardPolicy policy{FW_BOARD, 9, 0x1000000, 0x500000};
 #else
   constexpr uspmini::AppBoardPolicy policy{FW_BOARD, 12, 0x400000, 0x180000};
@@ -2161,7 +2161,7 @@ static bool writeImage(uint8_t* data, size_t len) {
 #else
 #if defined(USP_BOARD_SDC2) || defined(USP_BOARD_C2)
   constexpr uint8_t chip = 12;
-#elif defined(USP_BOARD_RADAR360)
+#elif defined(USP_BOARD_RADAR360) || defined(USP_BOARD_AMOLED216)
   constexpr uint8_t chip = 9;
 #else
   constexpr uint8_t chip = 0;

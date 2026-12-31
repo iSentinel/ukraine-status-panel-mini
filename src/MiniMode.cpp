@@ -59,7 +59,12 @@ constexpr int kScreenEdge=4;
 uint8_t s_theme=0;
 uint16_t themed(uspmini::ThemeColor color) { return gfxTint(uspmini::themeColor(s_theme,color)); }
 uint16_t ink() { return themed(uspmini::ThemeColor::Ink); }
+#if USP_SQUARE_SCREEN
+// Black points of an AMOLED are off: they save the glass and the battery.
+uint16_t base() { return s_theme?themed(uspmini::ThemeColor::Base):0; }
+#else
 uint16_t base() { return themed(uspmini::ThemeColor::Base); }
+#endif
 uint16_t tile() { return themed(uspmini::ThemeColor::Tile); }
 uint16_t accent() { return themed(uspmini::ThemeColor::Accent); }
 uint16_t muted() { return themed(uspmini::ThemeColor::Muted); }
@@ -4408,9 +4413,9 @@ void MiniMode::service(const Settings& settings) {
     configureFeeds(settings);
     feedsPending_=false;
   }
-  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); }
+  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); gfxShow(); }
   { loopdiag::Scope timed(loopdiag::Downloads); miniClient.service(); }
-  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); }
+  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); gfxShow(); }
 }
 
 /**
@@ -4745,7 +4750,10 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
-  const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
+  // On an AMOLED the full colour gives way to the frame after a minute, so
+  // the same bright points do not shine for hours.
+  const bool rest=USP_SQUARE_SCREEN&&duration_.seconds()>=60;
+  const bool frame=v.alarm&&(settings.clock.miniAlertFrame||rest)&&v.page!=Page::Alert;
   s_alarmScreen=(v.alarm&&!frame)||v.test;
   // Under the colours of an alert every theme gives way to the usual one.
   s_theme=s_alarmScreen?0:settings.clock.miniTheme;
@@ -5234,7 +5242,7 @@ __attribute__((noinline)) void MiniMode::remindEvents(const View& v) {
 }
 #endif
 
-#if USP_ROUND_SCREEN
+#if USP_FRAME_CANVAS
 #include "MiniRoundView.h"
 #endif
 
@@ -5250,7 +5258,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   tellNews(v);
   remindUpdate(v);
   if(drawNotice(v)){remember(v);drawn_=false;return;}
-#if USP_ROUND_SCREEN
+#if USP_FRAME_CANVAS
   if(drawRound(v)){remember(v);return;}
 #endif
   const bool repaint=needsRepaint(v);

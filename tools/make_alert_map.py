@@ -9,7 +9,10 @@ Run it again only when the picture or the size of the map changes:
 
     python3 tools/make_alert_map.py
     python3 tools/make_alert_map.py --width 232 --out src/MiniAlertMapShapes.h
+    python3 tools/make_alert_map.py --width 452 --out src/MiniSquareMapShapes.h
     python3 tools/make_alert_map.py --help
+
+The second table is for the 480 x 480 screen (src/MiniSquareMap.cpp).
 
 The picture (docs/ALERT_MAP.md tells where the shapes come from) has a
 palette. The number of a colour in the palette is the number of the area:
@@ -34,6 +37,7 @@ HEADER = ROOT / "src" / "MiniAlertMapShapes.h"
 AREAS = 26          # areas of the map, numbered from 1
 SAMPLES = 8         # each point is chosen by SAMPLES x SAMPLES places in it
 SHORT_RUN = 8       # shorter runs take one byte, longer ones take two
+LONGEST_RUN = 255   # what one byte can hold
 LINE_LENGTH = 100   # length of the lines with numbers in the header
 
 TEMPLATE = """\
@@ -105,7 +109,7 @@ def pack(row):
     """The bytes of one row of the map (the format is in TEMPLATE)."""
     packed, start = [], 0
     for x in range(1, len(row) + 1):
-        if x < len(row) and row[x] == row[start]:
+        if x < len(row) and row[x] == row[start] and x - start < LONGEST_RUN:
             continue
         length = x - start
         if length < SHORT_RUN:
@@ -136,12 +140,12 @@ def parse_args():
     parser.add_argument("--picture", type=Path, default=PICTURE,
                         help="picture of the regions (default: %(default)s)")
     parser.add_argument("--width", type=int, default=232, metavar="POINTS",
-                        help="width of the map, 100 to 240 (default: 232)")
+                        help="width of the map, 100 to 480 (default: 232)")
     parser.add_argument("--out", type=Path, default=HEADER,
                         help="header to write (default: %(default)s)")
     args = parser.parse_args()
-    if not 100 <= args.width <= 240:
-        parser.error("--width must be from 100 to 240")
+    if not 100 <= args.width <= 480:
+        parser.error("--width must be from 100 to 480")
     return args
 
 

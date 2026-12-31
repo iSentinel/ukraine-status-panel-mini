@@ -65,6 +65,10 @@
 
 #define TFT_WIDTH  240
 #define TFT_HEIGHT 240
+// 1 on the board with the square 480 x 480 glass (MiniGlass.h).
+#ifndef USP_SQUARE_SCREEN
+#define USP_SQUARE_SCREEN 0
+#endif
 // Points of a larger glass on each side of the 240 x 240 screens.
 #ifndef TFT_MARGIN
 #define TFT_MARGIN 0

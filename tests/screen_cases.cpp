@@ -2676,9 +2676,14 @@ bool insideCircle(const char* name) {
   return true;
 }
 
-/** Every case on the round glass, also the screens that stay 240 x 240, and
+#else
+bool insideCircle(const char*) { return true; }   // a square glass
+#endif
+
+#if USP_FRAME_CANVAS
+/** Every case on a larger glass, also the screens made for 240 x 240, and
  *  an alert that begins and ends over each of them. */
-int checkRoundScreens(const char* folder) {
+int checkLargeGlass(const char* folder) {
   int drawn = 0, failed = 0;
   for (const Case& c : kCases) {
     ++drawn;
@@ -2731,8 +2736,8 @@ int main(int argc, char** argv) {
   Settings start;
   start.setDefaults();
   gfxBegin(start);   // the panel starts as in the firmware
-#if USP_ROUND_SCREEN
-  return checkRoundScreens(folder);
+#if USP_FRAME_CANVAS
+  return checkLargeGlass(folder);
 #endif
   if (!checkFeedSettings()) {
     std::fprintf(stderr, "FAIL feed configuration or polling after settings change\n");

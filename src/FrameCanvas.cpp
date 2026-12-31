@@ -18,6 +18,20 @@ constexpr int kFull = 15;       // the level of a point inside a shape
 constexpr int kBandRows = 2;    // rows sent together; some panels need pairs
 constexpr float kDegree = 3.14159265f / 180;
 
+// Where the rows go: straight to the panel, or past the small picture that
+// takes the 240 x 240 screens (Gfx.h).
+#if USP_SQUARE_SCREEN
+void glassBegin(int x, int y, int width) { gfxGlassBegin(x, y, width, kBandRows); }
+void glassRow(uint16_t* row, int width) { gfxGlassRow(row, width); }
+void glassEnd() { gfxGlassEnd(); }
+#else
+void glassBegin(int x, int y, int width) {
+  gfxWindowBegin(x - TFT_MARGIN, y - TFT_MARGIN, width, kBandRows);
+}
+void glassRow(uint16_t* row, int width) { gfxWindowRow(row, width); }
+void glassEnd() { gfxWindowEnd(); }
+#endif
+
 uint16_t* takeMemory() {
 #ifdef ARDUINO_ARCH_ESP32
   // Never from the small internal memory: the network needs it.
@@ -83,14 +97,31 @@ void FrameCanvas::line(float x0, float y0, float x1, float y1, float width, uint
         });
 }
 
+// Only the corners need the distance; everything else is a plain fill.
 void FrameCanvas::card(int x, int y, int w, int h, int radius, uint16_t color) {
+  if (w <= 0 || h <= 0) return;
+  const int corner = radius < 1 ? 0 : radius + 1, last = x + w - 1;
   const float middleX = x + (w - 1) / 2.0f, middleY = y + (h - 1) / 2.0f;
-  shape(x, y, x + w - 1, y + h - 1, color, [&](int px, int py) {
+  const auto distance = [&](int px, int py) {
     // How far the point is beyond the straight part of each side.
     const float outX = fabsf(px - middleX) - (w / 2.0f - radius);
     const float outY = fabsf(py - middleY) - (h / 2.0f - radius);
     return hypotf(fmaxf(outX, 0), fmaxf(outY, 0)) + fminf(fmaxf(outX, outY), 0) - radius;
-  });
+  };
+  for (int row = y; row < y + h; ++row) {
+    const bool round = row < y + corner || row >= y + h - corner;
+    const int side = round ? (corner < w / 2 ? corner : w / 2) : 0;
+    shape(x, row, x + side - 1, row, color, distance);
+    fill(x + side, row, last - side, color);
+    shape(last - side + 1, row, last, row, color, distance);
+  }
+}
+
+void FrameCanvas::fill(int left, int y, int right, uint16_t color) {
+  if (y < 0 || y >= kHeight) return;
+  if (left < 0) left = 0;
+  if (right >= kWidth) right = kWidth - 1;
+  for (uint16_t* point = &frame_[y * kWidth + left]; left <= right; ++left) *point++ = color;
 }
 
 void FrameCanvas::ring(float outer, float width, float from, float to, uint16_t color) {
@@ -166,13 +197,13 @@ void FrameCanvas::show() {
 // Send `width` points from `x` of the band that starts at row `y`.
 void FrameCanvas::sendRows(int y, int x, int width) {
   uint16_t row[kWidth];   // the display library may change what it sends
-  gfxWindowBegin(x - TFT_MARGIN, y - TFT_MARGIN, width, kBandRows);
+  glassBegin(x, y, width);
   for (int i = y; i < y + kBandRows; ++i) {
     const uint16_t* from = &frame_[i * kWidth + x];
     memcpy(row, from, width * sizeof(uint16_t));
     memcpy(&shown_[i * kWidth + x], from, width * sizeof(uint16_t));
-    gfxWindowRow(row, width);
+    glassRow(row, width);
   }
-  gfxWindowEnd();
+  glassEnd();
 }
 #endif  // USP_FRAME_CANVAS

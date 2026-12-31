@@ -11,6 +11,15 @@
 #define TFT_QSPI_D2 6
 #define TFT_QSPI_D3 7
 #define TFT_RST 39
+#define TFT_BGR 0
+#define USP_PANEL_CO5300 1
+// The points shine themselves: there is no backlight pin to turn over.
+#define TFT_BL_DEFAULT_INVERTED false
+#define HAS_LDR 0
+#define ADC_MAX 4095
+// The glass has 480 x 480 points. A 240 x 240 screen is drawn in memory and
+// then enlarged (MiniGlass.h), so it needs no offsets on the panel itself.
+#define TFT_MARGIN 120
 // One I2C bus for the touch, the power chip, the clock and the motion sensor.
 #define BOARD_I2C_SDA 15
 #define BOARD_I2C_SCL 14

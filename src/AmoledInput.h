@@ -4,7 +4,7 @@
 // The main loop can stand still for seconds while it waits for an answer of
 // a server, so a small task of its own reads the touch and the power chip.
 // Only this task uses the I2C bus. The main loop takes the results here.
-#if defined(USP_BOARD_AMOLED216)
+#if USP_SQUARE_SCREEN
 #include "MiniBattery.h"
 #include "MiniGesture.h"
 
@@ -21,4 +21,4 @@ FingerNow amoledFinger();
 /** The battery as it was read last, at most 5 seconds ago. */
 BatteryState amoledBattery();
 }  // namespace uspmini
-#endif  // USP_BOARD_AMOLED216
+#endif  // USP_SQUARE_SCREEN

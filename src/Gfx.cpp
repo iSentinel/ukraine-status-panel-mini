@@ -25,6 +25,14 @@
 // swapped in the controller.
 static bool g_bgr = (TFT_BGR != 0);
 
+#if defined(USP_PANEL_CO5300)
+#include "PanelCo5300.h"
+using MiniPanel = PanelCo5300;
+class MiniDisplayBus final : public Arduino_ESP32QSPI {
+ public:
+  using Arduino_ESP32QSPI::Arduino_ESP32QSPI;
+};
+#else
 // Final concrete type: destruction never crosses a nonvirtual base.
 class MiniDisplayBus final : public Arduino_HWSPI {
  public:
@@ -64,6 +72,7 @@ using MiniPanel = PanelGc9b72;
 #else
 using MiniPanel = Arduino_ST7789_SmallTV;
 #endif
+#endif  // USP_PANEL_CO5300
 
 // ---- colour correction ----------------------------------------------------
 // Per-channel gain in percent, 100 = untouched. Kept as plain bytes so the
@@ -86,16 +95,30 @@ Arduino_GFX* gfxDev() { return gfx; }
 
 void gfxWindowBegin(int x, int y, int w, int h) {
   if (!gfx) return;
-  Arduino_TFT* t = static_cast<Arduino_TFT*>(gfx);
+  auto* t = static_cast<MiniPanel*>(gfx);
   t->startWrite();
   t->writeAddrWindow(x, y, w, h);
 }
 void gfxWindowRow(uint16_t* colours, int w) {
-  if (gfx) static_cast<Arduino_TFT*>(gfx)->writePixels(colours, w);
+  if (gfx) static_cast<MiniPanel*>(gfx)->writePixels(colours, w);
 }
 void gfxWindowEnd() {
-  if (gfx) static_cast<Arduino_TFT*>(gfx)->endWrite();
+  if (gfx) static_cast<MiniPanel*>(gfx)->endWrite();
 }
+
+#if USP_SQUARE_SCREEN
+const uint16_t* gfxSmall() { return gfx ? static_cast<MiniPanel*>(gfx)->small() : nullptr; }
+bool gfxSmallChanged() { return gfx && static_cast<MiniPanel*>(gfx)->takeChanged(); }
+void gfxGlassBegin(int x, int y, int w, int h) {
+  if (gfx) static_cast<MiniPanel*>(gfx)->glassBegin(x, y, w, h);
+}
+void gfxGlassRow(uint16_t* colours, int w) {
+  if (gfx) static_cast<MiniPanel*>(gfx)->glassRow(colours, w);
+}
+void gfxGlassEnd() {
+  if (gfx) static_cast<MiniPanel*>(gfx)->glassEnd();
+}
+#endif
 
 // ---------------------------------------------------------------------------
 // Backlight. The ESP32 family keeps analogWrite. The ESP8266 drives the pin
@@ -104,7 +127,13 @@ void gfxWindowEnd() {
 // shows as a flash at low levels. The generator needs no interrupt. The pin is
 // never written while it is attached to the generator (BacklightPlan.h says
 // why the two ends are a fixed level and not duty 0 or 255).
-#if defined(ARDUINO_ARCH_ESP32)
+#if defined(USP_PANEL_CO5300)
+// The AMOLED has no backlight: its controller takes the level.
+static void backlightBegin() {}
+static void backlightSet(uint8_t steps, bool) {
+  if (gfx) static_cast<MiniPanel*>(gfx)->setLight(steps);
+}
+#elif defined(ARDUINO_ARCH_ESP32)
 // The ESP32 PWM (LEDC) runs in hardware, so analogWrite has no such flashes.
 static void backlightBegin() {}
 static void backlightSet(uint8_t steps, bool inverted) {
@@ -145,7 +174,9 @@ void gfxBegin(const Settings& s) {
   // Backlight FIRST: do it before the panel/SPI init so the screen lights up even
   // if panel init has trouble. A dark backlight then means the sketch didn't get
   // this far (early crash / bad flash) — a useful boot indicator.
+#ifdef TFT_BL
   pinMode(TFT_BL, OUTPUT);
+#endif
   backlightBegin();
   gfxSetBrightness(s.brightness, s.backlightInverted);
 
@@ -155,14 +186,17 @@ void gfxBegin(const Settings& s) {
       // ESP32: SPI on the board's own pins (TFT_SCLK, TFT_MOSI); no MISO.
       // ESP8266: the fixed hardware SPI pins.
       [](){
-#if defined(ARDUINO_ARCH_ESP32)
+#if defined(USP_PANEL_CO5300)
+        return new(std::nothrow) MiniDisplayBus(TFT_QSPI_CS,TFT_QSPI_SCLK,TFT_QSPI_D0,
+                                                TFT_QSPI_D1,TFT_QSPI_D2,TFT_QSPI_D3);
+#elif defined(ARDUINO_ARCH_ESP32)
         return new(std::nothrow) MiniDisplayBus(TFT_DC,TFT_CS,TFT_SCLK,TFT_MOSI,GFX_NOT_DEFINED,&SPI);
 #else
         return new(std::nothrow) MiniDisplayBus(TFT_DC,TFT_CS);
 #endif
       },
       [](MiniDisplayBus* b){
-#if defined(USP_PANEL_GC9B72)
+#if defined(USP_PANEL_GC9B72) || defined(USP_PANEL_CO5300)
         return new(std::nothrow) MiniPanel(b,g_bgr);
 #else
         return new(std::nothrow) MiniPanel(
@@ -184,6 +218,10 @@ void gfxBegin(const Settings& s) {
   // wrap around to x=0 on the next line (stray characters at the left edge).
   gfx->setTextWrap(false);
   gfx->fillScreen(C_BLACK);
+#if defined(USP_PANEL_CO5300)
+  gfxShow();   // the memory of the glass starts with random points
+  gfxSetBrightness(s.brightness, s.backlightInverted);
+#endif
 }
 
 void gfxSetBrightnessSteps(uint8_t steps, bool inverted) {
@@ -233,6 +271,7 @@ void gfxBoot(const char* line1, const char* line2) {
   gfx->fillScreen(C_BLACK);
   gfxDrawCentered(line1, 95, 3, C_WHITE);
   if (line2 && line2[0]) gfxDrawCentered(line2, 130, 2, C_GRAY);
+  gfxShow();
 }
 
 void gfxQrScreen(const char* title,const char* ssid,const uint32_t* rows,
@@ -258,6 +297,7 @@ void gfxQrScreen(const char* title,const char* ssid,const uint32_t* rows,
   }
   gfxDrawCentered(caption,196,1,captionColor);
   gfxDrawCentered(url,216,gfxFitSize(url,232,2),C_GREEN);
+  gfxShow();
 }
 // The setup hotspot screen. With the default open hotspot it is the QR form:
 // the line under the code shows the last join failure in red (or "Scan to
@@ -276,6 +316,7 @@ void gfxApInfo(const char* ssid, const char* pass, const char* ip,
     gfxQrScreen("WI-FI SETUP",ssid,uspmini::kSetupQrRows,
                 failed?reason:"Scan to join Wi-Fi",url,failed?C_RED:C_GRAY);
     if (build && build[0]) gfxDrawCentered(build, 206, 1, C_GRAY);
+    gfxShow();
     return;
   }
   gfxDrawCentered("SETUP MODE", 18, 3, C_YELLOW);
@@ -292,6 +333,7 @@ void gfxApInfo(const char* ssid, const char* pass, const char* ip,
   String url = String("http://") + ip;
   gfxDrawCentered(url.c_str(), 206, gfxFitSize(url.c_str(), 232, 2), C_GREEN);
   if (build && build[0]) gfxDrawCentered(build, 230, 1, C_GRAY);
+  gfxShow();
 }
 
 void gfxStaInfo(const char* ssid, const char* ip, const char* host) {
@@ -307,6 +349,7 @@ void gfxStaInfo(const char* ssid, const char* ip, const char* host) {
     String url = String("http://") + host + ".local";
     gfxDrawCentered(url.c_str(), 188, gfxFitSize(url.c_str(), 232, 2), C_GRAY);
   }
+  gfxShow();
 }
 
 void gfxMessage(const char* title, const char* msg, uint16_t titleColor) {
@@ -314,6 +357,7 @@ void gfxMessage(const char* title, const char* msg, uint16_t titleColor) {
   gfx->fillScreen(C_BLACK);
   gfxDrawCentered(title, 90, 3, titleColor);
   if (msg && msg[0]) gfxDrawCentered(msg, 130, 2, C_GRAY);
+  gfxShow();
 }
 
 // Persistent crash screen shown in safe mode (after an exception reset). Holds the
@@ -328,4 +372,5 @@ void gfxCrash(const char* epc, const char* addr, const char* ip) {
   gfxDrawCentered(addr && addr[0] ? addr : "-", 146, 2, C_WHITE);
   gfxDrawCentered("Restart in 3 min", 182, 2, C_GRAY);
   gfxDrawCentered(ip && ip[0] ? ip : "-", 204, 2, C_GREEN);
+  gfxShow();
 }

@@ -50,6 +50,7 @@ class FrameCanvas {
   };
   using Pixels = std::unique_ptr<uint16_t[], Release>;
   void blend(int x, int y, uint16_t color, int level);
+  void fill(int left, int y, int right, uint16_t color);   // part of a row
   template <typename Distance>
   void shape(int left, int top, int right, int bottom, uint16_t color, Distance distance);
   void sendRows(int y, int x, int width);

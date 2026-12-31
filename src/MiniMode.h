@@ -113,7 +113,7 @@ class MiniMode {
   void drawCommonParts(const View&,bool repaint);
   void remember(const View&);
   bool drawNotice(const View&);
-#if USP_ROUND_SCREEN
+#if USP_FRAME_CANVAS
   bool roundDue(const View&) const;
   bool drawRound(const View&);
 #endif

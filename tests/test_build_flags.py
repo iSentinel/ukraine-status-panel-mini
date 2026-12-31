@@ -43,6 +43,8 @@ EXPECTED = {
     "usp_mini_pro_noshelly_touch": {"SHELLY"},
     # The round Radar 360: only compiled, not a release (docs/RADAR360.md).
     "usp_mini_radar360": set(),
+    # The square AMOLED board: only compiled (docs/AMOLED216.md).
+    "usp_mini_amoled216": set(),
     # Test runs on the Ultra: the Ultra build with every feature and the
     # memory counters. Not a release.
     "usp_mini_ultra_soak": set(),
@@ -64,7 +66,7 @@ KEEP_ALIVE_WRAPS = ("-Wl,--wrap=ieee80211_getmgtframe", "-Wl,--wrap=ppTxPkt")
 WAITING_LIMIT = "MAX_PENDING_CLIENTS_PER_PORT"
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO",
-          "radar360": "RADAR360"}
+          "radar360": "RADAR360", "amoled216": "AMOLED216"}
 # The boards with the same features as the Ultra (owner's decision of
 # 24.12.2026, NM-TV-154 of 26.12.2026; NM-TV-154 has no Shelly build).
 EQUAL_BOARDS = ("sdc2", "c2", "nmtv", "pro")

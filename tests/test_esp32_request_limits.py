@@ -16,7 +16,7 @@ import sys
 from test_fuel_boards import read_envs
 
 ESP32_BOARDS = ("USP_BOARD_SDC2", "USP_BOARD_C2", "USP_BOARD_NMTV", "USP_BOARD_PRO",
-                "USP_BOARD_RADAR360")
+                "USP_BOARD_RADAR360", "USP_BOARD_AMOLED216")
 LIMITS = {
     "WEBSERVER_MAX_LINE_LEN=1024",     # as reqrules::kMaxLine
     "WEBSERVER_MAX_LINE_WAIT=2000",
