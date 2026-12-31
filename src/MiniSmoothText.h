@@ -21,6 +21,15 @@ int smoothText(const SmoothFont& font, const char* text, int x, int y,
 /** Draw `text` centred on the screen; returns its left x. */
 int smoothCentered(const SmoothFont& font, const char* text, int y,
                    uint16_t fg, uint16_t bg);
+/** Clear the row of a text on both sides of it: from `left` to `from` and
+ *  from `to` to `right`. The text itself then covers its own place, so new
+ *  text over old text of another width does not blink. */
+void smoothClearBeside(const SmoothFont& font, int from, int to, int left, int right, int y,
+                       uint16_t bg);
+/** Draw `text` from `x` on in the row from `left` to `right`, without
+ *  blinking (smoothClearBeside()). Nothing of an older text stays there. */
+void smoothRow(const SmoothFont& font, const char* text, int x, int left, int right, int y,
+               uint16_t fg, uint16_t bg);
 /** Colours of a flip card. */
 struct FlipColors {
   uint16_t digits, card, gap;   // `gap`: between the halves, and the moving edge
