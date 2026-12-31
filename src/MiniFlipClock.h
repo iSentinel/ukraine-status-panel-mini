@@ -62,6 +62,7 @@ struct FlipStep {
   bool lower;    // the lower half opens (false: the upper half folds)
   uint8_t part;  // height of the moving half, in sixths of its full height
 };
+constexpr FlipStep kFlipStill = {false, 0};   // a card that stands still
 constexpr uint8_t kFlipSteps = 6;       // pictures of one turn
 constexpr uint32_t kFlipStepMs = 60;    // time of one picture
 constexpr uint32_t kFlipMs = kFlipSteps * kFlipStepMs;

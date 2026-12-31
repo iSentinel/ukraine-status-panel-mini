@@ -500,10 +500,12 @@ bool footerCause(Language lang,uint8_t bits,bool duration,uint16_t color) {
   label(lang,text,text,text,footerFirstY(duration,scale),scale,color);
   return uspmini::centeredWidth(text,scale)<=room;
 }
+// The digits cover the old ones, so nothing is cleared first: a cleared
+// place would blink every second. A longer text covers a shorter one, and the
+// timer starts again only with a newly drawn footer. So does drawDuration().
 void footerDuration(uint32_t seconds,uint8_t threats) {
   const auto p=alarmPalette(threats);
   char value[16];uspmini::formatDuration(value,seconds);
-  gfxDev()->fillRect(76,kFooterLastY-1,88,9,p.card);
   textAt(value,(240-int(strlen(value))*6)/2,kFooterLastY,1,p.fg,p.card);
 }
 void alertFooter(Language lang,Alert state,uint8_t bits,bool duration) {
@@ -791,18 +793,16 @@ const SmoothFont& flipFont(uspmini::FlipDigits digits) {
   using uspmini::FlipDigits;
   return digits==FlipDigits::Huge?kSmoothHuge:digits==FlipDigits::Clock?kSmoothClock:kSmoothBig;
 }
-// Digits `text` in the middle of flip card number `card` (from 0). The gap
-// between the halves of the card is drawn over them. With `was` the card
-// turns from those digits: picture `step` of the turn is drawn.
+// Digits `text` in the middle of flip card number `card` (from 0), with the
+// gap between the halves of the card. With `was` the card turns from those
+// digits: picture `step` of the turn is drawn.
 void flipDigits(const uspmini::FlipLayout& at,int card,const char* text,
                 const uspmini::FlipColors& colors,const char* was=nullptr,uint8_t step=0) {
   using namespace uspmini;
   const SmoothFont& font=flipFont(at.digits);
   const int x=at.x+card*(at.width+at.gap),mid=at.top+at.height/2;
   const int textX=x+(at.width-smoothWidth(font,text))/2,top=topFor(font,mid);
-  if(was){smoothFlip(font,was,text,textX,top,flipStep(step),colors);return;}
-  smoothText(font,text,textX,top,colors.digits,colors.card);
-  gfxDev()->fillRect(x,mid-kFlipHinge/2,at.width,kFlipHinge,colors.gap);
+  smoothFlip(font,was?was:text,text,textX,top,was?flipStep(step):kFlipStill,colors);
 }
 // The next picture of the cards that turn: only a card whose digits change.
 // The last picture is the standing digits.
@@ -2255,10 +2255,8 @@ void voltageValue(Language lang,const char* number,uint16_t color,uint16_t bg) {
   using namespace uspmini;
   const char* unit=lang==Language::En?" V":" В";
   const int w=smoothWidth(kSmoothClock,number)+smoothWidth(kSmoothText,unit);
-  const int x=(240-w)/2,top=kVoltageTop+kSmoothClock.inkTop;
-  const int h=kSmoothClock.inkBottom-kSmoothClock.inkTop;
-  gfxDev()->fillRect(kScreenEdge,top,x-kScreenEdge,h,bg);
-  gfxDev()->fillRect(x+w,top,240-kScreenEdge-x-w,h,bg);
+  const int x=(240-w)/2;
+  smoothClearBeside(kSmoothClock,x,x+w,kScreenEdge,240-kScreenEdge,kVoltageTop,bg);
   const int after=smoothText(kSmoothClock,number,x,kVoltageTop,color,bg);
   // The unit sits on the same bottom line as the digits.
   smoothText(kSmoothText,unit,after,kVoltageTop+kSmoothClock.inkBottom-kSmoothText.inkBottom,muted(),bg);
@@ -2273,6 +2271,7 @@ void voltagePhases(const uspmini::ShellyStatus& s,uint8_t shown,bool fresh,uint1
     width+=smoothWidth(kSmoothSmall,part[i]);
   }
   int x=(240-width)/2;
+  smoothClearBeside(kSmoothSmall,x,x+width,kScreenEdge,240-kScreenEdge,kVoltagePhasesTop,bg);
   for(unsigned i=0;i<3;++i)
     x=smoothText(kSmoothSmall,part[i],x,kVoltagePhasesTop,fresh&&i==shown?ink():muted(),bg);
 }
@@ -2292,10 +2291,10 @@ void drawVoltage(Language lang,const ClockSettings& clock,uspmini::ShellyView vi
       MINI_LABEL_LITERAL("Shelly не отвечает"),MINI_LABEL_LITERAL("Shelly not answering")));
   else copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("чекаю на Shelly"),
       MINI_LABEL_LITERAL("жду Shelly"),MINI_LABEL_LITERAL("waiting for Shelly")));
-  gfxDev()->fillRect(kScreenEdge,kVoltageLevelTop,240-2*kScreenEdge,kSmoothText.inkBottom,bg);
-  smoothCentered(kSmoothText,line,kVoltageLevelTop,fresh?level.color:muted(),bg);
-  gfxDev()->fillRect(kScreenEdge,kVoltagePhasesTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
+  smoothRow(kSmoothText,line,(240-smoothWidth(kSmoothText,line))/2,kScreenEdge,240-kScreenEdge,
+            kVoltageLevelTop,fresh?level.color:muted(),bg);
   if(three&&s.count==3)voltagePhases(s,phase,fresh,bg);
+  else smoothClearBeside(kSmoothSmall,120,120,kScreenEdge,240-kScreenEdge,kVoltagePhasesTop,bg);
 }
 #if USP_MINI_HOME_DIAG
 /**
@@ -2317,8 +2316,8 @@ void voltageAge(Language lang,uint16_t bg) {
   if(s.count&&fails)USP_SNPRINTF(line,sizeof(line),"%s %s · %s %u",age,ago,failWord,fails);
   else if(s.count)USP_SNPRINTF(line,sizeof(line),"%s %s",age,ago);
   else if(fails)USP_SNPRINTF(line,sizeof(line),"%s %u",failWord,fails);
-  gfxDev()->fillRect(kScreenEdge,kVoltageAgeTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
-  if(line[0])smoothCentered(kSmoothSmall,line,kVoltageAgeTop,fails?powerGold():muted(),bg);
+  smoothRow(kSmoothSmall,line,(240-smoothWidth(kSmoothSmall,line))/2,kScreenEdge,240-kScreenEdge,
+            kVoltageAgeTop,fails?powerGold():muted(),bg);
 }
 #else
 // Built without the diagnostics (NM-TV): no age line.
@@ -3308,17 +3307,23 @@ uint16_t aidaInk(uspmini::AidaLimit kind, int value, uint16_t usual) {
   return level == 2 ? C_RED : level == 1 ? C_YELLOW : usual;
 }
 
-// A temperature as "48°C" in the colour of its level at the right edge
-// `right`; nothing when the PC does not send it.
+// `text` right-aligned at `right`; the row is cleared from `left` on.
+void aidaRight(const SmoothFont& font, const char* text, int left, int right, int y,
+               uint16_t color, uint16_t bg) {
+  uspmini::smoothRow(font, text, right - uspmini::smoothWidth(font, text), left, right, y,
+                     color, bg);
+}
+
+// A temperature as "48°C" in the colour of its level between `left` and
+// `right`, at the right edge; an empty row when the PC does not send it.
 void aidaTemperature(const uspmini::Aida64Sample& sample, unsigned i, uspmini::AidaLimit kind,
-                     int right, int y, uint16_t bg) {
+                     int left, int right, int y, uint16_t bg) {
   using namespace uspmini;
-  if (!(sample.valid & (1u << i))) return;
-  const int value = aidaWhole(sample, i);
-  char text[12];
-  USP_SNPRINTF(text, sizeof(text), "%d\xc2\xb0" "C", value);
-  smoothText(kSmoothSmall, text, right - smoothWidth(kSmoothSmall, text), y,
-             aidaInk(kind, value, ink()), bg);
+  const bool known = sample.valid & (1u << i);
+  const int value = known ? aidaWhole(sample, i) : 0;
+  char text[12] = "";
+  if (known) USP_SNPRINTF(text, sizeof(text), "%d\xc2\xb0" "C", value);
+  aidaRight(kSmoothSmall, text, left, right, y, aidaInk(kind, value, ink()), bg);
 }
 
 // A pair of readings shown together: a load and, when `temperature` is not
@@ -3350,42 +3355,46 @@ bool aidaPairChanged(const uspmini::Aida64Sample& old, const uspmini::Aida64Samp
           uspmini::aidaWholeChanged(old, now, unsigned(pair.temperature)));
 }
 
-// The temperature of a pair, right-aligned at `right`.
+// The temperature of a pair between `left` and `right`, at the right edge.
 void aidaPairTemperature(const uspmini::Aida64Sample& sample, const AidaPair& pair,
-                         int right, int y, uint16_t bg) {
+                         int left, int right, int y, uint16_t bg) {
   if (pair.temperature >= 0)
-    aidaTemperature(sample, unsigned(pair.temperature), pair.limit, right, y, bg);
+    aidaTemperature(sample, unsigned(pair.temperature), pair.limit, left, right, y, bg);
 }
 
-// A load as "15%" in its level colour, right-aligned at `right`; a muted
-// dash when the PC does not send it.
-void aidaLoad(const uspmini::Aida64Sample& sample, unsigned i, int right, int y, uint16_t bg) {
+// A load as "15%" in its level colour between `left` and `right`, at the
+// right edge; a muted dash when the PC does not send it.
+void aidaLoad(const uspmini::Aida64Sample& sample, unsigned i, int left, int right, int y,
+              uint16_t bg) {
   using namespace uspmini;
   const bool known = sample.valid & (1u << i);
   const int value = known ? aidaWhole(sample, i) : 0;
   char text[8] = "-";
   if (known) USP_SNPRINTF(text, sizeof(text), "%d%%", value);
   const uint16_t color = aidaInk(kAidaLimitLoad, value, ink());
-  smoothText(kSmoothSmall, text, right - smoothWidth(kSmoothSmall, text), y,
-             known ? color : muted(), bg);
+  aidaRight(kSmoothSmall, text, left, right, y, known ? color : muted(), bg);
 }
 
 // Game layout, top: the frame rate in large digits, the word FPS and, at
 // its sides, the lowest and the average rate of the last minute.
 void aidaFpsHead(Language lang, unsigned fps, uint16_t color, uint16_t bg) {
   using namespace uspmini;
+  constexpr int kLeft = kScreenEdge, kRight = 240 - kScreenEdge;
   char text[16];
   USP_SNPRINTF(text, sizeof(text), "%u", fps);
-  gfxDev()->fillRect(kScreenEdge, 54, 240 - 2 * kScreenEdge, 61, bg);
-  smoothCentered(kSmoothBig, text, 54, color, bg);
-  smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
+  smoothRow(kSmoothBig, text, (240 - smoothWidth(kSmoothBig, text)) / 2, kLeft, kRight, 54,
+            color, bg);
+  const int word = smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
   const auto* history = aida64FpsHistory();
   const Aida64FpsStats stats = history ? aidaFpsStats(*history) : Aida64FpsStats{};
-  if (!stats.known) return;
-  USP_SNPRINTF(text, sizeof(text), "%s %u", pick(lang, "мін", "мин", "min"), unsigned(stats.low));
-  smoothText(kSmoothSmall, text, 8, 98, muted(), bg);
-  USP_SNPRINTF(text, sizeof(text), "%s %u", pick(lang, "сер", "сред", "avg"), unsigned(stats.mean));
-  smoothText(kSmoothSmall, text, 232 - smoothWidth(kSmoothSmall, text), 98, muted(), bg);
+  text[0] = 0;
+  if (stats.known)
+    USP_SNPRINTF(text, sizeof(text), "%s %u", pick(lang, "мін", "мин", "min"), unsigned(stats.low));
+  smoothRow(kSmoothSmall, text, 8, kLeft, word, 98, muted(), bg);
+  if (stats.known)
+    USP_SNPRINTF(text, sizeof(text), "%s %u", pick(lang, "сер", "сред", "avg"), unsigned(stats.mean));
+  smoothRow(kSmoothSmall, text, 232 - smoothWidth(kSmoothSmall, text), 240 - word, kRight, 98,
+            muted(), bg);
 }
 
 // Game layout, middle: the frame rates of the last minute as a line, the
@@ -3419,11 +3428,9 @@ void aidaFpsGraph(uint16_t color, uint16_t bg) {
 void aidaGameCell(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x,
                   uint16_t bg) {
   using namespace uspmini;
-  // The outer edge of the screen stays: the alert frame is drawn there.
-  gfxDev()->fillRect(x ? x : kScreenEdge, 163, 120 - kScreenEdge, 24, bg);
-  smoothText(kSmoothSmall, pair.name, x + 6, 163, muted(), bg);
-  aidaLoad(sample, pair.load, x + 76, 163, bg);
-  aidaPairTemperature(sample, pair, x + 116, 163, bg);
+  const int left = smoothText(kSmoothSmall, pair.name, x + 6, 163, muted(), bg);
+  aidaLoad(sample, pair.load, left, x + 76, 163, bg);
+  aidaPairTemperature(sample, pair, x + 76, x + 116, 163, bg);
 }
 
 // What changed since the game layout was drawn last.
@@ -3445,62 +3452,99 @@ void drawAidaGaming(Language lang, const uspmini::Aida64Sample& sample, uint16_t
   if (changed.second) aidaGameCell(sample, gpu ? kAidaCpu : kAidaRam, 120, bg);
 }
 
-// The large value of the card at `x`: `text` with its unit, centred
-// together. `unitRoom` is the width kept for the unit. A value too wide for
-// the card (no real sensor: below -99 or above 999) is a muted dash.
-void aidaCardValue(const char* text, const char* unit, int unitRoom, int x, uint16_t color) {
-  using namespace uspmini;
-  int width = smoothWidth(kSmoothBig, text);
-  if (width + unitRoom > kAidaCardW - 2) {   // one free point at each side
-    text = "-";
-    color = muted();
-    width = smoothWidth(kSmoothBig, text);
-  }
-  const int left = x + (kAidaCardW - width - unitRoom) / 2;
-  smoothText(kSmoothBig, text, left, kAidaTop + 15, color, tile());
-  smoothText(kSmoothText, unit, left + width + 2, kAidaTop + 33, muted(), tile());
+// The large value of a card: its text, its unit and their colour and width.
+struct AidaCardValue {
+  char text[8];
+  const char* unit;
+  int width;      // of the text
+  int unitRoom;   // width kept for the unit
+  uint16_t color;
+};
+
+// True when a card shows the temperature of `pair` in large digits.
+bool aidaLargeTemperature(const uspmini::Aida64Sample& sample, const AidaPair& pair,
+                          bool largeTemperature) {
+  return largeTemperature && pair.temperature >= 0 && (sample.valid & (1u << pair.temperature));
 }
 
-// One card of the top row at `x`: the name of the pair, its load in large
-// digits with a bar under it and its temperature in the top right corner.
-// With `largeTemperature` the load and the temperature change places; the
-// bar still shows the load. A pair without a temperature keeps its load
-// large. A missing load is a dash and an empty bar.
-void aidaCard(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x,
-              bool largeTemperature) {
+// The large value of `pair`: its load, or its temperature with
+// `largeTemperature`. A missing value, or one too wide for the card (no real
+// sensor: below -99 or above 999), is a muted dash.
+AidaCardValue aidaCardValue(const uspmini::Aida64Sample& sample, const AidaPair& pair,
+                            bool largeTemperature) {
   using namespace uspmini;
-  const uint16_t card = tile();
-  const bool known = sample.valid & (1u << pair.load);
-  const int load = known ? aidaWhole(sample, pair.load) : 0;
-  const int right = x + kAidaCardW - 7;
-  gfxDev()->fillRoundRect(x, kAidaTop, kAidaCardW, kAidaCardH, 6, card);
-  smoothText(kSmoothSmall, pair.name, x + 7, kAidaTop + 4, muted(), card);
-  char text[8] = "-";
-  if (largeTemperature && pair.temperature >= 0 && (sample.valid & (1u << pair.temperature))) {
-    const int degrees = aidaWhole(sample, unsigned(pair.temperature));
-    USP_SNPRINTF(text, sizeof(text), "%d", degrees);
-    aidaCardValue(text, "\xc2\xb0" "C", 26, x, aidaInk(pair.limit, degrees, ink()));
-    aidaLoad(sample, pair.load, right, kAidaTop + 4, card);
-  } else {
-    if (known) USP_SNPRINTF(text, sizeof(text), "%d", load);
-    aidaCardValue(text, "%", 14, x, known ? ink() : muted());
-    aidaPairTemperature(sample, pair, right, kAidaTop + 4, card);
+  const bool degrees = aidaLargeTemperature(sample, pair, largeTemperature);
+  const unsigned i = degrees ? unsigned(pair.temperature) : pair.load;
+  const int value = aidaWhole(sample, i);
+  AidaCardValue out = {"-", degrees ? "\xc2\xb0" "C" : "%", 0, degrees ? 26 : 14, muted()};
+  if (sample.valid & (1u << i)) {
+    USP_SNPRINTF(out.text, sizeof(out.text), "%d", value);
+    out.color = degrees ? aidaInk(pair.limit, value, ink()) : ink();
   }
+  out.width = smoothWidth(kSmoothBig, out.text);
+  if (out.width + out.unitRoom > kAidaCardW - 2) {   // one free point at each side
+    strlcpy(out.text, "-", sizeof(out.text));
+    out.color = muted();
+    out.width = smoothWidth(kSmoothBig, out.text);
+  }
+  return out;
+}
+
+// Draw the large value in the middle of the card at `x`. With `clear` its
+// place is cleared first: the text before had another width.
+void drawAidaCardValue(const AidaCardValue& value, int x, bool clear) {
+  using namespace uspmini;
+  constexpr int kTextTop = kAidaTop + 15, kUnitTop = kAidaTop + 33;
+  const int top = kTextTop + kSmoothBig.inkTop;
+  if (clear)
+    gfxDev()->fillRect(x + 1, top, kAidaCardW - 2, kUnitTop + kSmoothText.inkBottom - top, tile());
+  const int left = x + (kAidaCardW - value.width - value.unitRoom) / 2;
+  smoothText(kSmoothBig, value.text, left, kTextTop, value.color, tile());
+  smoothText(kSmoothText, value.unit, left + value.width + 2, kUnitTop, muted(), tile());
+}
+
+// What stands on the card at `x`: the name of the pair, the load in large
+// digits with a bar under it and the temperature in the top right corner.
+// With `largeTemperature` the load and the temperature change places; the bar
+// still shows the load. A pair without a temperature keeps its load large. A
+// missing load is a dash and an empty bar. New readings cover the ones of
+// `old`, so the card does not blink. `repaint`: the card is empty.
+void aidaCardReadings(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
+                      const AidaPair& pair, int x, bool largeTemperature, bool repaint) {
+  using namespace uspmini;
+  const AidaCardValue before = aidaCardValue(old, pair, largeTemperature);
+  const AidaCardValue value = aidaCardValue(now, pair, largeTemperature);
+  drawAidaCardValue(value, x, !repaint && (before.width != value.width ||
+                                           before.unitRoom != value.unitRoom));
+  const int right = x + kAidaCardW - 7, corner = kAidaTop + 4;
+  const int left = smoothText(kSmoothSmall, pair.name, x + 7, corner, muted(), tile());
+  if (aidaLargeTemperature(now, pair, largeTemperature))
+    aidaLoad(now, pair.load, left, right, corner, tile());
+  else
+    aidaPairTemperature(now, pair, left, right, corner, tile());
+  const int load = now.valid & (1u << pair.load) ? aidaWhole(now, pair.load) : 0;
   const int room = kAidaCardW - 14;
-  gfxDev()->fillRect(x + 7, kAidaTop + 59, room, 4, base());
-  gfxDev()->fillRect(x + 7, kAidaTop + 59, room * load / 100, 4,
-                     aidaInk(kAidaLimitLoad, load, C_GREEN));
+  const int filled = load <= 0 ? 0 : load >= 100 ? room : room * load / 100;
+  gfxDev()->fillRect(x + 7, kAidaTop + 59, filled, 4, aidaInk(kAidaLimitLoad, load, C_GREEN));
+  gfxDev()->fillRect(x + 7 + filled, kAidaTop + 59, room - filled, 4, base());
+}
+
+// One card at `x`, drawn only when it is new or its whole numbers changed.
+void drawAidaCard(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
+                  const AidaPair& pair, int x, bool largeTemperature, bool repaint) {
+  using namespace uspmini;
+  if (repaint) gfxDev()->fillRoundRect(x, kAidaTop, kAidaCardW, kAidaCardH, 6, tile());
+  if (repaint || aidaPairChanged(old, now, pair))
+    aidaCardReadings(old, now, pair, x, largeTemperature, repaint);
 }
 
 // The two cards: CPU and, when the PC sends GPU readings, GPU; memory
-// otherwise. A card is drawn again only when its whole numbers changed.
+// otherwise.
 void drawAidaCards(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
                    bool largeTemperature, bool repaint) {
   const AidaPair& second = aidaHasGpu(now) ? kAidaGpu : kAidaRam;
-  if (repaint || aidaPairChanged(old, now, kAidaCpu))
-    aidaCard(now, kAidaCpu, 8, largeTemperature);
-  if (repaint || aidaPairChanged(old, now, second))
-    aidaCard(now, second, 240 - 8 - uspmini::kAidaCardW, largeTemperature);
+  drawAidaCard(old, now, kAidaCpu, 8, largeTemperature, repaint);
+  drawAidaCard(old, now, second, 240 - 8 - uspmini::kAidaCardW, largeTemperature, repaint);
 }
 
 // Small arrow of the network lines: down for download, up for upload.
@@ -3509,38 +3553,39 @@ void aidaArrow(int x, int y, bool down, uint16_t color) {
   gfxDev()->fillTriangle(x, back, x + 10, back, x + 5, tip, color);
 }
 
-// One reading of the lower lines: the value with its unit at the right
-// edge `right`, in `color`; a missing reading is a muted dash.
-void aidaLineValue(const uspmini::Aida64Sample& sample, unsigned i, int right, int y,
-                   uint16_t color, uint16_t bg) {
+// One reading of the lower lines: the value with its unit between `left` and
+// `right`, at the right edge; a missing reading is a muted dash.
+void aidaLineValue(const uspmini::Aida64Sample& sample, unsigned i, int left, int right, int y,
+                   uint16_t bg) {
   using namespace uspmini;
   char value[24];
   aidaValue(sample, i, value);
   const bool known = sample.valid & (1u << i);
-  smoothText(kSmoothText, value, right - smoothWidth(kSmoothText, value), y,
-             known ? color : muted(), bg);
+  aidaRight(kSmoothText, value, left, right, y, known ? ink() : muted(), bg);
 }
 
 // The first line under the cards: memory load (only when the GPU took its
 // card), drive temperature and CPU power in whole watts. A PC without one
-// of these sensors gets a line without it.
-void aidaSummaryLine(const uspmini::Aida64Sample& now, int y, uint16_t bg) {
+// of these sensors gets a line without it. `fresh`: another set of sensors
+// than before, so the names are drawn as well.
+void aidaSummaryLine(const uspmini::Aida64Sample& now, int y, uint16_t bg, bool fresh) {
   using namespace uspmini;
-  gfxDev()->fillRect(kScreenEdge, y, 240 - 2 * kScreenEdge, kAidaStep, bg);
+  if (fresh) gfxDev()->fillRect(kScreenEdge, y, 240 - 2 * kScreenEdge, kAidaStep, bg);
   int x = 8;
   if (aidaHasGpu(now)) {
-    smoothText(kSmoothSmall, "RAM", x, y + 3, muted(), bg);
-    aidaLoad(now, 3, x + 76, y + 3, bg);
+    const int left = smoothText(kSmoothSmall, "RAM", x, y + 3, muted(), bg);
+    aidaLoad(now, 3, left, x + 76, y + 3, bg);
     x += 84;
   }
   if (now.valid & 16) {
-    smoothText(kSmoothSmall, "SSD", x, y + 3, muted(), bg);
-    aidaTemperature(now, 4, kAidaLimitDrive, x + 76, y + 3, bg);
+    const int left = smoothText(kSmoothSmall, "SSD", x, y + 3, muted(), bg);
+    aidaTemperature(now, 4, kAidaLimitDrive, left, x + 76, y + 3, bg);
+    x += 76;
   }
   if (!(now.valid & 4)) return;
   char text[12];
   USP_SNPRINTF(text, sizeof(text), "%d W", aidaWhole(now, 2));
-  smoothText(kSmoothText, text, 232 - smoothWidth(kSmoothText, text), y, ink(), bg);
+  aidaRight(kSmoothText, text, x, 232, y, ink(), bg);
 }
 
 // The lines under the cards: the summary line, then download and upload.
@@ -3551,13 +3596,12 @@ void drawAidaLines(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample
   const int top = kAidaLinesTop;
   if (repaint || aidaWholeChanged(old, now, 4) || aidaWholeChanged(old, now, 2) ||
       aidaWholeChanged(old, now, 3))
-    aidaSummaryLine(now, top, bg);
+    aidaSummaryLine(now, top, bg, repaint || ((old.valid ^ now.valid) & (4 | 16)));
   for (unsigned i = 5; i <= 6; ++i) {
     if (!repaint && !aidaRowChanged(old, now, i)) continue;
     const int y = top + int(i - 4) * kAidaStep;
-    gfxDev()->fillRect(kScreenEdge, y, 240 - 2 * kScreenEdge, kAidaStep, bg);
-    aidaArrow(10, y + 3, i == 5, i == 5 ? C_GREEN : accent());
-    aidaLineValue(now, i, 232, y, ink(), bg);
+    if (repaint) aidaArrow(10, y + 3, i == 5, i == 5 ? C_GREEN : accent());
+    aidaLineValue(now, i, 24, 232, y, bg);
   }
 }
 
@@ -4195,9 +4239,7 @@ void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
     const DiagTone tone=diagValue(lang,row,c,value);
     const int width=fitText(kSmoothText,value,value,kDiagRight-kDiagValueLeft);
     const uint16_t color=tone==DiagTone::Warn?C_YELLOW:tone==DiagTone::Off?muted():ink();
-    const int top=diagRowTop(row);
-    gfxDev()->fillRect(kDiagValueLeft,top,kDiagRight-kDiagValueLeft,kSmoothText.inkBottom,bg);
-    smoothText(kSmoothText,value,kDiagRight-width,top,color,bg);
+    smoothRow(kSmoothText,value,kDiagRight-width,kDiagValueLeft,kDiagRight,diagRowTop(row),color,bg);
   }
 }
 #else
@@ -4282,7 +4324,6 @@ void drawDuration(uint32_t seconds,uint8_t threats) {
   char value[16];
   uspmini::formatDuration(value,seconds);
   const auto p=alarmPalette(threats);
-  gfxDev()->fillRect(48,77,180,24,p.card);
   textAt(value,(240-int(strlen(value))*12)/2+10,81,2,p.fg,p.card);
 }
 
@@ -4998,8 +5039,9 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
     const int now=uspmini::kyivPowerMinute(v.powerEpoch);
     const auto date=now>=0?uspmini::dateId(uspmini::kyivDay(v.powerEpoch)):0;
     const auto* plan=powerDayKnown(v.power,v.powerEpoch,false)?&v.power->today:nullptr;
+    // Another turn of the bottom line alone leaves the bands as they are.
     for(int half=0;half<2;++half){
-      if(update.minute||update.timeline||now/kPowerHalfDay==half)
+      if(update.minute||update.timeline||(changed&&now/kPowerHalfDay==half))
         compareBand(v.lang,plan,date,now,half,chart,host);
     }
 #if USP_MINI_POWER_TOTALS

@@ -109,6 +109,10 @@
 - **A failed Wi-Fi search says so** (issue 476). It looked like a search that
   found no networks. On the ESP32 boards a search now ends after 15 seconds at
   most.
+- **Changing numbers no longer blink** (issue 505). The alert timer, the PC
+  screen, the voltage and the seconds on the flip cards were cleared before
+  each new value was drawn. Now the new value covers the old one. Checked by
+  tests on a computer.
 - **A long region or district name** at the bottom of the screen no longer runs
   into the green dot.
 - **SmallTV Ultra: an answer that stops in the middle** (issue 488) no longer
