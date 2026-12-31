@@ -59,8 +59,7 @@ struct FetchHttp {
   void end() { ++server.ends; }
 };
 bool admitTls(const FetchRequest&, TlsRoots&, const char*&) { return g_memory; }
-bool ciphersFit = true;   // false: no memory for the list of ciphers
-bool setupClient(DeadlineClient&, const FetchRequest&, TlsRoots&) { return ciphersFit; }
+void setupClient(DeadlineClient&, const FetchRequest&, TlsRoots&) {}
 bool sendGet(FetchHttp&, DeadlineClient&, const FetchRequest&, const FetchReport& out) {
   ++server.gets;
   out.diag.status = server.status;
@@ -90,7 +89,7 @@ Result ask(const Server& answer, bool alertPoll = true) {
   BodySink sink;
   const FetchRequest rq{kAlertUrl, alertPoll};
   const bool ok = fetchBody(rq, sink, FetchReport{diag, error, tooLarge});
-  assert(server.gets == (g_online && g_clock && g_memory && ciphersFit ? 1u : 0u));
+  assert(server.gets == (g_online && g_clock && g_memory ? 1u : 0u));
   return {ok, error, diag.bodyBytes};
 }
 
@@ -142,9 +141,6 @@ void testFailSteps() {
   g_memory = false;
   expect({200}, FailStep::PutOff);
   g_memory = true;
-  ciphersFit = false;
-  expect({200}, FailStep::PutOff);
-  ciphersFit = true;
   g_clock = false;
   expect({200}, FailStep::PutOff);
   g_online = false;

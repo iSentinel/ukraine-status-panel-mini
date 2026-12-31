@@ -104,7 +104,7 @@ struct FetchHttp {
   void end() {}
 };
 bool admitTls(const FetchRequest&, TlsRoots&, const char*&) { return true; }
-bool setupClient(DeadlineClient&, const FetchRequest&, TlsRoots&) { return true; }
+void setupClient(DeadlineClient&, const FetchRequest&, TlsRoots&) {}
 bool sendGet(FetchHttp&, DeadlineClient&, const FetchRequest&, const FetchReport& out) {
   out.diag.status = server.status;
   return server.status == 200;

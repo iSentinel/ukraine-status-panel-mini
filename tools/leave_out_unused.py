@@ -65,11 +65,8 @@ ESP8266 = (
 )
 
 # Secure connections of the panel (not of the loader, which reads its
-# certificates as text and offers the ciphers of the library).
+# certificates as text).
 ESP8266_PANEL = (
-    # Ciphers that the panel does not offer (kCiphers in src/MiniClient.cpp).
-    "br_ssl_engine_set_default_aes_ccm",
-    "br_ssl_engine_set_default_des_cbc",
     # A certificate of the panel itself, for servers that ask for one.
     "br_ssl_client_set_single_rsa",
     "br_ssl_client_set_single_ec",
