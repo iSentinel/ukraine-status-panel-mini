@@ -313,9 +313,9 @@ static void digestMd5Hex(const digestauth::Piece* parts, size_t count, char out[
 // The crypto policy of DigestAuth.h. Direct calls only, so the stack tools can follow them.
 struct DigestCrypto {
   void md5Hex(const digestauth::Piece* parts, size_t count, char out[33]) const { digestMd5Hex(parts, count, out); }
-  void hmac16(const uint8_t key[digestauth::kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) const {
+  bool hmac16(const uint8_t key[digestauth::kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) const {
     Sha256Stream sha;
-    digestauth::hmac16Sha256(sha, key, msg, len, out);
+    return digestauth::hmac16Sha256(sha, key, msg, len, out);
   }
 };
 
@@ -385,7 +385,11 @@ static void __attribute__((noinline)) addChallengeHeader(const char* nonce, bool
 // would sit in requireAuth's frame while the login check runs.
 static void __attribute__((noinline)) sendChallenge(bool stale) {
   char nonce[digestauth::kNonceLen + 1];
-  digestauth::makeNonce(DigestCrypto(), reinterpret_cast<const uint8_t*>(g_digestKey), millis(), nonce);
+  // No memory left for the hash: no login now, the browser can ask again.
+  if (!digestauth::makeNonce(DigestCrypto(), reinterpret_cast<const uint8_t*>(g_digestKey), millis(), nonce)) {
+    server.send_P(503, "text/plain", PSTR("Busy, try again"));
+    return;
+  }
   addChallengeHeader(nonce, stale);
   server.send_P(401, "text/html", PSTR("Authentication required"));
 }
@@ -2241,7 +2245,7 @@ static bool finishImage() {
   if (!g_frame.complete()) return false;
 #endif
   uint8_t hash[32] = {};
-  g_uploadSha.finish(hash);
+  if (!g_uploadSha.finish(hash)) return false;
   if (!g_target.matches() && !targetid::knownRollback(hash)) return false;
   const bool ok = Update.end(true);
   g_started = false;

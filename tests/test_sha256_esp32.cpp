@@ -5,9 +5,10 @@
 //   1. published examples give the published hash, in one piece or in many,
 //      and one changed byte (a damaged firmware file) gives another hash;
 //   2. a hash that was never finished does not disturb the next one;
-//   3. when a step fails, finish() says so and gives random bytes, never
-//      zeros or a part of a hash;
-//   4. every hash gives its memory back, the failed ones too.
+//   3. when a step fails, finish() says so, and the next hash works again;
+//   4. every hash gives its memory back: a failed one, and one whose object
+//      goes away before finish();
+//   5. the object cannot be copied: two owners would free the memory twice.
 //
 // The PSA functions are a stand-in (tests/host_psa). The chip's own hash
 // unit is checked only on a device.
@@ -19,6 +20,10 @@
 
 #include <cstdio>
 #include <string>
+#include <type_traits>
+
+static_assert(!std::is_copy_constructible<Sha256Stream>::value, "one owner of a hash");
+static_assert(!std::is_copy_assignable<Sha256Stream>::value, "one owner of a hash");
 
 static int failures = 0;
 
@@ -73,15 +78,26 @@ static void testFailedSteps() {
     sha.begin();
     sha.add("abc", 3);
     check(!sha.finish(out), "a failed step is reported");
-    bool random = true;
-    for (uint8_t byte : out) random = random && byte == kRandomByte;
-    check(random, "a failed hash gives random bytes");
     fakepsa::failAt = Step::None;
     hashOf(sha, "abc", 3);
   }
 }
 
+/** The object goes away after begin(), or after add(), without finish(). */
+static void testDestroyedHash() {
+  for (bool withData : {false, true}) {
+    {
+      Sha256Stream sha;
+      sha.begin();
+      if (withData) sha.add("abc", 3);
+      check(fakepsa::live == 1, "a started hash holds memory");
+    }
+    check(fakepsa::live == 0, "a hash that goes away gives its memory back");
+  }
+}
+
 int main() {
+  testDestroyedHash();
   testKnownHashes();
   testAbandonedHash();
   testFailedSteps();

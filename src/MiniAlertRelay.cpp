@@ -71,10 +71,10 @@ class PanelPort final : public RelayPort {
     client_ = nullptr;
   }
 
-  void sign(const uint8_t* data, size_t size, uint8_t out[kRelayTagLen]) override {
+  bool sign(const uint8_t* data, size_t size, uint8_t out[kRelayTagLen]) override {
     Sha256Stream sha;
-    digestauth::hmac16Sha256(sha, reinterpret_cast<const uint8_t*>(settings_->key),
-                             data, size, out);
+    return digestauth::hmac16Sha256(sha, reinterpret_cast<const uint8_t*>(settings_->key),
+                                    data, size, out);
   }
 
  private:

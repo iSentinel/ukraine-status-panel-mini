@@ -65,8 +65,8 @@ class NetClient {
     const std::string text = request_ + body;
     uint8_t tag[uspmini::kRelayTagLen];
     Sha256Stream sha;
-    digestauth::hmac16Sha256(sha, reinterpret_cast<const uint8_t*>(kHomeKey),
-                             reinterpret_cast<const uint8_t*>(text.data()), text.size(), tag);
+    (void)digestauth::hmac16Sha256(sha, reinterpret_cast<const uint8_t*>(kHomeKey),
+                                   reinterpret_cast<const uint8_t*>(text.data()), text.size(), tag);
     left_ = body + std::string(reinterpret_cast<const char*>(tag), sizeof(tag));
     sentAt_ = millis();
   }
