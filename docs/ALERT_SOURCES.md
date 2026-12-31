@@ -140,6 +140,7 @@ its place the panel is more careful:
   list without Kyiv.
 - An alert, or a state that is not known, becomes "all clear" only by the rule
   above: at least three good lists without Kyiv, over at least a minute.
+  When 30 seconds pass without a good list, the count starts again.
 - The first good answer of Kyiv Digital counts again as before.
 
 Known limits: siren.pp.ua does not name the causes. An alert that begins while

@@ -3006,6 +3006,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   if(siren) { rq.tag=sirenTag_; rq.maxAgeSec=uint32_t{kSirenMaxAgeSec}; }
   const bool ok=fetchRegional(siren,rq,choice,frame,FetchReport{alertDiag_,alertError_,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
+  if(!regionalMode())regional_.forgetOldMisses(millis());
   if(ok)acceptRegional(frame,seen);
   else session.clear();
   if(!regionalMode()&&textEmpty(alertError_))acceptKyivBackup();

@@ -714,6 +714,30 @@ void testKyivSilence() {
   assert(checkLater(quiet, kGood) == Alert::Clear);
 }
 
+// siren.pp.ua is silent for `gap` ms after `lists` good lists without Kyiv. An all-clear
+// that is still fresh goes on; an older one is earned again from the start,
+// also when the next answers only say "not changed" (`next`).
+void testKyivBackupGap(uint32_t gap, int lists, const Answer& next) {
+  MiniClient client;
+  client.source_.reset(AlertServer::Siren, AlertServer::Siren);
+  client.alerts_.accept(lists > 6, millis());   // an alert before a whole minute of lists
+  for (int i = 0; i < lists; ++i) checkLater(client, kGood);
+  assert(client.alert() == Alert::Clear);
+  hostMillis += gap - 10000;
+  const Alert first = checkLater(client, next);
+  if (gap < AlertState::kFreshMs) {
+    assert(first == Alert::Clear);
+    return;
+  }
+  assert(first == Alert::Unknown);
+  for (int i = 0; i < 5; ++i) assert(checkLater(client, next) == Alert::Unknown);
+  assert(checkLater(client, next) == Alert::Clear);
+  hostMillis += gap;
+  ownAlert = true;   // an alert counts at once, whatever the gap
+  assert(checkLater(client, kGood) == Alert::Active);
+  ownAlert = false;
+}
+
 // The panel joins the network again only when both servers of Kyiv are silent.
 void testKyivJoin() {
   MiniClient client;
@@ -806,6 +830,9 @@ int main() {
   testKyivSilence();
   testKyivBackupStartsAfresh();
   testKyivJoin();
+  for (const Answer& next : {kGood, Answer{304, 0, ""}})
+    for (uint32_t gap : {29999u, 30000u, 40000u, 65000u, 65001u})
+      for (int lists : {2, 7}) testKyivBackupGap(gap, lists, next);
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
   testRelayLeavesTheChecks(kKyiv);
