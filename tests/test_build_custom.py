@@ -132,7 +132,7 @@ class ResultTests(unittest.TestCase):
             if "USP_MINI_CRYPTO" in off:
                 raise RuntimeError("no")
             size = 1000 - 100 * len(off)
-            return {"file": size, "free": 5, "ram": 50, "page": 20,
+            return {"board": board, "file": size, "free": 5, "ram": 50, "page": 20,
                     "without": custom.names_of(off)}, b""
         with mock.patch.object(feature_sizes, "make", fake):
             text, worked = feature_sizes.table("ultra", custom.flags_of("fuel,crypto"))

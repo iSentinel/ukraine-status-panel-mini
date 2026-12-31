@@ -66,7 +66,7 @@ def table(board, flags):
     """Build everything; returns the table and True when all builds worked."""
     base = base_off(board)
     full = make(board, base)[0]
-    text = HEAD.format(board=board, commit=build_commit(ROOT), **full)
+    text = HEAD.format(commit=build_commit(ROOT), **full)
     worked = True
     for feature in FEATURES:
         if feature.flag not in flags - base:
