@@ -774,6 +774,7 @@ THEME_MEDIA.onchange=applyTheme;
    <input id="relayPort" type="number" min="1" max="65535" value="8642">
    <label for="relayKey">Key (32 letters and digits) / Ключ (32 літери й цифри) / Ключ (32 буквы и цифры)</label>
    <input id="relayKey" type="password" maxlength="32" autocomplete="new-password">
+   <div class="chk" id="relayRemoveKeyBox" hidden><input id="relayRemoveKey" type="checkbox"><label for="relayRemoveKey">Remove the stored key and switch the server off / Видалити збережений ключ і вимкнути сервер / Удалить сохранённый ключ и выключить сервер</label></div>
    <div class="muted" id="relayStatus"></div>
   </div>
  <!--@endif-->
@@ -3009,17 +3010,20 @@ var relayKeySet=false;
 function relayLoad(r){
  sc('relayOn',r.enabled);sv('relayHost',r.host||'');sv('relayPort',r.port||8642);
  relayKeySet=!!r.keySet;
+ sc('relayRemoveKey',false);featureShown(['relayRemoveKeyBox'],relayKeySet);
  var k=$('relayKey');k.value='';k.placeholder=relayKeySet?'(unchanged)':''}
 // The "alertRelay" object sent to the panel. An empty key keeps the stored
-// one. Throws for values the panel would refuse.
+// one, unless the box "Remove the stored key" is ticked: the server cannot be
+// used without a key, so it is then switched off too. Throws for values the panel would refuse.
 function relaySettings(){
- var o={enabled:gc('relayOn'),host:gv('relayHost').trim(),port:Number(gv('relayPort'))},key=gv('relayKey').trim(),msg='';
+ var o={enabled:gc('relayOn'),host:gv('relayHost').trim(),port:Number(gv('relayPort'))},key=gv('relayKey').trim(),remove=!key&&gc('relayRemoveKey'),msg='';
+ if(remove)o.enabled=false;
  fieldClear('relayStatus');
  if((o.enabled||o.host)&&!ipv4(o.host))msg='Enter the server address, such as 192.168.1.10 / Введіть адресу сервера, наприклад 192.168.1.10 / Введите адрес сервера, например 192.168.1.10';
  else if(!(o.port>=1&&o.port<=65535&&o.port===Math.floor(o.port)))msg='Invalid port / Невірний порт / Неверный порт';
  else if(key?!/^[A-Za-z0-9]{32}$/.test(key):o.enabled&&!relayKeySet)msg='Enter the key the server printed: 32 letters and digits / Введіть ключ, який показав сервер: 32 літери й цифри / Введите ключ, который показал сервер: 32 буквы и цифры';
  if(msg){fieldError('relayStatus',msg);throw Error(msg)}
- if(key)o.key=key;
+ if(key)o.key=key;else if(remove)o.removeKey=true;
  return o}
 // Why the server is not used, by the "miniRelayError" of /api/status.
 var RELAY_PROBLEMS={
