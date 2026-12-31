@@ -45,6 +45,14 @@ struct Library {
     queue = kNone;
     onAir = false;
   }
+  // The message goes back into its queue and is sent again later.
+  void notConfirmed() {
+    assert(onAir && queue < kNone && states[queue] == Sending);
+    log += "again" + std::to_string(queue) + " ";
+    states[queue] = Asked;
+    queue = kNone;
+    onAir = false;
+  }
   void noAnswer(uint8_t q) {   // the message stays and is sent again later
     log += "late" + std::to_string(q) + " ";
     queue = kNone;
@@ -159,6 +167,26 @@ void givenUp() {
   p.expect("rts2 data5 sent5 ", 0);
 }
 
+// Two ends came as one: the end of queue 5 is lost. The next start, with or
+// without the question to the router, has the message of queue 5 sent again.
+void lostEnd() {
+  for (bool rts : {false, true}) {
+    Panel p;
+    p.order.dataStart(p.library, 0, 2);
+    p.order.dataStart(p.library, kEnd, 5);
+    p.success();
+    p.library.states[2] = Asked;   // queue 2 has a new message
+    if (rts) p.order.answerStart(p.library, 0, 2);
+    p.order.dataStart(p.library, 0, 2);
+    p.success();
+    p.order.dataStart(p.library, 0, 5);
+    p.success();
+    p.expect(rts ? "data2 sent2 data5 again5 rts2 data2 sent2 data5 sent5 "
+                 : "data2 sent2 data5 again5 data2 sent2 data5 sent5 ", 1);
+    assert(p.order.lostEnds() == 1);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -169,5 +197,6 @@ int main() {
   oneMessage();
   startAfterTheEnd();
   givenUp();
+  lostEnd();
   std::puts("Order of Wi-Fi messages: PASS");
 }

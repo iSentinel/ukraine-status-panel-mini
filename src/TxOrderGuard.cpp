@@ -45,6 +45,7 @@ struct Library {
   }
   RADIO_CODE void answerStart(uint8_t queue) { __real_lmacProcessRtsStart(queue); }
   RADIO_CODE void dataStart(uint8_t queue) { __real_lmacProcessTXStartData(queue); }
+  RADIO_CODE void notConfirmed() { __real_lmacProcessAckTimeout(); }
 };
 
 Library g_library;
@@ -53,6 +54,7 @@ txorder::Order<Library> g_order;   // touched only by the Wi-Fi interrupt
 }  // namespace
 
 uint32_t txorder::reordered() { return g_order.reordered(); }
+uint32_t txorder::lostEnds() { return g_order.lostEnds(); }
 
 // The interrupt handler keeps all reports that wait in the register a12. The
 // two entries below hand it over as the second argument.

@@ -10,8 +10,14 @@
 // queue never sends again.
 //
 // This class puts the reports back in order: the start of another queue waits
-// until the end of the running message is handled. In every other case the
-// calls go to the library unchanged.
+// until the end of the running message is handled.
+//
+// When the panel is later still, two messages may be over. Their ends share
+// one report, so one end is lost, and the next start finds a message that
+// seems to be on the air for ever. That message is then handled as one that
+// the router did not confirm: the library sends it again.
+//
+// In every other case the calls go to the library unchanged.
 //
 // No Arduino code in here: tests/test_tx_order.cpp runs it on a computer.
 // TxOrderGuard.cpp connects it to the library.
@@ -29,6 +35,7 @@ constexpr uint8_t kThisQueue = 10;         // "the queue that is sending now"
 //   frameOnAir()   true while the end of that message is not handled
 //   waitsForAnswer(queue)   the queue asked the router and has no answer yet
 //   answerStart(), dataStart()   handle the start of a message
+//   notConfirmed()   handles the end of a message without a confirmation
 //
 // All functions run in the Wi-Fi interrupt, so the compiler has to put them
 // inside their callers there (always_inline).
@@ -44,6 +51,7 @@ class Order {
       ++reordered_;
       return;
     }
+    finishLost(library, reports, queue);
     asking_ = queue;
     library.answerStart(queue);
   }
@@ -60,6 +68,7 @@ class Order {
       ++reordered_;
       return;
     }
+    if (queue != kThisQueue) finishLost(library, reports, queue);
     asking_ = kNoQueue;
     library.dataStart(queue);
   }
@@ -86,8 +95,17 @@ class Order {
   }
 
   uint32_t reordered() const { return reordered_; }
+  uint32_t lostEnds() const { return lostEnds_; }
 
  private:
+  // A new message starts, no end waits, and the message of another queue is
+  // still on the air: its end was lost.
+  __attribute__((always_inline)) void finishLost(Library& library, uint32_t reports,
+                                                 uint8_t queue) {
+    if ((reports & kEndWaits) || !library.frameOnAir() || queue == library.active()) return;
+    ++lostEnds_;
+    library.notConfirmed();
+  }
   __attribute__((always_inline)) bool waits() const {
     return answerLater_ != kNoQueue || dataLater_ != kNoQueue;
   }
@@ -100,11 +118,14 @@ class Order {
   }
 
   uint32_t reordered_ = 0;
+  uint32_t lostEnds_ = 0;
   uint8_t asking_ = kNoQueue;        // the last one that asked the router
   uint8_t answerLater_ = kNoQueue;   // starts that wait for an end
   uint8_t dataLater_ = kNoQueue;
 };
 
-uint32_t reordered();   // how often it was needed since the start of the panel
+// How often each was needed since the start of the panel.
+uint32_t reordered();
+uint32_t lostEnds();
 
 }  // namespace txorder

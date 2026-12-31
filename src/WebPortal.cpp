@@ -582,6 +582,7 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
 #if defined(ARDUINO_ARCH_ESP8266)
   smalltv::statusout::member(out, PSTR(",\"wifiKeepAliveSkips\":"), keepalive::skipped());
   smalltv::statusout::member(out, PSTR(",\"wifiReordered\":"), txorder::reordered());
+  smalltv::statusout::member(out, PSTR(",\"wifiLostEnds\":"), txorder::lostEnds());
 #endif
 }
 using StatusOut = smalltv::PieceWriter<128>;
