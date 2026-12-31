@@ -760,8 +760,8 @@ The names of the functions are in `firmware.elf`. From 0.7.0 on this file of
 each ESP8266 build is kept in `usp-mini-<version>-elf.zip` next to the images;
 for an older version the tool builds the commit of the panel again and checks
 that the result is the published file. A crash names only its version, not its
-build, so give the commit that ran at that moment with `--crash-build`; without
-it the answer is marked `NOT VERIFIED`. The status holds the name of the Wi-Fi
+build, so give the commit and the variant that ran at that moment with
+`--crash-build`; without them the answer is marked `NOT VERIFIED`. The status holds the name of the Wi-Fi
 network: publish the answer of the tool, not the status.
 
 The static RAM of each ESP8266 build (`usp_mini_release`,

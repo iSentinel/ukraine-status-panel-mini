@@ -17,10 +17,12 @@ import build_names  # noqa: E402
 import build_release_set as release  # noqa: E402
 import check_release_dir as checks  # noqa: E402
 import crash_where as cw  # noqa: E402
+from image_target import expected  # noqa: E402
 from test_compare_build_size import tiny_elf  # noqa: E402
 
 BUILD = "ab" * 32
 OLDER = "cd" * 32           # another commit of the same version
+OTHER = {"other": (0x99, 1, 0x40100000, 2)}   # functions of another build
 STATUS = {
     "version": "0.6.2-dev1", "variant": "esp8266", "build": BUILD,
     "lastCrash": {"fw": "0.6.2", "epc": "0x40100012", "addr": "0x00000000",
@@ -45,9 +47,10 @@ class CrashWhereTests(unittest.TestCase):
         self.folder = Path(folder.name)
         self.write_build(BUILD, SYMBOLS)
 
-    def write_build(self, commit, symbols):
-        """Write firmware.elf and firmware.bin of `commit`."""
-        elf = tiny_elf(16, symbols) + commit.encode()
+    def write_build(self, commit, symbols, variant="esp8266"):
+        """Write firmware.elf and firmware.bin of one build."""
+        elf = tiny_elf(16, symbols) + commit.encode() \
+            + expected(variant).encode()
         (self.folder / "firmware.elf").write_bytes(elf)
         (self.folder / "firmware.bin").write_bytes(bytes(99) + commit.encode())
 
@@ -106,20 +109,43 @@ class CrashWhereTests(unittest.TestCase):
         """
         text = self.find(STATUS)
         self.assertTrue(text.startswith(f"NOT VERIFIED: names of the build "
-                                        f"{BUILD}\n"), text)
+                                        f"esp8266 {BUILD}\n"), text)
         with self.assertRaisesRegex(cw.CrashError, "not made from"):
-            self.find(STATUS, crash_build=OLDER)
-        self.write_build(OLDER, {"other": (0x99, CODE, 0x40100000, FUNC)})
-        text = self.find(STATUS, crash_build=OLDER)
+            self.find(STATUS, crash_build=(OLDER, "esp8266"))
+        self.write_build(OLDER, OTHER)
+        text = self.find(STATUS, crash_build=(OLDER, "esp8266"))
         self.assertNotIn("NOT VERIFIED", text)
         self.assertIn(OLDER, text)
         self.assertIn("epc      0x40100012  other +0x12\n", text)
+
+    def test_crash_of_another_build_of_the_same_commit(self):
+        """The commit alone does not name a build, its features count too.
+
+        The panel crashed in "esp8266" and then got "esp8266-noshelly" of
+        the same commit, where other functions are at the same addresses.
+        """
+        crashed = (BUILD, "esp8266")
+        status = {**STATUS, "variant": "esp8266-noshelly"}
+        self.assertIn("first +0x12", self.find(status, crash_build=crashed))
+        self.write_build(BUILD, OTHER, "esp8266-noshelly")
+        self.assertTrue(self.find(status).startswith(
+            f"NOT VERIFIED: names of the build esp8266-noshelly {BUILD}\n"))
+        with self.assertRaisesRegex(cw.CrashError, "is not esp8266$"):
+            self.find(status, crash_build=crashed)
+
+    def test_published_file_of_another_variant(self):
+        """A known file of other features is refused by its checksum."""
+        digest = cw.sha256_of(self.folder / "firmware.bin")
+        app = ("0.6.2", "esp8266-noshelly")
+        with mock.patch.object(cw, "known_apps", lambda: {digest: app}):
+            self.refused("published 0.6.2 esp8266-noshelly, not esp8266")
 
     def test_crash_of_an_older_version(self):
         """With the build given by the user the version may differ."""
         crash = {**STATUS["lastCrash"], "fw": "0.6.1"}
         self.assertIn("first +0x12", self.find(
-            {**STATUS, "lastCrash": crash}, crash_build=BUILD))
+            {**STATUS, "lastCrash": crash},
+            crash_build=(BUILD, "esp8266")))
 
     def test_kept_file(self):
         """The file of a release is used, and only for the right build."""
@@ -146,7 +172,7 @@ class CrashWhereTests(unittest.TestCase):
             pack.write(self.folder / "firmware.elf", "esp8266.elf")
         args = Namespace(built=None)
         with mock.patch.object(cw, "FIRMWARE", self.folder):
-            data = cw.find_elf(args, STATUS, BUILD)
+            data = cw.find_elf(args, STATUS, cw.Build(BUILD, "esp8266"))
         self.assertEqual(data, (self.folder / "firmware.elf").read_bytes())
 
     def test_kept_file_must_belong_to_the_image(self):
