@@ -72,6 +72,7 @@
 #include "SilentClient.h"
 #include "Net.h"
 #include "KeepAliveGuard.h"
+#include "TxOrder.h"
 #include "WifiLog.h"
 #include "LoopDiag.h"
 #include "Gfx.h"
@@ -580,6 +581,8 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
   smalltv::writeStatusLows(out, heap, blk);
 #if defined(ARDUINO_ARCH_ESP8266)
   smalltv::statusout::member(out, PSTR(",\"wifiKeepAliveSkips\":"), keepalive::skipped());
+  smalltv::statusout::member(out, PSTR(",\"wifiReordered\":"), txorder::reordered());
+  smalltv::statusout::member(out, PSTR(",\"wifiLostEnds\":"), txorder::lostEnds());
 #endif
 }
 using StatusOut = smalltv::PieceWriter<128>;
