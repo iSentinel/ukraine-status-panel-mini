@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Nothing in the firmware calls what tools/leave_out_unused.py leaves out.
 
-A call of such a function builds without any message and then does nothing.
+A call of such a function builds without any message and then does nothing
+(ESP8266) or restarts the panel (ESP32).
 So this is checked here.
 
 Run: python3 tests/test_leave_out_unused.py
@@ -71,7 +72,13 @@ class LeaveOutUnusedTests(unittest.TestCase):
         self.assertEqual(set(panel) - set(loader), set(ESP8266_PANEL))
         self.assertEqual(set(loader) - set(esp32), set(ESP8266))
         self.assertEqual(len(panel), len(set(panel)))
-        self.assertEqual(link_flags(["printf"]), ["-Wl,--defsym=printf=uspLeftOut"])
+
+    def test_what_stands_in(self):
+        """The ESP32 libraries are also linked alone, without src/."""
+        self.assertEqual(link_flags(["printf"], esp8266=True),
+                         ["-Wl,--defsym=printf=uspLeftOut"])
+        self.assertEqual(link_flags(["printf"], esp8266=False),
+                         ["-Wl,--defsym=printf=abort"])
 
     def test_every_build_runs_the_script(self):
         ini = (ROOT / "platformio.ini").read_text(encoding="utf-8")
