@@ -7,6 +7,10 @@
 //
 // They round as "%f" does: to the nearest, and exactly halfway to the even
 // digit (2.5 is "2", 3.5 is "4").
+//
+// This is exact for a float with up to five digits after the point, and for
+// a double with up to two (tests/test_decimal.cpp). A tiny double with more
+// digits, such as 0.0005 with three, may differ in the last digit.
 #pragma once
 #include <math.h>
 #include <stdint.h>
