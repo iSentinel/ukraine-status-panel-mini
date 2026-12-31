@@ -3,6 +3,7 @@
 #include "MiniSmoothColor.h"
 #include "MiniSmoothFit.h"
 #include "Gfx.h"
+#include <Arduino_GFX_Library.h>
 #include <string.h>
 
 namespace uspmini {
@@ -106,5 +107,19 @@ int smoothCentered(const SmoothFont& font, const char* text, int y,
   const int x = (240 - smoothWidth(font, text)) / 2;
   smoothText(font, text, x < 0 ? 0 : x, y, fg, bg);
   return x;
+}
+
+void smoothClearBeside(const SmoothFont& font, int from, int to, int left, int right, int y,
+                       uint16_t bg) {
+  if (!gfxDev()) return;
+  const int top = y + font.inkTop, height = font.inkBottom - font.inkTop;
+  if (from > left) gfxDev()->fillRect(left, top, from - left, height, bg);
+  if (to < right) gfxDev()->fillRect(to, top, right - to, height, bg);
+}
+
+void smoothRow(const SmoothFont& font, const char* text, int x, int left, int right, int y,
+               uint16_t fg, uint16_t bg) {
+  smoothClearBeside(font, x, x + smoothWidth(font, text), left, right, y, bg);
+  smoothText(font, text, x, y, fg, bg);
 }
 }  // namespace uspmini

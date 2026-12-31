@@ -2763,6 +2763,87 @@ bool startScene(const char* name, Settings& s, MiniMode& m) {
   return false;
 }
 
+/** Draws the next update of `m` and is true when no point of it blinked and
+ *  nothing old was left on the screen. */
+bool updatesSmoothly(const char* what, MiniMode& m, const Settings& s) {
+  gfxDev()->watch();
+  m.service(s);
+  const int blinked = gfxDev()->blinked();
+  if (!blinked && repaintsTheSame(m, s)) return true;
+  std::fprintf(stderr, "FAIL smooth update, %s: %d points blinked\n", what, blinked);
+  return false;
+}
+
+/** The parts that change every second do not blink: five seconds of the case
+ *  `name` with ten updates a second, as on the panel. */
+bool secondsAreSmooth(const char* name) {
+  Settings s;
+  MiniMode m;
+  if (!startScene(name, s, m)) return false;
+  const std::vector<uint16_t> first = picture();
+  for (int step = 1; step <= 50; ++step) {
+    hostMillis += 100;
+    if (step % 10 == 0) ++world.now;
+    if (!updatesSmoothly(name, m, s)) return false;
+  }
+  return picture() != first;
+}
+
+/** New readings on the PC screen of the case `name` do not blink while the
+ *  large numbers keep their length. */
+bool readingsAreSmooth(const char* name) {
+  Settings s;
+  MiniMode m;
+  if (!startScene(name, s, m)) return false;
+  for (int i = 0; i < 10; ++i) {
+    const std::vector<uint16_t> before = picture();
+    // Whole percents, degrees and watts, and network rates of any length.
+    for (const int index : {0, 1, 2, 3, 4, 8, 9}) pc.values[index] += i % 2 ? -100 : 100;
+    pc.values[5] = i % 3 * 98765;
+    pc.values[6] += 12345;
+    if (!updatesSmoothly(name, m, s) || picture() == before) return false;
+  }
+  return true;
+}
+
+/** Numbers that get longer or shorter, and sensors that come and go, leave
+ *  nothing old on the PC screen. */
+bool oddReadingsLeaveNothing(const char* name) {
+  Settings s;
+  MiniMode m;
+  if (!startScene(name, s, m)) return false;
+  const Aida64Sample usual = pc;
+  for (const int32_t reading : {0, 900, 10000, -500, -1500, 150000, kLargestReading}) {
+    for (int index = 0; index < 10; ++index) {
+      if (index == int(kAidaFps)) continue;
+      pc = usual;
+      pc.values[index] = reading;
+      m.service(s);
+      bool same = repaintsTheSame(m, s);
+      pc.valid &= ~(1u << index);
+      m.service(s);
+      same = repaintsTheSame(m, s) && same;
+      if (same) continue;
+      std::fprintf(stderr, "FAIL %s: reading %d leaves old points\n", name, index);
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Updates that come every second or two do not blink (issue 505). */
+bool checkSmoothUpdates() {
+  bool passed = true;
+  for (const char* name : {"clock-uk", "alert-kyiv-ballistic-uk", "alert-footer-on-clock",
+                           "alert-frame-on-weather", "clock-flip-seconds-second-city-ru",
+                           "timer-uk", "voltage-3-phases-uk", "voltage-no-answer-ru"})
+    passed = secondsAreSmooth(name) && passed;
+  for (const char* name : {"aida64-live", "aida64-gpu", "aida64-large-temperature"})
+    passed = readingsAreSmooth(name) && oddReadingsLeaveNothing(name) && passed;
+  return passed && oddReadingsLeaveNothing("aida64-gpu-fps-uk");
+}
+
+
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
   for (int i = 0; i < count; ++i)
@@ -2842,6 +2923,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL what the timer gives way to\n");
     return 1;
   }
+  if (!checkSmoothUpdates()) return 1;   // it has named the screen
   if (!checkDotsOff()) {
     std::fprintf(stderr, "FAIL taking status dots away\n");
     return 1;

@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 
 #include "classic_font.h"
 
@@ -54,6 +55,15 @@ class Arduino_GFX {
   unsigned smoothWindows = 0;  // one window per smooth glyph
   unsigned outside = 0;        // points drawn outside the screen
 
+  /** Begin to count the points that blink (see blinked()). */
+  void watch() {
+    std::copy(std::begin(pixels), std::end(pixels), before_);
+    std::fill(std::begin(blinked_), std::end(blinked_), false);
+  }
+  /** How many points blinked since watch(): they had for a moment a colour
+   *  that is neither their old one nor the one they have now. */
+  int blinked() const { return int(std::count(std::begin(blinked_), std::end(blinked_), true)); }
+
   virtual ~Arduino_GFX() = default;
   virtual void setRotation(uint8_t r) { _rotation = r & 3; }
   void invertDisplay(bool) {}
@@ -61,8 +71,15 @@ class Arduino_GFX {
   // ---- points, rectangles and lines -------------------------------------
   /** One point; points outside the screen are left out, as on the panel. */
   void writePixel(int x, int y, uint16_t c) {
-    if (x >= 0 && y >= 0 && x < kWidth && y < kHeight) pixels[y * kWidth + x] = c;
-    else ++outside;
+    if (x < 0 || y < 0 || x >= kWidth || y >= kHeight) {
+      ++outside;
+      return;
+    }
+    const int at = y * kWidth + x;
+    // Another colour over one that had already changed: that one was only
+    // seen for a moment.
+    if (pixels[at] != before_[at] && c != pixels[at]) blinked_[at] = true;
+    pixels[at] = c;
   }
   void drawPixel(int x, int y, uint16_t c) { writePixel(x, y, c); }
   /** A filled w x h rectangle; nothing when w or h is 0 or less. */
@@ -156,6 +173,8 @@ class Arduino_GFX {
   uint8_t _rotation = 0;
 
  private:
+  uint16_t before_[kWidth * kHeight] = {};   // the picture at watch()
+  bool blinked_[kWidth * kHeight] = {};
   /** A point (i, j) away from the centre is inside a circle of radius r when
    *  it is less than r + 1/2 away: i*i + j*j <= r*r + r in whole numbers. */
   static bool inCircle(int i, int j, int r) { return i * i + j * j <= r * r + r; }

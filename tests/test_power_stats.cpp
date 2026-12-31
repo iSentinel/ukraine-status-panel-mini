@@ -77,6 +77,25 @@ void days() {
   expect("the long total", stats.period.off == 5 * kHourMin && stats.period.on == 55 * kHourMin);
 }
 
+/** A loss of the Wi-Fi is no hole in the time with power. */
+void wifiLosses() {
+  const auto count = [](bool wifi) {
+    StatsCounter counter;
+    seen(counter, kToday - 2 * kHour, kToday + kHour / 4, Mains::On);
+    if (wifi) {
+      counter.add(record(kToday + 30, EventKind::WifiLost, Mains::On), bounds());
+      counter.add(record(kToday + 60, EventKind::WifiBack, Mains::On), bounds());
+    }
+    seen(counter, kToday + kHour / 4, kToday + 2 * kHour, Mains::Off);
+    return counter.finish(bounds());
+  };
+  const PowerStats with = count(true), without = count(false);
+  expect("a loss of the Wi-Fi does not change the statistics",
+         with.days[0].on == 15 && with.days[1].on == 2 * kHourMin &&
+             with.days[0].on == without.days[0].on && with.days[0].off == without.days[0].off &&
+             with.days[1].on == without.days[1].on && with.period.on == without.period.on);
+}
+
 void gaps() {
   StatsCounter counter;
   counter.add(record(kToday, EventKind::Check, Mains::Off), bounds());
@@ -241,6 +260,7 @@ int main() {
   tzset();
   midnights();
   days();
+  wifiLosses();
   gaps();
   shortOutages();
   fullCount();

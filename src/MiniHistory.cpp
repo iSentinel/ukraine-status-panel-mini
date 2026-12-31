@@ -12,6 +12,7 @@
 #include "Settings.h"
 
 extern RestartWhy appRestartWhy();   // why the panel started (main.cpp)
+extern uspmini::WifiLosses netWifiLosses();   // losses of the home Wi-Fi (Net.cpp)
 
 namespace uspmini {
 MiniHistory miniHistory;
@@ -32,18 +33,6 @@ constexpr uint32_t kMinBlock = 4096;
 // Asked last, only when a file is about to be opened: finding the largest
 // free piece takes the Ultra a walk through its whole memory.
 bool memoryFits() { return platformMaxFreeBlock() >= kMinBlock; }
-
-// What this start came after.
-EventStart startReason() {
-  switch (appRestartWhy()) {
-    case RestartWhy::Power:
-    case RestartWhy::LowPower:   return EventStart::PowerOn;
-    case RestartWhy::Crash:
-    case RestartWhy::Frozen:
-    case RestartWhy::AfterCrash: return EventStart::Fault;
-    default:                     return EventStart::Restart;
-  }
-}
 
 // The mains as the panel knows them. The Shelly or the pinged device of the
 // SvitloBot settings comes first: its state already waits out short pauses
@@ -92,8 +81,15 @@ uint32_t epochNow() { return clockTrusted() ? uint32_t(time(nullptr)) : 0; }
 
 void MiniHistory::service(const Settings& settings) {
   const bool on = settings.clock.miniHistory;
-  if (on) log_.note(millis(), epochNow(), stateNow(settings), startReason());
-  else if (on_) log_.stop(epochNow());
+  if (on) {
+    // Read before the time, so that no loss is newer than `now`.
+    const WifiLosses wifi = netWifiLosses();
+    const uint32_t now = millis(), epoch = epochNow();
+    log_.note(now, epoch, stateNow(settings), appRestartWhy());
+    log_.noteWifi(now, epoch, wifi);
+  } else if (on_) {
+    log_.stop(epochNow());
+  }
   on_ = on;
   const bool retryLater = failed_ && uint32_t(millis() - failedAt_) < kRetryMs;
   if (log_.waitingCount() && !retryLater) {

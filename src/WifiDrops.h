@@ -1,14 +1,16 @@
-// Losses of the home Wi-Fi on the ESP32 boards.
+// Losses of the home Wi-Fi.
 //
 // The ESP32 boards have no Wi-Fi journal (WifiLog.h), so after a pause in the
 // alert checks nobody could tell whether the network was gone, and why. This
 // class counts the losses since the start and keeps the last few of them for
-// /api/status. It only watches: no decision of the panel depends on it.
+// /api/status. The Ultra keeps only the last one, for the event history
+// (MiniEventLog.h). The class only watches: no decision of the panel depends
+// on it.
 //
 // The Wi-Fi events feed it with the time of each event, so a loss is also
 // seen when the main loop is busy with a download from its start to its end.
-// The events come from another task: the caller protects every call with a
-// lock and reads a copy (Net.cpp). No Arduino code in here:
+// On the ESP32 the events come from another task: the caller protects every
+// call with a lock and reads a copy (Net.cpp). No Arduino code in here:
 // tests/test_wifi_drops.cpp runs it on a computer. No network names and no
 // addresses are kept.
 #pragma once
@@ -28,9 +30,23 @@ struct WifiDrop {
   uint16_t moves = 0;       // how many of them went to another saved network
 };
 
-class WifiDrops {
+// What the event history needs to know: the last loss that is over, and the
+// one that goes on now. Times are millis().
+struct WifiLosses {
+  uint32_t ended = 0;       // losses that are over, since the start
+  uint32_t at = 0;          // when the last of them began
+  uint32_t ms = 0;          // and how long it was
+  uint32_t downAt = 0;      // when the loss that goes on now began
+  uint8_t reason = 0;       // reason code of the last loss that is over
+  uint8_t downReason = 0;   // and of the one that goes on
+  bool down = false;        // a loss goes on now
+};
+
+// `Kept`: how many losses are kept.
+template <uint8_t Kept>
+class WifiDropsOf {
  public:
-  static constexpr uint8_t kKept = 4;
+  static constexpr uint8_t kKept = Kept;
 
   // The connection ended, or a join failed.
   // During a loss the core and the panel end every failed join themselves
@@ -76,6 +92,22 @@ class WifiDrops {
   uint8_t kept() const { return count_ < kKept ? uint8_t(count_) : kKept; }
   const WifiDrop& at(uint8_t i) const { return drops_[(count_ - kept() + i) % kKept]; }
 
+  // The losses for the event history. All known reason codes are below 255.
+  WifiLosses losses() const {
+    WifiLosses out;
+    out.ended = count_;
+    if (count_) {
+      const WifiDrop& last = at(uint8_t(kept() - 1));
+      out.at = last.at;
+      out.ms = last.ms;
+      out.reason = last.reason < 255 ? uint8_t(last.reason) : 255;
+    }
+    out.down = down_;
+    out.downAt = open_.at;
+    out.downReason = open_.reason < 255 ? uint8_t(open_.reason) : 255;
+    return out;
+  }
+
  private:
   // A loss begins. The joins before the first address are none.
   void begin(uint32_t now) {
@@ -104,5 +136,7 @@ class WifiDrops {
   bool down_ = false;         // `open_` is running
   bool accepted_ = false;
 };
+
+using WifiDrops = WifiDropsOf<4>;
 
 }  // namespace uspmini

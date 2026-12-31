@@ -6,10 +6,12 @@
 // succeed. This record counts bad times, so that /api/status can tell how
 // often they come and whether the home network was affected too.
 //
-// The SmallTV Ultra joins the network again in a bad time (wantsJoin()): in
-// the measured ones the loss ended with a new join, but could come back.
+// The SmallTV Ultra joins the network again as a last resort (wantsJoin()).
+// A bad time ends by itself: 20 measured ones with a new join were not shorter
+// than 20 without, and a join that fails can keep the panel off the network
+// for minutes. So it comes only after 10 minutes without any answer.
 // Only the alert checks decide this, because they are what the panel is for.
-// Two checks in a row must stay without an answer, and every server of the
+// Two checks or more must stay without an answer, and every server of the
 // alert place must be among those that did not answer (MiniAlertSource.h).
 // So one server that is down costs no join where a second one stands in. In
 // a district with only one server it costs one, about 2 seconds without Wi-Fi.
@@ -85,13 +87,14 @@ class LinkWatch {
   void asks(uint8_t server) { asked_ = server; }
 
   /** True when the panel should join the network again: no answer to the last
-   *  two alert checks or more, and none from any of `servers` (their bits).
+   *  two alert checks or more for 10 minutes, and none from any of `servers`
+   *  (their bits).
    *  A check that was not sent counts neither way. After a join a check has
    *  to be answered first: a server that is down costs one join. netRejoin()
    *  in Net.h keeps the pause between two joins. */
   bool wantsJoin(uint32_t now, uint8_t servers) const {
     return state(now) != LinkState::Healthy && misses_ >= kChecks && answered_ &&
-           (silent_ & servers) == servers;
+           now - silentAt_ >= kJoinAfterMs && (silent_ & servers) == servers;
   }
 
   /** The panel tried to join again, and the Wi-Fi library said yes or no. */
@@ -121,6 +124,9 @@ class LinkWatch {
   // A bad time is over when no check went unanswered for so long. In the
   // measured ones up to 4 minutes passed between two of them.
   static constexpr uint32_t kQuietMs = 300000;
+  // No answer for so long before a join. The longest measured bad time took
+  // 9 minutes, and some checks were answered in it.
+  static constexpr uint32_t kJoinAfterMs = 600000;
 
   static void countUp(uint8_t& count) {
     if (count < UINT8_MAX) ++count;
@@ -133,6 +139,7 @@ class LinkWatch {
     if (!answered) {
       if (state_ == LinkState::Healthy) startBadTime(now);
       countUp(bad_.checks);
+      if (!misses_) silentAt_ = now;
       countUp(misses_);
       silent_ |= asked_;
       bad_.ms = 0;
@@ -165,6 +172,7 @@ class LinkWatch {
   BadTime bad_;
   uint32_t longest_ = 0;
   uint32_t lastMiss_ = 0;     // millis() of the last unanswered check
+  uint32_t silentAt_ = 0;     // millis() of the first of `misses_`
   uint16_t times_ = 0;
   uint16_t degraded_ = 0;
   uint16_t joins_ = 0;
