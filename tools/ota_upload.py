@@ -4,7 +4,8 @@
 The script talks to the panel's own web page, the same way as the
 "System -> Firmware update" button in the browser. It does three things:
 
-1. Verifies an exact known application, reads the panel status and checks
+1. Verifies an exact known application (a published file, or a test build
+   allowed with --sha256), reads the panel status and checks
    that the firmware fits and that there is enough free memory to start
    the update.
 2. Sends the firmware file (only after you confirm, or with --yes).
@@ -12,7 +13,11 @@ The script talks to the panel's own web page, the same way as the
 
 Example:
     python tools/ota_upload.py --host 192.168.1.50 \\
-        --image firmware/0.5.4/usp-mini-0.5.4.bin
+        --image firmware/0.6.2/usp-mini-0.6.2.bin
+
+A build made on this computer:
+    python tools/ota_upload.py --host 192.168.1.50 \\
+        --image .pio/build/usp_mini_release/firmware.bin --sha256 <SHA-256>
 
 Run with --help to see every option. The script needs the "requests"
 and "loguru" packages:  pip install requests loguru
@@ -58,6 +63,11 @@ def parse_args():
         "--image", required=True, type=Path, help="path to firmware.bin"
     )
     parser.add_argument(
+        "--sha256",
+        type=str.lower,
+        help="accept a test build with exactly this SHA-256",
+    )
+    parser.add_argument(
         "--user", default="admin", help="web login name, if a password is set"
     )
     parser.add_argument(
@@ -100,10 +110,15 @@ def read_status(host, auth):
     return answer.json()
 
 
-def check_image(path):
-    """Verify exactly the bytes that will be sent."""
+def check_image(path, allowed):
+    """Verify exactly the bytes that will be sent.
+
+    Args:
+        path: the firmware file.
+        allowed: SHA-256 of an accepted test build, or None.
+    """
     data = path.read_bytes()
-    app = identify(data)
+    app = identify(data, allowed)
     logger.info("App {} {} SHA256 {}", app.version, app.variant, app.sha256)
     return data, app
 
@@ -197,7 +212,7 @@ def main():
     # The panel uses HTTP digest login, so the password never travels as text.
     auth = HTTPDigestAuth(args.user, args.password) if args.password else None
     try:
-        data, app = check_image(args.image)
+        data, app = check_image(args.image, args.sha256)
         before = read_status(args.host, auth)
         panel_check(app, before)
         check_panel(before, len(data))
@@ -216,7 +231,7 @@ def main():
         upload(args.host, auth, args.image, data)
         status = wait_for_panel(args.host, auth)
         panel_check(app, status, after=True)
-        logger.success("Panel reports {} {}", app.version, app.variant)
+        logger.success("Panel reports {} {}", status["version"], app.variant)
         return 0
     except (
         OSError,

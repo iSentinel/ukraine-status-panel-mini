@@ -8,6 +8,17 @@ namespace uspmini {
 constexpr uint32_t kWifiJoinBudgetMs = 30000;
 constexpr uint32_t kWifiUnseenBudgetMs = 8000;
 
+// The saved networks whose join gets the long limit: bit i for network i.
+// `count`: saved networks (at most 8). `found`: the result of the scan at
+// the start, below 0 when it failed. `seen`: the saved networks it found.
+//
+// A failed scan does not tell which networks are there (issue 476). Then the
+// first saved one gets the long limit, as if it had been seen. The others
+// keep the short one, so the setup hotspot still comes in time.
+inline uint8_t longJoins(uint8_t count, int found, uint8_t seen) {
+  return count == 1 || found < 0 ? 1 : seen;
+}
+
 // How long the use of the settings page keeps the setup-mode tries back
 // while a device is on the panel's hotspot: 5 minutes after the last thing
 // a person did there (opened the page, saved, looked for networks).

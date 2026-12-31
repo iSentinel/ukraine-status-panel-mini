@@ -103,7 +103,7 @@ enum class EventKind : uint8_t {
   WifiBack = 6  // the panel has an address again
 };
 
-// `detail` of a Start: this number and the RestartWhy. Up to version 0.7.0
+// `detail` of a Start: this number and the RestartWhy. Up to version 0.6.2
 // the panel wrote only 0: restart, 1: power on, 2: restart after a fault.
 constexpr uint8_t kEventStartWhy = 16;
 constexpr uint8_t eventStart(RestartWhy why) { return uint8_t(kEventStartWhy + uint8_t(why)); }

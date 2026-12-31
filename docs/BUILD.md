@@ -380,6 +380,8 @@ One test alone: `WEBUI_HTML=src/webui.html node tests/place_search.cjs`.
 alert districts (every district of every region, and that its key and
 name fit the panel's fields), the brightness schedules, the Shelly meter
 and the colours. A new field of one of these tabs gets its check there.
+`tests/overview.cjs` covers the menu and the cards at the top of the Status
+tab, and that every tab fits the width of a phone and of a computer.
 `tests/page_language.cjs` finds sentences without a Ukrainian or Russian
 text: a new text needs its row in the `I18N` table of the page.
 
@@ -610,7 +612,11 @@ the workflow again.
 Only the newest release stays in `firmware/`, together with every older
 folder that a release list still names (see below). After the GitHub
 release is published, delete the folder of the previous version when no
-list names it: its files stay in that version's GitHub release.
+list names it: its files stay in that version's GitHub release. Before
+that run `python tools/keep_known_apps.py VERSION`, for example with
+`0.6.2`: it keeps the checksums of these files, so that the upload tool
+still accepts them. Commit `tools/known_apps.json` together with the
+deletion.
 
 ### Boards not tested on hardware
 

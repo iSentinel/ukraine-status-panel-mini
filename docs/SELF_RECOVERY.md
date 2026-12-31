@@ -1,7 +1,7 @@
 # How the panel recovers by itself
 
 What the panel does without your help when something fails, and where to see
-it: settings page, tab **Status**.
+it: settings page, tab **Status**, under **Details** in the card "Device".
 
 ## A source does not answer
 

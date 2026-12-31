@@ -59,7 +59,7 @@ itself left to join again, 0 only the address was lost. More of them:
 The table names the cause, for example "Restart from this page", "Firmware
 update" or "Program error". The CSV file has it in the column `start_cause`,
 with the words of `miniRestart` in [LOCAL_API.md](LOCAL_API.md). Starts
-written by version 0.7.0 and older have only "restarted", "got power" or
+written by version 0.6.2 and older have only "restarted", "got power" or
 "after a fault".
 
 Only the panels with an ESP32 can tell a drop of the supply voltage
@@ -116,9 +116,8 @@ about 62 records a day; its history then goes back 33 days or more.
 
 ## Going back to an older version
 
-Version 0.7.0 and older can read a history with the new records. Checked
-with the pages and the statistics of 0.6.2 and of the last version before
-this change:
+Version 0.6.2 and older can read a history with the new records. Checked
+with the page and the statistics of 0.6.2:
 
 - Alerts, the mains power and the Power statistics card are right.
 - Every start written by the newer version is "Panel restarted", without the

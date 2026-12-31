@@ -38,7 +38,7 @@ panel's `uptime` from the same `/api/status` answer: the event happened
 | `join` | network number; 128 and more = setup-mode retry | a join attempt starts; without a `disc` before it: the router confirmed nothing for about 30 seconds, so the panel joins again |
 | `assoc` | channel | the panel joined the router, still without an IP address |
 | `disc` | reason code | the connection failed or dropped. Within one attempt only a change of the reason is written |
-| `fail` | number of disconnects in the attempt | the attempt ran out of time (30 s, 8 s for an unseen network) |
+| `fail` | number of disconnects in the attempt | the attempt ran out of time (30 s, 8 s for an unseen network; when the boot scan failed, 30 s for the first saved network and 8 s for the others) |
 | `ip` | channel | the panel got its IP address: the panel is on the network |
 | `ap` | channel | the setup hotspot started |
 | `chan` | channel | the radio channel right before a setup-mode retry |

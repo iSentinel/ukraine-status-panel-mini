@@ -147,11 +147,11 @@ async function testEvents(browser) {
   await page.close();
 }
 
-// Losses of the Wi-Fi and the exact causes, next to records of 0.7.0.
+// Losses of the Wi-Fi and the exact causes, next to records of 0.6.2.
 async function testWifi(browser) {
   const calm = ON | CLEAR | SHELLY;
   const panel = {clock: {tz: 'Europe/Kyiv'}, status: {}, new: Buffer.concat([
-    record(T0, START, 0, 0), record(T0 + 10, CHECK, calm),            // 0.7.0
+    record(T0, START, 0, 0), record(T0 + 10, CHECK, calm),            // 0.6.2
     record(T0 + HOUR, START, 0, 16 + 2), record(T0 + HOUR, CHECK, calm),
     record(T0 + HOUR + 100, WIFI_LOST, calm, 200), record(T0 + HOUR + 142, WIFI_BACK, calm),
     record(T0 + HOUR + 200, WIFI_LOST, calm, 201), record(T0 + HOUR + 800, WIFI_BACK, calm),

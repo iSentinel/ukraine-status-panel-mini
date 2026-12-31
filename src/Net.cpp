@@ -268,7 +268,7 @@ static void startAP(const Settings& s) {
 
 // Put the saved networks in the order to try: the ones the scan sees first,
 // strongest first; unseen ones (hidden SSIDs or out of range) last, in the
-// saved order. `seen[i]` tells whether network i was seen.
+// saved order. Returns which of them get the long time limit, one bit each.
 // Journal: for each saved network the channel the scan found it on (0 = not
 // seen) and its signal, to compare with the setup hotspot's channel later.
 static void logScan(const Settings& s, const bool* seen, const int32_t* rssi,
@@ -280,10 +280,12 @@ static void logScan(const Settings& s, const bool* seen, const int32_t* rssi,
   }
 }
 
-static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
+static uint8_t scanOrder(const Settings& s, uint8_t* order) {
+  bool seen[MAX_WIFI_NETS] = {false};
+  uint8_t mask = 0;   // the same as `seen`, bit i for network i
   int32_t rssi[MAX_WIFI_NETS];
   uint8_t channel[MAX_WIFI_NETS] = {0};
-  for (uint8_t i = 0; i < s.wifiCount; i++) { rssi[i] = -32768; seen[i] = false; }
+  for (uint8_t i = 0; i < s.wifiCount; i++) rssi[i] = -32768;
   int found = WiFi.scanNetworks();
   // All networks heard: tells a deaf radio (0) from a missing router.
   logEvent(wifilog::kFound, uint8_t(found < 0 ? 255 : found > 254 ? 254 : found));
@@ -293,6 +295,7 @@ static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
         rssi[i] = WiFi.RSSI(a);
         if (USP_WIFI_LOG) channel[i] = uint8_t(WiFi.channel(a));
         seen[i] = true;
+        mask |= uint8_t(1u << i);
       }
   WiFi.scanDelete();
   logScan(s, seen, rssi, channel);
@@ -308,6 +311,7 @@ static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
     used[best] = true;
     order[k] = (uint8_t)best;
   }
+  return uspmini::longJoins(s.wifiCount, found, mask);
 }
 
 // Join one network and wait up to `budgetMs` for the connection, plus one
@@ -377,19 +381,14 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   // Scan once (blocking is fine here, only the boot screen is up).
   if (onProgress) onProgress("Scanning...");
   uint8_t order[MAX_WIFI_NETS] = {0};
-  bool seen[MAX_WIFI_NETS] = {false};
   // With one network the scan still runs (about 2 s at boot): part of the
   // fix for the 203 refusal described in beginJoin(). Its result does not
   // shorten the join of a single network.
-  scanOrder(s, order, seen);
-  if (s.wifiCount == 1) seen[0] = true;
-  g_longJoin = 0;
-  for (uint8_t i = 0; i < s.wifiCount; i++)
-    if (seen[i]) g_longJoin |= uint8_t(1u << i);
+  g_longJoin = scanOrder(s, order);
   for (uint8_t k = 0; k < s.wifiCount; k++) {
     // Unseen networks get a shorter timeout each.
-    const uint32_t budget = seen[order[k]] ? uspmini::kWifiJoinBudgetMs
-                                           : uspmini::kWifiUnseenBudgetMs;
+    const uint32_t budget = g_longJoin >> order[k] & 1 ? uspmini::kWifiJoinBudgetMs
+                                                       : uspmini::kWifiUnseenBudgetMs;
     if (tryJoin(s.wifi[order[k]], order[k], budget, onProgress)) return;
   }
   if (onProgress) onProgress("WiFi failed -> AP");
