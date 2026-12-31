@@ -11,13 +11,15 @@
 //  - a short pause (a restart) does not split one event into two;
 //  - a damaged record is left out;
 //  - the CSV file has every record;
+//  - losses of the Wi-Fi and the exact cause of a start are shown, and they
+//    make no hole in the time with power;
 //  - the history is deleted only after "yes", and a failure is told;
 //  - a panel that does not answer gives a message, not an endless wait.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
-const START = 1, CHANGE = 2, CHECK = 3, STOP = 4;
+const START = 1, CHANGE = 2, CHECK = 3, STOP = 4, WIFI_LOST = 5, WIFI_BACK = 6;
 const ON = 1, OFF = 2, CLEAR = 1 << 2, ALERT = 2 << 2, SHELLY = 1 << 4;
 const MIN = 60, HOUR = 3600;
 const T0 = 1798000000;   // some moment in December 2026
@@ -139,9 +141,45 @@ async function testEvents(browser) {
 
   const csv = (await page.evaluate(() => historyRead().then(historyTable))).trim().split('\r\n');
   assert.equal(csv.length, 1 + 11, 'a line for each whole record');
-  assert.equal(csv[0], 'time_utc,unix,record,power,alert,power_source,start');
-  assert.equal(csv[1], '2026-12-23T04:26:40Z,1798000000,start,unknown,unknown,,power on');
-  assert.match(csv[3], /,change,off,clear,shelly,$/);
+  assert.equal(csv[0], 'time_utc,unix,record,power,alert,power_source,start,start_cause,wifi_reason,wifi_losses_counted');
+  assert.equal(csv[1], '2026-12-23T04:26:40Z,1798000000,start,unknown,unknown,,power on,,,');
+  assert.match(csv[3], /,change,off,clear,shelly,,,,$/);
+  await page.close();
+}
+
+// Losses of the Wi-Fi and the exact causes, next to records of 0.6.2.
+async function testWifi(browser) {
+  const calm = ON | CLEAR | SHELLY;
+  const panel = {clock: {tz: 'Europe/Kyiv'}, status: {}, new: Buffer.concat([
+    record(T0, START, 0, 0), record(T0 + 10, CHECK, calm),            // 0.6.2
+    record(T0 + HOUR, START, 0, 16 + 2), record(T0 + HOUR, CHECK, calm),
+    record(T0 + HOUR + 100, WIFI_LOST, calm, 200), record(T0 + HOUR + 142, WIFI_BACK, calm),
+    record(T0 + HOUR + 200, WIFI_LOST, calm, 201), record(T0 + HOUR + 800, WIFI_BACK, calm),
+    record(T0 + 2 * HOUR, CHECK, calm, 7),
+    record(T0 + 2 * HOUR + 60, WIFI_LOST, calm, 4),                   // ended by a restart
+    record(T0 + 2 * HOUR + 300, START, 0, 16 + 13), record(T0 + 2 * HOUR + 300, CHECK, calm),
+    record(T0 + 2 * HOUR + 400, WIFI_BACK, calm),                     // its beginning was lost
+    record(T0 + 2 * HOUR + 500, START, 0, 200)])};                    // of a newer firmware
+  const page = await openPage(browser, panel);
+  const rows = (await show(page)).reverse().map(r => r.slice(1).join('|'));
+  assert.deepEqual(rows.filter(r => !/^(Power on|All clear)/.test(r)), [
+    'Panel restarted|', 'Panel started: The supply voltage dropped|',
+    'No Wi-Fi, reason code: 200|42 s', 'No Wi-Fi, reason code: 201|0:10',
+    'Other Wi-Fi losses in an hour: 7|', 'No Wi-Fi, reason code: 4|',
+    'Panel started: The router stopped answering|', 'Panel restarted|']);
+  const csv = (await page.evaluate(() => historyRead().then(historyTable))).trim().split('\r\n');
+  assert.match(csv[1], /,start,unknown,unknown,,restart,,,$/);
+  assert.match(csv[3], /,start,unknown,unknown,,power on,low-power,,$/);
+  assert.match(csv[5], /,wifi lost,on,clear,shelly,,,200,$/);
+  assert.match(csv[6], /,wifi back,on,clear,shelly,,,,$/);
+  assert.match(csv[9], /,check,on,clear,shelly,,,,7$/);
+  assert.match(csv[11], /,start,unknown,unknown,,restart,wifi-stuck,,$/);
+  // The time with power is the same with and without the Wi-Fi records.
+  const known = await page.evaluate(now => historyRead().then(all => [all,
+    all.filter(r => r.kind < 5)].map(records => historySpans(records, now)
+    .filter(s => s.from >= records[2].at && s.to <= records[2].at + 3600)
+    .reduce((sum, s) => sum + s.to - s.from, 0))), T0 + 3 * HOUR);
+  assert.deepEqual(known, [HOUR, HOUR]);
   await page.close();
 }
 
@@ -184,6 +222,7 @@ async function testDeleteAndFailure(browser) {
   try {
     await testSwitch(browser);
     await testEvents(browser);
+    await testWifi(browser);
     await testParts(browser);
     await testDeleteAndFailure(browser);
     console.log('PASS: event history: switch, reading in parts, events, CSV, delete');

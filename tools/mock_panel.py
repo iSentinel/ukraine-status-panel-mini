@@ -232,15 +232,20 @@ def history_record(at, kind, state, detail=0):
 
 
 def history_sample(now):
-    """A made-up history: two days with power cuts and alerts."""
-    start, change, check = 1, 2, 3
+    """A made-up history: two days with power cuts, alerts and lost Wi-Fi."""
+    start, change, check, wifi_lost, wifi_back = 1, 2, 3, 5, 6
     calm, dark, alert = 0x15, 0x16, 0x19   # Shelly: on, off, on with an alert
     begin = int(now) - 48 * 3600
-    records = [history_record(begin, start, 0, 1)]
+    # 17: the power came on (16 and the number in src/RestartWhy.h).
+    records = [history_record(begin, start, 0, 17)]
     for hour in range(48):
         state = {4: alert, 9: dark, 10: dark, 11: dark, 18: alert}.get(hour % 24, calm)
         kind = check if state == calm else change
-        records.append(history_record(begin + 60 + hour * 3600, kind, state))
+        at = begin + 60 + hour * 3600
+        records.append(history_record(at, kind, state))
+        if hour % 24 == 20:   # reason 200: the router is not heard any more
+            records.append(history_record(at + 600, wifi_lost, state, 200))
+            records.append(history_record(at + 684, wifi_back, state))
     return b"".join(records)
 
 
