@@ -972,11 +972,15 @@ THEME_MEDIA.onchange=applyTheme;
    <div id="otaUnavailable" class="hint" hidden>Development build. Web update unavailable. / Тестова збірка. Вебоновлення недоступне. / Тестовая сборка. Веб-обновление недоступно.</div>
    <div id="otaControls">
    <div class="chk" style="margin-top:12px"><input id="miniBetaUpdates" type="checkbox"><label for="miniBetaUpdates">Get test versions / Отримувати тестові версії / Получать тестовые версии</label></div>
-   <small class="hint">For testers: test builds made before a release are offered too. They may have errors; an earlier version is put back with a file. After "Save settings" the panel looks for them itself as well. / Для тестувальників: пропонуються також тестові збірки, що виходять перед випуском. У них можуть бути помилки; попередню версію повертають файлом. Після «Зберегти налаштування» панель шукає їх і сама. / Для тестировщиков: предлагаются также тестовые сборки, которые выходят перед выпуском. В них могут быть ошибки; прежнюю версию возвращают файлом. После «Сохранить настройки» панель ищет их и сама.</small>
+   <small class="hint">For testers: test builds made before a release are offered too. They may have errors; to go back, tick "Show earlier versions" below. After "Save settings" the panel looks for them itself as well. / Для тестувальників: пропонуються також тестові збірки, що виходять перед випуском. У них можуть бути помилки; щоб повернутися, поставте нижче «Показати попередні версії». Після «Зберегти налаштування» панель шукає їх і сама. / Для тестировщиков: предлагаются также тестовые сборки, которые выходят перед выпуском. В них могут быть ошибки; чтобы вернуться, поставьте ниже «Показать прежние версии». После «Сохранить настройки» панель ищет их и сама.</small>
+   <div class="chk"><input id="onlOlder" type="checkbox" onchange="onlineClear()"><label for="onlOlder">Show earlier versions / Показати попередні версії / Показать прежние версии</label></div>
+   <small class="hint">To go back to an earlier release of the same build: tick this and press "Check for updates". The tick is not saved. / Щоб повернутися на попередній випуск тієї самої збірки: поставте позначку й натисніть «Перевірити оновлення». Позначка не зберігається. / Чтобы вернуться на прежний выпуск той же сборки: поставьте отметку и нажмите «Проверить обновление». Отметка не сохраняется.</small>
    <div style="margin-top:12px"><button class="btn sec" onclick="checkOnline()" id="onlCheck">Check for updates</button>
     <button class="btn" onclick="installOnline()" id="onlBtn" hidden>Install</button></div>
    <div id="onlBuildBox" hidden><label for="onlBuild">Build</label>
     <select id="onlBuild" onchange="showOnline()"></select></div>
+   <div id="onlVersionBox" hidden><label for="onlVersion">Version / Версія / Версия</label>
+    <select id="onlVersion" onchange="showOlder()"></select></div>
    <div id="onlMsg" class="muted" style="margin-top:8px"></div>
    <a id="onlNotes" target="_blank" rel="noopener" hidden>What is new in this version / Що нового в цій версії / Что нового в этой версии</a>
    <small class="hint">The chosen build (this panel's own build at first) is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.</small>
@@ -1234,6 +1238,8 @@ var I18N=[
  ['No update for this build on GitHub','На GitHub немає оновлення для цієї збірки','На GitHub нет обновления для этой сборки'],
  ['Could not read GitHub','Не вдалося прочитати GitHub','Не удалось прочитать GitHub'],
  ['The list on GitHub is not valid','Список на GitHub некоректний','Список на GitHub некорректен'],
+ ['No earlier version for this build on GitHub','На GitHub немає попередньої версії для цієї збірки','На GitHub нет прежней версии для этой сборки'],
+ ['Install the earlier version','Встановити попередню версію','Установить прежнюю версию'],
  ['No test versions for this board on GitHub yet','На GitHub ще немає тестових версій для цієї плати','На GitHub пока нет тестовых версий для этой платы'],
  ['Upload timed out','Час завантаження вичерпано','Время загрузки истекло'],
  ['Download the firmware from GitHub and install it? The panel restarts.','Завантажити прошивку з GitHub і встановити? Панель перезапуститься.','Скачать прошивку с GitHub и установить? Панель перезапустится.'],
@@ -4165,7 +4171,7 @@ function upload(){var f=$('fw').files[0];if(!f){toast('Pick a .bin first');retur
 var fwBusy=false;
 function setFwBusy(on){
  fwBusy=on;
- ['upBtn','onlBtn','onlBuild','onlCheck'].forEach(function(id){$(id).disabled=on});
+ ['upBtn','onlBtn','onlBuild','onlCheck','onlOlder','onlVersion'].forEach(function(id){$(id).disabled=on});
 }
 function sendFirmware(file,name,done,want){
  var fd=new FormData();fd.append('firmware',file,name);
@@ -4334,12 +4340,20 @@ var onlineList=null;
 // board is read instead (the same shape); only that list may name a test
 // version. Only the answer of the latest check is used.
 var onlineCheck=0;
+// Takes the offer off the page, and drops the answer of a check that still
+// runs. Returns the number of the next check.
+function onlineClear(){
+ onlineFile=null;onlineList=null;
+ ['onlBtn','onlBuildBox','onlVersionBox','onlNotes'].forEach(function(id){$(id).hidden=true});
+ fieldClear('onlMsg');$('onlMsg').textContent='';
+ return ++onlineCheck;
+}
 function checkOnline(){
  if(!fwStatus){toast('Panel status not loaded yet');return}
  if(fwBusy)return;
- var check=++onlineCheck,beta=gc('miniBetaUpdates');
- onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;$('onlNotes').hidden=true;
- fieldClear('onlMsg');$('onlMsg').textContent='Checking GitHub…';
+ if(gc('onlOlder')){checkOlder();return}
+ var check=onlineClear(),beta=gc('miniBetaUpdates');
+ $('onlMsg').textContent='Checking GitHub…';
  fetchWithin(FW_BASE+fwList(beta),FW_LIST_MS,function(r){
   // no test list for this board
   if(beta&&r.status===404)return null;
@@ -4365,8 +4379,8 @@ function checkOnline(){
  }).catch(function(){if(check===onlineCheck)fieldNote('onlMsg','Could not read GitHub')});
 }
 // Offers the build picked in the list, when GitHub has the same or a newer
-// version than the panel. An older version is never offered, for any build:
-// going back is done on purpose, with a file ("Or upload a file").
+// version than the panel. An older version is never offered here: going back
+// is done on purpose, with "Show earlier versions" (checkOlder) or a file.
 function showOnline(){
  var m=onlineList,v=$('onlBuild').value,f=m&&m.files[v];
  if(!f)return;
@@ -4378,17 +4392,77 @@ function showOnline(){
  // Link to the release text on GitHub, shown only for a newer release
  // (a test version has no release text).
  $('onlNotes').hidden=order<=0||test;
- $('onlNotes').href='https://github.com/iSentinel/ukraine-status-panel-mini/releases/tag/v'+encodeURIComponent(m.version);
+ $('onlNotes').href=releasePage(m.version);
  if(order<0){$('onlMsg').textContent='The panel has a newer version than GitHub: '+m.version;return}
- onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256,version:m.version,variant:v};
+ onlineFile=fileToInstall(m.version,v,f);
  $('onlMsg').textContent=(!own?'Another build, version ':order<=0?'This version is installed: ':test?'New test version: ':'New version: ')+m.version;
  $('onlBtn').textContent=!own?'Install this build':order>0?'Install':'Install again';
  $('onlBtn').hidden=false;
 }
+// The text of a release on GitHub.
+function releasePage(version){
+ return 'https://github.com/iSentinel/ukraine-status-panel-mini/releases/tag/v'+encodeURIComponent(version)}
+// What installOnline() needs to know of file `f` from a list.
+function fileToInstall(version,variant,f){
+ return {url:FW_BASE+version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256,version:version,variant:variant}}
+
+// Earlier releases, to go back to one of them. The list of this panel's
+// board (history-<board>.json, tools/make_history_lists.py) is read only
+// after a tick at "Show earlier versions". The longest list, in characters:
+var HISTORY_MAX=16384;
+// The releases in the text of a list that are older than the panel's
+// version and have a right file for its own build, the newest first. A
+// wrong or repeated entry is left out. Throws when it is not a list at all.
+function olderReleases(text){
+ var versions=text.length<=HISTORY_MAX&&JSON.parse(text).versions,seen={};
+ if(!Array.isArray(versions))throw Error();
+ return versions.filter(function(m){
+  if(!m||!m.files||!plainVersion(m.version)||seen[m.version])return false;
+  if(versionOrder(m.version,fwStatus.version)>=0)return false;
+  if(!goodFile(m.files[fwStatus.variant],m.version,fwStatus.variant))return false;
+  return seen[m.version]=true;
+ }).sort(function(a,b){return versionOrder(b.version,a.version)});
+}
+// Reads the list and fills "Version". Only the answer of the latest check
+// is used. A panel with a private build has no version to compare with.
+function checkOlder(){
+ var check=onlineClear(),none='No earlier version for this build on GitHub';
+ if(!plainVersion(fwStatus.version)&&!testVersion(fwStatus.version)){$('onlMsg').textContent=none;return}
+ $('onlMsg').textContent='Checking GitHub…';
+ fetchWithin(FW_BASE+'history-'+boardOf(fwStatus.variant)+'.json',FW_LIST_MS,function(r){
+  // no list for this board
+  if(r.status===404)return '{"versions":[]}';
+  if(!r.ok)throw Error();return r.text();
+ }).then(function(text){
+  if(check!==onlineCheck)return;
+  try{onlineList=olderReleases(text)}catch(e){fieldNote('onlMsg','The list on GitHub is not valid');return}
+  if(!onlineList.length){$('onlMsg').textContent=none;return}
+  $('onlVersion').innerHTML=onlineList.map(function(m){return '<option>'+esc(m.version)+'</option>'}).join('');
+  $('onlVersionBox').hidden=false;
+  showOlder();
+ }).catch(function(){if(check===onlineCheck)fieldNote('onlMsg','Could not read GitHub')});
+}
+// Offers the release picked in "Version", for the panel's own build.
+function showOlder(){
+ var m=onlineList[$('onlVersion').selectedIndex],own=fwStatus.variant;
+ onlineFile=fileToInstall(m.version,own,m.files[own]);
+ onlineFile.from=fwStatus.version;
+ $('onlMsg').textContent=fwStatus.version+' → '+m.version+', '+T(buildName(own));
+ $('onlNotes').href=releasePage(m.version);$('onlNotes').hidden=false;
+ $('onlBtn').textContent='Install the earlier version';$('onlBtn').hidden=false;
+}
+// The question before an installation. Going back names both versions.
+function installQuestion(f){
+ if(!f.from)return T('Download the firmware from GitHub and install it? The panel restarts.');
+ return f.from+' → '+f.version+'\n\n'+T('Install the earlier version? Settings that it does not know are lost. First save a copy with "Export settings". The panel restarts. / Встановити попередню версію? Налаштування, яких вона не знає, зникнуть. Спершу збережіть копію кнопкою «Експортувати налаштування». Панель перезапуститься. / Установить прежнюю версию? Настройки, которых она не знает, пропадут. Сначала сохраните копию кнопкой «Экспортировать настройки». Панель перезапустится.');
+}
 // Downloads the offered file, checks its size and SHA-256, then uploads it.
 function installOnline(){
  var f=onlineFile;
- if(!f||fwBusy||!confirm(T('Download the firmware from GitHub and install it? The panel restarts.')))return;
+ if(!f||fwBusy)return;
+ // The panel got another firmware since the offer: offer again.
+ if(f.from&&(f.from!==fwStatus.version||f.variant!==fwStatus.variant)){checkOnline();return}
+ if(!confirm(installQuestion(f)))return;
  var done=function(){setFwBusy(false)};
  setFwBusy(true);fieldClear('onlMsg');$('onlMsg').textContent='Downloading from GitHub…';
  fetchWithin(f.url,FW_DOWNLOAD_MS,function(r){
