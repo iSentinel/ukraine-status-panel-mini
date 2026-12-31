@@ -96,10 +96,8 @@ async function checkList(browser) {
  await field(1,'name').fill('я'.repeat(24));
  await wrong(async()=>{await field(1,'time',0).fill('');await field(1,'time',1).fill('')},'Choose the time');
  await field(1,'time',0).fill('08:00');
- await field(0,'name').fill('Medicine 193');   // two names with one key in the panel
- await wrong(()=>field(1,'name').fill('Medicine 263'),'similar name');
  await field(0,'name').fill('Omega');
- await wrong(()=>field(1,'name').fill('Omega'),'similar name');
+ await wrong(()=>field(1,'name').fill('Omega'),'the same name');
  assert.equal(panel.writes.length,3);
  // One name on other days or at another time is fine.
  for(let i=0;i<5;i++)await row(1).locator('.medDays input').nth(i).uncheck();
@@ -117,8 +115,8 @@ async function checkList(browser) {
 
 // The doses of today: order, buttons, answers, and a panel that fails.
 async function checkToday(browser) {
- const at=h=>NOW-15*3600-1200+h*3600;
- const panel={doses:['A '+at(20)+' 7 Вітамін D|1 таблетка','D '+at(15)+' 9 Dose / Аспірин|','N '+at(8)+' 7 Вітамін D|1 таблетка']};
+ const at=h=>Date.UTC(2027,0,5,h)/60000;
+ const panel={doses:['A '+at(20)+' Вітамін D|1 таблетка','D '+at(15)+' Dose / Аспірин|','N '+at(8)+' Вітамін D|1 таблетка']};
  const page=await openPage(browser,{lang:'uk',weatherCity:0,miniScreens:3,tz:'Europe/Kyiv',miniMeds:SAVED},panel);
  await page.waitForFunction(()=>document.querySelectorAll('.medDose').length===3);
  await page.evaluate(()=>applyLang('uk'));
@@ -132,7 +130,8 @@ async function checkToday(browser) {
  await page.waitForFunction(()=>document.querySelectorAll('.medDose')[1].textContent.includes('Відкладено'));
  await dose(1).locator('button').nth(0).click();
  await page.waitForFunction(()=>document.querySelectorAll('.medDose')[1].querySelectorAll('button').length===1);
- assert.deepEqual(panel.wishes,['do=L&at='+at(15)+'&key=9','do=T&at='+at(15)+'&key=9']);
+ const name='&'+new URLSearchParams({name:'Dose / Аспірин'});
+ assert.deepEqual(panel.wishes,['do=L&at='+at(15)+name,'do=T&at='+at(15)+name]);
  panel.fail=true;
  await dose(0).locator('button').first().click();
  await page.waitForFunction(()=>document.getElementById('medNote').textContent.includes('спробуйте'));
@@ -145,8 +144,8 @@ async function checkToday(browser) {
 
 // The history: both files, the table, the CSV file, deleting.
 async function checkHistory(browser) {
- const panel={files:{old:'T 1799128800 1799129520 Вітамін D|1 таблетка|\nT 1799128800 1799129520 Віт\n',
-  new:'N 1799172000 1799186400 Вітамін D|1 таблетка|\n\nS 1799128800 1799186460 =A"1||\n'}};
+ const panel={files:{old:'T 29985600 1799129520 Вітамін D|1 таблетка|\nT 29985600 1799129520 Віт\n',
+  new:'N 29986320 1799186400 Вітамін D|1 таблетка|\n\nS 29985600 1799186460 =A"1||\n'}};
  const page=await openPage(browser,{lang:'en',weatherCity:0,miniScreens:3,tz:'Europe/Kyiv',miniMeds:''},panel);
  await page.locator('#medsCard button',{hasText:'Show'}).click();
  await page.waitForFunction(()=>document.querySelectorAll('#medTable tr').length===3);

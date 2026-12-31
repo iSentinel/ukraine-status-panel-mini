@@ -108,6 +108,7 @@ void showMeds(Settings& s, const char* list, const char* lang = "uk") {
   s.clock.miniMeds = list;
   g_miniMode.clearDoses();
 }
+constexpr uint32_t kMedsDay = 20803u * 1440;   // 16.12.2026 in minutes since 1970
 const char* const kMeds =
     "1111111 2026-12-01 00:00 ---------- 08:00,14:20,20:00 Вітамін D|1 таблетка\n"
     "0010000 2026-12-01 00:00 ---------- 21:30 Омега-3 дуже довга назва|10 капсул після їжі\n"
@@ -855,7 +856,7 @@ const Case kCases[] = {
        showMeds(s, kMeds, "en");
        s.clock.miniMedsPrivate = true;
        // The reminder would cover the list: this dose is put off.
-       g_miniMode.answerDose(s.clock, 1797423600, doseKey("Вітамін D", 16), DoseState::Later);
+       g_miniMode.answerDose(s.clock, kMedsDay + 14 * 60 + 20, "Вітамін D", DoseState::Later);
      }},
     {"meds-none-ru", [](Settings& s) { showMeds(s, "", "ru"); }},
     {"meds-reminder-uk", [](Settings& s) {
@@ -2492,8 +2493,7 @@ bool checkMedsReminder() {
     std::fprintf(stderr, "FAIL medicines, %s\n", what);
     good = false;
   };
-  const uint32_t due = uint32_t(world.now) - uint32_t(world.now) % 86400 + 12 * 3600 + 20 * 60;
-  const uint16_t key = doseKey("A", 1);
+  const uint32_t due = kMedsDay + 14 * 60 + 20;
   expect("the reminder", 0, true);
   world.alert = Alert::Active;
   expect("an alert comes first", 2, false);
@@ -2502,19 +2502,29 @@ bool checkMedsReminder() {
   expect("its minute is over", 61, false);
   expect("not before ten minutes", 500, false);
   expect("again after ten minutes", 60, true);
-  good = good && mode.answerDose(s.clock, due, key, DoseState::Later) == 200;
+  good = good && mode.answerDose(s.clock, due, "A", DoseState::Later) == 200;
   expect("put off", 2, false);
   expect("still put off", 1700, false);
   expect("half an hour later", 110, true);
   LittleFS.writeLimit = 0;
-  good = good && mode.answerDose(s.clock, due, key, DoseState::Taken) == 503;
+  good = good && mode.answerDose(s.clock, due, "A", DoseState::Taken) == 503;
   expect("an answer that was not saved changes nothing", 1, true);
   LittleFS.writeLimit = SIZE_MAX;
-  good = good && mode.answerDose(s.clock, due, key, DoseState::Taken) == 200 &&
-         mode.answerDose(s.clock, due, key, DoseState::Taken) == 200 &&
-         mode.answerDose(s.clock, due, key, DoseState::Later) == 409 &&
-         mode.answerDose(s.clock, due + 60, key, DoseState::Taken) == 404;
+  good = good && mode.answerDose(s.clock, due, "A", DoseState::Taken) == 200 &&
+         mode.answerDose(s.clock, due, "A", DoseState::Taken) == 200 &&
+         mode.answerDose(s.clock, due, "A", DoseState::Later) == 409 &&
+         mode.answerDose(s.clock, due + 60, "A", DoseState::Taken) == 404 &&
+         mode.answerDose(s.clock, due, "B", DoseState::Taken) == 404;
   expect("taken", 700, false);
+  // Another medicine in the same line of the list has no answer yet.
+  const String first = s.clock.miniMeds;
+  s.clock.miniMeds = "1111111 2026-12-16 00:00 ---------- 14:20 B|1";
+  ++s.clock.miniMedsList;
+  expect("another medicine at the same time", 20, true);
+  s.clock.miniMeds = first;
+  ++s.clock.miniMedsList;
+  expect("its minute is over, too", 61, false);
+  expect("the first one is still taken", 700, false);
   // 20:00 is never answered: one line in the file, written at midnight.
   for (int i = 0; i < 12 * 60; ++i) {
     wait(60);

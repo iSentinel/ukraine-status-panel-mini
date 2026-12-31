@@ -74,6 +74,10 @@ struct Medicine {
   const char* text = nullptr;   // "Vitamin D|1 tablet" inside the list
   uint8_t nameBytes = 0, textBytes = 0;
   Medicine() {}
+  /** True when `name`, `bytes` long, is exactly the name of this medicine. */
+  bool named(const char* name, size_t bytes) const {
+    return bytes == nameBytes && memcmp(name, text, bytes) == 0;
+  }
   /** Copy the name, or the dose, as a text of its own. */
   void copy(bool dose, char (&out)[kMedTextBytes + 1]) const {
     const size_t start = dose ? nameBytes + 1u : 0;
@@ -159,20 +163,13 @@ inline bool nextMedLine(const char*& at, Medicine& out) {
   return true;
 }
 
-/** A number made of the name of a medicine (FNV-1a, folded to 16 bits). */
-inline uint16_t doseKey(const char* name, size_t bytes) {
-  uint32_t key = 2166136261u;
-  while (bytes--) key = (key ^ uint8_t(*name++)) * 16777619u;
-  return uint16_t(key ^ (key >> 16));
-}
-
 /**
- * True when two medicines may have a dose with the same key at the same time:
- * the panel could not tell which of them an answer is for.
+ * True when two medicines of one name may have a dose at the same time of the
+ * same day: nobody could tell which of them an answer is for.
  */
 inline bool medsClash(const Medicine& a, const Medicine& b) {
   if (!(a.days & b.days) || a.from / 1440 > b.lastDay || b.from / 1440 > a.lastDay ||
-      doseKey(a.text, a.nameBytes) != doseKey(b.text, b.nameBytes)) return false;
+      !a.named(b.text, b.nameBytes)) return false;
   for (uint8_t i = 0; i < a.times; ++i)
     for (uint8_t k = 0; k < b.times; ++k)
       if (a.minute[i] == b.minute[k]) return true;
@@ -197,6 +194,17 @@ inline bool validMedList(const char* list) {
   return !*list;
 }
 
+/**
+ * The number of the first medicine with this name, from 0; -1 without one.
+ * Lines with one name are one medicine: an answer is about the name.
+ */
+inline int medNumber(const char* list, const char* name, size_t bytes) {
+  Medicine medicine;
+  for (int i = 0; nextMedLine(list, medicine); ++i)
+    if (medicine.named(name, bytes)) return i;
+  return -1;
+}
+
 /** The state of a dose. The letters are sent to the page and are in the file. */
 enum class DoseState : char {
   Ahead = 'A',     // its time has not come
@@ -207,10 +215,15 @@ enum class DoseState : char {
   Skipped = 'S'
 };
 
-/** One dose of the list. */
+/**
+ * One dose of the list. `plan` and the name of the medicine say which one it
+ * is. `plan` is the time written in the list, not the moment it comes: when
+ * the clocks go forward, 03:30 and 04:30 are the same moment.
+ */
 struct Dose {
-  uint32_t at = 0;
-  uint16_t key = 0;    // tells apart the doses of one time, see medsClash()
+  uint32_t plan = 0;   // minutes since 1970 by the panel's calendar
+  uint32_t at = 0;     // the moment in Unix seconds
+  uint8_t med = 0;     // medNumber()
   DoseState state = DoseState::Ahead;
   bool noted = false;  // the state is in the file
   bool today = false;  // by the panel's calendar
@@ -221,15 +234,16 @@ struct Dose {
 
 /**
  * The answers of the last day, kept in memory while the list has medicines.
- * A dose is found by its time in Unix seconds and its key. So it is the same
- * one after a restart, when the clock is set back, and in the hour that
- * comes twice in autumn.
+ * A dose is found by its planned time and the number of its medicine. So it
+ * is the same one after a restart, when the clock is set back, and in the
+ * hour that comes twice in autumn. The numbers are those of one list: with a
+ * changed list the answers are read from the file again, by the names.
  */
 class DoseNotes {
  public:
-  /** Fill in the state of `dose`, whose time and key are set. */
+  /** Fill in the state of `dose`, whose other fields are set. */
   void look(Dose& dose, uint32_t now) const {
-    const Note* note = find(dose.at, dose.key);
+    const Note* note = find(dose.plan, dose.med);
     const char answer = note ? note->answer : 0;
     dose.wake = dose.at + (note ? note->laterMin * 60L : 0);
     dose.noted = answer != 0;
@@ -240,30 +254,30 @@ class DoseNotes {
     else dose.state = dose.wake > now ? DoseState::Later : DoseState::Due;
   }
   /** Keep the answer `state` (Taken, Skipped or Missed). */
-  void answer(uint32_t at, uint16_t key, DoseState state) { place(at, key).answer = char(state); }
+  void answer(uint32_t plan, uint8_t med, DoseState state) { place(plan, med).answer = char(state); }
   /** Remind of this dose kMedLaterMin minutes after `now`. */
-  void later(uint32_t at, uint16_t key, uint32_t now) {
-    const long minutes = long(now - at) / 60 + kMedLaterMin;
-    place(at, key).laterMin = uint8_t(minutes < 255 ? minutes : 255);   // past kMedDueSec
+  void later(const Dose& dose, uint32_t now) {
+    const long minutes = long(now - dose.at) / 60 + kMedLaterMin;
+    place(dose.plan, dose.med).laterMin = uint8_t(minutes < 255 ? minutes : 255);   // past kMedDueSec
   }
 
  private:
-  struct Note { uint32_t at; uint16_t key; char answer; uint8_t laterMin; };
+  struct Note { uint32_t plan; uint8_t med; char answer; uint8_t laterMin; };
   // All doses that can be asked for: those of today and of the day before.
   static constexpr uint8_t kRoom = 2 * kMedLines * kMedTimes;
 
-  const Note* find(uint32_t at, uint16_t key) const {
+  const Note* find(uint32_t plan, uint8_t med) const {
     for (uint8_t i = 0; i < count_; ++i)
-      if (notes_[i].at == at && notes_[i].key == key) return &notes_[i];
+      if (notes_[i].plan == plan && notes_[i].med == med) return &notes_[i];
     return nullptr;
   }
   // The note of a dose; a new one takes the place of the oldest when full.
-  Note& place(uint32_t at, uint16_t key) {
-    if (const Note* old = find(at, key)) return const_cast<Note&>(*old);
+  Note& place(uint32_t plan, uint8_t med) {
+    if (const Note* old = find(plan, med)) return const_cast<Note&>(*old);
     uint8_t to = count_;
     if (count_ < kRoom) ++count_;
-    else for (uint8_t i = to = 0; i < kRoom; ++i) if (notes_[i].at < notes_[to].at) to = i;
-    notes_[to] = {at, key, 0, 0};
+    else for (uint8_t i = to = 0; i < kRoom; ++i) if (notes_[i].plan < notes_[to].plan) to = i;
+    notes_[to] = {plan, med, 0, 0};
     return notes_[to];
   }
   Note notes_[kRoom];
@@ -277,7 +291,7 @@ class DoseNotes {
 class DoseWalk {
  public:
   DoseWalk(const char* list, const DoseNotes& notes, uint32_t now)
-      : at_(list), notes_(notes), now_(now) {
+      : list_(list), at_(list), notes_(notes), now_(now) {
     struct tm local;
     const time_t clock = time_t(now);
     localtime_r(&clock, &local);
@@ -294,7 +308,8 @@ class DoseWalk {
       if (!planned(minute)) continue;
       out.at = uint32_t(eventTime(1970, 1, int(day_) + 1, minute));
       if (now_ - out.at >= kMedBackSec && day_ < today_) continue;
-      out.key = doseKey(medicine_.text, medicine_.nameBytes);
+      out.plan = uint32_t(day_ * 1440 + minute);
+      out.med = med_;
       out.today = day_ == today_;
       notes_.look(out, now_);
       return true;
@@ -306,16 +321,20 @@ class DoseWalk {
  private:
   bool nextMedicine() {
     day_ = today_ - 1;
-    return nextMedLine(at_, medicine_);
+    if (!nextMedLine(at_, medicine_)) return false;
+    med_ = uint8_t(medNumber(list_, medicine_.text, medicine_.nameBytes));
+    return true;
   }
   bool planned(int minute) const {
     return day_ * 1440 + minute >= medicine_.from && day_ <= medicine_.lastDay &&
            (medicine_.days >> ((day_ + 3) % 7) & 1);   // 1970-01-01 was a Thursday
   }
+  const char* const list_;
   const char* at_;
   const DoseNotes& notes_;
   const uint32_t now_;
   Medicine medicine_;
+  uint8_t med_ = 0;
   int32_t today_ = 0;
   int32_t day_ = INT32_MAX - 1;   // so the first step reads the first medicine
   uint8_t slot_ = 0;
@@ -393,10 +412,10 @@ inline int doseRows(const char* list, const DoseNotes& notes, uint32_t now, bool
   return count;
 }
 
-/** Write "D 1799128800 12345 Vitamin D|1 tablet\n", a line for the page. */
+/** Write "D 29985600 Vitamin D|1 tablet\n", a line for the page: state, plan, text. */
 inline int doseLine(const Dose& dose, const Medicine& medicine, char* out, size_t size) {
-  return USP_SNPRINTF(out, size, "%c %lu %u %.*s\n", char(dose.state), (unsigned long)dose.at,
-                      unsigned(dose.key), int(medicine.textBytes), medicine.text);
+  return USP_SNPRINTF(out, size, "%c %lu %.*s\n", char(dose.state), (unsigned long)dose.plan,
+                      int(medicine.textBytes), medicine.text);
 }
 
 // ---- The file ---------------------------------------------------------------
@@ -415,16 +434,17 @@ struct MedFileName {
 /**
  * Add an answer to the file. A full file becomes the old one first.
  *
+ * @param plan which dose, see Dose. @param now the time of the answer.
  * @param text "name|dose" as it is in the list.
  * @return true when the file has the whole line afterwards.
  */
 template <class FileSystem>
-bool saveAnswer(FileSystem& fs, DoseState state, uint32_t at, uint32_t now, const char* text) {
+bool saveAnswer(FileSystem& fs, DoseState state, uint32_t plan, uint32_t now, const char* text) {
   // The line end in front keeps this line apart from the rest of a write
   // that was cut off.
   char line[kMedLogLine];
   const int size = USP_SNPRINTF(line, sizeof(line), "\n%c %lu %lu %s|\n", char(state),
-                                (unsigned long)at, (unsigned long)now, text);
+                                (unsigned long)plan, (unsigned long)now, text);
   if (size <= 0 || size_t(size) >= sizeof(line)) return false;
   const MedFileName name(false);
   auto file = fs.open(name.text, "a");
@@ -447,21 +467,28 @@ bool saveAnswer(FileSystem& fs, DoseState state, uint32_t at, uint32_t now, cons
   return saved;
 }
 
-/** Take one line of the file into `notes`; other lines are left out. */
-inline void readAnswer(const char* line, uint32_t now, DoseNotes& notes) {
+/**
+ * Take one line of the file into `notes`. Left out: other lines, old answers
+ * and those about a medicine that is not in the list.
+ */
+inline void readAnswer(const char* list, const char* line, uint32_t now, DoseNotes& notes) {
   const size_t size = strlen(line);
   if (size < 5 || line[size - 1] != '|' || !strchr("TSN", line[0]) || line[1] != ' ') return;
   char* end;
-  const uint32_t at = uint32_t(strtoul(line + 2, &end, 10));
-  if (*end != ' ' || now - at >= 2 * kMedBackSec) return;
+  const uint32_t plan = uint32_t(strtoul(line + 2, &end, 10));
+  // Three days around now: a dose may be answered before its time, and the
+  // plan is in local time.
+  const int32_t age = int32_t(now / 60 - plan);
+  if (*end != ' ' || age > 3 * 1440 || age < -3 * 1440) return;
   strtoul(end + 1, &end, 10);
   const char* bar = *end == ' ' ? strchr(end + 1, '|') : nullptr;
-  if (bar) notes.answer(at, doseKey(end + 1, size_t(bar - end - 1)), DoseState(line[0]));
+  const int med = bar ? medNumber(list, end + 1, size_t(bar - end - 1)) : -1;
+  if (med >= 0) notes.answer(plan, uint8_t(med), DoseState(line[0]));
 }
 
 /** Read the answers of the last days from both files, the older one first. */
 template <class FileSystem>
-void loadAnswers(FileSystem& fs, uint32_t now, DoseNotes& notes) {
+void loadAnswers(FileSystem& fs, const char* list, uint32_t now, DoseNotes& notes) {
   for (const bool old : {true, false}) {
     const MedFileName name(old);
     if (!fs.exists(name.text)) continue;
@@ -478,7 +505,7 @@ void loadAnswers(FileSystem& fs, uint32_t now, DoseNotes& notes) {
         }
         line[used] = 0;
         used = 0;
-        readAnswer(line, now, notes);
+        readAnswer(list, line, now, notes);
       }
     }
     file.close();

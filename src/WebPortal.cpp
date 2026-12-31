@@ -2025,7 +2025,7 @@ static void handleMedsGet() {
 }
 
 // POST /api/meds: do=T|S|L (taken, skipped, remind later: DoseState) with the
-// time and the key of a dose as GET gives them ("at", "key"), or do=clear:
+// time and the medicine of a dose as GET gives them ("at", "name"), or do=clear:
 // delete the files of the answers.
 static void handleMedsPost() {
   if (!requireAuth()) return;
@@ -2035,7 +2035,7 @@ static void handleMedsPost() {
   if (wish == F("clear")) code = g_miniMode.clearDoses() ? 200 : 503;
   else if (state == 'T' || state == 'S' || state == 'L')
     code = g_miniMode.answerDose(S->clock, uint32_t(strtoul(server.arg(F("at")).c_str(), nullptr, 10)),
-                                 uint16_t(server.arg(F("key")).toInt()), uspmini::DoseState(state));
+                                 server.arg(F("name")), uspmini::DoseState(state));
   if (code == 200) sendOk();
   else server.send_P(code, "application/json", PSTR("{\"ok\":false,\"error\":\"Not saved\"}"));
 }
@@ -2392,6 +2392,7 @@ struct PortalRoute {
 // take no body; a few bytes are allowed for scripts that send "{}".
 constexpr uint16_t kMaxNotifyBytes = 512;
 constexpr uint16_t kMaxScreenBytes = 128;
+constexpr uint16_t kMaxMedsBytes = 256;   // a name of 48 bytes, each as "%D0"
 constexpr uint16_t kMaxButtonBytes = 64;
 
 // Every page and API call except the firmware upload. The table stays in
@@ -2419,7 +2420,7 @@ static const PortalRoute kRoutes[] PROGMEM = {
 #endif
 #if USP_MINI_MEDS
     {"/api/meds", HTTP_GET, handleMedsGet, 0},
-    {"/api/meds", HTTP_POST, handleMedsPost, kMaxScreenBytes},
+    {"/api/meds", HTTP_POST, handleMedsPost, kMaxMedsBytes},
 #endif
 #if USP_MINI_HISTORY
     {"/api/history", HTTP_GET, handleHistoryGet, 0},

@@ -2968,11 +2968,9 @@ void doseName(Language lang,const uspmini::DoseRow& row,bool hidden,char (&out)[
 }
 // "08:00" at `x`; returns where the next text begins.
 int doseTime(const uspmini::DoseRow& row,int x,int top,uint16_t bg) {
-  struct tm local;
-  const time_t at=time_t(row.dose.at);
-  localtime_r(&at,&local);
+  const unsigned minute=unsigned(row.dose.plan%1440);
   char line[8];
-  USP_SNPRINTF(line,sizeof(line),"%02d:%02d",local.tm_hour,local.tm_min);
+  USP_SNPRINTF(line,sizeof(line),"%02u:%02u",minute/60,minute%60);
   return uspmini::smoothText(kSmoothSmall,line,x,top,muted(),bg);
 }
 // One dose of the list in two lines, `top` is the upper one:
@@ -5291,9 +5289,11 @@ __attribute__((noinline)) void MiniMode::remindEvents(const View& v) {
 #if USP_MINI_MEDS
 const uspmini::DoseNotes* MiniMode::doseNotes(const ClockSettings& clock) {
   if(!clock.miniMeds.length()){doses_.reset();return nullptr;}
+  if(dosesList_!=clock.miniMedsList)doses_.reset();   // another list
   if(doses_||!clockSynced())return doses_.get();
+  dosesList_=clock.miniMedsList;
   doses_.reset(new(std::nothrow) uspmini::DoseNotes);
-  if(doses_)uspmini::loadAnswers(LittleFS,time(nullptr),*doses_);
+  if(doses_)uspmini::loadAnswers(LittleFS,clock.miniMeds.c_str(),time(nullptr),*doses_);
   return doses_.get();
 }
 
@@ -5307,7 +5307,7 @@ void MiniMode::dosesChanged(const ClockSettings& clock) {
   else noticeMs_=0;   // nothing is left to remind of: the message ends
 }
 
-int MiniMode::answerDose(const ClockSettings& clock,uint32_t at,uint16_t key,
+int MiniMode::answerDose(const ClockSettings& clock,uint32_t plan,const String& name,
                          uspmini::DoseState state) {
   using namespace uspmini;
   if(!doseNotes(clock))return clock.miniMeds.length()?503:404;
@@ -5316,17 +5316,17 @@ int MiniMode::answerDose(const ClockSettings& clock,uint32_t at,uint16_t key,
   Dose dose;
   do {
     if(!walk.next(dose))return 404;
-  } while(dose.at!=at||dose.key!=key);
+  } while(dose.plan!=plan||!walk.medicine().named(name.c_str(),name.length()));
   if(state==DoseState::Later) {
     if(dose.state!=DoseState::Due&&dose.state!=DoseState::Later)return 409;
-    doses_->later(dose.at,key,now);
+    doses_->later(dose,now);
   } else if(dose.state!=state) {   // the same answer again changes nothing
     char text[2*kMedTextBytes+2];
     const Medicine& medicine=walk.medicine();
     memcpy(text,medicine.text,medicine.textBytes);
     text[medicine.textBytes]=0;
-    if(!saveAnswer(LittleFS,state,dose.at,now,text))return 503;
-    doses_->answer(dose.at,key,state);
+    if(!saveAnswer(LittleFS,state,plan,now,text))return 503;
+    doses_->answer(plan,dose.med,state);
   }
   dosesChanged(clock);
   return 200;
@@ -5353,8 +5353,8 @@ __attribute__((noinline)) void MiniMode::remindMeds(const View& v) {
   // The file is written only when that surely ends before the next alert
   // check. After a failed write the same dose is found again.
   if(check.missed.at&&miniClient.lanStepFits(kMedWriteMs)&&
-     saveAnswer(LittleFS,DoseState::Missed,check.missed.at,now,check.text))
-    doses_->answer(check.missed.at,check.missed.key,DoseState::Missed);
+     saveAnswer(LittleFS,DoseState::Missed,check.missed.plan,now,check.text))
+    doses_->answer(check.missed.plan,check.missed.med,DoseState::Missed);
   if(!check.due||(!check.fresh&&now-dosesShownAt_<uint32_t(kMedRepeatSec)))return;
   if(!showNotice("",kMedShownSec))return;
   noticeMeds_=true;

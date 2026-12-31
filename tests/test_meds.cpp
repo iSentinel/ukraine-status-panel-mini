@@ -21,6 +21,10 @@ static void check(const char* what, bool good) {
 static time_t at(int day, int hour, int minute = 0) {
   return eventTime(2027, 1, day, hour * 60 + minute);
 }
+/** The same time as a dose has it: minutes since 1970 by the calendar. */
+static uint32_t plan(int day, int hour, int minute = 0) {
+  return uint32_t(dayIndex({2027, 1, day})) * 1440 + hour * 60 + minute;
+}
 static bool valid(const std::string& list) { return validMedList(list.c_str()); }
 static const char* const kStart = "1111111 2027-01-01 00:00 ---------- ";
 static std::string med(const char* rest) { return std::string(kStart) + rest; }
@@ -66,39 +70,48 @@ static void testFormat() {
   check("more than 768 bytes", big.size() > kMedListBytes && !valid(big));
 }
 
-// An answer names a dose by its time and the key of its name. So two medicines
-// with one key must not share a time, whether their names are the same or not.
+// An answer names a dose by its planned time and the medicine. So one name
+// must not be there twice at one time of the same day.
 static void testClash() {
-  const std::string one = "Medicine 193", two = "Medicine 263";
-  check("two names with one key", doseKey(one.c_str(), one.size()) == doseKey(two.c_str(), two.size()));
-  check("not at one time", !valid(med("08:00 Medicine 193|1\n") + med("07:00,08:00 Medicine 263|1")));
-  check("nor one name with two doses", !valid(med("08:00 A|1\n") + med("09:00 B|1\n") + med("08:00 A|2")));
-  const std::string twice[] = {   // another time, other days, a course after the first one, paused
+  check("one name with two doses at one time",
+        !valid(med("08:00 A|1\n") + med("09:00 B|1\n") + med("07:00,08:00 A|2")));
+  const std::string fine[] = {   // two names, another time, other days, a later course, paused
+      med("08:00 Medicine 193|1\n") + med("08:00 Medicine 263|1"),
       med("08:00 A|1\n") + med("20:00 A|2"),
       "1111100 2027-01-01 00:00 ---------- 08:00 A|1\n0000011 2027-01-01 00:00 ---------- 08:00 A|2",
       "1111111 2027-01-01 00:00 2027-01-05 08:00 A|2\n1111111 2027-01-06 00:00 ---------- 08:00 A|1",
       med("08:00 A|1\n") + "0000000 2027-01-01 00:00 ---------- 08:00 A|2"};
-  for (const std::string& list : twice) check(list.c_str(), valid(list));
+  for (const std::string& list : fine) check(list.c_str(), valid(list));
   check("the last day of one is the first of the other",
         !valid("1111111 2027-01-01 00:00 2027-01-05 08:00 A|2\n1111111 2027-01-05 00:00 ---------- 08:00 A|1"));
+}
 
-  // Every dose has its own answer, also after a restart.
-  const std::string pairs[] = {med("08:00 Medicine 193|1\n") + med("09:00 Medicine 263|1"), twice[0]};
-  const char* const answered[] = {"Medicine 193|1", "A|1"};
-  for (int i = 0; i < 2; ++i) {
-    check("a list with one key twice", valid(pairs[i]));
-    LittleFS = HostFs();
-    DoseNotes notes, after;
-    DoseWalk walk(pairs[i].c_str(), notes, at(1, 21));
-    Dose dose;
-    walk.next(dose);
-    notes.answer(dose.at, dose.key, DoseState::Taken);
-    const std::string now = states(pairs[i], notes, at(1, 21));
-    check("the other one is still open", now[0] == 'T' && now.size() == 2 && now[1] != 'T');
-    saveAnswer(LittleFS, DoseState::Taken, dose.at, at(1, 21), answered[i]);
-    loadAnswers(LittleFS, at(1, 21), after);
-    check("the same after a restart", states(pairs[i], after, at(1, 21)) == now);
-  }
+/** The states after the file is read again, as after a restart. */
+static std::string reloaded(const std::string& list, time_t now) {
+  DoseNotes notes;
+  loadAnswers(LittleFS, list.c_str(), now, notes);
+  return states(list, notes, now);
+}
+
+// An answer stays with its medicine, whatever happens to the list.
+static void testEdits() {
+  LittleFS = HostFs();
+  const std::string both = med("08:00 Medicine 193|1\n") + med("08:00 Medicine 263|1");
+  saveAnswer(LittleFS, DoseState::Taken, plan(1, 8), at(1, 8, 5), "Medicine 193|1");
+  check("only the first one was taken", reloaded(both, at(1, 9)) == "TD");
+  check("another medicine in its place, as from a backup",
+        reloaded(med("08:00 Medicine 263|1"), at(1, 9)) == "D");
+  check("in another line of the list",
+        reloaded(med("08:00 Medicine 263|1\n") + med("08:00 Medicine 193|1"), at(1, 9)) == "DT");
+  check("the first list again", reloaded(both, at(1, 9)) == "TD");
+  check("another dose is the same medicine", reloaded(med("08:00 Medicine 193|2"), at(1, 9)) == "T");
+  check("a part of the name is another medicine", reloaded(med("08:00 Medicine 19|1"), at(1, 9)) == "D");
+  const std::string twice = med("08:00 A|1\n") + med("20:00 A|2");
+  saveAnswer(LittleFS, DoseState::Skipped, plan(1, 20), at(1, 20, 5), "A|2");
+  check("one name in two lines", reloaded(twice, at(1, 21)) == "NS");
+  saveAnswer(LittleFS, DoseState::Taken, plan(2, 8), at(2, 7), "A|1");
+  check("an answer before the time holds", reloaded(med("08:00 A|1"), at(2, 7, 30)) == "NT" &&
+        reloaded(med("08:00 A|1"), at(2, 8, 30)) == "T");
 }
 
 static void testStates() {
@@ -120,19 +133,24 @@ static void testStates() {
 static void testAnswers() {
   DoseNotes notes;
   const std::string list = med("08:00 A|1\n") + med("08:00 B|1");
-  const uint16_t a = doseKey("A", 1);
-  notes.later(at(1, 8), a, at(1, 8, 10));
+  const auto later = [&notes](time_t now) {
+    Dose a;
+    a.at = uint32_t(at(1, 8));
+    a.plan = plan(1, 8);
+    notes.later(a, now);
+  };
+  later(at(1, 8, 10));
   check("put off for half an hour", states(list, notes, at(1, 8, 39)) == "LD" &&
         states(list, notes, at(1, 8, 40)) == "DD");
-  notes.later(at(1, 8), a, at(1, 11, 50));
+  later(at(1, 11, 50));
   check("put off past the four hours: not confirmed", states(list, notes, at(1, 12, 1)) == "NN");
-  notes.answer(at(1, 8), a, DoseState::Taken);
+  notes.answer(plan(1, 8), 0, DoseState::Taken);
   check("only A was taken", states(list, notes, at(1, 9)) == "TD");
   check("the clock is set back: still taken", states(list, notes, at(1, 7)) == "TA");
-  notes.answer(at(1, 8), a, DoseState::Skipped);
+  notes.answer(plan(1, 8), 0, DoseState::Skipped);
   check("the answer is corrected", states(list, notes, at(1, 9)) == "SD");
   // 64 later answers push out the oldest one only.
-  for (int i = 0; i < 64; ++i) notes.answer(at(2, 0, i), a, DoseState::Taken);
+  for (int i = 0; i < 64; ++i) notes.answer(plan(2, 0, i), 0, DoseState::Taken);
   check("a full list of notes drops the oldest", states(list, notes, at(1, 9)) == "DD");
 }
 
@@ -151,6 +169,19 @@ static void testClockChange() {
   check("the hour that comes twice has one dose", fresh == 1);
   check("the hour that is left out has it too",
         states(list, notes, eventTime(2027, 3, 28, 300)).back() == 'D');
+  // 03:30 and 04:30 are one moment that day, and still two doses.
+  const std::string two = med("03:30 A|1\n") + med("04:30 A|2\n") + med("03:30,04:30 B|1");
+  const time_t morning = eventTime(2027, 3, 28, 300);
+  const uint32_t gap = uint32_t(dayIndex({2027, 3, 28})) * 1440 + 210;
+  LittleFS = HostFs();
+  saveAnswer(LittleFS, DoseState::Taken, gap, uint32_t(morning), "A|1");
+  saveAnswer(LittleFS, DoseState::Skipped, gap + 60, uint32_t(morning), "B|1");
+  DoseNotes answers;
+  loadAnswers(LittleFS, two.c_str(), uint32_t(morning), answers);
+  std::string today;
+  DoseWalk walk(two.c_str(), answers, uint32_t(morning));
+  for (Dose dose; walk.next(dose);) if (dose.today) today += char(dose.state);
+  check("each has its own answer", valid(two) && today == "TDDS");
 }
 
 static void testCheck() {
@@ -165,7 +196,7 @@ static void testCheck() {
   check("another one", more.due == 3 && more.fresh);
   checkDoses(list.c_str(), notes, at(1, 8, 5), at(3, 8), back);
   check("a reminder of the future does not count", back.fresh);
-  notes.answer(at(1, 8), doseKey("A", 1), DoseState::Taken);
+  notes.answer(plan(1, 8), 0, DoseState::Taken);
   checkDoses(list.c_str(), notes, at(1, 12), at(1, 11), late);
   check("one nobody answered", late.missed.at == at(1, 8) && std::string(late.text) == "B|2" && late.due == 1);
 }
@@ -181,44 +212,43 @@ static void testRows() {
   check("due, then what comes next", rows[0].dose.at == at(2, 13) && rows[1].dose.at == at(2, 20) &&
         rows[2].dose.at == at(2, 21) && rows[3].dose.at == at(2, 22) && *rows[3].line == 'C');
   check("only what is due", doseRows(list.c_str(), notes, at(2, 13, 30), true, rows) == 1);
-  notes.answer(at(2, 13), doseKey("B", 1), DoseState::Taken);
+  notes.answer(plan(2, 13), 1, DoseState::Taken);
   check("an answered one is left out", doseRows(list.c_str(), notes, at(2, 13, 30), true, rows) == 0);
   char line[128];
   DoseWalk walk(list.c_str(), notes, at(1, 8));
   Dose dose;
   walk.next(dose);
   doseLine(dose, walk.medicine(), line, sizeof(line));
-  check("a line for the page", std::string(line) == "D " + std::to_string(at(1, 8)) + " " +
-        std::to_string(dose.key) + " A|1\n");
+  check("a line for the page", std::string(line) == "D " + std::to_string(plan(1, 8)) + " A|1\n");
 }
 
 static void testFile() {
   LittleFS = HostFs();
   const std::string list = med("08:00,09:00,10:00 A|1");
-  check("answers are saved", saveAnswer(LittleFS, DoseState::Taken, at(1, 8), at(1, 8, 5), "A|1") &&
-        saveAnswer(LittleFS, DoseState::Skipped, at(1, 9), at(1, 9, 5), "A|1"));
+  check("answers are saved", saveAnswer(LittleFS, DoseState::Taken, plan(1, 8), at(1, 8, 5), "A|1") &&
+        saveAnswer(LittleFS, DoseState::Skipped, plan(1, 9), at(1, 9, 5), "A|1"));
   DoseNotes notes;
-  loadAnswers(LittleFS, at(1, 10), notes);
+  loadAnswers(LittleFS, list.c_str(), at(1, 10), notes);
   check("and read after a restart", states(list, notes, at(1, 10)) == "TSD");
   // A write that is cut off: not saved, and it does not spoil the next one.
   const size_t before = LittleFS.files["/meds.txt"].size();
-  LittleFS.writeLimit = before + 28;
-  check("a full disk is noticed", !saveAnswer(LittleFS, DoseState::Taken, at(1, 10), at(1, 10, 5), "A|1"));
+  LittleFS.writeLimit = before + 26;
+  check("a full disk is noticed", !saveAnswer(LittleFS, DoseState::Taken, plan(1, 10), at(1, 10, 5), "A|1"));
   LittleFS.writeLimit = SIZE_MAX;
   DoseNotes cut;
-  loadAnswers(LittleFS, at(1, 10, 6), cut);
+  loadAnswers(LittleFS, list.c_str(), at(1, 10, 6), cut);
   check("half a line is no answer", states(list, cut, at(1, 10, 6)) == "TSD");
-  check("the next answer", saveAnswer(LittleFS, DoseState::Skipped, at(1, 10), at(1, 10, 7), "A|1"));
+  check("the next answer", saveAnswer(LittleFS, DoseState::Skipped, plan(1, 10), at(1, 10, 7), "A|1"));
   DoseNotes after;
-  loadAnswers(LittleFS, at(1, 10, 8), after);
+  loadAnswers(LittleFS, list.c_str(), at(1, 10, 8), after);
   check("is read", states(list, after, at(1, 10, 8)) == "TSS");
   LittleFS.commits = false;
   check("a write that did not reach the flash",
-        !saveAnswer(LittleFS, DoseState::Taken, at(1, 10), at(1, 10, 9), "A|1"));
+        !saveAnswer(LittleFS, DoseState::Taken, plan(1, 10), at(1, 10, 9), "A|1"));
   LittleFS.commits = true;
   LittleFS.files["/meds.txt"] += "\n\nX 1 2 A|1|\nT\nT x y A|1|\n" + std::string(500, 'T') + "\n";
   DoseNotes junk;
-  loadAnswers(LittleFS, at(1, 10, 10), junk);
+  loadAnswers(LittleFS, list.c_str(), at(1, 10, 10), junk);
   check("other lines are left out", states(list, junk, at(1, 10, 10)) == "TSS");
 }
 
@@ -227,13 +257,12 @@ static void testFullFile() {
   const std::string text = std::string(48, 'n') + "|" + std::string(48, 'd');
   int saved = 0;
   while (!LittleFS.exists("/meds-old.txt") && saved < 200)
-    saved += saveAnswer(LittleFS, DoseState::Taken, at(1, 0, saved), at(1, 9), text.c_str());
-  check("67 of the longest lines fit", saved == 67 && LittleFS.files["/meds-old.txt"].size() <= kMedFileBytes);
+    saved += saveAnswer(LittleFS, DoseState::Taken, plan(1, 0, saved), at(1, 9), text.c_str());
+  check("67 of the longest lines fit, the next one is in a new file", saved == 68 && LittleFS.files["/meds-old.txt"].size() <= kMedFileBytes);
   DoseNotes notes;
-  loadAnswers(LittleFS, at(1, 9), notes);
+  loadAnswers(LittleFS, med(("08:00 " + text).c_str()).c_str(), at(1, 9), notes);
   Dose first;
-  first.at = at(1, 0, 10);
-  first.key = doseKey(text.c_str(), 48);
+  first.plan = plan(1, 0, 10);
   notes.look(first, at(1, 9));
   check("both files are read", first.state == DoseState::Taken);
   uint8_t part[100];
@@ -251,6 +280,7 @@ int main() {
   tzset();
   testFormat();
   testClash();
+  testEdits();
   testStates();
   testAnswers();
   testClockChange();

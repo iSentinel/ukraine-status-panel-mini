@@ -77,11 +77,12 @@ class MiniMode {
   /**
    * The owner's answer about one dose, from the settings page.
    *
+   * @param plan,name which dose, see Dose in MiniMeds.h.
    * @param state Taken, Skipped, or Later: remind again in half an hour.
    * @return the HTTP status of the answer: 200, 404 (there is no such
    *         dose), 409 (it cannot be put off) or 503 (not saved).
    */
-  int answerDose(const ClockSettings&,uint32_t at,uint16_t key,uspmini::DoseState state);
+  int answerDose(const ClockSettings&,uint32_t plan,const String& name,uspmini::DoseState state);
   /** Delete the answers and their file. False: a part of it is left. */
   bool clearDoses();
 #endif
@@ -230,6 +231,7 @@ class MiniMode {
 #endif
 #if USP_MINI_MEDS
   std::unique_ptr<uspmini::DoseNotes> doses_;   // answers; empty = no medicine
+  uint16_t dosesList_=0;        // miniMedsList of the list they are for
   uint32_t dosesAt_=0;          // millis() of the last look at the medicines
   uint32_t dosesShownAt_=0;     // Unix time of the last reminder of them
   bool noticeMeds_=false;       // the message shown is this reminder

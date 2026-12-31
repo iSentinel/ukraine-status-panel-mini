@@ -230,6 +230,13 @@ void ownMeds() {
   const String kept = s.clock.miniMeds;
   apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 25:00 A|1 tablet"}})");
   expect("a list with a mistake changes nothing", s.clock.miniMeds == kept);
+  // The answers are read again when the list has a new number.
+  const uint16_t number = s.clock.miniMedsList;
+  apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 08:00,20:00 A|1 tablet","miniMedsPrivate":true}})");
+  expect("the same list keeps its number", s.clock.miniMedsList == number);
+  apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 08:00,20:00 B|1 tablet"}})");
+  expect("another list has another number", (s.clock.miniMedsList != number) == bool(USP_MINI_MEDS));
+  s.clock.miniMeds = kept;
   Settings copy = s;
   copy.clock.miniMeds = "";
   expect("a lost list is noticed", uspmini::sameSettingsStrings(s, copy) == !bool(USP_MINI_MEDS));

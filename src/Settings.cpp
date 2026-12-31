@@ -596,8 +596,11 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
 #endif
 #if USP_MINI_MEDS
   const char* meds=o[USP_KEY("miniMeds")].as<const char*>();
-  if(uspmini::validMedList(meds)&&
-     !uspmini::checkedText(miniMeds,meds,strlen(meds)))return false;
+  if(uspmini::validMedList(meds)&&strcmp(miniMeds.c_str(),meds)!=0) {
+    static uint16_t lists=0;
+    if(!uspmini::checkedText(miniMeds,meds,strlen(meds)))return false;
+    miniMedsList=++lists;
+  }
   readBool(o[USP_KEY("miniMedsPrivate")], miniMedsPrivate);
 #endif
   readValid(o[USP_KEY("miniForecastDays")], miniForecastDays, uspmini::validForecastDays);

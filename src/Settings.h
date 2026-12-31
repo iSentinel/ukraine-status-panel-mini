@@ -158,6 +158,7 @@ struct ClockSettings {
   // The owner's medicines (MiniMeds.h). JSON: "miniMeds", the list as text.
   // Takes no memory while it is empty.
   String miniMeds;
+  uint16_t miniMedsList = 0;   // not saved: another number with every changed list
   bool miniMedsPrivate;   // the screen shows no names and doses of them
   uint8_t miniForecastDays;
   bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)

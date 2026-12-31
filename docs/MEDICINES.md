@@ -25,10 +25,8 @@ Tab "Screens", card "Medicines": press "Add a medicine" and fill in
 Then save the settings. Up to 8 medicines fit, 768 bytes in all.
 
 The same name may be there twice, for example with another dose in the
-evening or at the weekend, but not twice at the same time of the same day: the
-panel could not tell which one you answered. The page asks to change one name
-then. Very rarely it asks so for two different names, because the panel keeps
-a short number made of the name; any other spelling helps.
+evening or at the weekend, but not twice at the same time of the same day: nobody
+could tell which one you answered. The page asks to change one name then.
 
 A medicine counts from the moment you add it or change its name, days or
 times. So one added at noon does not remind of the morning.
@@ -45,8 +43,8 @@ every 10 minutes, for 4 hours, until you answer on the settings page:
 - **Taken** or **Skip**: the answer is saved at once. A wrong one can be
   changed for 24 hours.
 - **In 30 min**: the panel is silent about this dose for half an hour. This is
-  kept in memory only: after a restart the panel reminds at once. The plan of
-  this function (issue #541) wanted it stored. It is not, on purpose: a
+  kept in memory only: after a restart, or when you change the list, the panel
+  reminds at once. The plan of this function (issue #541) wanted it stored. It is not, on purpose: a
   reminder that comes too early does no harm, and the flash is written less.
 
 Without an answer the dose is noted as "not confirmed". That does not mean
@@ -96,22 +94,23 @@ in a line, beginning with number N. Ask again with the number of lines you
 have until the answer is empty:
 
 ```
-D 1799128800 12345 Vitamin D|1 tablet
+D 29985600 Vitamin D|1 tablet
 ```
 
 The letter is the state: `A` to come, `D` due, `L` put off, `N` not confirmed,
-`T` taken, `S` skipped. Then the time of the dose (Unix seconds), its key, and
-the name and the dose with `|` between them.
+`T` taken, `S` skipped. Then the planned time (minutes since 1970 by the
+panel's own calendar), and the name and the dose with `|` between them.
 
-`POST /api/meds` with `do=T` (taken), `do=S` (skipped) or `do=L` (later) and the `at` and `key`
-of a dose keeps an answer; `do=clear` deletes all. The list
-`miniMeds` is refused as a whole when two medicines share a time and a key.
+`POST /api/meds` with `do=T` (taken), `do=S` (skipped) or `do=L` (later) and the time (`at`)
+and the `name` of a dose keeps an answer; `do=clear` deletes all. The list
+`miniMeds` is refused as a whole when two medicines share a time and a name.
 The answer is `200`, `404`
 when there is no such dose, `409` when it cannot be put off, or `503` when it
 was not saved: send it again.
 
 `GET /api/meds?file=new&from=N` (and `file=old`) gives the file of the answers
-from byte N on. Its lines are `T <dose> <answered> <name>|<dose>|`.
+from byte N on. Its lines are `T <planned> <answered> <name>|<dose>|`,
+the time of the answer in Unix seconds.
 
 The list itself is the text `miniMeds` of `/api/config`; its format is
 described in `src/MiniMeds.h`.

@@ -500,7 +500,8 @@ the memory the panel needs for its alerts:
 |---|---|
 | `/api/config`, `/api/import` | 8192 bytes |
 | `/api/notify`, `/api/widgets`, `/api/events` | 512 bytes |
-| `/api/screen`, `/api/meds` | 128 bytes |
+| `/api/meds` | 256 bytes |
+| `/api/screen` | 128 bytes |
 | `/api/reboot`, `/api/factory`, `/api/crash/clear`, `/api/news/seen` | 64 bytes |
 | any other address | no body |
 
