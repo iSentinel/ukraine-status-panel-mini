@@ -18,16 +18,16 @@
 // and from the owner's answer. The answers are lines of a small file, which
 // is also the history:
 //
-//   T 1799128800 1799129520 Vitamin D|1 tablet|
-//   | |          |          the medicine as it was then; the last "|" says
-//   | |          |          that the whole line was written
-//   | |          when it was answered
-//   | the time of the dose, both in Unix seconds
+//   T 29985600 1799129520 Vitamin D|1 tablet|
+//   | |        |          the medicine as it was then; the last "|" says
+//   | |        |          that the whole line was written
+//   | |        when it was answered, in Unix seconds
+//   | the planned time: minutes since 1970 by the panel's own calendar
 //   T taken, S skipped, N nobody answered in time
 //
 // Empty lines between them mean nothing.
 //
-// Times are Unix seconds in 32 bits (enough until 2106): 64-bit ones take
+// Moments are Unix seconds in 32 bits (enough until 2106): 64-bit ones take
 // more flash.
 //
 // Plain C++ without the chip: tested on a computer (tests/test_meds.cpp).
