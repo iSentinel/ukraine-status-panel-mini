@@ -204,7 +204,7 @@ THEME_MEDIA.onchange=applyTheme;
   <!--@if USP_MINI_HISTORY-->
   <div class="card" id="historyCard"><h2>Event history / Історія подій / История событий</h2>
    <div class="chk"><input id="miniHistory" type="checkbox"><label for="miniHistory">Keep the history on the panel / Зберігати історію на панелі / Хранить историю на панели</label></div>
-   <small class="hint">Alerts of your place, mains power and restarts of the panel, for one to two months. Mains power needs a Shelly or SvitloBot monitoring. Time when the panel was off is left out: it is not known. Press "Save settings" after a change. / Тривоги вашого місця, світло й перезапуски панелі, за один-два місяці. Для світла потрібен Shelly або стеження Світлобота. Час, коли панель була вимкнена, пропущено: про нього нічого не відомо. Після зміни натисніть «Зберегти налаштування». / Тревоги вашего места, свет и перезапуски панели, за один-два месяца. Для света нужен Shelly или наблюдение Светлобота. Время, когда панель была выключена, пропущено: о нём ничего не известно. После изменения нажмите «Сохранить настройки».</small>
+   <small class="hint">Alerts of your place, mains power, losses of the Wi-Fi and restarts of the panel, for one to two months. Mains power needs a Shelly or SvitloBot monitoring. Time when the panel was off is left out: it is not known. Press "Save settings" after a change. / Тривоги вашого місця, світло, обриви Wi-Fi й перезапуски панелі, за один-два місяці. Для світла потрібен Shelly або стеження Світлобота. Час, коли панель була вимкнена, пропущено: про нього нічого не відомо. Після зміни натисніть «Зберегти налаштування». / Тревоги вашего места, свет, обрывы Wi-Fi и перезапуски панели, за один-два месяца. Для света нужен Shelly или наблюдение Светлобота. Время, когда панель была выключена, пропущено: о нём ничего не известно. После изменения нажмите «Сохранить настройки».</small>
    <div style="margin-top:12px"><button class="btn sec" type="button" onclick="historyShow()">Show / Показати / Показать</button>
     <button class="btn sec" type="button" onclick="historyCsv()">Download CSV / Завантажити CSV / Скачать CSV</button>
     <button class="btn danger" type="button" onclick="historyClear()">Delete / Видалити / Удалить</button></div>
@@ -3402,8 +3402,8 @@ function showStatus(s){
     (s.miniWeatherSeen?kv('Weather age',s.miniWeatherAgeSec+' s'):'')+
     kv('Flash chip',s.flashRealBytes+' B')+kv('Free sketch space',s.freeSketchBytes+' B'):'');
 }
-// Why the panel started (RestartWhy.h). An older panel sends only the words
-// of the chip.
+// Why the panel started, in the order of RestartWhy.h: the event history has
+// only the number. An older panel sends only the words of the chip.
 var RESTART_TEXTS={restart:'Restart / Перезапуск / Перезапуск',
  power:'Power was switched on / Увімкнули живлення / Включили питание',
  'low-power':'The supply voltage dropped / Просіла напруга живлення / Просело напряжение питания',
@@ -3416,8 +3416,8 @@ var RESTART_TEXTS={restart:'Restart / Перезапуск / Перезапус�
  factory:'Factory reset / Скидання до заводських налаштувань / Сброс до заводских настроек',
  wifi:'The saved Wi-Fi network is back / Збережена мережа Wi-Fi знову доступна / Сохранённая сеть Wi-Fi снова доступна',
  'rescue-end':'Rescue mode ended / Завершився режим порятунку / Завершился режим спасения',
- 'wifi-stuck':'The router stopped answering / Роутер перестав відповідати / Роутер перестал отвечать',
- 'after-crash':'Back to normal work after a program error / Повернення до звичайної роботи після збою / Возврат к обычной работе после сбоя'};
+ 'after-crash':'Back to normal work after a program error / Повернення до звичайної роботи після збою / Возврат к обычной работе после сбоя',
+ 'wifi-stuck':'The router stopped answering / Роутер перестав відповідати / Роутер перестал отвечать'};
 // Sources that failed since the panel started, for the status list, such as
 // "Weather: 3; Fuel prices: 1". The panel counts alert checks on its own.
 var SOURCE_NAMES={alerts:'Alerts',weather:'Weather',weather2:'Second weather place',air:'Air quality',
@@ -3653,7 +3653,7 @@ function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.fl
 // ---- event history (src/MiniEventLog.h) ----
 // The panel sends its records as they are in its file, 8 bytes each: time
 // (Unix seconds, 4 bytes, low byte first), kind, state, detail, check byte.
-var HISTORY_KIND={start:1,change:2,check:3,stop:4};
+var HISTORY_KIND={start:1,change:2,check:3,stop:4,wifiLost:5,wifiBack:6};
 // a state holds this long without a newer record (kEventHoldSec)
 var HISTORY_HOLD=3900;
 // the largest answer of /api/history, bytes (kHistoryPart in WebPortal.cpp)
@@ -3709,17 +3709,36 @@ function historyRuns(spans,field,bridge){
 var HISTORY_WORDS={
  mains:[,'Power on / Світло є / Свет есть','No power / Світла немає / Света нет'],
  alert:[,'All clear / Відбій / Отбой','Alert / Тривога / Тревога'],
+ started:'Panel started / Панель запущено / Панель запущена',
+ wifi:'No Wi-Fi, reason code / Немає Wi-Fi, код причини / Нет Wi-Fi, код причины',
+ counted:'Other Wi-Fi losses in an hour / Інших обривів Wi-Fi за годину / Других обрывов Wi-Fi за час',
+ // up to version 0.7.0
  start:['Panel restarted / Панель перезапущено / Панель перезапущена',
   'Panel got power / Панель отримала живлення / Панель получила питание',
   'Panel restarted after a fault / Панель перезапущено після збою / Панель перезапущена после сбоя']};
-// Every event for the table, the newest first: {at,text,length}.
+// The exact cause of a start, a name of RESTART_TEXTS. Up to version 0.7.0
+// the panel wrote only one of three (kEventStartWhy in MiniEventLog.h).
+function historyCause(r){return r.kind===HISTORY_KIND.start&&Object.keys(RESTART_TEXTS)[r.detail-16]||''}
+// Losses of the Wi-Fi: {at,text,more,length}. One that a restart ended has
+// no length: when the network came back is not known.
+function historyWifi(records){
+ var out=[],open=null,K=HISTORY_KIND;
+ records.forEach(function(r){
+  if(r.kind===K.check&&r.detail)out.push({at:r.at,text:HISTORY_WORDS.counted,more:r.detail});
+  if(r.kind===K.wifiBack&&open)open.length=r.at-open.at;
+  if(r.kind===K.wifiLost)out.push(open={at:r.at,text:HISTORY_WORDS.wifi,more:r.detail});
+  else if(r.kind!==K.change&&r.kind!==K.check)open=null});
+ return out}
+// Every event for the table, the newest first: {at,text,more,length}.
 function historyEvents(records,now){
- var spans=historySpans(records,now),out=[];
+ var spans=historySpans(records,now),out=historyWifi(records);
  ['mains','alert'].forEach(function(field){
   historyRuns(spans,field,600).forEach(function(run){
    out.push({at:run.from,text:HISTORY_WORDS[field][run.value],length:run.to-run.from})})});
  records.forEach(function(r){
-  if(r.kind===HISTORY_KIND.start)out.push({at:r.at,text:HISTORY_WORDS.start[r.detail]||HISTORY_WORDS.start[0]})});
+  var cause=historyCause(r);
+  if(cause)out.push({at:r.at,text:HISTORY_WORDS.started,more:RESTART_TEXTS[cause]});
+  else if(r.kind===HISTORY_KIND.start)out.push({at:r.at,text:HISTORY_WORDS.start[r.detail]||HISTORY_WORDS.start[0]})});
  return out.sort(function(a,b){return b.at-a.at})}
 // Writes a time by the panel's time zone, or by the one of the browser when
 // it does not know the panel's.
@@ -3737,7 +3756,8 @@ async function historyShow(){
  try{
   var events=historyEvents(await historyRead(),Date.now()/1000);
   $('historyTable').innerHTML=events.slice(0,HISTORY_ROWS).map(function(e){
-   return '<tr><td style="white-space:nowrap">'+esc(historyTime(e.at))+'</td><td>'+esc(T(e.text))+'</td><td>'+(e.length?historyLength(e.length):'')+'</td></tr>'}).join('');
+   return '<tr><td style="white-space:nowrap">'+esc(historyTime(e.at))+'</td><td>'+esc(T(e.text)+(e.more!=null?': '+T(e.more):''))+'</td><td>'+
+    (!e.length?'':e.length<60?e.length+' '+T('s / с / с'):historyLength(e.length))+'</td></tr>'}).join('');
   $('historyNote').textContent=!events.length?'No records yet / Записів ще немає / Записей ещё нет':
    events.length>HISTORY_ROWS?'The newest 100 events; the CSV file has them all / Останні 100 подій; у файлі CSV є всі / Последние 100 событий; в файле CSV есть все':
    'Time, event, how long (hours:minutes) / Час, подія, скільки тривала (години:хвилини) / Время, событие, сколько длилось (часы:минуты)';
@@ -3746,11 +3766,15 @@ var HISTORY_FAILED='The history could not be read, try again / Не вдалос
 function historyFailed(){$('historyNote').textContent=HISTORY_FAILED}
 // Records as a table for a spreadsheet, one line per record.
 function historyTable(records){
- var kinds=[,'start','change','check','stop'],mains=['unknown','on','off'],alerts=['unknown','clear','alert'];
+ var kinds=[,'start','change','check','stop','wifi lost','wifi back'],mains=['unknown','on','off'],alerts=['unknown','clear','alert'];
  var sources=['','shelly','ping','panel'],starts=['restart','power on','fault'];
- return ['time_utc,unix,record,power,alert,power_source,start'].concat(records.map(function(r){
+ // the exact causes that are not a plain restart
+ var rough={power:1,'low-power':1,crash:2,frozen:2,'after-crash':2};
+ return ['time_utc,unix,record,power,alert,power_source,start,start_cause,wifi_reason,wifi_losses_counted'].concat(records.map(function(r){
+  var cause=historyCause(r),K=HISTORY_KIND;
   return [new Date(r.at*1000).toISOString().slice(0,19)+'Z',r.at,kinds[r.kind]||r.kind,mains[r.mains]||'',alerts[r.alert]||'',
-   sources[r.source],r.kind===HISTORY_KIND.start?starts[r.detail]||'':''].join(',')})).join('\r\n')+'\r\n'}
+   sources[r.source],r.kind===K.start?starts[cause?rough[cause]||0:r.detail]||'':'',
+   cause,r.kind===K.wifiLost?r.detail:'',r.kind===K.check?r.detail:''].join(',')})).join('\r\n')+'\r\n'}
 async function historyCsv(){
  try{
   var link=document.createElement('a');
