@@ -32,6 +32,29 @@ def status(i=0):
     )
 
 
+SDC2 = soak.policy("sdc2", "0.7.0", BUILD, BIN, "normal", 1000, 60)
+
+
+def loss(number):
+    """The Wi-Fi loss `number`: a different length for each."""
+    return dict({k: 1 for k in soak.DROP}, ms=1000 * number)
+
+
+def sdc2_series(losses=lambda i: 0, samples=soak.MAX_ROWS):
+    """The same day on an SDC2; losses(i) is the number of losses so far."""
+    rows = []
+    for i in range(samples):
+        text = dict(status(i), **{k: SDC2[k] for k in soak.IDENTITY},
+                    contstk=0)
+        count = losses(i)
+        if count:
+            last = range(max(1, count - soak.DROPS_KEPT + 1), count + 1)
+            text["miniWifiDrops"] = dict(count=count, longestMs=1,
+                                         last=[loss(n) for n in last])
+        rows.append(soak.capture(text, 60 * i, SDC2))
+    return rows
+
+
 def series():
     """Synthetic 24-hour data, not hardware observations."""
     return [soak.capture(status(i), 60 * i, CONFIG)
@@ -119,6 +142,60 @@ class AlertSoakTests(unittest.TestCase):
         result = soak.summarize(rows, CONFIG)
         self.assertFalse(result["gates"]["fresh_boot"])
         self.assertFalse(result["gates"]["alert_counts"])
+
+    def test_sdc2_is_not_judged_by_the_limits_of_the_ultra(self):
+        """What is not measured or has no limit is told, and is no pass."""
+        result = soak.summarize(sdc2_series(), SDC2)
+        self.assertEqual(result["gates"]["stack"], soak.NOT_MEASURED)
+        self.assertEqual(result["min_cont_stack"], soak.NOT_MEASURED)
+        self.assertEqual(result["gates"]["heap"], soak.NO_LIMIT)
+        self.assertEqual(result["firmware_low_heap"], 12000)
+        self.assertEqual(result["status"], "INCOMPLETE")
+        others = {k: v for k, v in result["gates"].items()
+                  if k not in ("stack", "heap")}
+        self.assertTrue(all(v is True for v in others.values()), others)
+
+    def test_sdc2_without_the_lowest_memory(self):
+        """A missing value is accepted for the SDC2 only."""
+        text = dict(status(), **{k: SDC2[k] for k in soak.IDENTITY})
+        for key in soak.OPTIONAL:
+            del text[key]
+        result = soak.summarize([soak.capture(text, 0, SDC2)], SDC2)
+        self.assertEqual(result["gates"]["heap"], soak.NOT_MEASURED)
+        self.assertEqual(result["firmware_low_block"], soak.NOT_MEASURED)
+        text.update({k: CONFIG[k] for k in soak.IDENTITY})
+        with self.assertRaises(ValueError):
+            soak.capture(text, 0, CONFIG)
+
+    def test_sdc2_wifi_losses(self):
+        """Losses before the start do not count; unlisted ones do."""
+        rows = sdc2_series(lambda i: (2, 2, 3, 9)[min(i, 3)], 6)
+        found = soak.summarize(rows, SDC2)["wifi_losses"]
+        self.assertEqual((found["count"], found["unlisted"]), (7, 2))
+        self.assertEqual([x["ms"] for x in found["losses"]],
+                         [3000, 6000, 7000, 8000, 9000])
+        self.assertEqual(found["longest_ms"], 9000)
+        self.assertNotIn("wifi_losses", soak.summarize(series(), CONFIG))
+
+    def test_sdc2_wifi_losses_after_a_restart(self):
+        """A restart starts the number again; without one it cannot fall."""
+        rows = sdc2_series(lambda i: (5, 5, 1)[i], 3)
+        with self.assertRaises(ValueError):
+            soak.wifi_losses(rows)
+        rows[2]["uptime"] = 5
+        self.assertEqual(soak.wifi_losses(rows)["count"], 1)
+
+    def test_sdc2_bad_losses(self):
+        """Damaged records are refused, other fields are not saved."""
+        good = dict(count=1, last=[dict(loss(1), ssid="home")])
+        text = dict(status(), **{k: SDC2[k] for k in soak.IDENTITY})
+        row = soak.capture(dict(text, miniWifiDrops=good), 0, SDC2)
+        self.assertEqual(row["wifi_drops"], dict(count=1, last=[loss(1)]))
+        for bad in (None, [], dict(count=1), dict(count=2, last=[loss(1)]),
+                    dict(count=1, last=[dict(loss(1), ms="long")]),
+                    dict(count=None, last=[]), dict(count=1, last=[7])):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                soak.capture(dict(text, miniWifiDrops=bad), 0, SDC2)
 
 
 if __name__ == "__main__":

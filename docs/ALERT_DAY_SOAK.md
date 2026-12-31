@@ -1,4 +1,4 @@
-# Exact-candidate alert-day observation (ESP8266)
+# Exact-candidate alert-day observation (ESP8266 and SDC2)
 
 Issue #83 tracks **hardware qualification**. The new read-only
 `panel_soak.py --kind alert-day` is an additional evidence gate, not a
@@ -45,7 +45,7 @@ Observed gates:
   and monotonically increasing alert counters (including maximum late).
 - No observed safe mode, disconnected Wi-Fi, unsynced clock, display
   failure or alert transport error.
-- Continuation stack >= 900 B and firmware low heap >= 5,120 B;
+- ESP8266: continuation stack >= 900 B and firmware low heap >= 5,120 B;
   report the low largest block as evidence.
 - Actual started and successful alert counter deltas both advance
   and match. An in-flight request crossing an observation boundary
@@ -62,6 +62,29 @@ The tool cannot prove physical alert rendering, sub-sample heap/stack
 minima, provider refresh behaviour outside alerts, settings-import
 reboots or a controlled TLS scenario. These remain separate #83
 acceptance items. No changes to legacy version whitelists.
+
+## SDC2
+
+Use `--variant sdc2`, `sdc2-noshelly` or `sdc2-nopower`; everything else is
+the same. Firmware 0.6.2 or later is needed: an older one does not report the
+losses of the Wi-Fi, and the log would show none.
+
+- **The limits of the Ultra are not used.** The board has no limit for the
+  free memory yet: the summary shows the lowest value and `no limit yet`.
+  Measure it on a real board, then write the limit into `LIMITS` in
+  `tools/alert_soak.py`.
+- **A value the board does not report is `not measured`**, never 0. The
+  firmware does not measure the free stack of this board, so the gate of the
+  stack always says so.
+- Because of these two a run on the SDC2 ends as INCOMPLETE (exit code 2)
+  even when all other gates passed. Read the gates in the summary.
+- **Losses of the Wi-Fi** (`miniWifiDrops`) are saved with each sample and
+  counted in `wifi_losses`: how many ended during the run, the longest, and
+  the time and the reason codes of each. The panel lists only the last four;
+  `unlisted` is the number of those that were no longer in the list, and the
+  longest does not include them. The log holds no names and no addresses.
+
+The profile was checked only with made-up statuses, not yet on a real board.
 
 ## Known limit: large TLS records of an alert server
 
