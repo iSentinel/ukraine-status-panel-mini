@@ -1,7 +1,9 @@
 // TxOrderGuard.cpp - connects TxOrder.h to the closed Wi-Fi library. The
 // ESP32 builds compile this file to nothing.
 #if defined(ARDUINO_ARCH_ESP8266)
+#ifndef IRAM_ATTR   // the host test brings its own
 #include <Arduino.h>
+#endif
 #include "TxOrder.h"
 
 // The library has no public description. The layout below was read from the
@@ -57,7 +59,9 @@ uint32_t txorder::reordered() { return g_order.reordered(); }
 uint32_t txorder::lostEnds() { return g_order.lostEnds(); }
 
 // The interrupt handler keeps all reports that wait in the register a12. The
-// two entries below hand it over as the second argument.
+// two entries below hand it over as the second argument. A computer (host
+// test) has no such register.
+#if defined(__XTENSA__)
 asm(R"(
   .section .iram.text.txorder, "ax"
   .align 4
@@ -74,6 +78,7 @@ __wrap_lmacProcessTXStartData:
   j usp_tx_data_start
   .text
 )");
+#endif
 
 extern "C" {
 
