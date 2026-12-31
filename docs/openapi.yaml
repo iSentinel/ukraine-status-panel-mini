@@ -519,7 +519,7 @@ components:
             days:
               type: array
               description: "Up to 5 days: `[date, highest, lowest]`"
-              maxItems: 3
+              maxItems: 5
               items:
                 type: array
                 items: {}
