@@ -767,10 +767,11 @@ void testKyivJoin() {
     assert(usedUrl == kKyivBackupUrl && rejoins == 0);
     client.source_.since_ -= AlertSource::kReturnMs;
   }
+  // Both are silent: the join comes 10 minutes after the first silent check.
+  for (int i = 0; i < 60; ++i) checkLater(client, kLost);
+  assert(usedUrl == kKyivBackupUrl && rejoins == 0);
   checkLater(client, kLost);
-  assert(rejoins == 0);
-  checkLater(client, kLost);
-  assert(usedUrl == kKyivBackupUrl && rejoins == 1);
+  assert(rejoins == 1);
 }
 
 // Two silent times of Kyiv Digital: the all-clear of the first one does not
