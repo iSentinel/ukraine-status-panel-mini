@@ -4,6 +4,11 @@ The panel answers plain HTTP requests in the home network. With them a
 smart home (Home Assistant, Node-RED) or a script can read the panel state
 and show something on the screen. Nothing here leaves the home network.
 
+The same requests for programs, in the OpenAPI format:
+[openapi.yaml](openapi.yaml). It lists every address with its main fields,
+limits and answers; a test compares the addresses, their size limits and
+the screen names with the firmware.
+
 If a web password is set, every request needs it (HTTP Digest, user name
 `admin`). With curl add `--digest -u admin:PASSWORD`.
 
@@ -203,7 +208,7 @@ curl -X POST http://PANEL/api/screen -d page=weather
 
 `page` is one of `time`, `world`, `weather`, `weather2`, `power`, `voltage`,
 `currency`, `crypto`, `svitlobot`, `fuel`, `sports`, `diag`, `widgets`,
-`map`, `own1`, `own2` (only the screens the build has). The screen is shown for one full turn, then the usual
+`map`, `aida64`, `own1`, `own2` (only the screens the build has). The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
 
 ## Start a timer
