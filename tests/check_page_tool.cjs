@@ -14,7 +14,7 @@ const {chromium} = require('playwright-core');
 const {checkPage, startMock} = require('../tools/check_page.cjs');
 const html = fs.readFileSync(process.env.WEBUI_HTML || 'src/webui.html', 'utf8');
 
-// Faults the page is known to have. Remove a line here when it is repaired.
+// Faults the page is known to have (issue 573). Remove a line when it is repaired.
 const KNOWN = [/ no name: /, / text does not fit: <button id="openCrypto"/];
 
 // A small page with one tab and one fault of each kind.
