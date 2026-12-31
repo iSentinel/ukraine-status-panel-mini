@@ -314,7 +314,11 @@ def claude_answer(message):
     response = message["response"]
     if response["subtype"] != "success":
         raise ValueError(f"claude: {response.get('error')}")
-    limits = response["response"].get("rate_limits")
+    usage = response["response"]
+    limits = usage.get("rate_limits")
+    if not limits and usage.get("rate_limits_available"):
+        raise ValueError("claude gives no limits just now: it was asked too often "
+                         "or the service does not answer")
     if not limits:
         raise ValueError("claude knows no limits: sign in with \"claude auth login\"")
     return limits

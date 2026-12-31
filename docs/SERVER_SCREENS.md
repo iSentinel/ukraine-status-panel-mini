@@ -163,6 +163,10 @@ With `--layout rows` the screen shows a list with the time or the date when
 each limit starts again, by the clock of this computer. Below 20 % a value
 is yellow, below 5 % red. A dash means "not known", never zero.
 
+Do not ask more often: after several requests in a row Claude gave no limits
+for about five minutes. The script then says "no limits just now", and the
+screen shows a dash until the next call that succeeds.
+
 Claude Code calls the request that the script uses (`get_usage`)
 experimental. If a later version changes it, the script says so in its log
 and the panel shows a dash or takes the screen out of the rotation; it does
@@ -203,9 +207,9 @@ are on the screen, the panel does not know the charge.
   the values agreed with those of the server, and the key could not change
   anything.
 - AI limits (31.12.2026): the limits of a real ChatGPT subscription were
-  read from the `codex` of the ChatGPT app for Linux (0.180.0-alpha.5.1).
-  Claude Code (2.1.266 and 2.1.358) was asked only without a subscription
-  and refused as expected. The screen was drawn by the screen simulator with
+  read from the `codex` of the ChatGPT app for Linux (0.180.0-alpha.5.1),
+  those of a real Claude subscription from Claude Code 2.1.266, both with
+  the few variables that cron gives a program. The screen was drawn by the screen simulator with
   made-up limits.
 - Not checked yet: a real PC with LibreHardwareMonitor or HWiNFO, and the
   values on a panel.

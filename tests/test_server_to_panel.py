@@ -410,6 +410,13 @@ class AiTests(unittest.TestCase):
                     code, shown, _ = self.run_tool("claude")
                 self.assertEqual((code, shown), (1, None))
 
+    def test_claude_gives_no_limits_for_a_while(self):
+        """Seen after several requests in a row: the sign-in is not at fault."""
+        for signed_in, advice in ((True, "just now"), (False, "claude auth login")):
+            answer = {"rate_limits_available": signed_in, "rate_limits": None}
+            self.install("claude", claude_says(None, response=answer))
+            self.assertIn(advice, self.run_tool("claude")[2])
+
     def test_codex_is_not_signed_in(self):
         self.install("codex", [{"id": 1, "error": {"message": "authentication required"}}])
         code, _, log = self.run_tool("codex")
