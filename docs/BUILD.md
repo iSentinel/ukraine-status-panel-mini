@@ -802,6 +802,7 @@ they have no data lines on the USB socket.
 | `tools/verify_release_images.py` | Checks every file of a release folder with the check of its board |
 | `tools/record_tested.py` | Records a release file tested on a panel in `firmware/<version>/TESTED.json` |
 | `tools/check_published_release.py` | Compares the downloaded files of a GitHub release with `SHA256SUMS` |
+| `docs/openapi.yaml` | The local API for programs. After a change of `kRoutes` in `src/WebPortal.cpp` change it too (`tests/test_openapi.py` fails until you do) |
 | `src/TrustRef.h` | Names a list of trusted certificates: by its number on the ESP8266, by its text on the other boards |
 | `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
