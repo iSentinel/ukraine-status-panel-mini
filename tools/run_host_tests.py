@@ -57,6 +57,7 @@ HOST_INCLUDE_TESTS = (
     "test_scan_response",
     "test_network_search",
     "test_status_lows",
+    "test_view_json",
     "test_alert_success",
     "test_alert_skip",
     "test_link_watch",

@@ -101,8 +101,8 @@ wider than the window, texts that do not fit their button, fields without a
 name for screen readers and ids used twice. `--shots` saves a picture of each
 tab. `--opens` opens the page several times and shows how long it took.
 
-On a real panel (`--url`) only the page, the settings, the status and the
-event history are read. Every other request is stopped in the browser, so
+On a real panel (`--url`) only the page, the settings, the status, the numbers
+of its pictures and the event history are read. Every other request is stopped in the browser, so
 nothing can be changed, and the radio is not taken away by a search for
 networks. Pictures of a real panel show its network name, address and place:
 do not publish them. For a panel with a password set the environment

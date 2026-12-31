@@ -41,6 +41,7 @@
 #include "Sha256Stream.h"
 #include "BoardImageIdentity.h"
 #include "MiniClient.h"
+#include "MiniAlertMapDraw.h"  // mapShapes()
 #include "MiniFuelStatus.h"   // fuel prices in the status reply
 #include "MiniCurrentStack.h"
 #include "MiniCities.h"
@@ -78,6 +79,7 @@
 #include "BuildId.h"
 #include "Clock.h"
 #include "SettingsTransaction.h"
+#include "ViewJson.h"
 
 // Defined in main.cpp — re-init every mode + force a repaint after a config change.
 extern void appInvalidate();
@@ -402,7 +404,7 @@ static uint32_t g_usedAt = 0;   // webPortalUsedAt()
 // Requests that a program or an open page repeats by itself.
 static bool repeatedRequest() {
   const String& uri = server.uri();
-  return uri == F("/api/status") || uri == F("/api/notify") || uri == F("/api/widgets") ||
+  return uri == F("/api/status") || uri == F("/api/view") || uri == F("/api/notify") || uri == F("/api/widgets") ||
          uri == F("/api/events") ||
          uri == F("/api/screen");
 }
@@ -894,15 +896,21 @@ __attribute__((noinline)) static void statusRelay(StatusOut& out) {
 }
 #endif
 
+// Name of the weather place: a city of the list, written into `label`, or the
+// name found by the search.
+static const char* weatherPlace(char (&label)[uspmini::kCityLabelSize]) {
+  const auto index = S->clock.weatherCity;
+  if (!uspmini::validCity(index)) return S->clock.weatherName;
+  uspmini::cityLabel(uspmini::city(index), uspmini::Language::En, label);
+  return label;
+}
+
 // Weather place, freshness and the last weather request.
 __attribute__((noinline)) static void statusWeather(StatusOut& out) {
   const auto& c = uspmini::miniClient;
   {
     char label[uspmini::kCityLabelSize];
-    const auto index=S->clock.weatherCity;
-    const bool preset=uspmini::validCity(index);
-    if(preset)uspmini::cityLabel(uspmini::city(index),uspmini::Language::En,label);
-    member(out, PSTR(",\"miniWeatherCity\":"), preset?label:S->clock.weatherName);
+    member(out, PSTR(",\"miniWeatherCity\":"), weatherPlace(label));
   }
   member(out, PSTR(",\"miniWeatherFresh\":"), c.weatherFresh());
   memberReason(out, PSTR(",\"miniWeatherError\":"), c.weatherError());
@@ -1350,6 +1358,60 @@ static void handleStatus() {
   // The lows a crash records are not reset here: they cover the time since
   // boot or since the last crash clear, however often the status is read.
 }
+
+// The parts of GET /api/view (ViewJson.h). A part the panel has no data for
+// is left out.
+__attribute__((noinline)) static bool streamView() {
+  PortalStream stream;
+  StatusOut& out = stream.out;
+  const auto& c = uspmini::miniClient;
+  const int64_t now = int64_t(time(nullptr));
+  // The minute of the day in Kyiv, for the mark on the schedule; -1 while
+  // the panel does not know the time.
+  member(out, PSTR("{\"minute\":"), uspmini::kyivPowerMinute(now));
+#if USP_MINI_ALERT_MAP
+  if (const uspmini::AlertMap* map = c.alertMap())
+    smalltv::writeViewMap(out, *map, c.alertMapFresh(), c.alertMapAgeMs() / 1000);
+#endif
+#if USP_MINI_POWER
+  // The same days as on the panel's screen: never a schedule of another day.
+  if (const uspmini::PowerSnapshot* plan = c.power()) {
+    if (uspmini::powerDayKept(*plan, false, now)) {
+      const char* const group = S->clock.miniPowerGroup;
+      member(out, PSTR(",\"group\":"), group);
+      smalltv::writeViewDay(out, PSTR(",\"today\":"), plan->today);
+    }
+    if (uspmini::powerDayKept(*plan, true, now))
+      smalltv::writeViewDay(out, PSTR(",\"tomorrow\":"), plan->tomorrow);
+  }
+#endif
+  if (c.weatherSeen()) {
+    char label[uspmini::kCityLabelSize];
+    smalltv::writeViewWeather(out, c.weather(), weatherPlace(label), c.weatherFresh());
+  }
+  out.write('}');
+  out.flush();
+  return smalltv::endReply(out, stream.sink) && stream.needsLastChunk();
+}
+
+// GET /api/view: the numbers behind the pictures of the settings page.
+static void handleView() {
+  if (!requireAuth()) return;
+  if (streamView()) finishJsonStream();
+}
+
+#if USP_MINI_ALERT_MAP
+// GET /api/map: the shapes of the alert map (MiniAlertMapShapes.h) as they are
+// in flash. They change only with the firmware, and the page asks with the
+// version in the address, so the browser may keep them.
+static void handleMapShapes() {
+  if (!requireAuth()) return;
+  server.sendHeader(F("Cache-Control"), F("private, max-age=604800"));
+  const String type(F("application/octet-stream"));
+  const uspmini::MapShapes shapes = uspmini::mapShapes();
+  sendBytes(200, type.c_str(), reinterpret_cast<PGM_P>(shapes.bytes), shapes.size);
+}
+#endif
 
 // Fingerprint of everything network-identity related: the WiFi list and the
 // hostname. Changing any of it needs a reboot, because the connection and the
@@ -2333,6 +2395,10 @@ static const PortalRoute kRoutes[] PROGMEM = {
     {"/api/config", HTTP_GET, handleGetConfig, 0},
     {"/api/config", HTTP_POST, handlePostConfig, kMaxSettingsBytes},
     {"/api/status", HTTP_GET, handleStatus, 0},
+    {"/api/view", HTTP_GET, handleView, 0},
+#if USP_MINI_ALERT_MAP
+    {"/api/map", HTTP_GET, handleMapShapes, 0},
+#endif
     {"/api/scan", HTTP_GET, handleScan, 0},
     {"/api/reboot", HTTP_POST, handleReboot, kMaxButtonBytes},
     {"/api/factory", HTTP_POST, handleFactory, kMaxButtonBytes},
