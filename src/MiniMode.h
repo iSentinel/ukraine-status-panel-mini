@@ -113,6 +113,10 @@ class MiniMode {
   void drawCommonParts(const View&,bool repaint);
   void remember(const View&);
   bool drawNotice(const View&);
+#if USP_ROUND_SCREEN
+  bool roundDue(const View&) const;
+  bool drawRound(const View&);
+#endif
   bool startNotice(const char* text,uint8_t seconds);
   void remindUpdate(const View&);
   void tellNews(const View&);

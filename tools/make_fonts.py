@@ -11,6 +11,9 @@ Run it again only when the font sizes or the character set change:
     python tools/make_fonts.py \\
         --font /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 
+With --large it writes src/MiniLargeFont.h instead: larger letters for the
+boards with a screen of more than 240 x 240 points.
+
 The default font is DejaVu Sans Bold (free licence, see the note written
 into the header). The script needs the "Pillow" and "loguru" packages:
 pip install Pillow loguru
@@ -27,9 +30,15 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "src" / "MiniSmoothFont.h"
 DEFAULT_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
+LARGE_OUTPUT = ROOT / "src" / "MiniLargeFont.h"
+
 # The renderer keeps one screen row of a character in a small buffer of this
-# many points, so no character may be wider (src/MiniSmoothText.cpp).
+# many points, so no character may be wider (kMaxAdvance in
+# src/MiniSmoothRows.h; it is larger on the boards with the large fonts).
 MAX_ADVANCE = 48
+LARGE_MAX_ADVANCE = 72
+# The font descriptor has room for this many empty rows above the letters.
+MAX_INK_TOP = 15
 
 DIGITS = "0123456789:-+ "
 # The 38 px digits also show large values of the home server screen, such
@@ -59,6 +68,16 @@ FONTS = [
     ("kSmoothSmall", 13, TEXT),  # city names, small labels
 ]
 
+# Signs and capital letters of the titles.
+TITLE = "".join(c for c in TEXT if c.upper() == c)
+# The fonts of --large, for screens of more than 240 x 240 points.
+LARGE_FONTS = [
+    ("kLargeClock", 80, CLOCK_DIGITS),  # HH:MM
+    ("kLargeDegrees", 68, DIGITS + "°"),  # temperature
+    ("kLargeTitle", 46, TITLE),  # "ТРИВОГА" and the kind of the threat
+    ("kLargeText", 32, TEXT),  # duration of the alert, long titles
+]
+
 
 def parse_args():
     """Read the command line options."""
@@ -72,11 +91,18 @@ def parse_args():
         help="TrueType font file (default: %(default)s)",
     )
     parser.add_argument(
-        "--output",
-        default=str(OUTPUT),
-        help="header file to write (default: %(default)s)",
+        "--large",
+        action="store_true",
+        help="make the fonts of the larger screens",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--output",
+        help=f"header file to write (default: {OUTPUT}, "
+        f"with --large {LARGE_OUTPUT})",
+    )
+    args = parser.parse_args()
+    args.output = args.output or str(LARGE_OUTPUT if args.large else OUTPUT)
+    return args
 
 
 def glyph_picture(font, char):
@@ -158,7 +184,7 @@ def pack_images(images):
     return b"".join(pool)
 
 
-def build_font(path, name, size, chars, bits_name, codes):
+def build_font(path, name, size, chars, bits_name, codes, max_advance):
     """Collect glyph metrics and images before assigning shared offsets."""
     font = ImageFont.truetype(path, size)
     ascent, descent = font.getmetrics()
@@ -175,10 +201,10 @@ def build_font(path, name, size, chars, bits_name, codes):
             ink_top, ink_bottom = min(ink_top, dy), max(
                 ink_bottom, dy + height
             )
-        if advance > MAX_ADVANCE:
+        if advance > max_advance:
             raise ValueError(
                 f"{name}: '{char}' is {advance} points wide, "
-                f"more than {MAX_ADVANCE}"
+                f"more than {max_advance}"
             )
         # Keep the original line bounds for background clearing.
         width, height, dx, dy, levels = trim_glyph(width, height, dx, dy, levels)
@@ -187,6 +213,12 @@ def build_font(path, name, size, chars, bits_name, codes):
             raise ValueError(f"{name}: '{char}' exceeds the packed glyph bounds")
         packed = bytes(pack_levels(levels))
         rows.append((width, height, dx, dy, advance, packed))
+    # Rows above the letters that the descriptor has no room for are left out.
+    cut = max(0, ink_top - MAX_INK_TOP)
+    if cut:
+        rows = [(w, h, dx, dy - cut if h else 0, adv, bits)
+                for w, h, dx, dy, adv, bits in rows]
+        ink_top, ink_bottom, ascent = ink_top - cut, ink_bottom - cut, ascent - cut
     if not (0 < len(rows) <= 255 and 0 <= ink_top <= 15
             and 0 <= ink_bottom <= ascent + descent <= 127):
         raise ValueError(f"{name}: font descriptor exceeds packed bounds")
@@ -199,12 +231,13 @@ def build_font(path, name, size, chars, bits_name, codes):
     return rows, descriptor
 
 
-def build_size(path, size, fonts, codes):
+def build_size(path, size, fonts, codes, max_advance, bits_name):
     """Emit each image as a contiguous slice of the shared byte pool."""
-    bits_name = f"kSmoothBits{size}"
     groups = []
     for name, chars in fonts:
-        rows, descriptor = build_font(path, name, size, chars, bits_name, codes[chars])
+        rows, descriptor = build_font(
+            path, name, size, chars, bits_name, codes[chars], max_advance
+        )
         groups.append((name, rows, descriptor))
     data = pack_images(row[-1] for _, rows, _ in groups for row in rows)
     if len(data) > 65535:
@@ -274,35 +307,74 @@ struct SmoothFont {{
 """
 
 
-def main():
-    """Write the header with every font from FONTS."""
-    args = parse_args()
-    if not Path(args.font).is_file():
-        logger.error("Font file not found: {}", args.font)
-        sys.exit(1)
-    parts = [HEADER.format(font_name=Path(args.font).stem)]
+LARGE_HEADER = """\
+// GENERATED FILE -- do not edit by hand. Made by tools/make_fonts.py --large.
+//
+// Larger smooth fonts for the screens of more than 240 x 240 points, in the
+// format of MiniSmoothFont.h.
+// Letter shapes: {font_name}. DejaVu fonts are free to use and to embed
+// (Bitstream Vera / DejaVu licence, https://dejavu-fonts.github.io/License.html).
+#pragma once
+#include "MiniSmoothFont.h"
+
+"""
+
+
+def cyrillic_start():
+    """Return the line with the place of the letter "А" in TEXT.
+
+    The firmware finds the letters of the fonts with all of TEXT without a
+    search, so both ranges of letters must be whole there.
+    """
     ordered = "".join(sorted(set(TEXT)))
     ascii_chars = "".join(map(chr, range(32, 127)))
     cyrillic = "".join(map(chr, range(0x410, 0x450)))
     if not ordered.startswith(ascii_chars) or cyrillic not in ordered:
         raise ValueError("TEXT must contain both direct lookup ranges")
-    parts.append(f"constexpr int kSmoothCyrillicStart = {ordered.index(cyrillic)};")
-    total = 0
-    by_size, codes = {}, {}
-    for name, _, chars in FONTS:
+    return f"constexpr int kSmoothCyrillicStart = {ordered.index(cyrillic)};"
+
+
+def build_codes(fonts):
+    """Make the tables of the characters, one for each set.
+
+    Returns (lines, names of the tables by set, size in bytes).
+    """
+    lines, codes, total = [], {}, 0
+    for name, _, chars in fonts:
         if chars in codes:
             continue
         codes[chars] = name + "Codes"
         values = [f"0x{ord(c):04x}" for c in sorted(set(chars))]
-        parts.append(f"static const uint16_t {codes[chars]}[] PROGMEM = {{")
+        lines.append(f"static const uint16_t {codes[chars]}[] PROGMEM = {{")
         for i in range(0, len(values), 12):
-            parts.append("  " + ", ".join(values[i : i + 12]) + ",")
-        parts.append("};\n")
+            lines.append("  " + ", ".join(values[i : i + 12]) + ",")
+        lines.append("};\n")
         total += 2 * len(values)
-    for name, size, chars in FONTS:
+    return lines, codes, total
+
+
+def main():
+    """Write the header with every font from FONTS or LARGE_FONTS."""
+    args = parse_args()
+    if not Path(args.font).is_file():
+        logger.error("Font file not found: {}", args.font)
+        sys.exit(1)
+    fonts = LARGE_FONTS if args.large else FONTS
+    header = LARGE_HEADER if args.large else HEADER
+    parts = [header.format(font_name=Path(args.font).stem)]
+    if not args.large:
+        parts.append(cyrillic_start())
+    lines, codes, total = build_codes(fonts)
+    parts += lines
+    by_size = {}
+    for name, size, chars in fonts:
         by_size.setdefault(size, []).append((name, chars))
-    for size, fonts in by_size.items():
-        text, size_bytes = build_size(args.font, size, fonts, codes)
+    max_advance = LARGE_MAX_ADVANCE if args.large else MAX_ADVANCE
+    bits_name = "kLargeBits" if args.large else "kSmoothBits"
+    for size, group in by_size.items():
+        text, size_bytes = build_size(
+            args.font, size, group, codes, max_advance, f"{bits_name}{size}"
+        )
         parts.append(text)
         total += size_bytes
         logger.info("{} px fonts: about {} bytes", size, size_bytes)

@@ -2475,7 +2475,7 @@ function loadConfig(){
  //@if USP_MINI_THEMES
  sv('miniTheme',ck.miniTheme||0);
  //@endif
- sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); sv('miniClockFace',ck.miniClockFace||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); weatherLinesLoad(ck.miniWeatherLines); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
+ sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); handsOption(); sv('miniClockFace',ck.miniClockFace||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); weatherLinesLoad(ck.miniWeatherLines); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
  //@if USP_MINI_SAVING
  sc('miniSaveNight',ck.miniSaveNight===true); sc('miniSaveBatteryOn',ck.miniSaveBattery>0); sv('miniSaveBattery',ck.miniSaveBattery||30); sv('miniSaveLevel',ck.miniSaveLevel!=null?ck.miniSaveLevel:10);
  //@endif
@@ -2862,6 +2862,11 @@ function clockColorsBuild(){
   line.querySelector('label').textContent=r[1];line.querySelector('input[type=color]').value=r[2];
   box.appendChild(line)})}
 // Fills the lines from the "miniClockColors" settings ("" = usual colour).
+// The clock with hands: only on the round screen.
+function handsOption(){
+ var e=$('miniClockFace');
+ if(C.board==='radar360'&&e.options.length<3)e.add(new Option('With hands / Зі стрілками / Со стрелками',2));
+}
 function clockColorsLoad(cc){
  clockColorsBuild();cc=cc||{};
  clockRoles.forEach(function(r){var v=cc[r[0]]||'';sc('cc_'+r[0]+'On',!!v);sv('cc_'+r[0],v||r[2])})}
