@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Show which ciphers the servers of the panel accept.
+
+The panel offers a list of ciphers (kCiphers in src/MiniClient.cpp) and each
+server picks one. This tool asks every HTTPS server named in src/ and prints
+a table: what the server picks from that list, what it picks when it is also
+offered ciphers that the firmware leaves out (CCM), and how many ciphers of
+the list it takes. A server that takes fewer than two is an error: it could
+become unreachable when it changes its settings.
+
+It needs a direct connection to the Internet: behind a proxy that opens the
+encryption the answers are those of the proxy.
+
+Examples:
+    python3 tools/check_server_ciphers.py
+    python3 tools/check_server_ciphers.py --host siren.pp.ua
+"""
+import argparse
+import re
+import socket
+import ssl
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from loguru import logger
+
+SRC = Path(__file__).resolve().parents[1] / "src"
+TIMEOUT = 8          # seconds for one connection
+LEAST_ACCEPTED = 2   # a server has to take that many ciphers of the panel
+# Left out by tools/leave_out_unused.py. OpenSSL no longer has 3DES, the
+# other one left out, which the library offered last.
+LEFT_OUT = ("ECDHE-ECDSA-AES128-CCM", "ECDHE-ECDSA-AES256-CCM", "AES128-CCM", "AES256-CCM")
+
+
+def panel_ciphers():
+    """Names of the ciphers of the panel, the best first."""
+    code = (SRC / "MiniClient.cpp").read_text(encoding="utf-8")
+    block = re.search(r"\bkCiphers\[\] PROGMEM=\{(.*?)\}", code, re.S).group(1)
+    return re.findall(r"BR_TLS_(\w+)", block)
+
+
+def openssl_name(name):
+    """The OpenSSL name of a cipher.
+
+    "ECDHE_RSA_WITH_AES_128_GCM_SHA256" is "ECDHE-RSA-AES128-GCM-SHA256".
+    OpenSSL does not name the RSA key exchange and the CBC mode.
+    """
+    keys, cipher = name.split("_WITH_")
+    cipher = cipher.replace("AES_", "AES").replace("_CBC", "")
+    cipher = cipher.replace("CHACHA20_POLY1305_SHA256", "CHACHA20_POLY1305")
+    prefix = "" if keys == "RSA" else keys + "_"
+    return (prefix + cipher).replace("_", "-")
+
+
+def panel_hosts():
+    """Every server that a text in src/ names with https://, sorted."""
+    hosts = set()
+    for path in SRC.glob("Mini*"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.lstrip().startswith(("//", "*", "/*")):
+                hosts.update(re.findall(r'"https://([\w.-]+\.\w+)[/"]', line))
+    return sorted(hosts)
+
+
+def pick(host, ciphers):
+    """The cipher `host` picks from `ciphers`, or "" when it takes none."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False       # only the cipher is of interest
+    context.verify_mode = ssl.CERT_NONE
+    context.maximum_version = ssl.TLSVersion.TLSv1_2   # the newest the panel has
+    context.set_ciphers(":".join(ciphers) + ":@SECLEVEL=0")
+    try:
+        with socket.create_connection((host, 443), TIMEOUT) as plain:
+            with context.wrap_socket(plain, server_hostname=host) as secure:
+                return secure.cipher()[0]
+    except (ssl.SSLError, ConnectionResetError):
+        return ""
+
+
+def ask(host, ciphers):
+    """What `host` picks and takes; None without a connection.
+
+    Returns (picked from `ciphers`, picked from those and LEFT_OUT, list of
+    accepted ciphers).
+    """
+    try:
+        return (pick(host, ciphers), pick(host, [*ciphers, *LEFT_OUT]),
+                [name for name in ciphers if pick(host, [name])])
+    except OSError as error:
+        logger.warning("{}: no connection ({})", host, error)
+        return None
+
+
+def table(answers):
+    """The answers {host: ask()} as lines of a Markdown table."""
+    lines = ["| Server | Picks | With CCM offered too | Takes | ECDSA / RSA key |",
+             "| --- | --- | --- | ---: | --- |"]
+    for host, answer in answers.items():
+        if answer is None:
+            lines.append(f"| {host} | no connection | | | |")
+            continue
+        picked, before, accepted = answer
+        ecdsa = sum("ECDSA" in name for name in accepted)
+        lines.append(f"| {host} | {picked or 'none'} | {before or 'none'} | "
+                     f"{len(accepted)} | {ecdsa} / {len(accepted) - ecdsa} |")
+    return lines
+
+
+def parse_args():
+    """Read the command line."""
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--host", action="append",
+                        help="ask only this server (may be given several times)")
+    return parser.parse_args()
+
+
+def main():
+    """Ask all servers; 0 when each one reached takes enough ciphers."""
+    hosts = parse_args().host or panel_hosts()
+    ciphers = [openssl_name(name) for name in panel_ciphers()]
+    with ThreadPoolExecutor(8) as pool:
+        answers = dict(zip(hosts, pool.map(lambda host: ask(host, ciphers), hosts)))
+    print("\n".join(table(answers)))
+    poor = [host for host, answer in answers.items()
+            if answer and len(answer[2]) < LEAST_ACCEPTED]
+    if poor:
+        logger.error("too few common ciphers: {}", ", ".join(poor))
+    return 1 if poor or not any(answers.values()) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
