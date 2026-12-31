@@ -3394,12 +3394,13 @@ function threatText(s){
  if(s.miniNearestKm==null)return T(THREAT_WORDS[s.miniAlertType]||'');
  return T(TARGET_WORDS[s.miniNearestKind]||'target / ціль / цель')+' ~'+s.miniNearestKm+' '+T('km / км / км')+', '+T(SIDE_WORDS[s.miniNearestSide&7])+
   (s.miniNearestApproaching?', '+T('approaching / наближається / приближается'):'')}
-// lost: the panel does not answer now, so an earlier "no alert" may be
-// over: it is never shown as the state of now.
+// lost: the panel does not answer now, so an earlier "no alert" or "power is
+// on" may be over: it is never shown as the state of now.
+function lastKnown(text){return T('last known / останнє відоме / последнее известное')+': '+text}
 function alertTile(s,lost){
  var words=ALERT_WORDS[s.miniAlert]||NOT_KNOWN,name=T('Alerts')+regionText(s);
  if(C.clock&&C.clock.miniAlerts===false)return tile('alertSettings','old',name,'Switched off / Вимкнено / Выключено','');
- if(lost)return tile('alertSettings','old',name,NOT_KNOWN,T('last known / останнє відоме / последнее известное')+': '+T(words));
+ if(lost)return tile('alertSettings','old',name,NOT_KNOWN,lastKnown(T(words)));
  var on=/active$/.test(s.miniAlert),note=on?[forText(s.miniAlertObservedSec||0),threatText(s)]:[];
  if(s.miniAlertsToday!=null)note.push(T('today / сьогодні / сегодня')+': '+s.miniAlertsToday+', '+T('in total / разом / всего')+' '+hoursText(s.miniAlertsTodaySec||0));
  return tile('alertSettings',s.miniAlert==='active'?'on':s.miniAlert==='clear'?'':'old',name,words,note.filter(Boolean).join(' · '))}
@@ -3410,7 +3411,8 @@ function powerTile(s,lost){
  var mains={'power on':'Power is on / Світло є / Свет есть','power off':'No power / Світла немає / Света нет'}[s.miniSvitlobot];
  var plan=s.miniPowerEmergency?'Emergency outages / Аварійні відключення / Аварийные отключения':
   ['No schedule / Графіка немає / Графика нет','Schedule received / Графік отримано / График получен','The schedule is old / Графік застарів / График устарел'][s.miniPowerState]||NOT_KNOWN;
- return tile('powerSettings',lost||!mains&&s.miniPowerState!==1?'old':'',T('Power'),mains||plan,
+ if(lost)return tile('powerSettings','old',T('Power'),NOT_KNOWN,lastKnown((mains?T(mains)+' '+forText(s.miniMainsMinutes*60,!s.miniMainsExact)+' · ':'')+T(plan)));
+ return tile('powerSettings',!mains&&s.miniPowerState!==1?'old':'',T('Power'),mains||plan,
   mains?forText(s.miniMainsMinutes*60,!s.miniMainsExact)+' · '+T(plan):'')}
 //@endif
 function weatherTile(s,lost){
@@ -3425,8 +3427,12 @@ function overview(s,lost){
   powerTile(s,lost)+
   //@endif
   weatherTile(s,lost);
- // drawn again only when it changed: a card chosen with the keyboard stays chosen
- if($('tiles').drawn!==html)$('tiles').innerHTML=$('tiles').drawn=html;
+ if($('tiles').drawn!==html){
+  // a card chosen with the keyboard stays chosen in the new cards
+  var chosen=document.activeElement.closest('.tile');
+  $('tiles').innerHTML=$('tiles').drawn=html;
+  chosen=chosen&&$('tiles').querySelector('[data-open='+chosen.dataset.open+']');
+  if(chosen)chosen.focus({preventScroll:true})}
  $('netLine').textContent='Wi-Fi: '+(s.ssid||'-')+(s.rssi?', '+s.rssi+' dBm':'')}
 $('tiles').onclick=function(e){var card=e.target.closest('.tile');if(card)openTab(card.dataset.open)};
 function showStatus(s){

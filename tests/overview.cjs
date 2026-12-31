@@ -96,6 +96,16 @@ async function checkPowerCard(browser) {
   assert.equal((await power({miniPowerEmergency: true}))[2], 'Emergency outages');
   const mains = {miniSvitlobot: 'power off', miniMainsMinutes: 47, miniMainsExact: false};
   assert.deepEqual(await power(mains), ['', 'Power', 'No power', 'for >0:47 · Schedule received']);
+  // without an answer neither state of the mains is shown as the one of now
+  for (const [state, words] of [['power on', 'Power is on'], ['power off', 'No power']]) {
+    const now = {...mains, miniSvitlobot: state};
+    await power(now);
+    assert.deepEqual(await power(null),
+      ['old', 'Power', 'Not known', `last known: ${words} for >0:47 · Schedule received`]);
+    assert.equal((await power(now))[2], words, 'the panel is back');
+  }
+  await power({});
+  assert.deepEqual(await power(null), ['old', 'Power', 'Not known', 'last known: Schedule received']);
   assert.equal(await power({miniPowerEnabled: false}), undefined);
   assert.deepEqual(t.errors, []);
   await t.page.close();
@@ -116,8 +126,11 @@ async function checkWhatACardNames(browser) {
 
   await cards(t, {});
   await t.page.focus('.tile[data-open=weatherSettings]');
-  await cards(t, {uptime: 700});
-  assert.equal(await t.page.evaluate(() => document.activeElement.dataset.open), 'weatherSettings');
+  // the same cards, an alert that starts, the next minute of it, no answer
+  for (const now of [{uptime: 700}, ALERT, {...ALERT, miniAlertObservedSec: 920}, null, {}]) {
+    await cards(t, now);
+    assert.equal(await t.page.evaluate(() => document.activeElement.dataset.open), 'weatherSettings');
+  }
   await t.page.keyboard.press('Enter');
   assert.equal(await t.page.isVisible('#weatherSettings'), true, 'a card opens its settings');
   assert.deepEqual(t.errors, []);
