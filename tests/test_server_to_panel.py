@@ -300,6 +300,16 @@ sys.stdin.read()
 """
 
 
+# A made-up "claude" that never stops writing messages about something else.
+NOISY = """#!{python}
+import os, pathlib, time
+(pathlib.Path(__file__).parent / "process").write_text(str(os.getpid()))
+while True:
+    print('{{"type": "autocompact_state"}}', flush=True)
+    time.sleep({pause})
+"""
+
+
 def claude_says(limits, **changes):
     """The lines of Claude Code: a message about something else, the answer."""
     answer = dict({"subtype": "success", "request_id": "1",
@@ -416,6 +426,29 @@ class AiTests(unittest.TestCase):
             answer = {"rate_limits_available": signed_in, "rate_limits": None}
             self.install("claude", claude_says(None, response=answer))
             self.assertIn(advice, self.run_tool("claude")[2])
+
+    def test_program_that_never_stops_writing(self):
+        """Slow messages meet the time limit, fast ones the limit of size."""
+        self.install("codex", CODEX)
+        for pause, wait, reason in ((0.01, 1, "did not answer"), (0, 30, "wrote too much")):
+            with self.subTest(reason):
+                program = self.folder / "claude"
+                program.write_text(NOISY.format(python=sys.executable, pause=pause))
+                program.chmod(0o755)
+                start = time.monotonic()
+                with mock.patch.multiple(tool, AI_WAIT=wait, AI_OUTPUT=100_000):
+                    code, shown, log = self.run_tool("claude", "codex")
+                self.assertLess(time.monotonic() - start, 10)
+                self.assertIn(reason, log)
+                self.assertEqual((code, [item["v"] for item in shown["items"]]),
+                                 (0, [None, 3, 0]))
+                # The program is gone and so is the thread that read it.
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(int((self.folder / "process").read_text()), 0)
+                for thread in threading.enumerate():
+                    if "read_lines" in thread.name:
+                        thread.join(5)
+                        self.assertFalse(thread.is_alive())
 
     def test_codex_is_not_signed_in(self):
         self.install("codex", [{"id": 1, "error": {"message": "authentication required"}}])

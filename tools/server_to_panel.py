@@ -63,6 +63,7 @@ GITHUB = "https://api.github.com"
 FAILED = {"failure", "timed_out", "startup_failure"}    # results of a failed run
 NO_RESULT = {"skipped", "neutral"}      # the run had nothing to check
 AI_WAIT = 40                    # seconds to wait for "claude" or "codex"
+AI_OUTPUT = 1024 * 1024         # characters; more is not read from them
 AI_LOW = (20, 5)                # percent left: below them yellow, then red
 
 # Percent: above the first number a value is yellow, above the second red.
@@ -246,10 +247,15 @@ def ask_program(command, requests, answer_of):
     lines = queue.Queue()
 
     def read_lines(stream):
-        """Pass on every line; None marks the end."""
+        """Pass on at most AI_OUTPUT characters; None marks the end."""
+        left = AI_OUTPUT
         with stream:
-            for line in stream:
+            while left > 0:
+                line = stream.readline(left)
+                if not line.endswith("\n"):     # the end, or a line cut off
+                    break
                 lines.put(line)
+                left -= len(line)
         lines.put(None)
 
     program = subprocess.Popen([path, *command[1:]], stdin=subprocess.PIPE, encoding="utf-8",
@@ -271,16 +277,18 @@ def ask_program(command, requests, answer_of):
 def wait_for_answer(lines, answer_of, name):
     """The first answer among the `lines` of the program `name`."""
     end = time.monotonic() + AI_WAIT
-    while True:
+    # The time is checked before every line: other messages may never stop.
+    while (left := end - time.monotonic()) > 0:
         try:
-            line = lines.get(timeout=max(0, end - time.monotonic()))
+            line = lines.get(timeout=left)
         except queue.Empty:
-            raise ValueError(f"{name} did not answer in {AI_WAIT} seconds") from None
+            break
         if line is None:
-            raise ValueError(f"{name} ended without an answer")
+            raise ValueError(f"{name} ended or wrote too much without an answer")
         answer = answer_of(json.loads(line))
         if answer is not None:
             return answer
+    raise ValueError(f"{name} did not answer in {AI_WAIT} seconds")
 
 
 def limit_item(service, minutes, used, resets, options, words):
