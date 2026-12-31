@@ -359,6 +359,65 @@ void wifiWaits() {
          late.lastIs(EventKind::WifiLost, alert) && late.last().at == changed);
 }
 
+/** More losses end before the end of the written one could be stored. */
+void wifiEnds() {
+  // The first loss is written and ends after 30 s. An alert waits for the
+  // flash meanwhile, and a second loss of 5 s passes.
+  const EventState alert = state(Mains::On, Alert::Active);
+  for (const bool clock : {true, false}) {
+    Run run = started();
+    const uint32_t lost = run.epoch();
+    run.lose(200);
+    run.hold(12 * kSecond, kCalm);
+    const bool first = wifiIs(run, EventKind::WifiLost, lost, 200);
+    run.log.saved(1);
+    if (clock) run.step(kSecond, alert);
+    const auto pass = [&](uint32_t ms) {   // without the clock nothing is written
+      run.at += ms;
+      run.log.note(run.at, clock ? run.epoch() : 0, clock ? alert : kCalm, RestartWhy::Power);
+      run.log.noteWifi(run.at, clock ? run.epoch() : 0, run.wifi);
+    };
+    pass(lost + 30 > run.epoch() ? (lost + 30 - run.epoch()) * kSecond : 0);
+    run.join();
+    pass(10 * kSecond);
+    run.lose(201);
+    pass(5 * kSecond);
+    run.join();
+    pass(5 * kSecond);
+    run.log.saved(run.log.waitingCount());
+    run.step(kSecond, clock ? alert : kCalm);
+    expect(clock ? "two losses end while an alert waits: the first keeps its own end"
+                 : "two losses end while the clock is not sure: the same",
+           first && run.log.waitingCount() == 1 &&
+               run.last().kind == uint8_t(EventKind::WifiBack) && run.last().at == lost + 30);
+    run.log.saved(1);
+    run.hold(3600 * kSecond, clock ? alert : kCalm);
+    expect("and the second is counted",
+           run.log.waitingCount() == 1 && run.last().kind == uint8_t(EventKind::Check) &&
+               run.last().detail == 1);
+  }
+
+  // The main loop stood still while the written loss and a long one ended.
+  Run busy = started();
+  busy.lose(200);
+  busy.hold(12 * kSecond, kCalm);
+  busy.log.saved(1);
+  busy.at += 10 * kSecond;
+  busy.join();
+  busy.at += 10 * kSecond;
+  const uint32_t second = busy.epoch();
+  busy.lose(201);
+  busy.at += 20 * kSecond;
+  busy.join();
+  busy.step(kSecond, kCalm);
+  expect("an end that nobody saw is left out, never taken from the next loss",
+         busy.log.waitingCount() == 1 && wifiIs(busy, EventKind::WifiLost, second, 201));
+  busy.log.saved(1);
+  busy.step(kSecond, kCalm);
+  expect("the next loss has its own end",
+         busy.log.waitingCount() == 1 && wifiIs(busy, EventKind::WifiBack, second + 20, 0));
+}
+
 /** Starts, stops and a clock that is not sure. */
 void wifiStarts() {
   Run run;
@@ -576,6 +635,7 @@ int main() {
   wifiLoss();
   wifiLimits();
   wifiWaits();
+  wifiEnds();
   wifiStarts();
   files();
   damage();

@@ -191,25 +191,32 @@ class EventLog {
    * the place of an alert, a power change or a start.
    */
   void noteWifi(uint32_t now, uint32_t epoch, const WifiLosses& wifi) {
-    if (!watching_ || !epoch) return;
+    if (!watching_) return;
     if (!wifiSeen_) {   // losses before the first record are not known
       wifiSeen_ = true;
       wifiEnded_ = wifi.ended;
     }
-    if (count_) return;
+    // The end of the written loss is noted at once, also while it cannot be
+    // written: `wifi` has only the last loss, and the next one replaces it.
+    if (wifiLost_ && !wifiOver_ && wifi.ended != wifiEnded_) {
+      wifiOver_ = wifi.ended - wifiEnded_ == 1;
+      wifiOverAt_ = wifi.at + wifi.ms;
+      wifiLost_ = wifiOver_;   // more than one ended: its end is not known
+      ++wifiEnded_;
+    }
+    if (!epoch || count_) return;
     const uint32_t ended = wifi.ended - wifiEnded_;
     if (wifiLost_) {
-      if (!ended) return;   // it still goes on
-      addWifi(now, epoch, wifi.at + wifi.ms, EventKind::WifiBack, 0);
-      wifiLost_ = false;
-      countWifi(ended - 1);
-      wifiEnded_ = wifi.ended;
+      if (!wifiOver_) return;   // it still goes on
+      addWifi(now, epoch, wifiOverAt_, EventKind::WifiBack, 0);
+      wifiLost_ = wifiOver_ = false;
     } else if (ended) {
       // It began and ended since the last call, or it was too short before.
-      wifiLost_ = wifi.ms >= kWifiLossMs && wifiLeft_;
+      wifiLost_ = wifiOver_ = wifi.ms >= kWifiLossMs && wifiLeft_;
+      wifiOverAt_ = wifi.at + wifi.ms;
       if (wifiLost_) lostWifi(now, epoch, wifi.at, wifi.reason);
       countWifi(wifiLost_ ? ended - 1 : ended);
-      wifiEnded_ = wifiLost_ ? wifi.ended - 1 : wifi.ended;   // its end is next
+      wifiEnded_ = wifi.ended;
     } else if (wifi.down && uint32_t(now - wifi.downAt) >= kWifiLossMs && wifiLeft_) {
       wifiLost_ = true;
       lostWifi(now, epoch, wifi.downAt, wifi.downReason);
@@ -248,7 +255,7 @@ class EventLog {
     add(epoch, EventKind::Check, packed);
     watching_ = true;
     waitsUnknown_ = false;
-    wifiSeen_ = wifiLost_ = false;
+    wifiSeen_ = wifiLost_ = wifiOver_ = false;
     wifiCounted_ = 0;
     hourAt_ = now;
     changes_ = 0;
@@ -311,6 +318,7 @@ class EventLog {
   uint32_t unknownAt_ = 0;    // millis() when a state was lost
   uint32_t writtenAt_ = 0;    // time of the last record, Unix seconds
   uint32_t wifiEnded_ = 0;    // WifiLosses::ended that is dealt with
+  uint32_t wifiOverAt_ = 0;   // millis() at the end of the written loss
   uint8_t wifiLeft_ = kWifiLossesKept;  // losses that may still be written
   uint8_t wifiHours_ = 0;     // hours since wifiLeft_ grew
   uint8_t wifiCounted_ = 0;   // losses for the next Check
@@ -322,6 +330,7 @@ class EventLog {
   bool waitsUnknown_ = false; // a state was lost less than two minutes ago
   bool wifiSeen_ = false;     // wifiEnded_ is valid
   bool wifiLost_ = false;     // the last loss was written, its end was not
+  bool wifiOver_ = false;     // that loss is over, wifiOverAt_ is valid
 };
 
 /**

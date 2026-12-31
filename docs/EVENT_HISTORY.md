@@ -45,7 +45,8 @@ The CSV file has a line for the beginning ("wifi lost") and one for the end
 - At most 6 losses are written one after another, then one in 4 hours.
 - All others are only counted: "Other Wi-Fi losses in an hour", or the last
   column of the CSV file.
-- A loss without a length was ended by a restart of the panel. The loss
+- A loss without a length was ended by a restart of the panel, or the panel
+  was too busy to see its end. A loss
   before the panel knows the time after a start is left out.
 
 Common reason codes: 200 the router is not heard any more, 201 the network
