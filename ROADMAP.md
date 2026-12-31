@@ -171,12 +171,14 @@ Still open after the release. The run does not replace these points:
 
 Open faults with an unknown cause:
 
-- #333: the Wi-Fi library stopped itself twice. The stop of 2026-12-26 is
-  understood and fixed (PR #400). The one of 2026-12-24 ("mac 684") is not
-  explained. Next: a comparison with a newer version of that library on the
-  Ultra.
+- #333: the Wi-Fi library stops itself. The stop of 2026-12-26 is
+  understood and fixed (PR #400). The other one ("mac 684") was seen on 24,
+  27 and 29 December on two Ultras and is not explained. The newer library
+  has the same code in that place. The panel restarts by itself and goes on.
 - #42: the slow return to Wi-Fi after an update.
-- #330: a firmware upload that sometimes breaks off at the start.
+
+Issue #330 (a firmware upload that sometimes broke off at the start) is fixed
+by PR #442 and closed.
 
 The [Ultra Wi-Fi investigation](docs/ULTRA_WIFI_RECOVERY.md)
 ([#436](https://github.com/iSentinel/ukraine-status-panel-mini/issues/436)) starts with the web connection
@@ -262,35 +264,60 @@ without flash and runtime memory evidence.
 
 ## 0.7.0: a steady connection first, then new functions
 
-Decided on 2026-12-30. The issues are sorted into
+Decided on 2026-12-30, state of 2026-12-31. The issues are sorted into
 [milestones](https://github.com/iSentinel/ukraine-status-panel-mini/milestones).
+There is no release date: the owner decides about the release.
+
+In `main`:
 
 1. The connection and the settings page: issues #488, #484, #483, #480, #482,
-   #511, #473 and #476, and PR #467, #495, #497 and #498. They come first as
-   a test version without new functions, so that users with a weak
-   connection can tell whether it helps.
+   #511, #473, #476 and #518, and PR #467, #495, #497, #498 and #538.
 2. Room in the flash of the Ultra: issue #481.
-3. The functions that are written and wait in pull requests: two views of
-   the alert map (issue #409, PR #415), an own alert server as an optional
-   source (PR #376), rates and crypto as two build flags (PR #337), sport
-   (PR #360), events and reminders (PR #362), ballistic missiles for Kyiv
-   (PR #460) and siren.pp.ua as the first source for regions (PR #478).
+3. New functions: two views of the alert map (PR #415) with the occupied
+   territory (PR #547), an own alert server (PR #376), rates and crypto as
+   two build flags (PR #337), sport (PR #360), events and reminders
+   (PR #362), ballistic missiles for Kyiv (PR #460), siren.pp.ua as the first
+   source for regions (PR #478), the clock with flip cards (PR #534), the
+   list of news after an update (PR #548) and the first part of the new
+   settings page (PR #558).
+4. SDC2 and C2 without C++ exceptions (PR #312). Without it the functions
+   above do not fit into these builds.
 
-What needs a real SDC2 (issues #492, #493, #370, #468, PR #312, #434) waits
-for the board, expected in January 2027.
+Left before the release:
 
-After 0.7.0: first the way back to an earlier version from the settings page
-(issue #485). Then, one at a time, the ideas of issues #499 to #509. Device
-statistics (#499) need a decision of the owner of their own. The Hub (#502)
-is developed in its own repository; the panel must keep working without it.
+- [ ] Four pull requests, each after a check on an Ultra: siren.pp.ua as the
+  backup for Kyiv (PR #555), no blinking digits (PR #559), Wi-Fi losses in the
+  event history (PR #560) and the pictures of the settings page (PR #575,
+  issue #542).
+- [ ] The cause of the minutes in which most requests time out (issue #431).
+- [ ] A long run of the exact final build on the Ultra (issues #83, #290, #307).
+- [ ] A check on a real SDC2, expected in the first week of January 2027
+  (issues #532, #553, #421, #341). Until then the update and test lists of the
+  SDC2 and C2 do not get 0.7.0, unless the owner decides otherwise.
 
 Conditions:
 
 - Static memory of the Ultra: the limit in `tools/ram_budget.json` is not
   raised. After each group the alert checks are repeated under load.
-- Room on SDC2 and C2: measured again after 0.6.2. PR #312 (about 175 KB on
-  the SDC2) stays in reserve and needs a test on a real board.
-- A joined build and a new 24-hour run before the release.
+- At least 8 KB stay free in the program slot of every build.
+
+## After 0.7.0
+
+- Written, approved and waiting: medicine reminders (issue #541, PR #570),
+  15 KB more room on the ESP8266 (PR #576), the round GeekMagic Radar 360
+  (issue #506, PR #567) and the Waveshare AMOLED 2.16 (issue #566, PR #572).
+  Neither of the two boards is here yet.
+- Then first the way back to an earlier version from the settings page
+  (issue #485).
+- Waits for the SDC2 board: the Wi-Fi of the factory firmware (issue #430,
+  PR #434), the installer (issue #370) and the measurements of issues #468,
+  #492, #493 and #564.
+- The other ideas come one at a time, see the milestone "After 0.7.0". The
+  moon phase and the rest of #507 are in issue #517.
+- Device statistics (issue #499) need a decision of the owner of their own.
+- The Hub (issue #502) is developed in
+  [its own repository](https://github.com/iSentinel/ukraine-status-panel-hub);
+  the panel must keep working without it.
 
 ## Later: fresh components on the ESP32 boards
 
