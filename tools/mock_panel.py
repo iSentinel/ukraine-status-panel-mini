@@ -51,6 +51,7 @@ from link_faults import MODES, LinkFaults
 
 PAGE = "webui.html"
 SIM_PAGE = Path(__file__).with_name("screen_sim.html")
+SHAPES = Path(__file__).parents[1] / "src" / "MiniAlertMapShapes.h"
 OK = {"ok": True}
 
 # Settings as a new panel sends them (GET /api/config), shortened to what
@@ -122,6 +123,36 @@ DEFAULT_CONFIG = {
     "aida64": {"enabled": False, "host": "", "port": 8080},
     "alertRelay": {"enabled": False, "host": "", "port": 8642, "keySet": False},
 }
+
+
+def make_view(minute):
+    """Answer of GET /api/view: made-up levels, schedule and weather."""
+    return {
+        "minute": minute,
+        "map": "00100000020000300000600000",
+        "mapFresh": True,
+        "mapAgeSec": 40,
+        "group": "3.1",
+        "today": [[0, 480, 1], [480, 720, 2], [720, 1200, 1], [1200, 1440, 2]],
+        "tomorrow": [[0, 120, 3], [120, 1440, 1]],
+        "weather": {
+            "place": "Kyiv",
+            "fresh": True,
+            "temp": -2,
+            "feels": -7,
+            "humidity": 84,
+            "wind": 5,
+            "code": 73,
+            "days": [["01.01", 0, -6], ["02.01", 3, -1], ["03.01", 2, 0]],
+        },
+    }
+
+
+def map_shapes():
+    """Answer of GET /api/map: the table of the firmware, as bytes."""
+    table = SHAPES.read_text(encoding="utf-8").split("USP_FLASH = {")[1]
+    numbers = table.split("};")[0].split(",")
+    return bytes(int(number) for number in numbers if number.strip())
 
 
 def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
@@ -364,6 +395,11 @@ class Panel(BaseHTTPRequestHandler):
             self.reply(Panel.sim.command("config") if Panel.sim else Panel.config)
         elif path == "/api/status":
             self.reply(self.status())
+        elif path == "/api/view":
+            now = time.localtime()
+            self.reply(make_view(now.tm_hour * 60 + now.tm_min))
+        elif path == "/api/map":
+            self.reply(map_shapes(), "application/octet-stream")
         elif path == "/api/history":
             query = parse_qs(address.query)
             at = int(query["from"][0]) * 8

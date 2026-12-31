@@ -382,6 +382,9 @@ name fit the panel's fields), the brightness schedules, the Shelly meter
 and the colours. A new field of one of these tabs gets its check there.
 `tests/overview.cjs` covers the menu and the cards at the top of the Status
 tab, and that every tab fits the width of a phone and of a computer.
+`tests/overview_pictures.cjs` covers the map, the outage schedule and the
+weather drawn on these cards; `tests/test_view_json.cpp` the reply they are
+drawn from.
 `tests/page_language.cjs` finds sentences without a Ukrainian or Russian
 text: a new text needs its row in the `I18N` table of the page.
 `tests/bad_link.cjs` opens the page on a bad connection.

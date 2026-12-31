@@ -179,6 +179,27 @@ diagnostics. For issue #130, use the additive object
 No average prices are inserted into `miniFuelPrices`, and no extra
 request or configuration change is performed by this status receipt.
 
+## Read the numbers behind the pictures
+
+```
+curl http://PANEL/api/view
+```
+
+The settings page draws its map, schedule and weather from this short reply
+(about 300 to 550 bytes). It has only what the panel already keeps in memory:
+the request never starts a download. Asking every 30 seconds is enough.
+
+| Field | Meaning |
+|---|---|
+| `minute` | the minute of the day in Kyiv, 0 to 1439; `-1` while the panel does not know the time |
+| `map`, `mapFresh`, `mapAgeSec` | alert levels of the 26 areas of the alert map, one digit for each in the order of `src/MiniAlertMap.h` (`mapArea()`). The digit is the level of the whole area (0 none, 1 yellow, 2 red) plus 3 times the higher level of only some of its districts. `mapFresh` is `false` when the levels are older than 3 minutes. Only while the alert map screen is on, and only in the builds that have it. For information only |
+| `group`, `today`, `tomorrow` | the outage group and its schedule: a list of `[start, end, kind]` in minutes of the day; kind 1 no outage planned, 2 outage, 3 possible outage. A gap means that nothing is known about that time. A day is left out while the panel has no schedule made for that date. `miniPowerState` and `miniPowerEmergency` of `/api/status` say whether the schedule is old or not in force |
+| `weather` | `place`, `fresh`, `temp`, `feels`, `humidity` in percent, `wind` in m/s (absent when the service gave none), `code` (the WMO weather code) and `days`: a list of `[date, highest, lowest]`. Absent until the first forecast |
+
+`GET /api/map` returns the shapes of the areas as bytes, the table `kMapRuns`
+of `src/MiniAlertMapShapes.h` (2658 bytes). They change only with the
+firmware, so the browser may keep them.
+
 ## Show a screen now
 
 ```
