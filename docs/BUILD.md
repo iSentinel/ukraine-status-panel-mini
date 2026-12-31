@@ -567,6 +567,9 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    changes in Ukrainian, Russian and English). Panels see the new version
    under **Check for updates** as soon as the lists in `firmware/` are on the
    main branch (GitHub may serve the old list for up to 5 minutes).
+   Copy `usp-mini-<version>-elf.zip` too: it is needed to find the place of a
+   crash later (`tools/crash_where.py`), and the check refuses a release
+   without it.
    Then run `python tools/make_beta_lists.py dist/latest*.json`: the
    test lists (see below) must name the release too, and the host tests
    fail while a board's test list is missing or older than its release.
@@ -724,7 +727,8 @@ is newer than `dev3`.
    The script takes only `-dev` and a number as the suffix: with any
    other text (`-rc1`, `-dev`, `-dev3-x`) it stops before it builds.
 2. Copy the images of the boards you want to offer from `dist/` to
-   `firmware/<version>/` (for example `firmware/0.6.1-dev3/`).
+   `firmware/<version>/` (for example `firmware/0.6.1-dev3/`), and
+   `usp-mini-<version>-elf.zip` with them when the Ultra is offered.
 3. `python tools/make_beta_lists.py dist/latest*.json --board sdc2` writes
    `firmware/beta-sdc2.json`; without `--board` it writes the list of every
    board in the set. `python tools/make_beta_lists.py --check` compares
@@ -749,6 +753,16 @@ size of the update file, of the compressed settings page inside it, of
 each section of `firmware.elf` that changed and of the 10 symbols that
 changed most. The ELF file is read by `tools/elf_sizes.py`, without a
 compiler tool.
+
+To find where a panel crashed, save its `/api/status` and run
+`python3 tools/crash_where.py status.json`. The status holds only addresses.
+The names of the functions are in `firmware.elf`. From 0.7.0 on this file of
+each ESP8266 build is kept in `usp-mini-<version>-elf.zip` next to the images;
+for an older version the tool builds the commit of the panel again and checks
+that the result is the published file. A crash names only its version, not its
+build, so give the commit and the variant that ran at that moment with
+`--crash-build`; without them the answer is marked `NOT VERIFIED`. The status holds the name of the Wi-Fi
+network: publish the answer of the tool, not the status.
 
 The static RAM of each ESP8266 build (`usp_mini_release`,
 `usp_mini_release_noshelly`, `usp_mini_release_nopower`,
@@ -819,6 +833,7 @@ they have no data lines on the USB socket.
 | `src/TrustRef.h` | Names a list of trusted certificates: by its number on the ESP8266, by its text on the other boards |
 | `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
+| `tools/crash_where.py` | Tells in which functions a panel crashed, from its saved `/api/status` |
 | `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |
 | `tools/panel_stress.py` | Keeps a panel busy (settings page, status, screen switching, test alert, message) and checks that it does not restart; changes no setting |
 | `tools/weather2_rate_check.py` | Watches the request counter of the second weather place in the status and tells whether the log proves that requests were at least 60 seconds apart (PASS, FAIL or NOT PROVEN). Only reads the status. See `docs/SECOND_WEATHER_QUALIFICATION.md`, check 4b |

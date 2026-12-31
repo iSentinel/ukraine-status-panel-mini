@@ -8,8 +8,8 @@ firmware/<version>/. It stops the release when:
   the panel, src/MiniUpdateCheck.h);
 * SHA256SUMS is malformed, names a file twice, names a missing file, or a
   file's SHA-256 differs;
-* the folder has a .bin file that SHA256SUMS does not name (a file left
-  over from an older build would otherwise be published too);
+* the folder has a .bin or .zip file that SHA256SUMS does not name (a file
+  left over from an older build would otherwise be published too);
 * a panel image does not carry the version in its name;
 * a file in the folder is a link (symlink) instead of a real file;
 * from 0.5.0 on, the set of files is not exactly the one of a release:
@@ -18,7 +18,9 @@ firmware/<version>/. It stops the release when:
   loader (checked by its SHA-256). From 0.6.0 on the set also has three
   panel images for each of the C2, NM-TV-154 and Pro boards, and one
   factory file per board (the main build with the boot loader and the
-  memory layout, for the first install over a cable);
+  memory layout, for the first install over a cable). From 0.7.0 on it
+  has usp-mini-<version>-elf.zip, the function names of the ESP8266
+  builds (tools/crash_where.py needs them);
 * firmware/latest.json is for another version (unless --historical is
   given, to publish an older release again), or a file, size or SHA-256 in
   it differs from the folder, or from 0.5.0 on it does not list exactly
@@ -70,7 +72,7 @@ VERSION = re.compile(
 # the test label, so a mistyped label ("-rc1", "-dev", "-dev2-x") stops
 # the tool before it writes anything (issue #68).
 BUILD_VERSION = re.compile(VERSION.pattern + r"(?:-dev[0-9]+)?")
-SUM_LINE = re.compile(r"([0-9a-f]{64})  ([\w.-]+\.bin)")
+SUM_LINE = re.compile(r"([0-9a-f]{64})  ([\w.-]+\.(?:bin|zip))")
 # The builds in latest.json: build name -> end of its file name.
 BUILD_FILES = {**listed_builds("esp8266"), **listed_builds("sdc2")}
 # Builds that are no longer made, from the release RETIRED_FROM on: the
@@ -124,6 +126,9 @@ REQUIRED_BOARDS = ("esp8266", "sdc2")
 # is always needed, so a release has at least one passed test (owner
 # decision of 16.12.2026).
 EXCEPTION_BOARDS = ("sdc2",)
+# From this version on a release has a file with the function names of its
+# ESP8266 builds (firmware.elf of each), for tools/crash_where.py.
+ELF_FROM = (0, 7, 0)
 LOADER_LIMIT = 496 * 1024
 SPARE_LOADER = "smalltv-mod-loader-v3.17.0.bin"
 SPARE_LOADER_SHA256 = (
@@ -154,7 +159,8 @@ def read_sums(path):
         match = SUM_LINE.fullmatch(line)
         if not match:
             raise ReleaseError(
-                f"SHA256SUMS line {number} is not '<sha256>  <name>.bin'"
+                f"SHA256SUMS line {number} is not '<sha256>  <name>' of a "
+                ".bin or .zip file"
             )
         digest, name = match.groups()
         if name in sums:
@@ -255,14 +261,26 @@ def factory_files(version):
     return {f"usp-mini-{version}-{board}-factory.bin" for board in NEW_BOARDS}
 
 
+def elf_file(version):
+    """Return the name of the file with the function names of a release."""
+    return f"usp-mini-{version}-elf.zip"
+
+
 def release_files(version):
-    """Return the images, factory files and loader a release must have."""
+    """Return the names of all files a release must have.
+
+    These are the images, the factory files, the loader and, from ELF_FROM
+    on, the file with the function names.
+    """
     images = {
         f"usp-mini-{version}{suffix}.bin"
         for suffix in builds_for(version).values()
     }
     loader = {f"usp-mini-loader-{version}.bin"}
-    return images | factory_files(version) | loader
+    names = {elf_file(version)}
+    if version_tuple(version) < ELF_FROM:
+        names = set()
+    return images | factory_files(version) | loader | names
 
 
 def check_inventory(folder, version, sums):
@@ -298,13 +316,14 @@ def check_inventory(folder, version, sums):
 
 
 def check_files(folder, version, sums):
-    """Compare the .bin files of the folder with SHA256SUMS."""
+    """Compare the .bin and .zip files of the folder with SHA256SUMS."""
     links = [path.name for path in folder.iterdir() if path.is_symlink()]
     if links:
         raise ReleaseError(
             f"links instead of files: {', '.join(sorted(links))}"
         )
-    present = {path.name for path in folder.glob("*.bin")}
+    present = {path.name for path in folder.iterdir()
+               if path.suffix in (".bin", ".zip")}
     extra = present - set(sums)
     missing = set(sums) - present
     if extra:
@@ -322,7 +341,7 @@ def check_files(folder, version, sums):
             "usp-mini-loader-"
         )
         if is_panel and not re.fullmatch(
-            rf"usp-mini-{re.escape(version)}(-[a-z0-9]+)*\.bin", name
+            rf"usp-mini-{re.escape(version)}(-[a-z0-9]+)*\.(bin|zip)", name
         ):
             raise ReleaseError(f"{name} does not carry the version {version}")
         logger.info("ok: {}", name)
