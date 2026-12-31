@@ -5,6 +5,13 @@
 namespace uspmini {
 // The generator checks that every character fits this buffer.
 constexpr int kMaxAdvance = 48;
+// How many pixels go to the display at once (issue #468). A larger piece holds
+// more whole rows, so there are fewer writes; two bytes of the stack each.
+#if defined(ARDUINO_ARCH_ESP32)
+constexpr int kRowPiece = 96;
+#else
+constexpr int kRowPiece = kMaxAdvance;
+#endif
 
 // The rows of one character cell, from font.inkTop down, one after another.
 class SmoothCellRows {
@@ -37,17 +44,18 @@ class SmoothCellRows {
 
 // The display accepts contiguous pixels and may overwrite them on transfer.
 // Pack complete rows into the existing buffer, then refill it from scratch.
-template <typename Write>
+template <int Piece = kRowPiece, typename Write>
 void smoothRows(const SmoothFont& font, const SmoothGlyph& g,
                 const uint16_t (&palette)[16], Write write) {
   if (!g.advance || g.advance > kMaxAdvance) return;
-  uint16_t buffer[kMaxAdvance];
+  static_assert(Piece >= kMaxAdvance, "the widest row must fit");
+  uint16_t buffer[Piece];
   SmoothCellRows rows(font, g);
   int used = 0;
   for (int r = font.inkTop; r < font.inkBottom; ++r) {
     rows.next(buffer + used, palette);
     used += g.advance;
-    if (used + g.advance > kMaxAdvance || r + 1 == font.inkBottom) {
+    if (used + g.advance > Piece || r + 1 == font.inkBottom) {
       write(buffer, used);
       used = 0;
     }
