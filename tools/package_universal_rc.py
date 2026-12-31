@@ -180,6 +180,7 @@ def add_checks(archive, rows, version):
     archive.writestr("CHECK.html", page.replace("__APPS__", json.dumps(rows)))
     for name in (
         "check_app.py",
+        "build_names.py",
         "known_apps.json",
         "image_target.py",
         "verify_esp32_app.py",
