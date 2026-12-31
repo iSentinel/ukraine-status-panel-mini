@@ -24,6 +24,12 @@ Tab "Screens", card "Medicines": press "Add a medicine" and fill in
 
 Then save the settings. Up to 8 medicines fit, 768 bytes in all.
 
+The same name may be there twice, for example with another dose in the
+evening or at the weekend, but not twice at the same time of the same day: the
+panel could not tell which one you answered. The page asks to change one name
+then. Very rarely it asks so for two different names, because the panel keeps
+a short number made of the name; any other spelling helps.
+
 A medicine counts from the moment you add it or change its name, days or
 times. So one added at noon does not remind of the morning.
 
@@ -39,7 +45,9 @@ every 10 minutes, for 4 hours, until you answer on the settings page:
 - **Taken** or **Skip**: the answer is saved at once. A wrong one can be
   changed for 24 hours.
 - **In 30 min**: the panel is silent about this dose for half an hour. This is
-  kept in memory only: after a restart the panel reminds at once.
+  kept in memory only: after a restart the panel reminds at once. The plan of
+  this function (issue #541) wanted it stored. It is not, on purpose: a
+  reminder that comes too early does no harm, and the flash is written less.
 
 Without an answer the dose is noted as "not confirmed". That does not mean
 that it was not taken. The panel never tells you to take a missed dose later:
@@ -96,7 +104,9 @@ The letter is the state: `A` to come, `D` due, `L` put off, `N` not confirmed,
 the name and the dose with `|` between them.
 
 `POST /api/meds` with `do=T` (taken), `do=S` (skipped) or `do=L` (later) and the `at` and `key`
-of a dose keeps an answer; `do=clear` deletes all. The answer is `200`, `404`
+of a dose keeps an answer; `do=clear` deletes all. The list
+`miniMeds` is refused as a whole when two medicines share a time and a key.
+The answer is `200`, `404`
 when there is no such dose, `409` when it cannot be put off, or `503` when it
 was not saved: send it again.
 

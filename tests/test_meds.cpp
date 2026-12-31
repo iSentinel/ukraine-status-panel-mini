@@ -59,11 +59,46 @@ static void testFormat() {
   for (const std::string& list : wrong) check(list.c_str(), !valid(list));
   check("no list at all", !validMedList(nullptr));
   std::string eight;
-  for (int i = 0; i < 8; ++i) eight += med("08:00 A|1\n");
-  check("eight medicines, not nine", valid(eight) && !valid(eight + med("08:00 A|1")));
+  for (int i = 0; i < 8; ++i) eight += med("08:00 A") + char('0' + i) + "|1\n";
+  check("eight medicines, not nine", valid(eight) && !valid(eight + med("08:00 B|1")));
   std::string big;
-  for (int i = 0; i < 8; ++i) big += med("08:00 ") + std::string(48, 'x') + "|12345\n";
+  for (int i = 0; i < 8; ++i) big += med("08:00 ") + char('0' + i) + std::string(47, 'x') + "|12345\n";
   check("more than 768 bytes", big.size() > kMedListBytes && !valid(big));
+}
+
+// An answer names a dose by its time and the key of its name. So two medicines
+// with one key must not share a time, whether their names are the same or not.
+static void testClash() {
+  const std::string one = "Medicine 193", two = "Medicine 263";
+  check("two names with one key", doseKey(one.c_str(), one.size()) == doseKey(two.c_str(), two.size()));
+  check("not at one time", !valid(med("08:00 Medicine 193|1\n") + med("07:00,08:00 Medicine 263|1")));
+  check("nor one name with two doses", !valid(med("08:00 A|1\n") + med("09:00 B|1\n") + med("08:00 A|2")));
+  const std::string twice[] = {   // another time, other days, a course after the first one, paused
+      med("08:00 A|1\n") + med("20:00 A|2"),
+      "1111100 2027-01-01 00:00 ---------- 08:00 A|1\n0000011 2027-01-01 00:00 ---------- 08:00 A|2",
+      "1111111 2027-01-01 00:00 2027-01-05 08:00 A|2\n1111111 2027-01-06 00:00 ---------- 08:00 A|1",
+      med("08:00 A|1\n") + "0000000 2027-01-01 00:00 ---------- 08:00 A|2"};
+  for (const std::string& list : twice) check(list.c_str(), valid(list));
+  check("the last day of one is the first of the other",
+        !valid("1111111 2027-01-01 00:00 2027-01-05 08:00 A|2\n1111111 2027-01-05 00:00 ---------- 08:00 A|1"));
+
+  // Every dose has its own answer, also after a restart.
+  const std::string pairs[] = {med("08:00 Medicine 193|1\n") + med("09:00 Medicine 263|1"), twice[0]};
+  const char* const answered[] = {"Medicine 193|1", "A|1"};
+  for (int i = 0; i < 2; ++i) {
+    check("a list with one key twice", valid(pairs[i]));
+    LittleFS = HostFs();
+    DoseNotes notes, after;
+    DoseWalk walk(pairs[i].c_str(), notes, at(1, 21));
+    Dose dose;
+    walk.next(dose);
+    notes.answer(dose.at, dose.key, DoseState::Taken);
+    const std::string now = states(pairs[i], notes, at(1, 21));
+    check("the other one is still open", now[0] == 'T' && now.size() == 2 && now[1] != 'T');
+    saveAnswer(LittleFS, DoseState::Taken, dose.at, at(1, 21), answered[i]);
+    loadAnswers(LittleFS, at(1, 21), after);
+    check("the same after a restart", states(pairs[i], after, at(1, 21)) == now);
+  }
 }
 
 static void testStates() {
@@ -215,6 +250,7 @@ int main() {
   setenv("TZ", "EET-2EEST,M3.5.0/3,M10.5.0/4", 1);
   tzset();
   testFormat();
+  testClash();
   testStates();
   testAnswers();
   testClockChange();

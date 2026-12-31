@@ -95,7 +95,20 @@ async function checkList(browser) {
  await wrong(()=>field(1,'name').fill('я'.repeat(25)),'too long');
  await field(1,'name').fill('я'.repeat(24));
  await wrong(async()=>{await field(1,'time',0).fill('');await field(1,'time',1).fill('')},'Choose the time');
+ await field(1,'time',0).fill('08:00');
+ await field(0,'name').fill('Medicine 193');   // two names with one key in the panel
+ await wrong(()=>field(1,'name').fill('Medicine 263'),'similar name');
+ await field(0,'name').fill('Omega');
+ await wrong(()=>field(1,'name').fill('Omega'),'similar name');
  assert.equal(panel.writes.length,3);
+ // One name on other days or at another time is fine.
+ for(let i=0;i<5;i++)await row(1).locator('.medDays input').nth(i).uncheck();
+ await row(1).locator('.medDays input').nth(6).check();
+ await save(page);
+ for(let i=0;i<5;i++)await row(1).locator('.medDays input').nth(i).check();
+ await field(1,'time',0).fill('09:00');
+ await save(page);
+ assert.equal(panel.writes.length,5);
  while(await row(0).count())await row(0).locator('button').click();
  for(let i=0;i<8;i++)await page.locator('#medAdd').click();
  assert(await page.locator('#medAdd').isDisabled());

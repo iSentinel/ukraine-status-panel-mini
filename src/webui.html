@@ -3654,12 +3654,27 @@ function medLine(row){
  if(value('last')&&value('last')<value('first'))medsWrong('The last day is before the first one / Останній день раніше за перший / Последний день раньше первого');
  if(bytes(value('name'))>48||bytes(value('dose'))>48)medsWrong('Text too long: up to 24 Cyrillic or 48 Latin letters / Задовгий текст: до 24 літер кирилицею або 48 латиницею / Слишком длинный текст: до 24 букв кириллицей или 48 латиницей');
  return [medDays(row).map(function(box){return box.checked?1:0}).join(''),row.dataset.from,value('last')||'----------',times.join(','),value('name')+'|'+value('dose')].join(' ')}
+// The number the panel makes of a name: doseKey() in src/MiniMeds.h.
+function medKey(name){
+ var key=new TextEncoder().encode(name).reduce(function(k,b){return Math.imul(k^b,16777619)},2166136261|0)>>>0;
+ return (key^key>>>16)&65535}
+// Two lines (read by MED_LINE) with one key at one time: the panel could not
+// tell which of them an answer is for, see medsClash() in src/MiniMeds.h.
+function medsClash(a,b){
+ var end=function(line){return line[3][0]==='-'?'9':line[3]};
+ return medKey(a[5])===medKey(b[5])&&a[2].slice(0,10)<=end(b)&&b[2].slice(0,10)<=end(a)&&
+  a[1].split('').some(function(on,i){return on==='1'&&b[1][i]==='1'})&&
+  a[4].split(',').some(function(time){return b[4].split(',').indexOf(time)>=0})}
 // The list as text; undefined (the panel keeps its list) with a firmware
 // without medicines.
 function medsSettings(){
  if(!C.clock||C.clock.miniMeds===undefined)return undefined;
  fieldClear('medsStatus');
- var list=medRows().map(medLine).filter(Boolean).join('\n');
+ var list=medRows().map(medLine).filter(Boolean);
+ var read=list.map(function(line){return MED_LINE.exec(line)});
+ if(read.some(function(a,i){return read.slice(0,i).some(function(b){return medsClash(a,b)})}))
+  medsWrong('Two medicines at the same time have the same or a too similar name, change one / Двоє ліків на той самий час мають однакову або надто схожу назву, змініть одну / Два лекарства на одно время имеют одинаковое или слишком похожее название, измените одно');
+ list=list.join('\n');
  if(new TextEncoder().encode(list).length>MED_BYTES)medsWrong('The list is too long, shorten the texts / Список задовгий, скоротіть тексти / Список слишком длинный, сократите тексты');
  return list}
 function medsLoad(clock){

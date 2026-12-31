@@ -159,13 +159,42 @@ inline bool nextMedLine(const char*& at, Medicine& out) {
   return true;
 }
 
-/** True for a list the panel takes: "" or up to 8 lines, each a medicine. */
+/** A number made of the name of a medicine (FNV-1a, folded to 16 bits). */
+inline uint16_t doseKey(const char* name, size_t bytes) {
+  uint32_t key = 2166136261u;
+  while (bytes--) key = (key ^ uint8_t(*name++)) * 16777619u;
+  return uint16_t(key ^ (key >> 16));
+}
+
+/**
+ * True when two medicines may have a dose with the same key at the same time:
+ * the panel could not tell which of them an answer is for.
+ */
+inline bool medsClash(const Medicine& a, const Medicine& b) {
+  if (!(a.days & b.days) || a.from / 1440 > b.lastDay || b.from / 1440 > a.lastDay ||
+      doseKey(a.text, a.nameBytes) != doseKey(b.text, b.nameBytes)) return false;
+  for (uint8_t i = 0; i < a.times; ++i)
+    for (uint8_t k = 0; k < b.times; ++k)
+      if (a.minute[i] == b.minute[k]) return true;
+  return false;
+}
+
+/**
+ * True for a list the panel takes: "" or up to 8 lines, each a medicine, and
+ * no two of them that clash.
+ */
 inline bool validMedList(const char* list) {
   if (!list || strlen(list) > kMedListBytes) return false;
-  Medicine medicine;
+  const char* const first = list;
+  Medicine medicine, other;
   int count = 0;
-  while (nextMedLine(list, medicine)) ++count;
-  return !*list && count <= kMedLines;
+  while (nextMedLine(list, medicine)) {
+    const char* before = first;
+    for (int i = 0; i < count; ++i)
+      if (nextMedLine(before, other) && medsClash(medicine, other)) return false;
+    if (++count > kMedLines) return false;
+  }
+  return !*list;
 }
 
 /** The state of a dose. The letters are sent to the page and are in the file. */
@@ -181,7 +210,7 @@ enum class DoseState : char {
 /** One dose of the list. */
 struct Dose {
   uint32_t at = 0;
-  uint16_t key = 0;    // tells apart the doses of one time: doseKey()
+  uint16_t key = 0;    // tells apart the doses of one time, see medsClash()
   DoseState state = DoseState::Ahead;
   bool noted = false;  // the state is in the file
   bool today = false;  // by the panel's calendar
@@ -189,13 +218,6 @@ struct Dose {
   Dose() {}
   bool answered() const { return state == DoseState::Taken || state == DoseState::Skipped; }
 };
-
-/** A number made of the name of a medicine (FNV-1a, folded to 16 bits). */
-inline uint16_t doseKey(const char* name, size_t bytes) {
-  uint32_t key = 2166136261u;
-  while (bytes--) key = (key ^ uint8_t(*name++)) * 16777619u;
-  return uint16_t(key ^ (key >> 16));
-}
 
 /**
  * The answers of the last day, kept in memory while the list has medicines.
