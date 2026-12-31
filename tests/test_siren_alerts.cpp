@@ -304,6 +304,25 @@ void testRepeat() {
 }
 }  // namespace
 
+// The city of Kyiv, where siren.pp.ua stands in for Kyiv Digital: a real record
+// of 28 December 2026. Only this place may be in the answer.
+void testKyiv() {
+  const std::string record = R"({"regionId":"31","regionType":"State","regionName":"м. Київ",)"
+      R"("regionEngName":"Kyiv","lastUpdate":"2026-12-28T00:03:37.325806Z","activeAlerts":[)"
+      R"({"regionId":"31","regionType":"State","type":"AIR","lastUpdate":"2026-12-28T00:03:36.455171Z",)"
+      R"("activeAlertLevels":[{"alertLevel":"Yellow","reason":"","createdAt":"2026-12-28T00:03:37.325855Z"}]}]})";
+  const RegionalChoice kyiv(31, "");
+  RegionalFrame frame;
+  assert(read<SirenParser>("[" + record + "]", kyiv, frame));
+  assert(frame.evidence == RegionalEvidence::Warning && frame.matched == 1);
+  frame = RegionalFrame();
+  assert(read<SirenParser>("[]", kyiv, frame) && frame.evidence == RegionalEvidence::Unknown);
+  // Bila Tserkva district of Kyiv region is another place.
+  std::string other = record;
+  for (size_t at; (at = other.find("\"31\"")) != std::string::npos;) other.replace(at, 4, "\"73\"");
+  assert(!read<SirenParser>("[" + other + "]", kyiv, frame));
+}
+
 int main() {
   testDistrictNumbers();
   testSameAsNeptun();
@@ -313,5 +332,6 @@ int main() {
   testUrl();
   testDamagedCommunity();
   testRepeat();
+  testKyiv();
   std::puts("PASS: siren.pp.ua: same alerts as NEPTUN, damaged lists refused");
 }

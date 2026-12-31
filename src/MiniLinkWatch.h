@@ -11,8 +11,8 @@
 // Only the alert checks decide this, because they are what the panel is for.
 // Two checks in a row must stay without an answer, and every server of the
 // alert place must be among those that did not answer (MiniAlertSource.h).
-// So one server that is down costs no join in a region with two. In the city
-// of Kyiv, with its only server, it costs one, about 2 seconds without Wi-Fi.
+// So one server that is down costs no join where a second one stands in. In
+// a district with only one server it costs one, about 2 seconds without Wi-Fi.
 //
 // Three ways are told apart: the alert server, every other server on the
 // Internet, and the Shelly in the home network. A request counts as

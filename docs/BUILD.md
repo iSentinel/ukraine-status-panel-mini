@@ -12,7 +12,7 @@ Firmware for the GeekMagic SmallTV Ultra (ESP-12F / ESP8266, 4 MiB flash,
 - **Power** – today's planned outage schedule for your group (SvitloPulse,
   with a backup source: [POWER_BACKUP.md](POWER_BACKUP.md)).
 
-An air raid alert (Kyiv Digital, or a region from siren.pp.ua and NEPTUN: [ALERT_SOURCES.md](ALERT_SOURCES.md)) is shown at the
+An air raid alert (Kyiv from Kyiv Digital and siren.pp.ua, a region from siren.pp.ua and NEPTUN: [ALERT_SOURCES.md](ALERT_SOURCES.md)) is shown at the
 bottom of every screen and can take over the whole screen.
 
 During the alert of a chosen region the panel also shows the nearest target
@@ -387,6 +387,11 @@ and the colours. A new field of one of these tabs gets its check there.
 tab, and that every tab fits the width of a phone and of a computer.
 `tests/page_language.cjs` finds sentences without a Ukrainian or Russian
 text: a new text needs its row in the `I18N` table of the page.
+`tests/bad_link.cjs` opens the page on a bad connection.
+
+To look through every tab in every language and width, also on a real
+panel, and to explain connection trouble:
+[LINK_AND_PAGE_TOOLS.md](LINK_AND_PAGE_TOOLS.md).
 
 The same tests on the page of every build, also the ones that leave out
 parts of a turned-off feature (CI runs this too):
@@ -799,6 +804,9 @@ they have no data lines on the USB socket.
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
 | `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |
 | `tools/ota_upload.py` | Uploads a firmware image over Wi-Fi |
+| `tools/usp_link_check.py`, `tools/usp_link_report.py` | Watch the connection of a panel, then explain the measurements |
+| `tools/mock_panel.py`, `tools/link_faults.py` | A made-up panel for the settings page, also with a bad connection |
+| `tools/check_page.cjs` | Looks through every tab of the settings page, of a made-up or a real panel |
 | `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
 | `factory_test/` | Test on a real Ultra: factory firmware, loader, USP Mini on the same Wi-Fi, and back ([README](../factory_test/README.md)) |
 | `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
@@ -807,6 +815,7 @@ they have no data lines on the USB socket.
 | `tools/verify_release_images.py` | Checks every file of a release folder with the check of its board |
 | `tools/record_tested.py` | Records a release file tested on a panel in `firmware/<version>/TESTED.json` |
 | `tools/check_published_release.py` | Compares the downloaded files of a GitHub release with `SHA256SUMS` |
+| `docs/openapi.yaml` | The local API for programs. After a change of `kRoutes` in `src/WebPortal.cpp` change it too (`tests/test_openapi.py` fails until you do) |
 | `src/TrustRef.h` | Names a list of trusted certificates: by its number on the ESP8266, by its text on the other boards |
 | `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |

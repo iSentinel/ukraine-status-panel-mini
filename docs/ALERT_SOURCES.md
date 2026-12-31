@@ -6,8 +6,8 @@ warning system: always check the official notifications too.
 
 | Place chosen in the settings | Alerts | When that service fails | Kinds of targets |
 | --- | --- | --- | --- |
-| Kyiv city | Kyiv Digital | no second service | Kyiv Digital; ballistic missiles also from [alerts.in.ua](https://alerts.in.ua/) |
-| Any other region or district | [siren.pp.ua](https://github.com/PaulAnnekov/uasiren) | [NEPTUN](https://neptun.in.ua/) | NEPTUN |
+| Kyiv city | Kyiv Digital | [siren.pp.ua](https://github.com/PaulAnnekov/uasiren) | Kyiv Digital; ballistic missiles also from [alerts.in.ua](https://alerts.in.ua/) |
+| Any other region or district | siren.pp.ua | [NEPTUN](https://neptun.in.ua/) | NEPTUN |
 | Districts that siren.pp.ua does not know | NEPTUN | no second service | NEPTUN |
 
 siren.pp.ua passes on the data of the official UkraineAlarm service. It does
@@ -43,8 +43,8 @@ is needed). It uses one thing from it: a line about ballistic missiles that
 names the city of Kyiv, in section 4, "Threat activity". The alert screen then
 turns purple and names ballistic missiles besides the causes of Kyiv Digital.
 
-- **The report never starts, ends or delays an alert.** Only Kyiv Digital does
-  that. A request starts only when it fits before the next alert check.
+- **The report never starts, ends or delays an alert.** Only Kyiv Digital, or
+  siren.pp.ua in its place, does that. A request starts only when it fits before the next alert check.
 - The panel asks about once in 30 seconds, a minute after a failed request and
   two minutes after the answer "too many requests" or "forbidden", also when a
   new alert starts meanwhile. It stops
@@ -118,12 +118,37 @@ rules for the report were found, and the authors were not asked.
   service gets no alert check for 2 minutes, also when the region is changed in
   the settings. When both services asked for this pause, no check starts until the first
   of the two pauses is over. The alert then shows as old, not as ended.
+- For Kyiv siren.pp.ua is asked twice, 5 seconds apart, before the panel goes
+  back to Kyiv Digital: in the checks of 25 to 30 December 2026 it was often
+  silent for about 16 seconds, mostly in the first minute of an hour.
 - When memory is too short for a check, the panel first tries the same
   service again. After two such checks in a row it tries the other one.
 
 **Silence is never an all-clear.** An alert ends only after at least three
 good lists without the place, over at least a minute. Failed checks do not
 count, whichever service they went to.
+
+## Kyiv while Kyiv Digital is silent
+
+Kyiv Digital says "alert" or "no alert" in so many words, so each of its
+answers counts at once. siren.pp.ua only leaves a place out of its list, so in
+its place the panel is more careful:
+
+- An alert in its list is shown at once. When Kyiv Digital had already named
+  the causes of this alert, they stay on the screen.
+- An all-clear that is not older than 30 seconds goes on with the first good
+  list without Kyiv.
+- An alert, or a state that is not known, becomes "all clear" only by the rule
+  above: at least three good lists without Kyiv, over at least a minute.
+  When 30 seconds pass without a good list, the count starts again.
+- The first good answer of Kyiv Digital counts again as before.
+
+Known limits: siren.pp.ua does not name the causes. An alert that begins while
+Kyiv Digital is silent is therefore red without a cause, and the panel does
+not ask alerts.in.ua about it until Kyiv Digital answers. Between 25 and 30
+December 2026 siren.pp.ua had all 44 alerts of Kyiv, most of them about 10
+seconds after the start. NEPTUN is not used for Kyiv: its all-clear came about
+a minute and a half later.
 
 Known limit: a service that goes on sending an old list as a new one cannot
 be told apart from a quiet one.
