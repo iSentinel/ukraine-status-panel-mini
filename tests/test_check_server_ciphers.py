@@ -61,8 +61,13 @@ class ServerCipherTests(unittest.TestCase):
         with mock.patch.object(tool, "pick", pick):
             self.assertEqual(tool.ask("a.b", ["AES256-SHA", "AES128-SHA"]),
                              ("AES128-SHA", "AES128-CCM", ["AES128-SHA"]))
-        with mock.patch.object(tool, "pick", side_effect=TimeoutError):
-            self.assertIsNone(tool.ask("a.b", ["AES128-SHA"]))
+
+    def test_no_answer(self):
+        """Silence only for the panel is an error, silence for all is not."""
+        for others, answer in ((True, ("", "", [])), (False, None)):
+            with mock.patch.object(tool, "pick", side_effect=TimeoutError), \
+                    mock.patch.object(tool, "answers_computer", return_value=others):
+                self.assertEqual(tool.ask("a.b", ["AES128-SHA"]), answer)
 
     def test_table(self):
         lines = tool.table({"a.b": ("X", "", ["ECDHE-ECDSA-X", "Y", "Z"]), "c.d": None})

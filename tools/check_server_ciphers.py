@@ -92,8 +92,21 @@ def pick(host, ciphers):
         return ""
 
 
+def answers_computer(host):
+    """True when `host` answers the usual offer of this computer."""
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        with socket.create_connection((host, 443), TIMEOUT) as plain:
+            with context.wrap_socket(plain, server_hostname=host):
+                return True
+    except OSError:
+        return False
+
+
 def ask(host, ciphers):
-    """What `host` picks and takes; None without a connection.
+    """What `host` picks and takes; None when it answers nobody here.
 
     Returns (picked from `ciphers`, picked from those and LEFT_OUT, list of
     accepted ciphers).
@@ -102,7 +115,11 @@ def ask(host, ciphers):
         return (pick(host, ciphers), pick(host, [*ciphers, *LEFT_OUT]),
                 [name for name in ciphers if pick(host, [name])])
     except OSError as error:
-        logger.warning("{}: no connection ({})", host, error)
+        if answers_computer(host):   # only the offer of the panel fails
+            logger.error("{}: answers this computer, not the panel ({})", host, error)
+            return "", "", []
+        logger.warning("{}: no connection, also not with the usual offer of this computer ({})",
+                       host, error)
         return None
 
 
