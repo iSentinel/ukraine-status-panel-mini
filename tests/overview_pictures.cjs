@@ -60,7 +60,8 @@ async function openPage(browser, view = VIEW, width = 1280) {
   });
   t.page.setDefaultTimeout(5000);
   await t.page.goto('http://mock.test/');
-  await t.page.waitForFunction(() => window.configReady && lastStatusAt && !statusRead);
+  await t.page.waitForFunction(sign => window.configReady && document.querySelector(sign),
+    hasMap ? '#tiles canvas' : '.pic');
   return t;
 }
 
@@ -220,8 +221,7 @@ async function checkOldNumbers(browser) {
     return document.querySelector('.tile').className;
   });
   assert.match(look, /old/);
-  await t.page.waitForFunction(() => !statusRead);
-  assert.equal(await count(t, '.tile.old'), 0);
+  await t.page.waitForFunction(() => !document.querySelector('.tile.old'));
   assert.deepEqual(t.errors, []);
   await t.page.close();
 }
@@ -265,6 +265,29 @@ async function checkRequests(browser) {
   await t.page.close();
 }
 
+// Numbers that do not come never hold the status, and the alert in it, up.
+async function checkStatusFirst(browser) {
+  const t = await openPage(browser);
+  const drops = [];
+  t.page.on('requestfailed', r => drops.push(new URL(r.url()).pathname));
+  t.asked = [];
+  t.wait = 60000;
+  t.status = {...STATUS, miniAlert: 'active'};
+  await t.page.evaluate(() => { STATUS_MS = 300; viewAsked = 0; loadStatus(); });
+  await t.page.waitForFunction(() => document.querySelector('.tile.on'));
+  while (t.asked.length < 4) await t.page.waitForTimeout(50);
+  assert.deepEqual(t.asked.slice(0, 4), ['/api/status', '/api/view', '/api/status', '/api/status']);
+  assert.deepEqual(drops, ['/api/view'], 'given up before the next status');
+  assert.equal(await count(t, '.tile.on'), 1);
+  // a save has the panel for itself too
+  await t.page.evaluate(() => { viewAsked = 0; clearTimeout(statusTimer); return Promise.race([loadStatus(), new Promise(done => setTimeout(done, 200))]); });
+  await t.page.evaluate(() => { STATUS_MS = 60000; statusHold(); });
+  await t.page.waitForTimeout(100);
+  assert.deepEqual(drops, ['/api/view', '/api/view']);
+  assert.deepEqual(t.errors, []);
+  await t.page.close();
+}
+
 // The cards with pictures fit every width in every language.
 async function checkWidth(browser, width) {
   const t = await openPage(browser, VIEW, width);
@@ -281,7 +304,7 @@ async function checkWidth(browser, width) {
 (async () => {
   const browser = await chromium.launch();
   try {
-    await Promise.all([checkMap, checkSchedule, checkWeather, checkOldNumbers, checkSaves, checkRequests]
+    await Promise.all([checkMap, checkSchedule, checkWeather, checkOldNumbers, checkSaves, checkRequests, checkStatusFirst]
       .map(check => check(browser)));
     await Promise.all([320, 390, 900, 1280].map(width => checkWidth(browser, width)));
   } finally {

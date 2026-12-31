@@ -3280,7 +3280,7 @@ var STATUS_MS=5000,STATUS_TIMEOUT_MS=8000,statusTimer=0,statusRead=null;
 // While one long request runs (saving, a firmware upload, the Wi-Fi search)
 // the status is not asked for: statusHold() before it, statusRelease() after.
 var statusHeld=0;
-function statusHold(){statusHeld++;clearTimeout(statusTimer);statusTimer=0}
+function statusHold(){statusHeld++;viewDrop();clearTimeout(statusTimer);statusTimer=0}
 function statusRelease(){if(statusHeld&&!--statusHeld)statusNext()}
 // Runs one long request (a promise) with the status reads paused.
 function quiet(request){statusHold();return request.finally(statusRelease)}
@@ -3309,6 +3309,7 @@ function loadStatus(){
  if(statusHeld)return Promise.resolve();
  // one is under way; it schedules the next
  if(statusRead)return statusRead;
+ viewDrop();
  var ac=new AbortController(),kill=setTimeout(function(){ac.abort()},STATUS_TIMEOUT_MS);
  statusRead=j('/api/status',{signal:ac.signal,cache:'no-store'}).then(function(s){
   if(!s || typeof s.mode!=='string' || typeof s.connected!=='boolean' ||
@@ -3319,8 +3320,10 @@ function loadStatus(){
   $('statusNotice').hidden=true;
   $('clockNow').hidden=false;
   $('sunNow').hidden=false;
- }).then(function(){clearTimeout(kill);return loadView()},statusUnavailable).then(function(){
-  clearTimeout(kill);statusRead=null;statusNext()});
+  return true;
+ }).catch(statusUnavailable).then(function(good){
+  clearTimeout(kill);statusRead=null;statusNext();
+  return good&&loadView()});
  return statusRead;
 }
 function statusNext(){clearTimeout(statusTimer);statusTimer=0;if(!document.hidden&&!statusHeld)statusTimer=setTimeout(loadStatus,STATUS_MS)}
@@ -3407,30 +3410,34 @@ function forText(sec,atLeast){return T('for / вже / уже')+' '+(atLeast?'>'
 // The numbers behind the pictures (GET /api/view): asked for after a status
 // reply, only while the Status tab is open, and not more often than VIEW_MS.
 // When the last ones are older than VIEW_OLD_MS, the pictures are grey.
-var VIEW_MS=30000,VIEW_OLD_MS=90000,view={},viewAt=0,viewAsked=0;
+var VIEW_MS=30000,VIEW_OLD_MS=90000,view={},viewAt=0,viewAsked=0,viewStop=null;
+// The status, with the alert in it, comes first: numbers still on their way
+// are given up when it is asked for again or a long request starts.
+function viewDrop(){if(viewStop)viewStop.abort();viewStop=null}
 // After a save the pictures of the old settings go, a reply on its way too.
 function viewForget(){view={};viewAt=viewAsked=0}
 function viewOld(){return Date.now()-viewAt>VIEW_OLD_MS}
 function loadView(){
  var now=Date.now(),asked=viewAsked;
  if(statusHeld||document.hidden||!$('status').classList.contains('active')||overviewOf.mode==='ap'||asked&&Math.abs(now-asked)<VIEW_MS)return;
- viewAsked=now;
- return fetchWithin('/api/view',STATUS_TIMEOUT_MS,answer).then(function(v){
+ viewAsked=now;viewStop=new AbortController();
+ var stop=viewStop.signal;
+ return fetch('/api/view',{cache:'no-store',signal:stop}).then(answer).then(function(v){
   if(viewAsked!==now||!v||typeof v.minute!=='number')return;
   view=v;viewAt=Date.now();
   //@if USP_MINI_ALERT_MAP
-  return loadShapes();
+  return loadShapes(stop);
   //@endif
- }).then(function(){overview(overviewOf)}).catch(function(){})}
+ }).then(function(){if(!stop.aborted)overview(overviewOf)}).catch(function(){})}
 //@if USP_MINI_ALERT_MAP
 // The shapes of the regions (GET /api/map), the table of
 // src/MiniAlertMapShapes.h. They are the same until the next update.
 var mapRuns=null;
-function loadShapes(){
+function loadShapes(stop){
  if(mapRuns||!view.map)return;
- return fetchWithin('/api/map?'+encodeURIComponent(overviewOf.build||overviewOf.version),STATUS_TIMEOUT_MS,function(r){
+ return fetch('/api/map?'+encodeURIComponent(overviewOf.build||overviewOf.version),{signal:stop}).then(function(r){
   if(!r.ok)throw Error();
-  return r.arrayBuffer()},{cache:'default'}).then(function(b){mapRuns=new Uint8Array(b)}).catch(function(){})}
+  return r.arrayBuffer()}).then(function(b){mapRuns=new Uint8Array(b)}).catch(function(){})}
 function mapPicture(){
  if(!mapRuns||!view.map)return '';
  var at=new Date(viewAt-view.mapAgeSec*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
