@@ -7,6 +7,8 @@ jinja2==3.1.6
 littlefs-python==0.19.2
 # docs/openapi.yaml, checked by tests/test_openapi.py
 PyYAML==6.0.3
+openapi-spec-validator==0.9.0
+openapi-schema-validator==0.9.0
 # tools/calendar_push.py, checked by tests/test_calendar_push.py
 icalendar==7.3.3
 recurring-ical-events==3.10.3

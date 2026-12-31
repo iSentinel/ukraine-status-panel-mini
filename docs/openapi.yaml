@@ -514,9 +514,9 @@ components:
         name: {type: string, description: 1 to 24 bytes}
         v:
           description: A number, a text of 1 to 16 bytes, or null (not known)
-          nullable: true
+          # In OpenAPI 3.0 "nullable" works only beside a "type".
           oneOf:
-            - {type: number}
+            - {type: number, nullable: true}
             - {type: string}
         u: {type: string, description: "Unit, up to 12 bytes"}
         d: {type: integer, minimum: 0, maximum: 2}

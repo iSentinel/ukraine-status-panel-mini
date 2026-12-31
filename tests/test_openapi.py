@@ -6,17 +6,22 @@ This test fails when:
 1. an address, its method, its size limit or its build flag differs from
    the table kRoutes in src/WebPortal.cpp;
 2. the screens of /api/screen differ from pageName() in MiniRotation.h;
-3. a "$ref" in the description points to nothing;
-4. docs/LOCAL_API.md, the guide for people, does not name a screen.
+3. the description is not valid OpenAPI, for example a "$ref" points to
+   nothing;
+4. docs/LOCAL_API.md, the guide for people, does not name a screen;
+5. the description refuses a value that the Home server screen takes (a
+   number, a text or null) or takes one that the panel refuses.
 
-Run: python3 tests/test_openapi.py (needs PyYAML; no device, no network,
-no build).
+Run: python3 tests/test_openapi.py (needs the packages of
+tests/requirements.txt; no device, no network, no build).
 """
 import re
 import unittest
 from pathlib import Path
 
 import yaml
+from openapi_schema_validator import OAS30Validator
+from openapi_spec_validator import validate
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -68,17 +73,6 @@ def firmware_screens():
             for page in re.findall(r"Page::(\w+)", listed)}
 
 
-def references(node):
-    """Yield every "$ref" inside a part of the description."""
-    if isinstance(node, dict):
-        if "$ref" in node:
-            yield node["$ref"]
-        node = list(node.values())
-    if isinstance(node, list):
-        for part in node:
-            yield from references(part)
-
-
 class OpenApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -101,13 +95,18 @@ class OpenApiTests(unittest.TestCase):
         self.assertEqual(len(listed), len(set(listed)))
         self.assertEqual(set(listed), firmware_screens())
 
-    def test_references_exist(self):
-        """Every "$ref" leads to a part of the same file."""
-        for reference in references(self.api):
-            part = self.api
-            for step in reference.lstrip("#/").split("/"):
-                self.assertIn(step, part, reference)
-                part = part[step]
+    def test_description_is_valid(self):
+        """The file follows OpenAPI and every "$ref" leads somewhere."""
+        validate(self.api)
+
+    def test_home_server_values(self):
+        """A value is a number, a text or null, and nothing else."""
+        item = OAS30Validator(self.api["components"]["schemas"]["Value"])
+        for value in (92, -3.5, "on", None):
+            self.assertTrue(item.is_valid({"name": "UPS", "v": value}), value)
+        for value in (True, [1], {"a": 1}):
+            self.assertFalse(item.is_valid({"name": "UPS", "v": value}), value)
+        self.assertFalse(item.is_valid({"name": "UPS"}), "v is left out")
 
     def test_guide_names_every_screen(self):
         """The guide for people does not lag behind the firmware."""
