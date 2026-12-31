@@ -13,6 +13,7 @@
 #include <ArduinoJson.h>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <new>
 #include "MiniDiag.cpp"
 
@@ -235,8 +236,8 @@ void forget() {
 }
 
 void troubles() {
-  synced = false;
   answer(204);
+  synced = false;
   const std::string before = LittleFS.files[kReport];
   run(20 * kMin);
   expect("without the right time no report is made", LittleFS.files[kReport] == before);
@@ -262,6 +263,144 @@ void troubles() {
   miniDiag.clear();
   run(20 * kMin);
   expect("a factory reset leaves no file", LittleFS.files.empty());
+}
+
+/** Time passes at once, without the main loop. */
+void skip(uint32_t ms) {
+  hostMillis += ms;
+  alertDue = hostMillis + kAlertEvery;
+}
+
+void healFlash() {
+  LittleFS.opensLeft = LittleFS.removesLeft = LittleFS.writeLimit = SIZE_MAX;
+  LittleFS.commits = true;
+}
+
+void tooOld() {
+  constexpr uint32_t kDay = 86400000;
+  LittleFS.files.clear();
+  start();
+  run(4 * kMin);
+  answer(-1);
+  skip(19 * kDay);
+  expect("a report of 19 days is still sent", miniDiag.job(hostMillis) == MiniDiag::Job::Report);
+  skip(12 * kDay);
+  expect("one of 31 days is not, also when the server would take it",
+         answer(204) == MiniDiag::Job::None && miniDiag.takenAgoSec(hostMillis) < 0);
+  start();
+  synced = false;
+  run(62 * kMin);
+  expect("after a start nothing is sent before the time is known", answer(204) == MiniDiag::Job::None);
+  synced = true;
+  expect("and then not the old one", answer(204) == MiniDiag::Job::None);
+  run(20000);
+  LittleFS.files.erase(kHours);
+  run(2 * kMin);
+  expect("a new report takes its place", report()["boot"] == 2 && answer(204) == MiniDiag::Job::Report);
+}
+
+/** The server as the collector does it: it knows a report by its number and
+ *  ignores a repeat. */
+struct Server {
+  std::map<std::string, std::string> reports;   // number of the report -> its text
+  std::string forgotten;                        // panel whose data was deleted
+  bool twoTexts = false, cameBack = false;
+  int starts = 0, crashes = 0;
+
+  void take() {
+    const MiniDiag::Job job = miniDiag.job(hostMillis);
+    if (job == MiniDiag::Job::None) return;
+    char id[33];
+    diagHex(miniDiag.state().id, id);
+    if (job == MiniDiag::Job::Forget) {
+      forgotten = id;
+    } else {
+      JsonDocument doc = report();
+      if (forgotten == doc["id"].as<std::string>() || forgotten == id) cameBack = true;
+      const std::string number = doc["id"].as<std::string>() + "/" + doc["boot"].as<std::string>() + "/" +
+                                 doc["n"].as<std::string>();
+      const auto added = reports.emplace(number, LittleFS.files[kReport]);
+      if (added.second) {
+        starts += doc["starts"].as<int>();
+        crashes += doc["crashes"].as<int>();
+      } else if (added.first->second != LittleFS.files[kReport]) {
+        twoTexts = true;
+      }
+    }
+    miniDiag.finished(job, 204, hostMillis);
+  }
+};
+
+/** The flash stops working after `step` files in one of three ways. */
+void breakFlash(int way, size_t step) {
+  if (way == 0) LittleFS.opensLeft = step;
+  if (way == 1) LittleFS.removesLeft = step;
+  if (way == 2) LittleFS.commits = false;
+}
+
+/** Both a report and a deletion, with the flash failing at every step of
+ *  them. Then it works again, with or without a loss of the power. */
+void brokenFlash(bool powerLost, bool forget) {
+  bool counted = true, once = true, gone = true, goesOn = true;
+  for (int way = 0; way < 3; ++way) {
+    for (size_t step = 0; step < 14; ++step) {
+      LittleFS.files.clear();
+      Server server;
+      start(true);
+      run(4 * kMin);
+      server.take();              // the first report: one start, one crash
+      start(true);
+      run(2 * kMin);
+      if (forget) miniDiag.askForget();
+      breakFlash(way, step);
+      run(2 * kMin);
+      server.take();
+      run(2 * kMin);
+      server.take();
+      healFlash();
+      if (powerLost) start(true);
+      for (int i = 0; i < 10; ++i) {
+        run(16 * kMin);
+        server.take();
+      }
+      const int starts = powerLost ? 3 : 2;
+      once = once && !server.twoTexts;
+      goesOn = goesOn && server.reports.size() > 3;
+      if (forget) gone = gone && !server.forgotten.empty() && !server.cameBack;
+      else counted = counted && server.starts == starts && server.crashes == starts;
+    }
+  }
+  const std::string name = std::string(forget ? "deletion" : "report") + (powerLost ? ", power lost: " : ": ");
+  const auto tell = [&name](const char* what, bool ok) { expect((name + what).c_str(), ok); };
+  if (forget) tell("nothing comes under the deleted number", gone);
+  else tell("every start and crash is counted once", counted);
+  tell("one number never has two reports", once);
+  tell("the reports go on when the flash works again", goesOn);
+}
+
+void notSaved() {
+  LittleFS.files.clear();
+  start();
+  run(4 * kMin);
+  LittleFS.commits = false;
+  expect("a deletion that cannot be kept is refused", !miniDiag.askForget() && !miniDiag.forgetting());
+  healFlash();
+  run(2 * kMin);
+  expect("and works later", miniDiag.askForget());
+  start();
+  run(59 * kMin);
+  expect("the wish is kept over a start, first request after an hour",
+         miniDiag.forgetting() && miniDiag.job(hostMillis) == MiniDiag::Job::None);
+  run(2 * kMin);
+  LittleFS.removesLeft = 0;
+  expect("the report cannot be deleted from flash: asked again later",
+         answer(204) == MiniDiag::Job::Forget && miniDiag.forgetting());
+  expect("a factory reset tells that it did not work", !miniDiag.clear());
+  healFlash();
+  LittleFS.files.erase(kState);   // the reset lost its power after the first file
+  start();
+  expect("no report and no hours of the number before",
+         !LittleFS.files.count(kReport) && !LittleFS.files.count(kHours));
 }
 
 /** Gives every text of the settings and every number of a place a mark, and
@@ -311,6 +450,10 @@ int main() {
   refused();
   forget();
   troubles();
+  tooOld();
+  notSaved();
+  for (const bool powerLost : {false, true})
+    for (const bool forget : {false, true}) brokenFlash(powerLost, forget);
   nothingPrivate();
   if (failures) std::printf("%d checks failed\n", failures);
   return failures ? 1 : 0;

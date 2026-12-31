@@ -582,8 +582,7 @@ static void handleDiagReport() {
 // POST /api/diag/forget: ask the server to delete the reports of this panel.
 static void handleDiagForget() {
   if (!requireAuth()) return;
-  uspmini::miniDiag.askForget();
-  if (uspmini::miniDiag.forgetting()) sendOk();
+  if (uspmini::miniDiag.askForget()) sendOk();
   else server.send(503, "application/json", "{\"ok\":false}");
 }
 #endif  // USP_MINI_DIAG_REPORTS
@@ -2145,7 +2144,11 @@ static void handleFactory() {
   }
 #endif
 #if USP_MINI_DIAG_REPORTS
-  uspmini::miniDiag.clear();   // a new owner gets a new number
+  // Also only with success: a new owner gets a new number.
+  if (!uspmini::miniDiag.clear()) {
+    server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"Reports not deleted; settings unchanged\"}"));
+    return;
+  }
 #endif
   const bool saved=factoryReset(*S);
   if(!saved){

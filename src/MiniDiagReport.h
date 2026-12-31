@@ -40,14 +40,23 @@ struct DiagState {
   uint32_t madeAt;      // Unix time of the report that waits
   uint16_t starts;      // starts since the last report was made
   uint16_t crashes;     // how many of them came after a crash
-  uint32_t waiting;     // a report is in flash and the server does not have it
+  uint32_t waiting;     // what the server still has to be told, see below
 };
-// Values of DiagState::waiting. A new report stays "untried" until a request
-// with it has ended in any way. When the panel starts with an untried one,
-// it may have crashed while sending, so it then waits an hour (DiagTimer).
-constexpr uint32_t kDiagNone = 0, kDiagTried = 1, kDiagUntried = 2;
+// Values of DiagState::waiting: nothing, a report, or the wish of the owner to
+// delete the data on the server, which replaces the report that waited. A new
+// report stays "untried" until a request with it has ended in any way. When
+// the panel starts with an untried one or with a deletion, it may have
+// crashed while sending, so it then waits an hour (DiagTimer).
+constexpr uint32_t kDiagNone = 0, kDiagTried = 1, kDiagUntried = 2, kDiagForget = 3;
 static_assert(sizeof(DiagState) == 52, "the file in flash has no gaps");
 constexpr uint32_t kDiagMagic = 0x31475044;   // "DPG1"
+
+/** True when a report made at `madeAt` is too old to be sent: the server
+ *  knows a repeat for 30 days only and would then count it twice. Also true
+ *  for one from a day or more in the future: its age is not known. */
+constexpr bool diagExpired(uint32_t madeAt, uint32_t epoch) {
+  return int32_t(epoch - madeAt) > int32_t(kDiagKeepSec) || int32_t(epoch - madeAt) < -86400;
+}
 
 /** One hour in which the server got nothing. */
 struct DiagHour {

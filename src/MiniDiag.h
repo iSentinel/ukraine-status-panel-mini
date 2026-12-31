@@ -34,9 +34,10 @@ class MiniDiag {
   /** The request has ended with this HTTP code, or a negative number. */
   void finished(Job job, int status, uint32_t now);
 
-  /** The owner wants the data on the server deleted. */
-  void askForget();
-  bool forgetting() const { return forget_; }
+  /** The owner wants the data on the server deleted. The wish is kept in
+   *  flash until the server has done it. False: it could not be kept. */
+  bool askForget();
+  bool forgetting() const { return state_.waiting == kDiagForget; }
   /** Delete everything about the reports: the panel gets a new number at
    *  the next start. False: a file is still there. */
   bool clear();
@@ -48,7 +49,8 @@ class MiniDiag {
 
  private:
   void newNumber();
-  bool saveState();
+  void saveState();
+  bool forgotten();
   bool makeReport(const Settings& settings, uint32_t now);
   void collect(const Settings& settings, DiagData& out);
   void noteHour(uint32_t now);
@@ -61,7 +63,8 @@ class MiniDiag {
   uint32_t takenAt_ = 0, triedAt_ = 0;
   uint32_t hourAt_ = 0, hourDrops_ = 0;   // the hour that is counted now
   int status_ = 0;
-  bool ready_ = false, forget_ = false, taken_ = false, tried_ = false, laterHour_ = false;
+  bool unsaved_ = false;         // state_ is not in flash yet: nothing is made or sent
+  bool ready_ = false, taken_ = false, tried_ = false, laterHour_ = false;
 };
 extern MiniDiag miniDiag;
 

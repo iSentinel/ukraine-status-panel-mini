@@ -66,7 +66,12 @@ delete the old reports.
   the next alert check, enough memory, and no other download to do.
 - A report does not change once it is made. It waits in the memory of the
   panel, also over a restart, until the server has it. A report that waits
-  for 20 days is dropped.
+  for 20 days is dropped and never sent: the server knows a repeat for 30
+  days, after that it would count the report twice.
+- When the flash of the panel does not take a change, nothing is made or
+  sent until it does. The panel tries again every minute.
+- The wish to delete the data is kept over a restart. After one the panel
+  asks the server an hour later.
 - When the server does not answer, the panel tries again in 15 minutes,
   30 minutes, 1 hour and then every hour. It never restarts and never joins
   the network again because of that.

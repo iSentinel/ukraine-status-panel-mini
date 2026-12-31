@@ -45,13 +45,32 @@ size_t readFile(const char* name, void* out, size_t size) {
   return got > 0 ? size_t(got) : 0;
 }
 
-/** Replace a file. The old one stays until the new one is complete. */
+/** Replace a file. The old one stays until the new one is complete. The file
+ *  is read again, because close() does not tell when the flash refused it. */
 bool writeFile(const char* name, const void* data, size_t size) {
+  const uint8_t* bytes = static_cast<const uint8_t*>(data);
   File file = LittleFS.open(name, "w");
   if (!file) return false;
-  const bool ok = file.write(static_cast<const uint8_t*>(data), size) == size;
+  bool same = file.write(bytes, size) == size;
   file.close();
-  return ok;
+  if (!same || !(file = LittleFS.open(name, "r"))) return false;
+  same = file.size() == size;
+  uint8_t part[64];
+  for (size_t at = 0; same && at < size; at += sizeof part) {
+    const size_t n = size - at < sizeof part ? size - at : sizeof part;
+    same = file.read(part, n) == int(n) && !memcmp(part, bytes + at, n);
+  }
+  file.close();
+  return same;
+}
+
+/** Delete a file; true when it is not there any more. */
+bool removeFile(const char* name) { return !LittleFS.exists(name) || LittleFS.remove(name); }
+
+/** Delete the last report and the hours, but not the number of the panel. */
+bool removeReports() {
+  const bool report = removeFile(USP_DIAG_REPORT_FILE);
+  return removeFile(USP_DIAG_HOURS_FILE) && report;
 }
 
 /** Bits of DiagData::on: only which features are used, not their settings. */
@@ -118,19 +137,24 @@ void MiniDiag::newNumber() {
   memcpy(state_.key, random + 4, sizeof state_.key);
 }
 
-bool MiniDiag::saveState() { return writeFile(USP_DIAG_STATE_FILE, &state_, sizeof state_); }
+/** Put state_ into flash. Until that has worked nothing is made or sent, and
+ *  service() tries again: flash and memory never tell different things. */
+void MiniDiag::saveState() { unsaved_ = !writeFile(USP_DIAG_STATE_FILE, &state_, sizeof state_); }
 
 void MiniDiag::begin(bool crashed) {
   if (!settingsMounted()) return;   // rescue mode: the files are left alone
-  if (readFile(USP_DIAG_STATE_FILE, &state_, sizeof state_) != sizeof state_ || state_.magic != kDiagMagic)
+  if (readFile(USP_DIAG_STATE_FILE, &state_, sizeof state_) != sizeof state_ || state_.magic != kDiagMagic) {
     newNumber();
-  if (state_.waiting == kDiagUntried) timer_.holdOff();
+    removeReports();   // of the number before
+  }
+  if (state_.waiting >= kDiagUntried) timer_.holdOff();
   ++state_.boot;
   if (state_.starts < UINT16_MAX) ++state_.starts;
   if (crashed && state_.crashes < UINT16_MAX) ++state_.crashes;
   // Without the new number of the start in flash two starts could send
   // different reports under one number.
-  ready_ = saveState();
+  saveState();
+  ready_ = true;
 }
 
 void MiniDiag::collect(const Settings& settings, DiagData& out) {
@@ -153,7 +177,11 @@ void MiniDiag::collect(const Settings& settings, DiagData& out) {
   readCounters(out.now);
   out.crashed = state_.crashes && platformCrashRecordGet(out.crash);
   out.epoch = uint32_t(time(nullptr));
-  out.hourCount = uint8_t(readFile(USP_DIAG_HOURS_FILE, out.hours, sizeof out.hours) / sizeof(DiagHour));
+  const size_t hours = readFile(USP_DIAG_HOURS_FILE, out.hours, sizeof out.hours) / sizeof(DiagHour);
+  // Hours that were in the last report are still here when the panel lost its
+  // power before it could delete them.
+  for (size_t i = 0; i < hours; ++i)
+    if (out.hours[i].at > state_.madeAt) out.hours[out.hourCount++] = out.hours[i];
   out.lines = netLogCount();
   out.line = netLogText;
 }
@@ -169,7 +197,8 @@ bool MiniDiag::makeReport(const Settings& settings, uint32_t now) {
   state_.waiting = kDiagUntried;
   state_.madeAt = work->data.epoch;
   state_.starts = state_.crashes = 0;
-  if (!saveState()) {
+  saveState();
+  if (unsaved_) {   // the counters go into the next try
     state_ = old;
     return false;
   }
@@ -200,49 +229,55 @@ void MiniDiag::noteHour(uint32_t now) {
 
 void MiniDiag::service(const Settings& settings) {
   const uint32_t now = millis();
-  if (!ready_ || forget_ || !clockSynced()) return;
-  const bool hourOver = now - hourAt_ >= kDiagHourMs;
-  if (!hourOver && !timer_.makeDue(now, state_.waiting)) return;
+  if (!ready_ || !clockSynced()) return;
+  const bool old = state_.waiting && !forgetting() && diagExpired(state_.madeAt, uint32_t(time(nullptr)));
+  const bool hourOver = !forgetting() && now - hourAt_ >= kDiagHourMs;
+  if (!unsaved_ && !old && !hourOver && !timer_.makeDue(now, state_.waiting)) return;
   if (tried_ && now - triedAt_ < kFilesRetryMs) return;
   if (!miniClient.lanStepFits(kFilesWorstMs) || platformMaxFreeBlock() < kMinBlock) return;
   tried_ = true;
   triedAt_ = now;
-  if (hourOver) {
+  if (unsaved_ || old) {
+    if (old) state_.waiting = kDiagNone;
+    saveState();
+  } else if (hourOver) {
     noteHour(now);
-    return;
+  } else {
+    makeReport(settings, now);
   }
-  makeReport(settings, now);
 }
 
 MiniDiag::Job MiniDiag::job(uint32_t now) const {
-  if (!ready_ || (!forget_ && !state_.waiting) || !timer_.sendDue(now)) return Job::None;
-  return forget_ ? Job::Forget : Job::Report;
+  if (!ready_ || unsaved_ || !state_.waiting || !timer_.sendDue(now)) return Job::None;
+  if (forgetting()) return Job::Forget;
+  // Checked before every request: the server could count an old report twice.
+  if (!clockSynced() || diagExpired(state_.madeAt, uint32_t(time(nullptr)))) return Job::None;
+  return Job::Report;
+}
+
+/** The server has deleted the data. The next reports come under a new number,
+ *  so the deleted one stays gone. First the files, then the number: when the
+ *  power is lost in between, the panel asks the server again. */
+bool MiniDiag::forgotten() {
+  if (!removeReports()) return false;
+  newNumber();
+  state_.boot = 1;
+  return true;
 }
 
 void MiniDiag::finished(Job job, int status, uint32_t now) {
   status_ = status;
-  const DiagAnswer answer = diagAnswer(status);
+  DiagAnswer answer = diagAnswer(status);
+  if (job == Job::Forget && answer == DiagAnswer::Taken && !forgotten()) answer = DiagAnswer::Later;
   timer_.answered(now, answer);
-  const uint32_t epoch = uint32_t(time(nullptr));
-  const bool old = job == Job::Report && epoch > state_.madeAt && epoch - state_.madeAt > kDiagKeepSec;
-  if (answer == DiagAnswer::Later && !old) {
+  if (answer == DiagAnswer::Later) {
     if (state_.waiting != kDiagUntried) return;
     state_.waiting = kDiagTried;
-    saveState();
-    return;
-  }
-  if (job == Job::Forget) {
-    forget_ = false;
-    if (answer != DiagAnswer::Taken) return;
-    // The next reports come under a new number, so the deleted one stays gone.
-    clear();
-    ready_ = true;
-    newNumber();
-    state_.boot = 1;
-    timer_.made(now);   // the next report in 15 minutes
   } else {
     state_.waiting = kDiagNone;
-    if (answer == DiagAnswer::Taken) {
+    if (job == Job::Forget) {
+      timer_.made(now);   // the next report in 15 minutes
+    } else if (answer == DiagAnswer::Taken) {
       taken_ = true;
       takenAt_ = hourAt_ = now;
       hourDrops_ = netWifiLosses().ended;
@@ -252,17 +287,23 @@ void MiniDiag::finished(Job job, int status, uint32_t now) {
   saveState();
 }
 
-void MiniDiag::askForget() {
-  forget_ = ready_;
+bool MiniDiag::askForget() {
+  if (!ready_) return false;
+  const DiagState old = state_;
+  state_.waiting = kDiagForget;
+  saveState();
+  if (unsaved_) {
+    state_ = old;
+    return false;
+  }
   timer_.hurry();
+  return true;
 }
 
 bool MiniDiag::clear() {
   ready_ = false;   // nothing is made or sent any more
-  bool gone = true;
-  for (const char* name : {USP_DIAG_STATE_FILE, USP_DIAG_REPORT_FILE, USP_DIAG_HOURS_FILE})
-    if (LittleFS.exists(name) && !LittleFS.remove(name)) gone = false;
-  return gone;
+  // The number first: begin() deletes files that are left without it.
+  return removeFile(USP_DIAG_STATE_FILE) && removeReports();
 }
 }  // namespace uspmini
 #endif  // USP_MINI_DIAG_REPORTS
