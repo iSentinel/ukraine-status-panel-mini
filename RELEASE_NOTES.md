@@ -1,3 +1,12 @@
+# After 0.7.0
+
+**What has changed**
+
+- **The Power screen shows today only.** The statistics for 7 and 30 days are
+  gone, from the screen and from the Power tab. A panel that showed them now
+  shows today by itself: the plan and the hours with and without power. The
+  event history stays.
+
 # Next version (0.7.0)
 
 **Known problems**
