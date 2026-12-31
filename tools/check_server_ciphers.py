@@ -8,6 +8,9 @@ offered ciphers that the firmware leaves out (CCM), and how many ciphers of
 the list it takes. A server that takes fewer than two is an error: it could
 become unreachable when it changes its settings.
 
+One server gets a shorter list, only for its RSA certificate (kRsaCiphers).
+It has a table of its own, with the answers to that list.
+
 It needs a direct connection to the Internet: behind a proxy that opens the
 encryption the answers are those of the proxy.
 
@@ -33,11 +36,22 @@ LEAST_ACCEPTED = 2   # a server has to take that many ciphers of the panel
 LEFT_OUT = ("ECDHE-ECDSA-AES128-CCM", "ECDHE-ECDSA-AES256-CCM", "AES128-CCM", "AES256-CCM")
 
 
-def panel_ciphers():
-    """Names of the ciphers of the panel, the best first."""
-    code = (SRC / "MiniClient.cpp").read_text(encoding="utf-8")
-    block = re.search(r"\bkCiphers\[\] PROGMEM=\{(.*?)\}", code, re.S).group(1)
-    return re.findall(r"BR_TLS_(\w+)", block)
+def client_code():
+    """The source that has the lists of ciphers and the requests."""
+    return (SRC / "MiniClient.cpp").read_text(encoding="utf-8")
+
+
+def panel_ciphers(name="kCiphers"):
+    """OpenSSL names of the ciphers in the list `name`, the best first."""
+    block = re.search(rf"\b{name}\[\] PROGMEM=\{{(.*?)\}}", client_code(), re.S).group(1)
+    return [openssl_name(cipher) for cipher in re.findall(r"BR_TLS_(\w+)", block)]
+
+
+def rsa_only_hosts():
+    """Servers whose request sets rsaOnly, so that they get kRsaCiphers."""
+    code = client_code()
+    requests = re.findall(r"FetchRequest rq\{(k\w+)[^;]*;\s*rq\.rsaOnly=true", code)
+    return [re.search(rf'\b{url}\[\][^"]*"https://([\w.-]+)', code).group(1) for url in requests]
 
 
 def openssl_name(name):
@@ -116,18 +130,30 @@ def parse_args():
     return parser.parse_args()
 
 
-def main():
-    """Ask all servers; 0 when each one reached takes enough ciphers."""
-    hosts = parse_args().host or panel_hosts()
-    ciphers = [openssl_name(name) for name in panel_ciphers()]
+def report(title, hosts, ciphers):
+    """Ask `hosts`, print their table; True when all answers are good."""
     with ThreadPoolExecutor(8) as pool:
         answers = dict(zip(hosts, pool.map(lambda host: ask(host, ciphers), hosts)))
-    print("\n".join(table(answers)))
+    print("\n".join([f"**{title}**", "", *table(answers), ""]))
     poor = [host for host, answer in answers.items()
             if answer and len(answer[2]) < LEAST_ACCEPTED]
     if poor:
         logger.error("too few common ciphers: {}", ", ".join(poor))
-    return 1 if poor or not any(answers.values()) else 0
+    return not poor and any(answers.values())
+
+
+def main():
+    """Ask all servers; 0 when each one reached takes enough ciphers."""
+    asked = parse_args().host
+    rsa_only = [host for host in rsa_only_hosts() if not asked or host in asked]
+    general = [host for host in asked or panel_hosts() if host not in rsa_only]
+    good = True
+    if general:
+        good = report("General list (kCiphers)", general, panel_ciphers())
+    if rsa_only:
+        good &= report("Only for the RSA certificate (kRsaCiphers)", rsa_only,
+                       panel_ciphers("kRsaCiphers"))
+    return 0 if good else 1
 
 
 if __name__ == "__main__":
