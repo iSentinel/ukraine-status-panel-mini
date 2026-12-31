@@ -794,6 +794,9 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   member(out, PSTR(",\"miniPowerEmergency\":"),
          plan && uspmini::powerEmergency(*plan, int64_t(time(nullptr)), netConnected()));
 #if USP_MINI_POWER
+  // The operator has not published a plan for today yet.
+  member(out, PSTR(",\"miniPowerWaiting\":"),
+         plan && uspmini::powerAwaited(*plan, int64_t(time(nullptr))));
   // The backup source: is its plan in use, and how did its last request go.
   member(out, PSTR(",\"miniPowerBackup\":"),
          plan && uspmini::backupPlanHolds(*plan, int64_t(time(nullptr))));

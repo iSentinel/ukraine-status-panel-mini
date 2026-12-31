@@ -100,11 +100,20 @@ inline PowerTitle countdownTitle(const PowerSnapshot& s,int64_t now,int minute,
     return coveredUntil(s,unsigned(minute),b)?PowerTitle::Countdown:PowerTitle::CountdownGap;
 }
 
+/**
+ * True while the operator has not published today's plan (45 minutes after
+ * the answer that said so) and none is known from before.
+ */
+inline bool powerAwaited(const PowerSnapshot& s,int64_t now){
+    return s.waiting&&recent(s.snapshotAt,now,2700)&&
+        (!powerDayKept(s,false,now)||!s.today.count);
+}
+
 /** Title when no plan is in force: today's plan may still be on the screen. */
 inline PowerTitle keptPlanTitle(const PowerSnapshot* s,int64_t now){
     if(!s)return PowerTitle::NoData;
     if(!powerDayKept(*s,false,now)||!s->today.count)
-        return s->waiting&&recent(s->snapshotAt,now,2700)?PowerTitle::Waiting:PowerTitle::NoData;
+        return powerAwaited(*s,now)?PowerTitle::Waiting:PowerTitle::NoData;
     const bool current=!s->reportedPlan&&s->fresh&&s->matchingSummary&&
         recent(s->snapshotAt,now,2700)&&recent(s->operatorAt,now,2700);
     return current?PowerTitle::Unsure:PowerTitle::Stale;

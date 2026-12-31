@@ -36,6 +36,7 @@ Returns JSON. Useful fields:
 | `miniNearestKind`, `miniNearestKm`, `miniNearestSide`, `miniNearestApproaching` | the nearest target NEPTUN tracks at a known point, during an alert of a chosen region: its kind (1 drone, 2 cruise missile, 4 ballistic missile, 8 MiG-31K, 32 guided bomb, 16 other), the distance from the weather place in km (about right, not exact), the side of the horizon it is on (0 north, then clockwise: 1 north-east ... 7 north-west) and `true` when its course leads towards the place. All four are left out while no target is known within 300 km |
 | `miniPowerState` | power by the outage schedule, as a number code |
 | `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
+| `miniPowerWaiting` | `true` while the operator has not published a schedule for today and none is known from before |
 | `miniPowerBackup` | `true` while the schedule comes from the backup source ([POWER_BACKUP.md](POWER_BACKUP.md)) |
 | `miniPowerBackupError` | why the last request to the backup source failed; empty after a good one and before the first |
 | `miniPowerBackupHttp`, `miniPowerBackupTls`, `miniPowerBackupBodyBytes`, `miniPowerBackupRx`, `miniPowerBackupElapsedMs`, `miniPowerBackupHandshakeMs` | the last request to the backup source: HTTP code (206 is good), TLS error code, bytes read, size of the TLS buffer, time taken and time of the secure connection setup, in milliseconds |

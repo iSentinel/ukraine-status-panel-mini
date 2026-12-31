@@ -88,6 +88,13 @@ std::string readSample(const std::string& name = "kyiv.json") {
   return text.str();
 }
 
+PowerTitle title(const PowerSnapshot& s, int64_t now) {
+  const auto state = powerView(s, now, true);
+  const auto next = state == PowerViewState::Reported ? nextDisplayPowerBoundary(s, now, true)
+                                                      : PowerBoundary{};
+  return powerTitle(&s, state, now, next);
+}
+
 void testOperators() {
   char region[kBackupRegionSize];
   check("Kyiv has a file", backupRegion("dtek-kem", region) && !strcmp(region, "kyiv"));
@@ -150,6 +157,47 @@ void testGroupsWithOneNumber() {
   check("safe in an address: one or two numbers", safeId("1", true) && safeId("12", true) && safeId("60.1", true));
   check("safe in an address: nothing else", !safeId("", true) && !safeId("1.", true) &&
         !safeId(".1", true) && !safeId("1.1.1", true) && !safeId("1a", true) && !safeId("1/2", true));
+}
+
+// Rivne, 2026-12-31: the operator has published nothing for today.
+void testAwaited() {
+  constexpr int64_t kDay = 1798668000LL;   // 2026-12-31 00:00 in Kyiv
+  constexpr int64_t kEvening = kDay + 20 * 3600;
+  const std::string text = readSample("rivne.json");
+  const auto awaited = [](const std::string& file, int64_t now) {
+    BackupPlanScan plan("1.1", now);
+    return feed(plan, file) && plan.awaited();
+  };
+  check("Rivne: the schedule is awaited", awaited(text, kEvening));
+  check("Rivne: not known on the next day, the file is of the day before",
+        !awaited(text, kEvening + 86400));
+  check("Kyiv: a file with today's plan is not awaited", !awaited(readSample(), kNow));
+  check("a group that the file does not have is not awaited",
+        !awaited(file(day(kToday, "10.1", hours("no"))), kNow));
+  check("a file cut before the day it was read for", !awaited(text.substr(0, 90), kEvening));
+  check("tomorrow alone: today is awaited", awaited(file(day(kTomorrow, "1.1", hours("no"))), kNow));
+
+  BackupPlanScan plan("1.1", kEvening);
+  feed(plan, text);
+  PowerSnapshot s;
+  noteBackupAwaited(plan, kEvening, s);
+  check("awaited: the title says so for 45 minutes",
+        title(s, kEvening) == PowerTitle::Waiting && powerAwaited(s, kEvening + 2700) &&
+            title(s, kEvening + 2701) == PowerTitle::NoData);
+  s = {};
+  s.today.date = 20261231;
+  s.today.slots[s.today.count++] = {0, 60, PowerSlot::Off};
+  noteBackupAwaited(plan, kEvening, s);
+  check("awaited: a plan known for today stays", s.today.count == 1 && !s.waiting);
+  s = {};
+  s.fresh = s.matchingSummary = s.emergency = true;
+  noteBackupAwaited(plan, kEvening, s);
+  check("awaited: a good answer of the main source stays", s.emergency && !s.waiting);
+  s = {};
+  s.tomorrow.date = 20270101;
+  s.tomorrow.slots[s.tomorrow.count++] = {0, 60, PowerSlot::Off};
+  noteBackupAwaited(plan, kEvening, s);
+  check("awaited: a plan known for tomorrow stays", s.waiting && s.tomorrow.count == 1);
 }
 
 /** The change time that the scan finds in a file that begins with `begin`. */
@@ -326,13 +374,6 @@ bool readMain(const char* status, bool stale, PowerSnapshot& s) {
   return spanGroup(text.data(), text.size(), "dtek-kem", "10.1", kNow, summary, s);
 }
 
-PowerTitle title(const PowerSnapshot& s, int64_t now) {
-  const auto state = powerView(s, now, true);
-  const auto next = state == PowerViewState::Reported ? nextDisplayPowerBoundary(s, now, true)
-                                                      : PowerBoundary{};
-  return powerTitle(&s, state, now, next);
-}
-
 void testUse() {
   BackupPlanScan plan("10.1", kNow);
   feed(plan, readSample());
@@ -375,6 +416,7 @@ int main() {
   testOperators();
   testRealFile();
   testGroupsWithOneNumber();
+  testAwaited();
   testChangeTime();
   testPartOfFile();
   testHours();
