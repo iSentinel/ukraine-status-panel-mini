@@ -1,14 +1,12 @@
 #include "FrameCanvas.h"
 #if USP_FRAME_CANVAS
+#include <esp_heap_caps.h>
 #include <math.h>
 #include <string.h>
 #include "Gfx.h"
 #include "MiniSmoothColor.h"
 #include "MiniSmoothFit.h"
 #include "MiniSmoothRows.h"
-#ifdef ARDUINO_ARCH_ESP32
-#include <esp_heap_caps.h>
-#endif
 
 using namespace uspmini;
 
@@ -18,13 +16,9 @@ constexpr int kFull = 15;       // the level of a point inside a shape
 constexpr int kBandRows = 2;    // rows sent together; some panels need pairs
 constexpr float kDegree = 3.14159265f / 180;
 
+// Never from the small internal memory: the network needs it.
 uint16_t* takeMemory() {
-#ifdef ARDUINO_ARCH_ESP32
-  // Never from the small internal memory: the network needs it.
   return static_cast<uint16_t*>(heap_caps_malloc(kBytes, MALLOC_CAP_SPIRAM));
-#else
-  return static_cast<uint16_t*>(malloc(kBytes));
-#endif
 }
 
 /** Level 0..15 of a point `distance` points outside the edge of a shape. */
@@ -46,10 +40,21 @@ int digitMiddle(const SmoothFont& font) {
 }
 }  // namespace
 
+void FrameCanvas::Release::operator()(uint16_t* memory) const { heap_caps_free(memory); }
+
 bool FrameCanvas::begin() {
-  if (!frame_) frame_.reset(takeMemory());
-  if (!shown_) shown_.reset(takeMemory());
-  return frame_ && shown_;
+  if (frame_) return true;
+  if (failed_ && uint32_t(millis() - failedAt_) < kRetryMs) return false;
+  Pixels frame(takeMemory());
+  Pixels shown(frame ? takeMemory() : nullptr);
+  failed_ = !shown;
+  if (failed_) {   // the first block, if any, is given back here
+    failedAt_ = millis();
+    return false;
+  }
+  frame_ = std::move(frame);
+  shown_ = std::move(shown);
+  return true;
 }
 
 void FrameCanvas::clear(uint16_t color) {

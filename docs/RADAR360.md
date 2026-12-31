@@ -45,7 +45,8 @@ statistics. Tomorrow's cuts are not on the round dial.
 - `src/FrameCanvas.cpp` keeps a picture of the whole glass in the external
   memory. A screen is drawn there from its background up, and only the rows
   that changed go to the panel. It takes 2 x 259 200 bytes. Without that
-  memory the panel shows the usual screens in the middle.
+  memory the panel shows the usual screens in the middle and asks for the
+  memory again once a minute.
 - `src/MiniRound.cpp` draws the round screens. `src/MiniRoundView.h` gives
   them the data and the words.
 - `src/MiniLargeFont.h` holds the larger letters:

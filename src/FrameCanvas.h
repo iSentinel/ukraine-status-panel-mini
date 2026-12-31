@@ -9,8 +9,8 @@
 // Angles are in degrees: 0 at the top, 90 on the right. Colours are RGB565.
 #include <Arduino.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <memory>
+#include <utility>
 #include "MiniSmoothFont.h"
 #include "config.h"
 
@@ -19,9 +19,11 @@ class FrameCanvas {
   // The whole glass: the 240 x 240 screens stand in its middle.
   static constexpr int kWidth = TFT_WIDTH + 2 * TFT_MARGIN;
   static constexpr int kHeight = TFT_HEIGHT + 2 * TFT_MARGIN;
+  static constexpr uint32_t kRetryMs = 60000;
 
-  /** Take the memory for the picture. False without PSRAM: nothing may be
-   *  drawn then. Quick when the memory is already there. */
+  /** Take the memory for the picture, all of it or none. False when there
+   *  is not enough: nothing may be drawn then, and it is tried again only
+   *  after kRetryMs. Quick when the memory is already there. */
   bool begin();
   /** The points, row by row: a layer may keep and put back what it covers. */
   uint16_t* pixels() { return frame_.get(); }
@@ -46,7 +48,7 @@ class FrameCanvas {
 
  private:
   struct Release {
-    void operator()(uint16_t* memory) const { free(memory); }
+    void operator()(uint16_t* memory) const;
   };
   using Pixels = std::unique_ptr<uint16_t[], Release>;
   void blend(int x, int y, uint16_t color, int level);
@@ -55,5 +57,7 @@ class FrameCanvas {
   void sendRows(int y, int x, int width);
 
   Pixels frame_, shown_;   // the picture, and what the screen shows
+  uint32_t failedAt_ = 0;  // millis() when there was no memory
+  bool failed_ = false;
   bool sent_ = false;      // false: `shown_` is not what the screen shows
 };
