@@ -102,10 +102,12 @@ inline PowerTitle countdownTitle(const PowerSnapshot& s,int64_t now,int minute,
 
 /**
  * True while the operator has not published today's plan (45 minutes after
- * the answer that said so) and none is known from before.
+ * the answer that said so) and none is known from before. An answer of
+ * yesterday says nothing about today.
  */
 inline bool powerAwaited(const PowerSnapshot& s,int64_t now){
     return s.waiting&&recent(s.snapshotAt,now,2700)&&
+        dateId(kyivDay(s.snapshotAt))==dateId(kyivDay(now))&&
         (!powerDayKept(s,false,now)||!s.today.count);
 }
 

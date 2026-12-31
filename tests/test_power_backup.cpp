@@ -200,6 +200,28 @@ void testAwaited() {
   check("awaited: a plan known for tomorrow stays", s.waiting && s.tomorrow.count == 1);
 }
 
+// "Awaited" at 23:59 is about that day only.
+void testAwaitedAtMidnight() {
+  constexpr int64_t kMidnight = 1798754400LL;   // 2027-01-01 00:00 in Kyiv
+  BackupPlanScan plan("1.1", kMidnight - 60);
+  feed(plan, readSample("rivne.json"));
+  PowerSnapshot s;
+  noteBackupAwaited(plan, kMidnight - 60, s);
+  check("23:59, awaited: said until midnight",
+        powerAwaited(s, kMidnight - 1) && title(s, kMidnight - 1) == PowerTitle::Waiting);
+  check("after midnight: nothing is known about the new day",
+        !powerAwaited(s, kMidnight) && title(s, kMidnight) == PowerTitle::NoData);
+
+  s = {};
+  s.tomorrow.date = 20270101;
+  s.tomorrow.slots[s.tomorrow.count++] = {120, 240, PowerSlot::Off};
+  noteBackupAwaited(plan, kMidnight - 60, s);
+  check("23:59, awaited, with a plan for tomorrow", title(s, kMidnight - 1) == PowerTitle::Waiting);
+  check("after midnight that plan is drawn, and nothing is awaited",
+        startPowerDay(s, kMidnight) && shown(s.today) == "off 120-240" &&
+            !powerAwaited(s, kMidnight) && title(s, kMidnight) != PowerTitle::Waiting);
+}
+
 /** The change time that the scan finds in a file that begins with `begin`. */
 uint32_t changedAt(const std::string& begin) {
   BackupPlanScan plan("10.1", kNow);
@@ -417,6 +439,7 @@ int main() {
   testRealFile();
   testGroupsWithOneNumber();
   testAwaited();
+  testAwaitedAtMidnight();
   testChangeTime();
   testPartOfFile();
   testHours();
