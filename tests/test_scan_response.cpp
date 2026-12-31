@@ -25,7 +25,7 @@ static std::string decode(const std::string& wire) {
     const size_t end = wire.find("\r\n", pos);
     assert(end != std::string::npos);
     const size_t n = std::stoul(wire.substr(pos, end - pos), nullptr, 16);
-    assert(n > 0 && n <= 128);
+    assert(n > 0 && n <= 255);
     pos = end + 2;
     body += wire.substr(pos, n);
     pos += n;
@@ -35,7 +35,7 @@ static std::string decode(const std::string& wire) {
   return body;
 }
 
-static void check(int count, bool framed) {
+template <size_t Piece> static void check(int count, bool framed) {
   JsonDocument doc;
   auto a = doc.to<JsonArray>();
   for (int i = 0; i < count; ++i) {
@@ -55,7 +55,7 @@ static void check(int count, bool framed) {
     Wire wire;
     wire.failAt = fail;
     smalltv::ChunkedSink<Wire> sink(wire, framed);
-    smalltv::PieceWriter<128> out(sink);
+    smalltv::PieceWriter<Piece> out(sink);
     const bool ok = smalltv::sendDocument(doc, out, sink);
     assert(ok == (fail == 0));
     assert(wire.abandoned == (fail ? 1u : 0u));
@@ -63,7 +63,7 @@ static void check(int count, bool framed) {
       assert(wire.writes == fail);
     } else {
       writes = wire.writes;
-      assert(writes == (expected.size() + 127) / 128);
+      assert(writes == (expected.size() + Piece - 1) / Piece);
       assert((framed ? decode(wire.data) : wire.data) == expected);
     }
   }
@@ -71,15 +71,15 @@ static void check(int count, bool framed) {
 
 // Check the one- and two-digit length boundaries, including a final
 // partial piece after a full one. No zero chunk belongs to the sink.
-static void boundaries(bool framed) {
-  for (size_t n : {0, 1, 15, 16, 127, 128, 129, 143, 144, 256, 257}) {
+template <size_t Piece> static void boundaries(bool framed) {
+  for (size_t n : {0, 1, 15, 16, 127, 128, 129, 143, 144, 254, 255, 256, 257, 270, 271, 510, 511}) {
     const std::string input(n, 'x');
     Wire wire;
     smalltv::ChunkedSink<Wire> sink(wire, framed);
-    smalltv::PieceWriter<128> out(sink);
+    smalltv::PieceWriter<Piece> out(sink);
     out.write(reinterpret_cast<const uint8_t*>(input.data()), n);
     out.flush();
-    assert(out.sent() && wire.writes == (n + 127) / 128);
+    assert(out.sent() && wire.writes == (n + Piece - 1) / Piece);
     assert((framed ? decode(wire.data) : wire.data) == input);
   }
 }
@@ -122,13 +122,17 @@ static void scalars() {
   check(1.25f);
 }
 
+// The replies of one kind of board: `Piece` bytes go out at once.
+template <size_t Piece> static void pieces() {
+  for (bool framed : {false, true}) {
+    boundaries<Piece>(framed);
+    for (int n = 0; n <= 25; ++n) check<Piece>(n, framed);
+  }
+}
+
 int main() {
   scalars();
-  boundaries(false);
-  boundaries(true);
-  for (int n = 0; n <= 25; ++n) {
-    check(n, false);
-    check(n, true);
-  }
+  pieces<128>();   // ESP8266
+  pieces<255>();   // ESP32 boards
   std::puts("test_scan_response: OK");
 }

@@ -17,6 +17,15 @@
 #endif
 
 namespace smalltv {
+// How many bytes of a JSON reply go out in one piece (issue #492). A larger
+// piece means fewer writes, but its buffer is on the stack, where the ESP8266
+// has no room to spare.
+#if defined(ARDUINO_ARCH_ESP32)
+constexpr size_t kReplyPiece = 255;
+#else
+constexpr size_t kReplyPiece = 128;
+#endif
+
 class Sink {
  public:
   virtual ~Sink() = default;
@@ -96,6 +105,9 @@ bool sendDocument(const JsonDocument& doc, PieceWriter<Piece>& out, Sink& to) {
 // then go out as they are, with no framing. The stall rule is the same.
 template <class Client> class ChunkedSink : public Sink {
  public:
+  // The largest piece whose length fits the prefix (two hex digits, "\r\n").
+  static constexpr size_t kFramedInPlace = 255;
+  static_assert(kReplyPiece <= kFramedInPlace, "a larger piece takes three writes");
   explicit ChunkedSink(Client& client, bool framed = true) : client_(client), framed_(framed) {}
   bool write(const char* data, size_t count) override {
     if (!count) return true;   // an empty chunk would end the reply
@@ -105,9 +117,9 @@ template <class Client> class ChunkedSink : public Sink {
     return put(head + at, sizeof(head) - at) && put(data, count) && put("\r\n", 2);
   }
   bool writeBuffered(char* storage, size_t count) override {
-    // The status and scan handlers use 128-byte pieces. Frame the payload
-    // in place so each piece costs one socket write and one yield.
-    if (!framed_ || !count || count > 255)
+    // Frame the payload in place so each piece costs one socket write and
+    // one yield.
+    if (!framed_ || !count || count > kFramedInPlace)
       return write(storage + Prefix, count);
     const size_t at = header(storage, Prefix, count);
     storage[Prefix + count] = '\r';
