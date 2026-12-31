@@ -610,7 +610,11 @@ the workflow again.
 Only the newest release stays in `firmware/`, together with every older
 folder that a release list still names (see below). After the GitHub
 release is published, delete the folder of the previous version when no
-list names it: its files stay in that version's GitHub release.
+list names it: its files stay in that version's GitHub release. Before
+that run `python tools/keep_known_apps.py VERSION`, for example with
+`0.6.2`: it keeps the checksums of these files, so that the upload tool
+still accepts them. Commit `tools/known_apps.json` together with the
+deletion.
 
 ### Boards not tested on hardware
 
