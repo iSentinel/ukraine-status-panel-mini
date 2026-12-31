@@ -512,6 +512,15 @@ void netLoop() {
       beginJoin(g_cfg->wifi[g_curNet]);
 #endif
       break;
+    case uspmini::LinkStep::Radio:
+#if defined(ARDUINO_ARCH_ESP8266)
+      logEvent(wifilog::kRadio, uint8_t(g_curNet));
+      WiFi.forceSleepBegin();
+      delay(100);
+      WiFi.forceSleepWake();
+      beginJoin(g_cfg->wifi[g_curNet]);
+#endif
+      break;
     case uspmini::LinkStep::None:
       break;
   }
