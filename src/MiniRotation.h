@@ -225,7 +225,13 @@ inline const char* pageName(Page page) {
  * @return false past the last one.
  */
 inline bool namedPage(uint8_t index,Page& out) {
-  static constexpr Page kPages[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,
+  static constexpr Page kPages[]={Page::Time,Page::Weather,
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
+                                  Page::Power,
+#if !defined(USP_MINI_SHELLY) || USP_MINI_SHELLY
+                                  Page::Voltage,
+#endif
+#endif
 #if !defined(USP_MINI_CURRENCY) || USP_MINI_CURRENCY
                                   Page::Currency,
 #endif
@@ -235,7 +241,13 @@ inline bool namedPage(uint8_t index,Page& out) {
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
                                   Page::Svitlobot,
 #endif
-                                  Page::Fuel,Page::Weather2,Page::World,
+#if !defined(USP_MINI_FUEL) || USP_MINI_FUEL
+                                  Page::Fuel,
+#endif
+                                  Page::Weather2,
+#if !defined(USP_MINI_WORLD_CLOCK) || USP_MINI_WORLD_CLOCK
+                                  Page::World,
+#endif
 #if !defined(USP_MINI_SPORTS) || USP_MINI_SPORTS
                                   Page::Sports,
 #endif

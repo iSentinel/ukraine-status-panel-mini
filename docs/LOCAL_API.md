@@ -12,6 +12,56 @@ the screen names with the firmware.
 If a web password is set, every request needs it (HTTP Digest, user name
 `admin`). With curl add `--digest -u admin:PASSWORD`.
 
+## What the panel can do
+
+```
+curl http://PANEL/api/info
+```
+
+```json
+{"api":1,"id":"usp-ultra-4d5e6f","board":"esp8266","variant":"esp8266",
+ "version":"0.7.1","build":"1a2b3c4d5e6f","display":{"w":240,"h":240,"shape":"square"},
+ "features":["weather","weather2","air","power","fuel"],
+ "screens":["time","weather","power","fuel","weather2"],
+ "limits":{"message":512,"values":512,"events":512}}
+```
+
+One request after connecting is enough: the answer changes only with a
+restart. `id` names this very panel and stays when the panel is renamed.
+`features` are the functions of this build, `screens` the names that
+`/api/screen` takes, `limits` the largest request bodies in bytes (0: this
+build cannot do it). Pass over names you do not know. `api` grows only when
+a program written for the number before would no longer work.
+
+The names of the features: `python3 tools/build_custom.py --list`.
+`weather`, `weather2` and `air` are in every build. Firmware up to 0.7.0
+does not have this address.
+
+## When a request is refused
+
+The answer has an HTTP code from 400 on and a JSON text:
+
+```json
+{"ok":false,"code":"invalid","error":"unknown page"}
+```
+
+`error` is the reason for people, its words may change. `code` is for
+programs:
+
+| `code` | HTTP | Meaning |
+|---|---|---|
+| `invalid` | 400, 415, 501 | something in the request is wrong; the same request will not work |
+| `off` | 409 | the screen it needs is switched off in the settings |
+| `repeat` | 409 | the same message came less than 5 minutes ago |
+| `full` | 409 | too many messages wait already |
+| `large` | 413, 431 | the request is too long |
+| `save` | 500, 503 | the panel could not save or delete the data |
+| `memory` | 503 | not enough free memory now; try again a little later |
+| `time` | 408, 503 | it took too long; try again |
+
+The missing web password (401), a request from a foreign web page (403) and
+an unknown address (404) are answered with plain text, without `code`.
+
 ## Read the state
 
 ```
@@ -456,7 +506,7 @@ on the screen stay as they were. Answers:
 | Code | When |
 |---|---|
 | 200 | `{"ok":true}`: the values are on the panel |
-| 400 | `{"ok":false,"error":"..."}`: the reason names the wrong field, for example `ttl: whole seconds, 10 to 3600` |
+| 400 | `{"ok":false,"code":"invalid","error":"..."}`: the reason names the wrong field, for example `ttl: whole seconds, 10 to 3600` |
 | 409 | the "Home server values" screen is switched off |
 | 413 | the text is longer than 512 bytes |
 | 503 | the panel has no memory for the values just now; try again |
@@ -527,7 +577,7 @@ the memory the panel needs for its alerts:
 | `/api/reboot`, `/api/factory`, `/api/crash/clear`, `/api/news/seen` | 64 bytes |
 | any other address | no body |
 
-The answers to a refused request (JSON `{"ok":false,"error":"request body refused"}`,
+The answers to a refused request (JSON `{"ok":false,"code":"...","error":"request body refused"}`,
 then the panel closes the connection):
 
 - `413` the body is longer than the limit of the address;
