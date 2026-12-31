@@ -172,70 +172,64 @@ struct Panel {
   void good(uint32_t now) { assert(!check(kGood, now)); }
 };
 
-// The first join comes at the second unanswered check in a row.
+// The first join comes after 10 minutes without any answer.
 // A server that is down for an hour costs one join.
 void testOneJoin() {
   Panel panel;
   assert(!panel.miss(1000));
   panel.good(11000);
-  assert(!panel.miss(21000));   // one was answered in between
-  assert(panel.miss(31000) && panel.link.joins() == 1);
-  for (uint32_t now = 41000; now < 3600000; now += 10000) assert(!panel.miss(now));
+  for (uint32_t now = 21000; now < 621000; now += 10000) assert(!panel.miss(now));
+  assert(panel.miss(621000) && panel.link.joins() == 1);
+  for (uint32_t now = 631000; now < 3600000; now += 10000) assert(!panel.miss(now));
   panel.good(3600000);
-  assert(!panel.miss(4000000));   // a new bad time counts from its start
-  assert(panel.miss(4010000) && panel.link.joins() == 2 && panel.link.times() == 2);
+  for (uint32_t now = 4000000; now < 4600000; now += 10000) assert(!panel.miss(now));
+  assert(panel.miss(4600000));   // a new bad time counts from its start
+  assert(panel.link.joins() == 2 && panel.link.times() == 2);
 }
 
-// The trouble comes back after a join that helped, as measured on 28
-// December: another join, but not within 5 minutes and not at the first
-// unanswered check.
-void testJoinWhenItComesBack(uint32_t start) {
+// The measured bad times ended by themselves within 9 minutes: no join, also
+// when hardly any check is answered. One answer starts the 10 minutes again.
+void testNoJoinInAPassingTrouble(uint32_t start) {
   Panel panel;
-  const auto miss = [&](uint32_t seconds) { return panel.miss(start + seconds * 1000); };
-  assert(!miss(0) && miss(30));
-  panel.good(start + 40000);
-  assert(!miss(200) && !miss(210) && !miss(329));   // too early
-  assert(miss(330));                                // 5 minutes after the first
-  panel.good(start + 340000);
-  assert(!miss(500));
-  panel.good(start + 510000);
-  assert(!miss(640) && miss(650));                  // needs two in a row again
-  assert(panel.link.joins() == 3 && panel.link.times() == 1);
+  for (uint32_t s = 0; s < 540; s += 10) assert(!panel.miss(start + s * 1000));
+  panel.good(start + 540000);
+  for (uint32_t s = 550; s < 1150; s += 10) assert(!panel.miss(start + s * 1000));
+  panel.good(start + 1150000);
+  assert(panel.link.joins() == 0 && panel.link.times() == 1);
 }
 
-// Another alert place starts a new bad time, but not a new pause.
-void testPauseOutlivesTheBadTime(uint32_t start) {
+// Another alert place starts a new bad time and its own 10 minutes.
+void testNewPlaceCountsAgain(uint32_t start) {
   Panel panel;
-  assert(!panel.miss(start) && panel.miss(start + 10000));
+  for (uint32_t s = 0; s < 300; s += 10) assert(!panel.miss(start + s * 1000));
   panel.link.forget();
-  panel.good(start + 15000);
-  assert(!panel.miss(start + 20000) && !panel.miss(start + 30000));
+  for (uint32_t s = 300; s < 900; s += 10) assert(!panel.miss(start + s * 1000));
+  assert(panel.miss(start + 900000));
   assert(panel.link.times() == 2 && panel.link.joins() == 1);
-  assert(!panel.miss(start + 309999) && panel.miss(start + 310000));
 }
 
-// The same pause follows a join by the recovery of a dead connection, and
+// Not within 5 minutes of a join by the recovery of a dead connection, and
 // none is asked for while that recovery runs.
 void testPauseAfterOtherJoins(uint32_t start) {
   Panel panel;
-  assert(!panel.miss(start));
-  assert(panel.recovery.step(start + 5000, true, true, 30000) == uspmini::DeadLinkStep::Rejoin);
-  panel.recovery.joining(start + 5000);
+  for (uint32_t s = 0; s < 500; s += 10) assert(!panel.miss(start + s * 1000));
+  assert(panel.recovery.step(start + 500000, true, true, 30000) == uspmini::DeadLinkStep::Rejoin);
+  panel.recovery.joining(start + 500000);
   panel.recovery.rejoined(true);
-  assert(!panel.miss(start + 10000) && panel.link.joins() == 0);
-  panel.recovery.online(start + 12000);
-  assert(!panel.miss(start + 20000) && !panel.miss(start + 311999));
-  assert(panel.miss(start + 312000));   // not lost, only later
+  assert(!panel.miss(start + 600000) && panel.link.joins() == 0);
+  panel.recovery.online(start + 612000);
+  assert(!panel.miss(start + 620000) && !panel.miss(start + 911999));
+  assert(panel.miss(start + 912000));   // not lost, only later
 }
 
 // The Wi-Fi library refuses: counted apart, and the same pause.
 void testRefusedJoin() {
   Panel panel;
   panel.accept = false;
-  assert(!panel.miss(1000) && panel.miss(11000));
+  for (uint32_t now = 1000; now < 601000; now += 10000) assert(!panel.miss(now));
+  assert(panel.miss(601000));
   assert(panel.link.joins() == 0 && panel.link.refusedJoins() == 1);
-  panel.good(21000);
-  assert(!panel.miss(31000) && !panel.miss(41000));
+  for (uint32_t now = 611000; now < 1800000; now += 10000) assert(!panel.miss(now));
 }
 
 // A region with its two servers, checked for an hour as the panel does it.
@@ -302,8 +296,8 @@ int main() {
   testQuietTimeWithoutChecks();
   testOneJoin();
   for (uint32_t start : {0u, UINT32_MAX - 15000, UINT32_MAX - 100000}) {
-    testJoinWhenItComesBack(start);
-    testPauseOutlivesTheBadTime(start);
+    testNoJoinInAPassingTrouble(start);
+    testNewPlaceCountsAgain(start);
     testPauseAfterOtherJoins(start);
     testOneServerOfTwo(start);
   }

@@ -127,9 +127,10 @@ bool turn(const RelaySettings* settings) {
   return true;
 }
 
-/** Twenty minutes with good and lost answers; `seen`: the screen had an alert. */
+/** Half an hour: good and lost answers, and none at all from minute 5 to 20; `seen`: the screen had an alert. */
 std::vector<OwnCheck> manyChecks(uint16_t place, Home server, bool& seen) {
-  constexpr uint32_t kTurnMs = 50, kRunMs = 1200000;
+  constexpr uint32_t kTurnMs = 50, kRunMs = 1800000;
+  constexpr uint32_t kSilentFrom = 300000, kSilentTo = 1200000;
   const Answer kAnswers[] = {kGood, kGood, kLost, kLost, kLost, kNoMemory, kGood, kUntrusted};
   home = server;
   newPanel(place);
@@ -140,6 +141,7 @@ std::vector<OwnCheck> manyChecks(uint16_t place, Home server, bool& seen) {
   for (; millis() - start < kRunMs; hostMillis += kTurnMs) {
     answer = kAnswers[checks.size() % (sizeof(kAnswers) / sizeof(kAnswers[0]))];
     const uint32_t at = millis() - start;
+    if (at >= kSilentFrom && at < kSilentTo) answer = kLost;
     if (turn(server == Home::NotSetUp ? nullptr : &settings)) {
       const MiniClient& c = miniClient;
       checks.push_back({at, usedUrl, usedTrust, c.alertDelay_, c.alertLateMaxMs_, c.ownAlert(),

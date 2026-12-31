@@ -262,8 +262,8 @@ void testAsksForItsRoom(uint16_t place) {
   assert(asksFor(kGood, kFullNeed) && asksFor(kGood, kFullNeed));
 }
 
-// After two unanswered checks in a row the panel joins the network
-// again, not at every next one, and not while the web page needs the
+// After 10 minutes without an answer the panel joins the network again,
+// not at every next check, and not while the web page needs the
 // connection. When it was not the time for a join, the next check asks again (#436).
 void testJoinsAgainOnce() {
   MiniClient client;
@@ -273,7 +273,12 @@ void testJoinsAgainOnce() {
     check(client, kLost);
     return rejoins;
   };
+  assert(lost() == 0 && lost() == 0);
+  hostMillis += 299000;
   assert(lost() == 0);
+  hostMillis += 299000;
+  assert(lost() == 0);   // two seconds too early
+  hostMillis += 2000;
   pageBusy = true;
   assert(lost() == 0);
   pageBusy = false;
@@ -284,7 +289,13 @@ void testJoinsAgainOnce() {
   rejoin = Rejoin::Accepted;
   assert(lost() == 2);   // a check has to be answered first
   check(client, kGood);
-  assert(lost() == 2 && lost() == 3 && g_linkWatch.joins() == 1);
+  assert(lost() == 2);
+  hostMillis += 299000;
+  assert(lost() == 2);
+  hostMillis += 299000;
+  assert(lost() == 2);
+  hostMillis += 2000;
+  assert(lost() == 3 && g_linkWatch.joins() == 1);
 }
 
 // A region with two servers: both have to stay silent. siren.pp.ua alone is not
@@ -304,9 +315,13 @@ void testBothServersSilent() {
     check(client, kGood);
     client.source_.reset(true);
   }
+  for (int minute = 0; minute < 10; ++minute) {
+    check(client, kLost);
+    hostMillis += 60000;
+  }
+  assert(rejoins == 0);
   check(client, kLost);
-  check(client, kLost);
-  assert(usedUrl == kRegionalUrl && rejoins == 1);
+  assert(rejoins == 1);
 }
 
 // The memory is that of the server which the check goes to, also when this
