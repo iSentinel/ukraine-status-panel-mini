@@ -51,7 +51,8 @@ async function openPage(browser, view = VIEW, width = 1280) {
     t.asked.push(name);
     t.most = Math.max(t.most, ++t.busy);
     const answer = {'/api/status': t.status, '/api/view': t.view}[name];
-    if (name === '/api/view') await new Promise(done => setTimeout(done, t.wait));
+    // unref: a reply nobody waits for any more does not hold the test up
+    if (name === '/api/view' && t.wait) await new Promise(done => setTimeout(done, t.wait).unref());
     t.busy--;
     if (name === '/api/map' && hasMap) {
       return route.fulfill({contentType: 'application/octet-stream', body: Buffer.from(shapes)});
