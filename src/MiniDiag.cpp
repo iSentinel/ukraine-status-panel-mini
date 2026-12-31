@@ -268,7 +268,8 @@ bool MiniDiag::forgotten() {
 void MiniDiag::finished(Job job, int status, uint32_t now) {
   status_ = status;
   DiagAnswer answer = diagAnswer(status);
-  if (job == Job::Forget && answer == DiagAnswer::Taken && !forgotten()) answer = DiagAnswer::Later;
+  // Only 204 ends a deletion. Until then no report is made or sent.
+  if (job == Job::Forget && (answer != DiagAnswer::Taken || !forgotten())) answer = DiagAnswer::Later;
   timer_.answered(now, answer);
   if (answer == DiagAnswer::Later) {
     if (state_.waiting != kDiagUntried) return;

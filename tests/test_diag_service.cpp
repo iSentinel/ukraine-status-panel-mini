@@ -392,9 +392,27 @@ void notSaved() {
   expect("the wish is kept over a start, first request after an hour",
          miniDiag.forgetting() && miniDiag.job(hostMillis) == MiniDiag::Job::None);
   run(2 * kMin);
+  const std::string text = LittleFS.files[kReport];
+  bool asked = true;
+  for (const int status : {400, 413, 403}) {
+    asked = asked && answer(status) == MiniDiag::Job::Forget && miniDiag.forgetting();
+    run(61 * kMin);
+    start();
+    run(61 * kMin);
+  }
+  expect("a refused deletion is asked for again, also after a start", asked && miniDiag.forgetting());
+  expect("and no report is made meanwhile", LittleFS.files[kReport] == text);
   LittleFS.removesLeft = 0;
   expect("the report cannot be deleted from flash: asked again later",
          answer(204) == MiniDiag::Job::Forget && miniDiag.forgetting());
+  healFlash();
+  run(61 * kMin);
+  const std::string old = report()["id"];
+  expect("then it is done", answer(204) == MiniDiag::Job::Forget && !miniDiag.forgetting());
+  run(16 * kMin);
+  expect("and the next report has a new number", answer(204) == MiniDiag::Job::Report && report()["id"] != old);
+  run(61 * kMin);
+  LittleFS.removesLeft = 0;
   expect("a factory reset tells that it did not work", !miniDiag.clear());
   healFlash();
   LittleFS.files.erase(kState);   // the reset lost its power after the first file
