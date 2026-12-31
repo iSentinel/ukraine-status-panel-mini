@@ -64,6 +64,38 @@ paths:
               schema: {$ref: "#/components/schemas/Status"}
         default: {$ref: "#/components/responses/Refused"}
 
+  /api/view:
+    get:
+      tags: [state]
+      summary: The numbers behind the pictures of the settings page
+      description: >-
+        The alert map, the outage schedule and the weather, as far as the
+        panel has them now. The request never starts a download. The answer
+        is sent in pieces, without a Content-Length.
+      responses:
+        "200":
+          description: The numbers
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/View"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/map:
+    get:
+      tags: [state]
+      summary: The shapes of the areas of the alert map
+      description: >-
+        The table kMapRuns of src/MiniAlertMapShapes.h. It changes only with
+        the firmware, so the answer may be kept for a week.
+      x-feature: USP_MINI_ALERT_MAP
+      responses:
+        "200":
+          description: 2658 bytes, the runs of points row by row
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        default: {$ref: "#/components/responses/Refused"}
+
   /api/screen:
     post:
       tags: [screen]
@@ -506,6 +538,56 @@ components:
         The settings as the panel keeps them. Their names are the same in the
         copy of the settings (docs/SEVERAL_PANELS.md).
       additionalProperties: true
+    Schedule:
+      type: array
+      description: >-
+        Outages of one day, each `[start, end, kind]`: minutes of the day and
+        1 no outage planned, 2 outage, 3 possible outage. A gap means that
+        nothing is known about that time.
+      maxItems: 8
+      items:
+        type: array
+        minItems: 3
+        maxItems: 3
+        items: {type: integer, minimum: 0, maximum: 1440}
+    View:
+      type: object
+      description: Parts the panel has no data for are left out.
+      required: [minute]
+      properties:
+        minute:
+          type: integer
+          minimum: -1
+          maximum: 1439
+          description: Minute of the day in Kyiv, -1 while the time is not known
+        map:
+          type: string
+          pattern: "^[0-8]{26}$"
+          description: >-
+            One digit for each area: the level of the whole area (0 none,
+            1 yellow, 2 red) plus 3 times the higher level of its districts
+        mapFresh: {type: boolean}
+        mapAgeSec: {type: integer, minimum: 0}
+        group: {type: string, description: The outage group}
+        today: {$ref: "#/components/schemas/Schedule"}
+        tomorrow: {$ref: "#/components/schemas/Schedule"}
+        weather:
+          type: object
+          properties:
+            place: {type: string}
+            fresh: {type: boolean}
+            temp: {type: integer, description: Degrees Celsius}
+            feels: {type: integer, description: Degrees Celsius}
+            humidity: {type: integer, description: Percent}
+            wind: {type: integer, description: Metres per second}
+            code: {type: integer, description: The WMO weather code}
+            days:
+              type: array
+              description: "Up to 3 days: `[date, highest, lowest]`"
+              maxItems: 3
+              items:
+                type: array
+                items: {}
     ScreenName:
       type: string
       description: Only the screens that the build has

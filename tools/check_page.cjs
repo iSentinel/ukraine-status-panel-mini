@@ -11,8 +11,9 @@
 //   - two elements with the same id;
 //   - how long the page takes until its settings can be changed.
 //
-// Nothing is changed on a panel: only the page, its settings, status, event
-// history and doses of medicines are read, and every other request is stopped. No button
+// Nothing is changed on a panel: only the page, its settings, status,
+// pictures, event history and doses of medicines are read, and every other
+// request is stopped. No button
 // except the tabs is pressed.
 //
 // The help text below has the options and examples.
@@ -49,7 +50,8 @@ const LANGS = ['uk', 'ru', 'en'];
 const THEMES = ['dark', 'light'];
 // All that may be asked of a panel. The panel's other addresses change
 // something, or take the radio away for a while (the search for networks).
-const READ_ONLY = ['/', '/api/config', '/api/status', '/api/history', '/api/meds'];
+const READ_ONLY = ['/', '/api/config', '/api/status', '/api/view', '/api/map',
+  '/api/history', '/api/meds'];
 const OPEN_MS = 60000;      // a busy panel may need this long for its page
 const MOCK_START_MS = 15000;
 
