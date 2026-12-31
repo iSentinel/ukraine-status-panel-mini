@@ -60,7 +60,8 @@ ask your doctor or read the leaflet.
 Tick "My medicines" in the card "Sport and events" and switch that screen on
 in the rotation. It shows four doses of today: what is due, what comes next,
 then what was not confirmed. A dose that does not fit beside its name is left
-out there; the reminder always shows it.
+out there; the reminder has a line of its own for it. A text that is too long
+even for that line ends with "...": the settings page shows the whole text.
 
 ## The history
 
