@@ -14,10 +14,18 @@ code of the firmware, built for this computer (tools/screen_sim.py). Then
 saved settings, "Show now", the test alert and messages change that
 screen (docs/SCREEN_SIMULATOR.md).
 
+With --link the panel answers badly on purpose: late, in half or not at
+all (tools/link_faults.py). The page is told nothing about it. The fault
+can be changed while the page is open:
+
+    curl -d "cut 3" http://localhost:8080/mock/link     one answer in 3
+    curl -d good http://localhost:8080/mock/link        all is well again
+
 Examples:
     python3 tools/mock_panel.py
     python3 tools/mock_panel.py --screen
     python3 tools/mock_panel.py --port 8090 --alert
+    python3 tools/mock_panel.py --link silent
     python3 tools/mock_panel.py --help
 
 Then open http://localhost:8080/ in a browser.
@@ -39,6 +47,7 @@ from loguru import logger
 
 import screen_sim
 from gzip_webui import source
+from link_faults import MODES, LinkFaults
 
 PAGE = "webui.html"
 SIM_PAGE = Path(__file__).with_name("screen_sim.html")
@@ -109,6 +118,8 @@ DEFAULT_CONFIG = {
     },
     "display": {},
     "auth": {"passSet": False},
+    "mqtt": {"enabled": False, "host": "", "port": 1883, "topic": "", "passSet": False},
+    "aida64": {"enabled": False, "host": "", "port": 8080},
     "alertRelay": {"enabled": False, "host": "", "port": 8642, "keySet": False},
 }
 
@@ -296,6 +307,7 @@ class Panel(BaseHTTPRequestHandler):
     started = time.time()
     alert = False
     history = history_sample(time.time())
+    faults = LinkFaults()   # which answers of /api/ are spoiled
     sim = None   # the running screen (screen_sim.ScreenSim) with --screen
 
     def log_message(self, fmt, *args):
@@ -303,7 +315,15 @@ class Panel(BaseHTTPRequestHandler):
         logger.debug(fmt % args)
 
     def reply(self, body, kind="application/json", code=200):
-        """Send one answer; a dict or list is sent as JSON."""
+        """Send one answer; a dict or list is sent as JSON.
+
+        An answer of /api/ may be spoiled on purpose (--link).
+        """
+        fault = Panel.faults.next() if self.path.startswith("/api/") else "good"
+        if fault in ("silent", "close"):
+            return   # the server closes the connection
+        if fault == "error":
+            body, kind, code = {"ok": False, "error": "busy"}, "application/json", 503
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(code)
@@ -311,7 +331,7 @@ class Panel(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        self.wfile.write(body[:len(body) // 2] if fault == "cut" else body)
 
     def body(self):
         """The request body as text; None when it is refused by its length."""
@@ -379,6 +399,8 @@ class Panel(BaseHTTPRequestHandler):
             self.reply({"ok": False, "error": "request too large"}, code=413)
         elif path == "/sim/command" and Panel.sim:
             self.simulate(text)
+        elif path == "/mock/link":
+            self.set_link(text)
         elif path in ("/api/config", "/api/import"):
             self.save(text)
         elif Panel.sim and path in SIM_REQUESTS:
@@ -400,6 +422,16 @@ class Panel(BaseHTTPRequestHandler):
         else:
             self.reply({"error": "not found"}, code=404)
 
+    def set_link(self, text):
+        """Change the fault of the connection (POST /mock/link)."""
+        try:
+            Panel.faults.set(text)
+        except ValueError as error:
+            self.reply({"error": str(error)}, code=400)
+            return
+        logger.info("connection: {}", text.strip())
+        self.reply(OK)
+
     def save(self, text):
         """Merge saved settings into the settings kept in memory."""
         try:
@@ -420,7 +452,7 @@ def parse_args():
     """The command line options (see --help)."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
-        "--port", type=int, default=8080, help="port to listen on (8080)"
+        "--port", type=int, default=8080, help="port to listen on (8080; 0: any free one)"
     )
     parser.add_argument(
         "--host",
@@ -429,6 +461,13 @@ def parse_args():
     )
     parser.add_argument(
         "--alert", action="store_true", help="the status says an alert is on"
+    )
+    parser.add_argument(
+        "--link",
+        default="good",
+        metavar="FAULT",
+        help='spoil the answers of /api/: "' + '", "'.join(MODES[1:])
+             + '"; "cut 3" spoils one answer in 3',
     )
     parser.add_argument(
         "--screen",
@@ -447,13 +486,18 @@ def main():
     """Read the options and serve until Ctrl+C."""
     args = parse_args()
     Panel.alert = args.alert
+    try:
+        Panel.faults.set(args.link)
+    except ValueError as error:
+        raise SystemExit(f"--link: {error}") from None
     if args.screen:
         Panel.sim = screen_sim.start(args.arduinojson)
         if Panel.sim is None:
             raise SystemExit(1)
     server = ThreadingHTTPServer((args.host, args.port), Panel)
     page = "sim" if args.screen else ""
-    logger.info("open http://{}:{}/{} (Ctrl+C stops)", args.host, args.port, page)
+    # With --port 0 the computer picks a free port
+    logger.info("open http://{}:{}/{} (Ctrl+C stops)", args.host, server.server_port, page)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
