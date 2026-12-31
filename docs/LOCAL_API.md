@@ -654,15 +654,18 @@ start, only when there were any.
 | Byte of a record | Meaning |
 | --- | --- |
 | 0 to 3 | Unix time in seconds, low byte first |
-| 4 | 1: the panel started, 2: the state changed, 3: still the same, 4: the history stops here (restart or switched off) |
+| 4 | 1: the panel started, 2: the state changed, 3: still the same, 4: the history stops here (restart or switched off), 5: the Wi-Fi was lost, 6: the panel has an address again |
 | 5, bits 0 and 1 | mains power, 0: not known, 1: on, 2: off |
 | 5, bits 2 and 3 | alert, 0: not known, 1: clear, 2: active |
 | 5, bits 4 and 5 | what sees the mains, 0: nothing, 1: Shelly, 2: ping, 3: the panel itself |
-| 6 | for a start, 0: restart, 1: power came on, 2: restart after a fault |
+| 6, for a start | 16 and the number of the cause, in the order of `kRestartNames` in `src/RestartWhy.h` (16: restart, 17: power, 18: low-power and so on). Up to version 0.6.2: 0: restart, 1: power came on, 2: restart after a fault |
+| 6, for "still the same" | how many losses of the Wi-Fi since the last such record have no records of their own, at most 255 |
+| 6, for a lost Wi-Fi | reason code of the Wi-Fi library |
 | 7 | CRC-8 of bytes 0 to 6 (polynomial 0x07, start value 0xFF) |
 
-A state holds until the next record, but at most 3900 seconds. Between a
-record and a start after it nothing is known.
+Every record but a start has the whole state, also one of a kind that you
+do not know. A state holds until the next record, but at most 3900 seconds.
+Between a record and a start after it nothing is known.
 
 ## Try the web page without a panel
 

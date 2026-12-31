@@ -75,7 +75,7 @@ class StatsCounter {
     if (record.check != eventCheck(record)) return;
     const EventKind kind = EventKind(record.kind);
     if (kind != EventKind::Start) close(record.at, bounds);
-    holds_ = kind == EventKind::Change || kind == EventKind::Check;
+    holds_ = kind != EventKind::Start && kind != EventKind::Stop;
     from_ = record.at;
     mains_ = Mains(record.state & 3);
   }

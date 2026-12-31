@@ -29,8 +29,8 @@
   the occupied part of Ukraine darker on the map. The colour of the alert stays
   visible there, and nothing changes in the alerts themselves. Off until you
   switch it on. The data is of 2026-12-28 and comes from VIINA
-  ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)). Checked by tests on a computer
-  only, not yet on a real panel.
+  ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)). Checked on the SmallTV Ultra with
+  a practice alert, not yet during a real one.
 - **Ballistic missiles in Kyiv.** Kyiv Digital often names only "missile"
   when the Air Force warns of ballistic missiles. During an alert in Kyiv the
   panel now also reads the public report of alerts.in.ua about every 30
