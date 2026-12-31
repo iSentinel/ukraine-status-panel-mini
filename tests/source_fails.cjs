@@ -89,6 +89,9 @@ async function main() {
     const header = fs.readFileSync('src/RestartWhy.h', 'utf8');
     const names = header.split('USP_FLASH = {')[1].split('}')[0].match(/[a-z-]+/g);
     assert.equal(names.length, 14);
+    // The event history has only the number of a reason, so the order counts.
+    const texts = fs.readFileSync('src/webui.html', 'utf8').split('var RESTART_TEXTS={')[1].split('};')[0];
+    assert.deepEqual([...texts.matchAll(/^ ?'?([a-z-]+)'?:/gm)].map(m => m[1]), names);
     for (const name of names) {
       const text = await rowText(browser, 'en', {miniRestart: name}, STARTS);
       assert.notEqual(text, STARTS.en + ' Power On', name + ' has no words');

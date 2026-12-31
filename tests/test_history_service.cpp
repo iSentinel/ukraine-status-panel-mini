@@ -35,6 +35,8 @@ void expect(const char* what, bool ok) {
 // The parts of the panel that the history asks.
 bool clockTrusted() { return true; }
 RestartWhy appRestartWhy() { return RestartWhy::AfterCrash; }
+static WifiLosses wifiNow;
+WifiLosses netWifiLosses() { return wifiNow; }
 extern "C" time_t time(time_t* out) noexcept {
   const time_t now = time_t(kEpoch + hostMillis / 1000);
   if (out) *out = now;
@@ -95,7 +97,7 @@ void slowFiles(Settings& settings) {
   EventRecord first = {};
   readEvents(LittleFS, false, 0, reinterpret_cast<uint8_t*>(&first), sizeof first);
   expect("the history has the start and what it came after",
-         first.kind == uint8_t(EventKind::Start) && first.detail == uint8_t(EventStart::Fault));
+         first.kind == uint8_t(EventKind::Start) && first.detail == eventStart(RestartWhy::AfterCrash));
 }
 
 void layoutNotUsed(Settings& settings) {
@@ -170,6 +172,35 @@ void refusedWrites(const Settings& settings) {
   expect("then the waiting records are saved", LittleFS.files[USP_EVENT_FILE].size() > 0);
 }
 
+/** A loss of the Wi-Fi reaches the file, also after failed writes. */
+void lostWifi(Settings& settings) {
+  settings.clock.miniPowerLayout = uint8_t(PowerLayout::List);
+  run(settings, 5000);
+  const size_t before = LittleFS.files[USP_EVENT_FILE].size();
+  wifiNow.down = true;
+  wifiNow.downAt = hostMillis;
+  wifiNow.downReason = 200;
+  LittleFS.writeLimit = 0;
+  alertLate = 0;
+  run(settings, 90000);
+  ++wifiNow.ended;
+  wifiNow.at = wifiNow.downAt;
+  wifiNow.ms = 90000;
+  wifiNow.reason = 200;
+  wifiNow.down = false;
+  LittleFS.writeLimit = SIZE_MAX;
+  run(settings, 2 * 60000);
+  EventRecord records[2] = {};
+  readEvents(LittleFS, false, uint32_t(before / sizeof(EventRecord)),
+             reinterpret_cast<uint8_t*>(records), sizeof records);
+  expect("a loss of the Wi-Fi during failed writes is in the file, with its length",
+         records[0].kind == uint8_t(EventKind::WifiLost) && records[0].detail == 200 &&
+             records[1].kind == uint8_t(EventKind::WifiBack) &&
+             records[1].at - records[0].at == 90);
+  expect("both once, and no alert check waited",
+         LittleFS.files[USP_EVENT_FILE].size() == before + sizeof records && alertLate <= 5);
+}
+
 /** Without memory nothing is written; the record is saved later. */
 void shortMemory(Settings& settings) {
   settings.clock.miniPowerLayout = uint8_t(PowerLayout::List);
@@ -199,6 +230,7 @@ int main() {
   cleared();
   lostRecords(settings);
   refusedWrites(settings);
+  lostWifi(settings);
   shortMemory(settings);
   std::printf(failures ? "%d checks failed\n" : "All checks passed\n", failures);
   return failures ? 1 : 0;

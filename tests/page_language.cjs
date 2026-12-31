@@ -19,17 +19,17 @@ const html = fs.readFileSync(process.env.WEBUI_HTML || 'src/webui.html', 'utf8')
 
 // The hint about the alert sources: the city of Kyiv, then every other place.
 const SOURCES = {
-  en: ['Kyiv city: the main source is Kyiv Digital, there is no backup. alerts.in.ua only ' +
-    'adds the mark of ballistic missiles.',
+  en: ['Kyiv city: the main source is Kyiv Digital, the backup is siren.pp.ua, which ' +
+    'does not name the threat. alerts.in.ua only adds the mark of ballistic missiles.',
   'Other regions and districts: the main source is siren.pp.ua, the backup is NEPTUN. ' +
     'The districts of Crimea and the Alchevsk, Dovzhansk, Luhansk and Rovenky districts ' +
     'have only NEPTUN.'],
-  uk: ['Київ: основне джерело Kyiv Digital, запасного немає. alerts.in.ua лише додає ' +
-    'позначку балістики.',
+  uk: ['Київ: основне джерело Kyiv Digital, запасне siren.pp.ua, воно не називає загрозу. ' +
+    'alerts.in.ua лише додає позначку балістики.',
   'Інші області й райони: основне джерело siren.pp.ua, запасне NEPTUN. Для районів Криму ' +
     'та Алчевського, Довжанського, Луганського й Ровеньківського районів є лише NEPTUN.'],
-  ru: ['Киев: основной источник Kyiv Digital, запасного нет. alerts.in.ua только добавляет ' +
-    'отметку о баллистике.',
+  ru: ['Киев: основной источник Kyiv Digital, запасной siren.pp.ua, он не называет угрозу. ' +
+    'alerts.in.ua только добавляет отметку о баллистике.',
   'Другие области и районы: основной источник siren.pp.ua, запасной NEPTUN. Для районов ' +
     'Крыма и Алчевского, Довжанского, Луганского и Ровеньковского районов есть только NEPTUN.'],
 };

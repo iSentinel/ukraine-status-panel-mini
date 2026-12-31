@@ -170,6 +170,26 @@ void testManyLosses(uint32_t start) {
 }
 }  // namespace
 
+// The event history sees the loss that goes on and the last one that is over.
+// The Ultra keeps only that one.
+void testLossesForHistory() {
+  uspmini::WifiDropsOf<1> drops;
+  drops.gotAddress(1000);
+  assert(!drops.losses().down && drops.losses().ended == 0);
+  drops.disconnected(5000, 200);
+  drops.disconnected(8000, 201);
+  auto seen = drops.losses();
+  assert(seen.down && seen.downAt == 5000 && seen.downReason == 200 && seen.ended == 0);
+  drops.gotAddress(47000);
+  drops.disconnected(60000, 8);
+  seen = drops.losses();
+  assert(seen.ended == 1 && seen.at == 5000 && seen.ms == 42000 && seen.reason == 200);
+  assert(seen.down && seen.downAt == 60000 && seen.downReason == 8);
+  drops.gotAddress(63000);
+  seen = drops.losses();
+  assert(!seen.down && seen.ended == 2 && seen.at == 60000 && seen.ms == 3000 && seen.reason == 8);
+}
+
 int main() {
   testNoLoss();
   testOneLoss();
@@ -177,6 +197,7 @@ int main() {
   testLossDuringDownload();
   testAddressLost();
   testAcceptedTwice();
+  testLossesForHistory();
   for (uint32_t start : {0u, UINT32_MAX - 41500}) testManyLosses(start);
   std::puts("wifi drops: ok");
 }
