@@ -246,7 +246,7 @@ void checkRegion(Panel& panel, uint32_t now, bool sirenWorks, bool neptunWorks,
                  unsigned unsent = 0) {
   using uspmini::AlertServer;
   uspmini::AlertSource source;
-  source.reset(true);
+  source.reset(AlertServer::Siren, AlertServer::Neptun);
   unsigned failures = 0, left = 0;
   for (const uint32_t start = now; now - start < 3600000;) {
     if (!source.ready(now)) { now += 1000; continue; }
