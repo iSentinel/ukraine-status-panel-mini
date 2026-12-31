@@ -18,7 +18,6 @@
 // Plain code with no network calls. Tests: tests/test_power_backup.cpp.
 #include <stdint.h>
 #include <string.h>
-#include "MiniFlashLabel.h"   // copyFlashLabel(), strcmp_P()
 #include "MiniFlashText.h"
 #include "MiniTextFinder.h"
 #include "MiniPowerIds.h"
@@ -79,6 +78,12 @@ constexpr char kBackupFiles[] USP_FLASH =
     "zaporizhzhiaoblenergo\0zaporizhzhia\0"
     "zhytomyroblenergo\0zhytomyr\0";
 
+/** The text after `text` in kBackupFiles. */
+inline const char* nextBackupText(const char* text) {
+  while (USP_TEXT_BYTE(text, 0)) ++text;
+  return text + 1;
+}
+
 /**
  * Find the file of the backup source for an operator.
  *
@@ -89,13 +94,20 @@ constexpr char kBackupFiles[] USP_FLASH =
  */
 inline bool backupRegion(const char* op, char (&region)[kBackupRegionSize]) {
   region[0] = 0;
-  if (!op[0]) return false;
-  const char* file = kBackupFiles;
-  while (USP_TEXT_BYTE(file, 0)) {
-    const bool found = strcmp_P(op, file) == 0;
-    file += strlen_P(file) + 1;
-    if (found) return copyFlashLabel(region, file);
-    file += strlen_P(file) + 1;
+  // The list is in flash, so it is read byte by byte.
+  const char* text = kBackupFiles;
+  while (USP_TEXT_BYTE(text, 0)) {
+    size_t at = 0;
+    while (op[at] && op[at] == char(USP_TEXT_BYTE(text, at))) ++at;
+    const bool found = !op[at] && !USP_TEXT_BYTE(text, at);
+    text = nextBackupText(text);
+    if (found) {
+      for (at = 0; at < sizeof(region) - 1 && USP_TEXT_BYTE(text, at); ++at)
+        region[at] = char(USP_TEXT_BYTE(text, at));
+      region[at] = 0;
+      return true;
+    }
+    text = nextBackupText(text);
   }
   return false;
 }
