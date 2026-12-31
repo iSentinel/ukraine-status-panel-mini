@@ -5,11 +5,15 @@ nothing to start by hand.
 
 The linker keeps a function when some table or switch of its library names
 it, also when nothing ever calls it. The functions listed here are such
-ones. For each the linker takes uspLeftOut() (src/LeftOut.cpp), which does
-nothing, so the function and all it needs stay out of the firmware.
+ones. For each the linker takes another function, so the listed one and all
+it needs stay out of the firmware:
 
-A function from this list does nothing when it is called, without any
-message, so tests/test_leave_out_unused.py checks that src/ calls none.
+* ESP8266: uspLeftOut() (src/LeftOut.cpp), which does nothing.
+* ESP32: abort(), which is in every program. Some ESP32 builds first link the
+  Espressif libraries alone, without src/, so uspLeftOut() is not there.
+
+A function from this list no longer does its work and nothing says so while
+building, so tests/test_leave_out_unused.py checks that src/ calls none.
 
 The names are those of the compiled library (print them with the "nm" of the
 compiler). A name that a newer library no longer has does no harm.
@@ -92,13 +96,15 @@ def left_out(esp8266, loader):
     return names
 
 
-def link_flags(names):
-    """The linker flags that put uspLeftOut() in place of `names`."""
-    return [f"-Wl,--defsym={name}=uspLeftOut" for name in names]
+def link_flags(names, esp8266):
+    """The linker flags that put another function in place of `names`."""
+    instead = "uspLeftOut" if esp8266 else "abort"
+    return [f"-Wl,--defsym={name}={instead}" for name in names]
 
 
 if "Import" in globals():   # only when PlatformIO runs this file
     Import("env")  # noqa: F821
-    env.Append(LINKFLAGS=link_flags(left_out(  # noqa: F821
-        esp8266=env.subst("$PIOPLATFORM") == "espressif8266",  # noqa: F821
-        loader=env.subst("$PIOENV") == "usp_mini_loader")))  # noqa: F821
+    on_esp8266 = env.subst("$PIOPLATFORM") == "espressif8266"  # noqa: F821
+    is_loader = env.subst("$PIOENV") == "usp_mini_loader"  # noqa: F821
+    env.Append(LINKFLAGS=link_flags(  # noqa: F821
+        left_out(on_esp8266, is_loader), on_esp8266))
