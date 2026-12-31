@@ -3483,20 +3483,21 @@ function alertTile(s,lost){
  if(s.miniAlertsToday!=null)note.push(T('today / сьогодні / сегодня')+': '+s.miniAlertsToday+', '+T('in total / разом / всего')+' '+hoursText(s.miniAlertsTodaySec||0));
  return tile('alertSettings',s.miniAlert==='active'?'on':s.miniAlert==='clear'?'':'old',name,words,note.filter(Boolean).join(' · '),pic)}
 //@if USP_MINI_POWER
-// The schedule of view.today in words, or '' when it says nothing certain.
-// A list of [start, end, kind]: 1 no outage, 2 outage, 3 possible outage.
+// The schedule from the minute `now` on, in words, or '' when it says nothing
+// certain. A list of [start, end, kind]: 1 no outage, 2 outage, 3 possible
+// outage. The next change counts only when no unknown time and no possible
+// outage lies before it. After midnight the list of tomorrow goes on.
 function planText(now){
- var day=view.today||[],next=view.tomorrow||[];
- var off=day.filter(function(d){return d[2]===2&&d[1]>now})[0];
- if(off&&off[0]>now)return T('Outage in / До відключення / До отключения')+' '+hoursText((off[0]-now)*60);
- if(off){
-  // it may go on after midnight
-  var more=off[1]===1440&&next[0]&&!next[0][0]&&next[0][2]===2?next[0][1]:0;
-  return T('Outage ends in / До кінця відключення / До конца отключения')+' '+hoursText((off[1]+more-now)*60)}
- // every minute until midnight must be known to have no outage
- var known=now;
- day.forEach(function(d){if(d[2]===1&&d[0]<=known&&d[1]>known)known=d[1]});
- return known===1440?T('No more outages today / Сьогодні більше без відключень / Сегодня больше без отключений'):''}
+ var kind=0,until=now,next=0;
+ (view.today||[]).concat((view.tomorrow||[]).map(function(d){return [d[0]+1440,d[1]+1440,d[2]]})).forEach(function(d){
+  if(next||d[1]<=now)return;
+  if(d[0]>until)next=3;   // a gap
+  else if(!kind||d[2]===kind){kind=d[2];until=d[1]}
+  else next=d[2]});
+ var left=' '+hoursText((until-now)*60);
+ if(kind===2&&next===1)return T('Outage ends in / До кінця відключення / До конца отключения')+left;
+ if(kind===1&&until>=1440)return T('No more outages today / Сьогодні більше без відключень / Сегодня больше без отключений');
+ return kind===1&&next===2?T('Outage in / До відключення / До отключения')+left:''}
 // One bar of the schedule: minutes `from` to `to` of a day, a mark at `now`.
 function planBar(day,from,to,now){
  var part=100/(to-from);

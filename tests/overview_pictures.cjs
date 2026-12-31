@@ -138,6 +138,18 @@ async function checkSchedule(browser) {
   // an outage that goes on after midnight
   const night = {minute: 1380, today: [[0, 1320, 1], [1320, 1440, 2]], tomorrow: [[0, 120, 2], [120, 1440, 1]]};
   assert.equal(await main(night), 'Outage ends in 3:00');
+  // the next change is certain only when all the time before it is known
+  const morning = async (today, tomorrow) => main({minute: 570, today, tomorrow});
+  assert.equal(await morning([[0, 600, 1], [600, 660, 1], [660, 720, 2]]), 'Outage in 1:30');
+  assert.equal(await morning([[0, 600, 1], [660, 720, 2]]), 'Schedule received', 'a gap before the outage');
+  assert.equal(await morning([[0, 600, 1], [600, 660, 3], [660, 720, 2]]), 'Schedule received', 'maybe earlier');
+  assert.equal(await morning([[0, 600, 2], [600, 1440, 1]]), 'Outage ends in 0:30');
+  for (const today of [[[0, 600, 2]], [[0, 600, 2], [660, 1440, 1]], [[0, 600, 2], [600, 1440, 3]]]) {
+    assert.equal(await morning(today), 'Schedule received', 'the end is not known: ' + JSON.stringify(today));
+  }
+  for (const tomorrow of [undefined, [], [[60, 1440, 1]], [[0, 60, 3], [60, 1440, 1]], [[0, 120, 2]]]) {
+    assert.equal(await main({...night, tomorrow}), 'Schedule received', 'after midnight: ' + JSON.stringify(tomorrow));
+  }
   // a possible outage or an unknown time ahead: nothing is promised
   for (const today of [[[0, 1200, 1], [1200, 1440, 3]], [[0, 1200, 1]], [[0, 900, 1], [960, 1440, 1]], []]) {
     assert.equal(await main({today}), 'Schedule received', JSON.stringify(today));
