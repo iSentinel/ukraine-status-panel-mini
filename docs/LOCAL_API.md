@@ -541,11 +541,11 @@ then the panel closes the connection):
   pieces too small for the body; then the read stops as soon as the memory
   runs out (on the Ultra) and the answer is the same `503`. Before, the
   panel waited 5 s for nothing in that case, showing alerts late;
-- `408` (Ultra and the other ESP8266 boards) the whole body took longer
-  than 3 s to arrive, whether its bytes kept coming slowly or stopped
-  halfway. The 3 s are the time of the body alone, not of the whole
-  answer, and time in which the panel itself was busy is not counted.
-  The firmware upload is not affected: it is read in a different way.
+- `408` the whole body took longer than 3 s to arrive, whether its bytes
+  kept coming slowly or stopped halfway. The 3 s are the time of the body
+  alone, not of the whole answer, and time in which the panel itself was
+  busy is not counted. The firmware upload has its own limit on the ESP32
+  boards, 5 minutes; on the ESP8266 boards it is read in a different way.
 
 On the Ultra and the other ESP8266 boards the panel does not wait for a
 request any more. It takes in what has arrived, goes on with its other
@@ -630,17 +630,23 @@ strict as the rules above (`[esp32_request_limits]` in `platformio.ini`):
   1024 bytes, each header line of a form part at most 1024 bytes. A
   form that breaks one of these limits (a ninth field, a longer line, a
   line slower than 2 s) is dropped: the panel closes the connection
-  without an answer. A text field of many lines has no total limit yet
-  (issue #95). A file in a form is dropped, except at the firmware
-  upload.
+  without an answer.
 
-These boards do not count the header lines and do not check the
-Content-Length for doubles or letters: the ESP32 core does not let the
-panel see those. The many header lines still have to arrive within the
-same 2 s, and the panel keeps only the few headers it uses.
+The panel adds the rest itself, while the core reads the request
+(`src/RequestGuard.h`, issue #136):
 
-The firmware upload (`/update`) is not limited this way: the panel reads
-it in small pieces and checks the image itself.
+- `400` and `415` as above, and `413` or `501` for a body announced by a
+  `GET`. A header line without a colon also gets `400`;
+- `413` the text of a form, without its file, is longer than 4096 bytes in
+  all;
+- `408` the whole body took longer than 3 s, or a firmware upload longer
+  than 5 minutes.
+
+These boards do not count the header lines. They still have to arrive
+within the same 2 s, and the panel keeps only the few headers it uses.
+
+Inside these limits the panel reads the file of a firmware upload in small
+pieces and checks the image itself.
 
 To check the limits on your own panel:
 

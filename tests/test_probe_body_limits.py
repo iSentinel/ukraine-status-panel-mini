@@ -204,8 +204,8 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(get("Transfer-Encoding: chunked"), 501)
 
     def test_header_cases_follow_the_variant(self):
-        """ESP8266 panels get every check; ESP32 panels only the two that
-        their web server has (line length and slow headers)."""
+        """ESP8266 panels get every check; ESP32 panels all but the two of
+        the size of all headers together."""
         panel = probe.Panel("127.0.0.1")
         names = [name for name, _send, _ok in probe.header_cases(panel, "esp8266")]
         self.assertEqual(len(names), 17)
@@ -214,12 +214,13 @@ class ProbeTest(unittest.TestCase):
         self.assertIn("65 bytes announced to /api/reboot, none sent", names)
         for variant in ("c2", "sdc2-noshelly", "pro", None):
             short = [name for name, _send, _ok in probe.header_cases(panel, variant)]
-            self.assertEqual(short, ["header line of 2000 bytes",
-                                     "headers paused for 2.5 s"])
+            self.assertEqual(set(names) - set(short),
+                             {"70 header lines", "6 header lines of 900 bytes"})
+            self.assertEqual(len(short), 15)
 
     def test_esp32_panel_passes_without_esp8266_rules(self):
-        """An ESP32 stand-in panel that only has the core's line rules
-        passes: the ESP8266-only header checks are not sent to it."""
+        """The checks that only ESP8266 panels pass are not sent to an
+        ESP32 panel."""
         status = STATUS.replace(b'"esp8266"', b'"c2"')
         with patch.object(probe, "esp8266_only_cases",
                           side_effect=AssertionError("sent to an ESP32 panel")):
