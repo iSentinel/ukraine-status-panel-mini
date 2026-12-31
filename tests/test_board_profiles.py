@@ -11,6 +11,7 @@ BOARDS = [
     ("c2", "C2", "ESP32C2", (4, 6, 5, 1, -1, 18)),
     ("nmtv", "NMTV", "ESP32", (14, 13, 2, -1, 15, 19)),
     ("pro", "PRO", "ESP32", (18, 23, 2, 4, -1, 25)),
+    ("radar360", "RADAR360", "ESP32S3", (12, 11, 13, 8, -1, 5)),
 ]
 
 
@@ -29,7 +30,7 @@ def compile_case(folder, board, chip, code, flags=()):
 
 
 def profiles(folder):
-    """Check all 15 variants and exact pin maps."""
+    """Check all variants and exact pin maps."""
     count = 0
     for name, board, chip, pins in BOARDS:
         src = '#include <string_view>\n#include "config.h"\n'
@@ -53,6 +54,7 @@ def profiles(folder):
 def rejections(folder):
     """Wrong board and architecture must fail compilation."""
     cases = (("C2", "ESP32", ()), ("PRO", "ESP32C2", ()),
+             ("RADAR360", "ESP32", ()),
              ("C2", "", ()), ("", "ESP32", ()),
              ("SDC2", "ESP32C2", ("-DUSP_BOARD_C2",)))
     for board, chip, flags in cases:

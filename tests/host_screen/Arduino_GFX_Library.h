@@ -3,6 +3,7 @@
 // for the screen picture test (tests/test_screens.py). The real screen code
 // (src/Gfx.cpp, src/MiniMode.cpp and the font files) draws into a picture
 // kept in memory instead of the panel: 240 x 240 points, RGB565 colours.
+// With TFT_MARGIN the glass has that many more points on each side.
 // Never on target include paths.
 //
 // The same as on the panel:
@@ -47,8 +48,14 @@ class Arduino_HWSPI : public Arduino_DataBus {
 /** Drawing on the 240 x 240 picture. */
 class Arduino_GFX {
  public:
-  static constexpr int kWidth = 240;
-  static constexpr int kHeight = 240;
+#ifdef TFT_MARGIN
+  static constexpr int kMargin = TFT_MARGIN;   // a larger glass, see src/config.h
+#else
+  static constexpr int kMargin = 0;
+#endif
+  static constexpr int kScreen = 240;   // the usual screens, in the middle of the glass
+  static constexpr int kWidth = kScreen + 2 * kMargin;
+  static constexpr int kHeight = kWidth;
   /** The picture: RGB565 colours, row by row from the top left corner. */
   uint16_t pixels[kWidth * kHeight] = {};
   unsigned smoothWindows = 0;  // one window per smooth glyph
@@ -61,6 +68,8 @@ class Arduino_GFX {
   // ---- points, rectangles and lines -------------------------------------
   /** One point; points outside the screen are left out, as on the panel. */
   void writePixel(int x, int y, uint16_t c) {
+    x += kMargin;
+    y += kMargin;
     if (x >= 0 && y >= 0 && x < kWidth && y < kHeight) pixels[y * kWidth + x] = c;
     else ++outside;
   }
@@ -70,7 +79,7 @@ class Arduino_GFX {
     for (int j = 0; j < h; ++j)
       for (int i = 0; i < w; ++i) writePixel(x + i, y + j, c);
   }
-  void fillScreen(uint16_t c) { fillRect(0, 0, kWidth, kHeight, c); }
+  void fillScreen(uint16_t c) { fillRect(-kMargin, -kMargin, kWidth, kHeight, c); }
   void drawFastHLine(int x, int y, int w, uint16_t c) { fillRect(x, y, w, 1, c); }
   void drawFastVLine(int x, int y, int h, uint16_t c) { fillRect(x, y, 1, h, c); }
   /** The outline of a w x h rectangle, one point wide. */
@@ -179,7 +188,7 @@ class Arduino_GFX {
   /** One character of print(): a new line, or a letter at the cursor. */
   void write(uint8_t ch) {
     if (ch == '\r') return;
-    if (ch == '\n' || (wrap_ && cursorX_ + textSize_ * 6 > kWidth)) {
+    if (ch == '\n' || (wrap_ && cursorX_ + textSize_ * 6 > kScreen)) {
       cursorX_ = 0;   // a new line: '\n', or no room left with wrapping on
       cursorY_ += textSize_ * 8;
       if (ch == '\n') return;

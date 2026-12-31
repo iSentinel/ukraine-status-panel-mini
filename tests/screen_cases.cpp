@@ -1391,6 +1391,31 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+#if USP_ROUND_SCREEN
+    // ---- only on the round glass (src/MiniRound.h) ----
+    {"round-hands-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniClockFace = uint8_t(ClockFace::Hands);
+     }, nullptr, nullptr, 95},   // the three hands apart
+    {"round-hands-curfew-second-city-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniClockFace = uint8_t(ClockFace::Hands);
+       s.clock.miniCurfewOn = true;
+       s.clock.miniCurfewStartMin = 0;
+       s.clock.miniCurfewEndMin = 23 * 60;
+       secondClock(s);
+     }},
+    {"round-hands-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniClockFace = uint8_t(ClockFace::Hands);
+       world.clockSet = false;
+     }},
+    {"round-alert-region-all-causes", [](Settings& s) {
+       show(s, kTimePageMask);
+       kharkivAlert(s, RegionalDisplay::ReportedActive, Ballistic | Missile | Bomb | Mig | Drone);
+       world.nearest = {Ballistic, 123, 3, false};
+     }},
+#endif
     // ---- the timer (src/MiniTimer.h) ----
     {"timer-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
@@ -2636,6 +2661,35 @@ bool startScene(const char* name, Settings& s, MiniMode& m) {
   return false;
 }
 
+#if USP_ROUND_SCREEN
+/** True when the corners beside the round glass have only the background:
+ *  a text that is too long would stand there, cut by the edge. */
+bool insideCircle(const char* name) {
+  constexpr int kSize = Arduino_GFX::kWidth, kFar = kSize / 2 + 3;
+  const std::vector<uint16_t> all = picture();
+  for (int i = 0; i < int(all.size()); ++i) {
+    const int x = i % kSize - kSize / 2, y = i / kSize - kSize / 2;
+    if (x * x + y * y <= kFar * kFar || all[i] == all[0]) continue;
+    std::printf("FAIL %s: a point outside the circle at x=%d y=%d\n", name, i % kSize, i / kSize);
+    return false;
+  }
+  return true;
+}
+
+/** Every case on the round glass, also the screens that stay 240 x 240, and
+ *  an alert that begins and ends over each of them. */
+int checkRoundScreens(const char* folder) {
+  int drawn = 0, failed = 0;
+  for (const Case& c : kCases) {
+    ++drawn;
+    failed += !(drawCase(c, folder) && stayedInside(c.name) && insideCircle(c.name));
+  }
+  if (!checkAlertOverCases()) ++failed;   // it has named the case
+  std::printf("%d cases drawn, %d failed\n", drawn, failed);
+  return failed ? 1 : 0;
+}
+#endif
+
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
   for (int i = 0; i < count; ++i)
@@ -2677,6 +2731,9 @@ int main(int argc, char** argv) {
   Settings start;
   start.setDefaults();
   gfxBegin(start);   // the panel starts as in the firmware
+#if USP_ROUND_SCREEN
+  return checkRoundScreens(folder);
+#endif
   if (!checkFeedSettings()) {
     std::fprintf(stderr, "FAIL feed configuration or polling after settings change\n");
     return 1;

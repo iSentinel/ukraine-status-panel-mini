@@ -29,8 +29,9 @@
 // latest.json stays with the ESP8266 and SDC2 builds, and each board added
 // in 0.6.0 has a list of its own: latest-c2.json, latest-nmtv.json,
 // latest-pro.json. tools/build_release_set.py writes all of them.
-#if defined(USP_BOARD_C2) || defined(USP_BOARD_NMTV) || defined(USP_BOARD_PRO)
-#include "BoardTarget.h"   // FW_BOARD: "c2", "nmtv" or "pro"
+#if defined(USP_BOARD_C2) || defined(USP_BOARD_NMTV) || defined(USP_BOARD_PRO) || \
+    defined(USP_BOARD_RADAR360)
+#include "BoardTarget.h"   // FW_BOARD: "c2", "nmtv", "pro" or "radar360" (no list yet)
 #define USP_UPDATE_LIST "latest-" FW_BOARD ".json"
 #else
 #define USP_UPDATE_LIST "latest.json"

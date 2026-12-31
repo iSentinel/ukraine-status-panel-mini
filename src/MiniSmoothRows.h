@@ -3,8 +3,13 @@
 #include "MiniSmoothReader.h"
 
 namespace uspmini {
-// The generator checks that every character fits this buffer.
+// The generator checks that every character fits this buffer. The larger
+// screens also use the fonts of MiniLargeFont.h.
+#if USP_FRAME_CANVAS
+constexpr int kMaxAdvance = 72;
+#else
 constexpr int kMaxAdvance = 48;
+#endif
 
 // The rows of one character cell, from font.inkTop down, one after another.
 class SmoothCellRows {
