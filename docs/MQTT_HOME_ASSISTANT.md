@@ -31,8 +31,8 @@ Web page -> **MQTT** tab:
 | Topic for the Home server screen | one exact topic with values for the "Home server" screen; empty (the default) means none. Ultra and Pro builds only, see below |
 | Take commands from Home Assistant | listen to `<topic>/set` for the three commands below; off by default. Ultra and Pro builds only |
 
-The Status tab then shows a line **MQTT**: `waiting`, `connecting` or
-`online`, and the reason when the broker cannot be reached.
+The Status tab (**Details** in the card "Device") then shows a line **MQTT**:
+`waiting`, `connecting` or `online`, and the reason when the broker cannot be reached.
 
 The connection is plain TCP, **not encrypted**: use only a broker in your
 home network, and give the panel a broker user of its own.

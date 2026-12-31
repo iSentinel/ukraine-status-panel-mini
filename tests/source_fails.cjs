@@ -45,6 +45,7 @@ async function rowText(browser, lang, extra, titles = TITLES) {
   await page.goto('http://mock.test/');
   await page.waitForFunction(() => window.configReady);
   await page.waitForFunction(() => document.querySelectorAll('#statusBox .kv').length > 3);
+  await page.locator('#status summary').click();   // the list is under "Details"
   const rows = (await page.locator('#statusBox .kv').allInnerTexts()).map(t => t.replace(/\s+/g, ' '));
   assert.deepEqual(errors, []);
   await page.close();
