@@ -7,12 +7,19 @@ turns each one into the name of a function and the distance from its start:
 
     epc    0x401048fa  lmacProcessTxSuccess +0x62
 
-The names are only in firmware.elf, a file that a build makes and that is
-not published. It is not needed to keep it: the builds are repeatable. The
-tool takes the commit and the build name from the status, builds that commit
-again in a temporary folder and compares the result with the published
-files. A build that comes out different from the published one is refused,
-because its addresses would give wrong names.
+The names are in firmware.elf, a file that every build makes. From 0.7.0 on
+the file is kept for the ESP8266 builds of each version, in
+firmware/<version>/usp-mini-<version>-elf.zip and in the release on GitHub.
+When there is none, the tool builds the commit of the panel again in a
+temporary folder and compares the result with the published files. A build
+that comes out different from the published one is refused, because its
+addresses would give wrong names.
+
+IMPORTANT: a crash does not say which build it comes from, only its version
+without the test label, for example 0.7.0 for 0.7.0-dev2 as well. When the
+panel was updated after the crash, the names are WRONG, and the tool cannot
+see it. So the answer starts with NOT VERIFIED until you give the commit of
+the build that really crashed with --crash-build.
 
 What the tool needs:
   * a status saved to a file, the whole answer of /api/status. It is read
@@ -30,12 +37,14 @@ Good to know:
     so the call itself stands just before it;
   * the trace is collected from the memory of the program. Old addresses can
     be among the real ones;
-  * a panel that was updated after the crash shows the new build together
-    with the old crash. The tool sees this only when the version changed.
+  * --crash-build changes the commit only. The features of the build are
+    taken from the status (for example esp8266-noshelly).
 
 Examples:
     python3 tools/crash_where.py status.json
+    python3 tools/crash_where.py status.json --crash-build FULL_COMMIT
     python3 tools/crash_where.py status.json --built folder_of_the_build
+    python3 tools/crash_where.py status.json --built usp-mini-0.7.0-elf.zip
     python3 tools/crash_where.py status.json --address 0x40231234 0x401048fa
 
 Exit code 0 when the names were found, 1 when they cannot be told.
@@ -52,6 +61,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -62,7 +72,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 import elf_sizes  # noqa: E402
 from build_release_set import ESP32_BOARDS, IMAGES, board_images  # noqa: E402
 from build_release_set import sha256_of  # noqa: E402
-from check_app import known_apps  # noqa: E402
+from check_app import FIRMWARE, known_apps  # noqa: E402
+from check_release_dir import elf_file  # noqa: E402
 
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 # Kinds of symbols in an ELF file that can name a place in a program: no
@@ -105,8 +116,12 @@ def parse_args():
     )
     parser.add_argument(
         "--built", type=Path,
-        help="folder with firmware.bin and firmware.elf of the same build; "
-        "nothing is built then",
+        help="folder with firmware.bin and firmware.elf of the same build, "
+        "or the kept -elf.zip file; nothing is built then",
+    )
+    parser.add_argument(
+        "--crash-build", metavar="COMMIT",
+        help="full commit of the build that ran when the panel crashed",
     )
     parser.add_argument(
         "--address", nargs="+", metavar="0x...",
@@ -127,16 +142,20 @@ def environment_of(variant):
     raise CrashError(f"no published build has the name {variant!r}")
 
 
-def crash_addresses(status):
-    """The addresses of the last crash: a list of (what it is, address)."""
+def crash_addresses(status, crash_build):
+    """The addresses of the last crash: a list of (what it is, address).
+
+    Without the commit `crash_build` given by the user the crash must at
+    least be from the version that the panel runs now.
+    """
     crash = status.get("lastCrash")
     if not crash:
         raise CrashError("the status has no crash in it")
     base = status["version"].partition("-")[0]
-    if crash.get("fw") != base:
+    if not crash_build and crash.get("fw") != base:
         raise CrashError(
             f"the crash is from version {crash.get('fw')}, but the panel runs "
-            f"{base} now: the names would be wrong"
+            f"{base} now: give the build that crashed with --crash-build"
         )
     found = [("epc", crash.get("epc")), ("failAddr", crash.get("failAddr"))]
     found += [("trace", address) for address in crash.get("trace", [])]
@@ -170,31 +189,45 @@ def build_again(commit, env, folder):
     return source / ".pio" / "build" / env
 
 
-def check_same(folder, status):
-    """Refuse a build that is not the one of the panel."""
-    image = folder / "firmware.bin"
-    if status["build"].encode() not in image.read_bytes():
-        raise CrashError(f"{image} is not made from {status['build'][:12]}")
+def read_kept(path, variant):
+    """The firmware.elf of the build `variant` from a kept -elf.zip file."""
+    with zipfile.ZipFile(path) as pack:
+        name = f"{variant}.elf"
+        if name not in pack.namelist():
+            raise CrashError(f"{path} has no build {variant!r}")
+        if pack.getinfo(name).file_size > elf_sizes.MAX_ELF_BYTES:
+            raise CrashError(f"{name} in {path} is too large")
+        logger.info("The names are from {}", path)
+        return pack.read(name)
+
+
+def read_built(folder, status, commit):
+    """The firmware.elf of a build folder, after the check of its image."""
+    check_same(folder / "firmware.bin", status, commit)
+    return (folder / "firmware.elf").read_bytes()
+
+
+def check_same(image, status, commit):
+    """Refuse an image that differs from the published one of its commit."""
     digest = sha256_of(image)
     name = [status["version"], status["variant"]]
-    published = {sha for sha, app in known_apps().items() if list(app) == name}
-    if digest in published:
-        logger.success("The build is the published {} {}", *name)
-    elif published:
+    apps = known_apps()
+    if digest in apps:
+        logger.success("The build is the published {} {}", *apps[digest])
+    elif commit == status["build"] and name in map(list, apps.values()):
         raise CrashError(
             f"this build of {' '.join(name)} differs from the published file: "
             "its names would be wrong"
         )
     else:
         logger.warning(
-            "{} {} is not a published build. Compare the file yourself, "
-            "SHA-256 {}", *name, digest
+            "This is not a published build. Compare the file yourself, "
+            "SHA-256 {}", digest
         )
 
 
-def read_symbols(path):
+def read_symbols(data):
     """The functions of an ELF file, sorted by their addresses."""
-    data = path.read_bytes()
     sections = elf_sizes.section_headers(data)
     code = {i for i, s in enumerate(sections) if s["flags"] & SHF_EXECINSTR}
     found = set()
@@ -216,7 +249,7 @@ def read_symbols(path):
                     and text and text[0] not in ".$":
                 found.add(Symbol(start, size, text))
     if not found:
-        raise CrashError(f"{path} has no function names")
+        raise CrashError("firmware.elf has no function names")
     return sorted(found)
 
 
@@ -248,39 +281,68 @@ def readable(text):
                           check=True).stdout
 
 
-def report(folder, addresses):
-    """The answer: one line for each address."""
-    symbols = read_symbols(folder / "firmware.elf")
+def heading(commit, verified):
+    """The first lines of the answer: which build the names are from."""
+    if verified:
+        return f"Build {commit}, given with --crash-build\n"
+    return (
+        f"NOT VERIFIED: names of the build {commit}\n"
+        "The panel runs this build now. The crash does not say its own build: "
+        "if the\npanel was updated after the crash, these names are wrong. "
+        "See --crash-build.\n"
+    )
+
+
+def report(data, addresses):
+    """One line for each address, with the names of the ELF file `data`."""
+    symbols = read_symbols(data)
     lines = [f"{what:<9}0x{address:08x}  "
              f"{place_of(symbols, address, what in RETURNS)}\n"
              for what, address in addresses]
     return readable("".join(lines))
 
 
-def find(args):
-    """Find the names for the options `args`; return the text to print."""
-    status = json.loads(args.status.read_text(encoding="utf-8"))
+def read_status(path):
+    """Read a saved status; refuse one that does not name its build."""
+    status = json.loads(path.read_text(encoding="utf-8"))
     missing = {"version", "variant", "build"} - set(status)
     if missing:
         raise CrashError(f"the status has no {', '.join(sorted(missing))}: "
                          "save the whole answer of /api/status")
-    if not COMMIT.fullmatch(status["build"]):
-        raise CrashError(f"the build {status['build']!r} is not exactly one "
-                         "commit and cannot be made again")
-    addresses = [("address", a) for a in args.address or []] \
-        or crash_addresses(status)
+    return status
+
+
+def find_elf(args, status, commit):
+    """The firmware.elf of `commit`: given, kept, or from a new build."""
     env = environment_of(status["variant"])
-    if args.built:
-        check_same(args.built, status)
-        return report(args.built, addresses)
+    version = status["version"]
+    built = args.built or FIRMWARE / version / elf_file(version)
+    if built.is_dir():
+        return read_built(built, status, commit)
+    if args.built or built.is_file() and commit == status["build"]:
+        return read_kept(built, status["variant"])
     with tempfile.TemporaryDirectory(prefix="usp-crash-") as folder:
         try:
-            built = build_again(status["build"], env, Path(folder))
-            check_same(built, status)
-            return report(built, addresses)
+            built = build_again(commit, env, Path(folder))
+            return read_built(built, status, commit)
         finally:
             subprocess.run(["git", "worktree", "remove", "--force",
                             Path(folder) / "source"], cwd=ROOT, check=False)
+
+
+def find(args):
+    """Find the names for the options `args`; return the text to print."""
+    status = read_status(args.status)
+    commit = args.crash_build or status["build"]
+    if not COMMIT.fullmatch(commit):
+        raise CrashError(f"the build {commit!r} is not exactly one full "
+                         "commit and cannot be made again")
+    addresses = [("address", a) for a in args.address or []] \
+        or crash_addresses(status, args.crash_build)
+    data = find_elf(args, status, commit)
+    if commit.encode() not in data:
+        raise CrashError(f"the build is not made from {commit}")
+    return heading(commit, bool(args.crash_build)) + report(data, addresses)
 
 
 def main():
@@ -288,7 +350,7 @@ def main():
     try:
         print(find(parse_args()), end="")
     except (CrashError, elf_sizes.ElfError, OSError, ValueError,
-            struct.error) as problem:
+            struct.error, zipfile.BadZipFile) as problem:
         logger.error("{}", problem)
         sys.exit(1)
 

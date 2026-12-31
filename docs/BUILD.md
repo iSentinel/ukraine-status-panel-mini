@@ -567,6 +567,9 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    changes in Ukrainian, Russian and English). Panels see the new version
    under **Check for updates** as soon as the lists in `firmware/` are on the
    main branch (GitHub may serve the old list for up to 5 minutes).
+   Copy `usp-mini-<version>-elf.zip` too: it is needed to find the place of a
+   crash later (`tools/crash_where.py`), and the check refuses a release
+   without it.
    Then run `python tools/make_beta_lists.py dist/latest*.json`: the
    test lists (see below) must name the release too, and the host tests
    fail while a board's test list is missing or older than its release.
@@ -724,7 +727,8 @@ is newer than `dev3`.
    The script takes only `-dev` and a number as the suffix: with any
    other text (`-rc1`, `-dev`, `-dev3-x`) it stops before it builds.
 2. Copy the images of the boards you want to offer from `dist/` to
-   `firmware/<version>/` (for example `firmware/0.6.1-dev3/`).
+   `firmware/<version>/` (for example `firmware/0.6.1-dev3/`), and
+   `usp-mini-<version>-elf.zip` with them when the Ultra is offered.
 3. `python tools/make_beta_lists.py dist/latest*.json --board sdc2` writes
    `firmware/beta-sdc2.json`; without `--board` it writes the list of every
    board in the set. `python tools/make_beta_lists.py --check` compares
@@ -752,9 +756,12 @@ compiler tool.
 
 To find where a panel crashed, save its `/api/status` and run
 `python3 tools/crash_where.py status.json`. The status holds only addresses.
-The names of the functions are in `firmware.elf`, which is not published, so
-the tool builds the commit of the panel again, checks that the result is the
-published file and names each address. The status holds the name of the Wi-Fi
+The names of the functions are in `firmware.elf`. From 0.7.0 on this file of
+each ESP8266 build is kept in `usp-mini-<version>-elf.zip` next to the images;
+for an older version the tool builds the commit of the panel again and checks
+that the result is the published file. A crash names only its version, not its
+build, so give the commit that ran at that moment with `--crash-build`; without
+it the answer is marked `NOT VERIFIED`. The status holds the name of the Wi-Fi
 network: publish the answer of the tool, not the status.
 
 The static RAM of each ESP8266 build (`usp_mini_release`,
