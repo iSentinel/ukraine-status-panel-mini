@@ -155,6 +155,8 @@ static void defaultLooks(ClockSettings& c) {
   c.miniFootball = uint8_t(uspmini::Football::ChampionsLeague);
   c.miniSportsRemind = 0;
   c.miniEvents = "";
+  c.miniMeds = "";
+  c.miniMedsPrivate = false;
   c.miniForecastDays = 0;
   c.miniAirOn = false;     // one more request an hour: the owner switches it on
   c.miniWeatherLines = uspmini::kWeatherAllLines;
@@ -273,6 +275,10 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
   sports[USP_KEY("remind")] = c.miniSportsRemind;
 #if USP_MINI_EVENTS
   o[USP_KEY("miniEvents")] = c.miniEvents;
+#endif
+#if USP_MINI_MEDS
+  o[USP_KEY("miniMeds")] = c.miniMeds;
+  o[USP_KEY("miniMedsPrivate")] = c.miniMedsPrivate;
 #endif
   o[USP_KEY("miniForecastDays")] = c.miniForecastDays;
   o[USP_KEY("miniAirOn")] = c.miniAirOn;
@@ -530,6 +536,7 @@ bool ClockSettings::sameTexts(const ClockSettings& other) const {
     if (!uspmini::sameNetworkText(miniOwn[i].layout, other.miniOwn[i].layout)) return false;
 #endif
   return uspmini::sameNetworkText(miniEvents, other.miniEvents) &&
+         uspmini::sameNetworkText(miniMeds, other.miniMeds) &&
          uspmini::sameNetworkText(tz, other.tz) &&
          uspmini::sameNetworkText(tzPosix, other.tzPosix) &&
          uspmini::sameNetworkText(lang, other.lang);
@@ -586,6 +593,12 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   const char* events=o[USP_KEY("miniEvents")].as<const char*>();
   if(uspmini::validEventList(events)&&
      !uspmini::checkedText(miniEvents,events,strlen(events)))return false;
+#endif
+#if USP_MINI_MEDS
+  const char* meds=o[USP_KEY("miniMeds")].as<const char*>();
+  if(uspmini::validMedList(meds)&&
+     !uspmini::checkedText(miniMeds,meds,strlen(meds)))return false;
+  readBool(o[USP_KEY("miniMedsPrivate")], miniMedsPrivate);
 #endif
   readValid(o[USP_KEY("miniForecastDays")], miniForecastDays, uspmini::validForecastDays);
   readBool(o[USP_KEY("miniAirOn")], miniAirOn);

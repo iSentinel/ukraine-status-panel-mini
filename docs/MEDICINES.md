@@ -1,0 +1,115 @@
+# Medicine reminders
+
+The panel can remind you to take your medicines. You write down what to
+take, how much and when; the panel shows it on the screen at that time and
+keeps your answer.
+
+**The panel only reminds.** It is not a medical device, gives no advice about
+doses and has no sound. Do not rely on it alone: it can be without power,
+without the right time or out of your sight.
+
+Off until you add the first medicine.
+
+## On the settings page
+
+Tab "Screens", card "Medicines": press "Add a medicine" and fill in
+
+| Field | Meaning |
+|---|---|
+| Medicine | the name, up to 48 Latin or 24 Cyrillic letters |
+| Dose | what to take, for example "1 tablet after a meal", as long as the name; may stay empty |
+| Times | one to four times a day |
+| Days | the days of the week; with no day ticked the medicine is paused |
+| First day, last day | the course; without a last day it has no end |
+
+Then save the settings. Up to 8 medicines fit, 768 bytes in all.
+
+A medicine counts from the moment you add it or change its name, days or
+times. So one added at noon does not remind of the morning.
+
+"Hide names and doses on the panel's screen" is for a panel that guests can
+see: the screen then says only that it is time for a medicine.
+
+## The reminder
+
+At the time of a dose the whole screen shows for a minute what to take, up
+to four doses at once, and the address of the settings page. It comes again
+every 10 minutes, for 4 hours, until you answer on the settings page:
+
+- **Taken** or **Skip**: the answer is saved at once. A wrong one can be
+  changed for 24 hours.
+- **In 30 min**: the panel is silent about this dose for half an hour. This is
+  kept in memory only: after a restart the panel reminds at once.
+
+Without an answer the dose is noted as "not confirmed". That does not mean
+that it was not taken. The panel never tells you to take a missed dose later:
+ask your doctor or read the leaflet.
+
+- **Alerts come first.** A reminder never covers an alert. One that is due
+  during an alert, or was cut off by it, comes within 10 seconds after it, if
+  the 4 hours are not over.
+- While the clock of the panel is not set, nothing is reminded of.
+- After a restart the panel reads the answers from its flash, so a dose
+  already taken is not reminded of again. The same holds when the clock
+  changes to or from summer time.
+- A panel that was off at the time of a dose reminds of it after the start,
+  within the 4 hours. Doses of more than 24 hours ago are not noted.
+
+## On the screen "Sport and events"
+
+Tick "My medicines" in the card "Sport and events" and switch that screen on
+in the rotation. It shows four doses of today: what is due, what comes next,
+then what was not confirmed. A dose that does not fit beside its name is left
+out there; the reminder always shows it.
+
+## The history
+
+"Show" lists the last 100 answers, "Download CSV" saves them all as a table
+and "Delete" removes them. The panel keeps two files of at most 8 KB: with
+three doses a day that is two months or more, with the longest texts and 32
+doses a day two days. The oldest answers go first.
+
+## Who can see this
+
+The list is a part of the settings, and the answers are files in the panel.
+Both are sent only to the settings page and with the settings backup (the
+backup has the list, not the answers). With a web password they need the
+login. No status page, MQTT report or log names a medicine, and the panel
+sends them to no service. "Factory reset" deletes the list and the answers.
+
+A firmware older than this function drops the list when it saves the
+settings. Keep a backup before you go back to one.
+
+## For programs
+
+`GET /api/meds?from=N` gives the doses of today and of the last 24 hours, one
+in a line, beginning with number N. Ask again with the number of lines you
+have until the answer is empty:
+
+```
+D 1799128800 12345 Vitamin D|1 tablet
+```
+
+The letter is the state: `A` to come, `D` due, `L` put off, `N` not confirmed,
+`T` taken, `S` skipped. Then the time of the dose (Unix seconds), its key, and
+the name and the dose with `|` between them.
+
+`POST /api/meds` with `do=taken`, `do=skip` or `do=later` and the `at` and `key`
+of a dose keeps an answer; `do=clear` deletes all. The answer is `200`, `404`
+when there is no such dose, `409` when it cannot be put off, or `503` when it
+was not saved: send it again.
+
+`GET /api/meds?file=new&from=N` (and `file=old`) gives the file of the answers
+from byte N on. Its lines are `T <dose> <answered> <name>|<dose>|`.
+
+The list itself is the text `miniMeds` of `/api/config`; its format is
+described in `src/MiniMeds.h`.
+
+## Build without medicines
+
+`-D USP_MINI_MEDS=0` leaves them out, also from the page. A build without the
+events (`-D USP_MINI_EVENTS=0`) has none either.
+
+The checks: `tests/test_meds.cpp` (the list, the states, the file),
+the `meds-*` pictures and the reminder in `tests/test_screens.py`,
+`tests/meds.cjs` (the settings page). Not yet checked on a real panel.

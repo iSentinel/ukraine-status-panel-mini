@@ -155,6 +155,10 @@ struct ClockSettings {
   // The owner's events and reminders (MiniEvents.h). JSON: "miniEvents",
   // the list as text. Takes no memory while it is empty.
   String miniEvents;
+  // The owner's medicines (MiniMeds.h). JSON: "miniMeds", the list as text.
+  // Takes no memory while it is empty.
+  String miniMeds;
+  bool miniMedsPrivate;   // the screen shows no names and doses of them
   uint8_t miniForecastDays;
   bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)
   // Lines shown on the weather screen: bits uspmini::kWeatherFeels,

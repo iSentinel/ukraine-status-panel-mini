@@ -57,6 +57,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_POWER_STATS` | Power statistics card (Power tab), its style and code. It counts from the event history, so a page without `USP_MINI_HISTORY` leaves it out too. No build sets it to 0 now |
 | `USP_MINI_HOME_DIAG` | Shelly and SvitloBot diagnostics in the Device card and its health line (PR 71) |
 | `USP_MINI_SPORTS` | The cards "Sport and events" and "Events and reminders" (Screens tab): the views of the sports screen, the football competition and the owner's events. Their code stays and works without the cards |
+| `USP_MINI_MEDS` | The card "Medicines" with its code, and "My medicines" in the card "Sport and events" ([MEDICINES.md](MEDICINES.md)). A page without `USP_MINI_SPORTS` leaves it out too. Its styles stay |
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
 | `USP_MINI_OWN_SCREENS` | The card "Own screens" with its editor and preview, and the two rows it adds to the screen order (Screens tab; saves about 3 900 B) |
 | `USP_MINI_SMART_ROTATION` | Own seconds beside each screen of the screen order, the pinned screen and the events (Screens tab; saves about 1 400 B). A page without the Power part hides the events and sends the stored choice back |
