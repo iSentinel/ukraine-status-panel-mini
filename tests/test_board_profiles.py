@@ -48,6 +48,13 @@ def profiles(folder):
             if result.returncode:
                 raise AssertionError(result.stderr)
             count += 1
+        # A build with a chosen set of features has a name of its own, also
+        # when it leaves out the features that give a usual build its name.
+        custom = src + f'static_assert(std::string_view(FW_VARIANT)=="{name}-custom");\n'
+        for flags in ((), ("-DUSP_MINI_SHELLY=0", "-DUSP_MINI_POWER=0")):
+            result = compile_case(folder, board, chip, custom, ("-DUSP_CUSTOM_BUILD",) + flags)
+            if result.returncode:
+                raise AssertionError(result.stderr)
     return count
 
 

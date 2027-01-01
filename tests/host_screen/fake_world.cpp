@@ -37,7 +37,7 @@ void forecastDates(Weather& w, time_t now) {
   }
 }
 
-/** Weather of Kyiv: light snow, and three days of forecast. */
+/** Weather of Kyiv: light snow, and five days of forecast. */
 Weather kyivWeather(time_t now) {
   Weather w;
   w.temp = -2.4f;
@@ -48,6 +48,8 @@ Weather kyivWeather(time_t now) {
   w.days[0] = {-1, -6, 71};
   w.days[1] = {1, -5, 3};   // cloudy
   w.days[2] = {3, -1, 61};  // light rain
+  w.days[3] = {-4, -11, 73};  // snow
+  w.days[4] = {-12, -20, 0};  // clear and cold: the widest numbers
   forecastDates(w, now);
   return w;
 }
@@ -63,6 +65,8 @@ Weather secondWeather(time_t now) {
   w.days[0] = {2, -1, 45};
   w.days[1] = {4, 0, 61};
   w.days[2] = {5, 1, 3};
+  w.days[3] = {12, 7, 61};
+  w.days[4] = {25, 14, 0};
   forecastDates(w, now);
   return w;
 }

@@ -15,7 +15,7 @@ struct PowerSnapshot {
   int64_t restoreAt=0;
   bool emergency=false;
   // The operator has not published the plan of today yet
-  // ("plan_status":"waiting").
+  // ("plan_status":"waiting", or the backup source says so).
   bool waiting=false;
   // The plan came from the backup source (MiniPowerBackup.h).
   bool backup=false;

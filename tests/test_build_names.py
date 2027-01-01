@@ -20,7 +20,7 @@ class BuildNamesTests(unittest.TestCase):
     def test_made_files_are_up_to_date(self):
         """The panel and the page have the list as it is today."""
         self.assertEqual(build_names.out_of_date(), [],
-                         "run tools/build_names.py, then tools/gzip_webui.py")
+                         "run tools/build_names.py")
 
     def test_tool_writes_the_same_files(self):
         """In an empty folder and over an old file, byte for byte."""

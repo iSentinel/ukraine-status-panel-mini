@@ -434,16 +434,15 @@ jobs:
       # One variant with a cut page is built again after an edit of the
       # page, without cleaning the build folder: the new page must reach
       # the image (docs/WEB_PAGE_PARTS.md). It runs last in the job (this
-      # job keeps only size evidence), and the edited page files are put
+      # job keeps only size evidence), and the edited page is put
       # back when it ends, whether it passed or not.
       - name: Check that an edited page reaches an incremental build
         if: matrix.variant == 'usp_mini_release_noshelly'
         env:
           VARIANT: ${{ matrix.variant }}
         run: |
-          trap 'git checkout -- src/webui.html src/webui.h' EXIT
+          trap 'git checkout -- src/webui.html' EXIT
           echo '<!-- incremental build check -->' >> src/webui.html
-          python3 tools/gzip_webui.py
           pio run -e "$VARIANT" > rebuild.log
           if ! grep -q 'Compiling .*WebPortal.cpp' rebuild.log; then
             echo "::error::WebPortal.cpp was not compiled again after the page changed"
