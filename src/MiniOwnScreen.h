@@ -35,22 +35,26 @@
 #include <time.h>
 #include "MiniFlashText.h"   // USP_KEY()
 #include "MiniJsonText.h"
-#include "MiniRotation.h"    // OwnSlots
+#include "MiniScreenOrder.h"   // replaceScreens()
 #include "MiniSettingsIntegrity.h"   // checkedText()
 
 namespace uspmini {
 
+constexpr uint8_t kOwnScreens = 2;    // Page::Own1 and Page::Own2
 constexpr size_t kOwnBytes = 129;     // the text of one screen and its end
 constexpr size_t kOwnTextBytes = 49;  // the text of one row and its end
 constexpr uint8_t kOwnRows = 6;
 constexpr int kOwnTop = 28;           // the rows stand between these lines
 constexpr int kOwnBottom = 196;
 
-/** One screen as it is saved. */
+/** One screen as it is saved. Whether it is on and its place are kept with
+ *  the other screens (ClockSettings::miniScreens, miniScreenOrder). */
 struct OwnScreen {
   String layout;     // "" while the owner has not built it
-  bool on = false;   // in the rotation
 };
+
+/** The bit of an own screen: 0 is Own1, 1 is Own2. */
+constexpr ScreenMask ownBit(unsigned index) { return kOwn1PageMask << index; }
 
 /** One row, read from the text. */
 struct OwnRow {
@@ -180,7 +184,9 @@ inline long ownDaysLeft(const OwnRow& row, const tm& now) {
 
 // The JSON form, "miniOwn" of the settings, one object for each screen:
 //   [{"on":true,"at":16,"layout":"Дім|c31"},{"on":false,"at":17,"layout":""}]
-// at: the place in the list of all screens (OwnSlots).
+// at: the place in the list of the screens 0 to 17. The other sixteen fill
+// the places left free, in their own order.
+constexpr uint8_t kOwnPlaces = kNumberedIds + kOwnScreens;
 
 /** True when `v` is a complete and correct list. */
 inline bool validOwnScreens(JsonVariantConst v) {
@@ -191,7 +197,7 @@ inline bool validOwnScreens(JsonVariantConst v) {
     const JsonVariantConst at = one[USP_KEY("at")], layout = one[USP_KEY("layout")];
     if (!one[USP_KEY("on")].is<bool>() || !at.is<int>()) return false;
     const int place = at.as<int>();
-    if (place < 0 || place >= int(kScreenIds) || place == before) return false;
+    if (place < 0 || place >= int(kOwnPlaces) || place == before) return false;
     before = place;
     const auto text = layout.as<JsonString>();
     if (!text.c_str() || text.size() >= kOwnBytes || !validUtf8Text(text.c_str(), text.size()) ||
@@ -200,26 +206,55 @@ inline bool validOwnScreens(JsonVariantConst v) {
   return true;
 }
 
+/** Put Own1 and Own2 at the places `first` and `second`. */
+inline void placeOwnScreens(ScreenOrder& order, uint8_t first, uint8_t second) {
+  uint8_t ids[kOwnPlaces];
+  unsigned count = 0;
+  const auto fill = [&] {
+    while (count == first || count == second) {
+      ids[count] = uint8_t(count == first ? Page::Own1 : Page::Own2);
+      ++count;
+    }
+  };
+  for (uint8_t id : order.ids) {
+    if (id >= kNumberedIds) continue;
+    fill();
+    ids[count++] = id;
+  }
+  fill();
+  replaceScreens(order, kOwnPlaces, ids);
+}
+
+/** The place of a screen among the screens 0 to 17. */
+inline uint8_t ownPlace(const ScreenOrder& order, Page page) {
+  uint8_t place = 0;
+  for (uint8_t id : order.ids) {
+    if (id == uint8_t(page)) break;
+    if (id < kOwnPlaces) ++place;
+  }
+  return place;
+}
+
 /** Take a list that validOwnScreens() has accepted; false when there is no
  *  memory for a text. */
 inline bool readOwnScreens(JsonVariantConst v, OwnScreen (&screens)[kOwnScreens],
-                           uint8_t (&places)[kOwnScreens]) {
+                           ScreenOrder& order, ScreenMask& on) {
   for (unsigned i = 0; i < kOwnScreens; ++i) {
     const JsonVariantConst one = v[i];
-    screens[i].on = one[USP_KEY("on")].as<bool>();
-    places[i] = one[USP_KEY("at")].as<uint8_t>();
+    on = one[USP_KEY("on")].as<bool>() ? on | ownBit(i) : on & ~ownBit(i);
     const auto text = one[USP_KEY("layout")].as<JsonString>();
     if (!checkedText(screens[i].layout, text.c_str(), text.size())) return false;
   }
+  placeOwnScreens(order, v[0][USP_KEY("at")].as<uint8_t>(), v[1][USP_KEY("at")].as<uint8_t>());
   return true;
 }
 
 inline void writeOwnScreens(JsonArray list, const OwnScreen (&screens)[kOwnScreens],
-                            const uint8_t (&places)[kOwnScreens]) {
+                            const ScreenOrder& order, ScreenMask on) {
   for (unsigned i = 0; i < kOwnScreens; ++i) {
     const JsonObject one = list.add<JsonObject>();
-    one[USP_KEY("on")] = screens[i].on;
-    one[USP_KEY("at")] = places[i];
+    one[USP_KEY("on")] = (on & ownBit(i)) != 0;
+    one[USP_KEY("at")] = ownPlace(order, i ? Page::Own2 : Page::Own1);
     one[USP_KEY("layout")] = screens[i].layout;
   }
 }

@@ -82,6 +82,8 @@ HOST_INCLUDE_TESTS = (
 # need fuller stand-ins: the chip and a file system kept in memory
 # (tests/host_settings).
 HOST_SETTINGS_TESTS = (
+    "test_aida64_display",
+    "test_screen_order",
     "test_own_screen",
     "test_loader_upload",
     "test_settings",

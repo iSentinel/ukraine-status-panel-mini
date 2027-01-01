@@ -4360,8 +4360,8 @@ bool weatherPlaceSet(const ClockSettings& clock) {
  * screen needs the second place, the power page needs
  * an operator and a group; a screen without them would only say "no data".
  */
-uint16_t activeScreens(const ClockSettings& clock) {
-  uint16_t mask=clock.miniScreens;
+uspmini::ScreenMask activeScreens(const ClockSettings& clock) {
+  uspmini::ScreenMask mask=clock.builtScreens();
   const bool weatherSet=weatherPlaceSet(clock);
   const bool powerSet=clock.miniPowerOperator[0]&&clock.miniPowerGroup[0];
   if(!weatherSet)mask&=~uspmini::kWeatherPageMask;
@@ -4398,7 +4398,7 @@ static void configureFeeds(const Settings& settings) {
                               settings.clock.miniDistrictName);
   miniClient.setWeatherLocation(settings.clock.lat,settings.clock.lon,settings.clock.weatherId,settings.clock.miniForecastDays);
   // Data is downloaded only for screens that are shown.
-  const uint16_t screens=activeScreens(settings.clock);
+  const uspmini::ScreenMask screens=activeScreens(settings.clock);
   miniClient.setWeatherEnabled((screens&uspmini::kWeatherPageMask)||
       (weatherPlaceSet(settings.clock)&&settings.clock.ownNeeds('w','w')));
   miniClient.setWeather2(screens&uspmini::kWeather2PageMask,settings.clock.weather2Lat,
@@ -4638,7 +4638,7 @@ bool MiniMode::startNotice(const char* text,uint8_t seconds) {
 
 // Requests from the web page: a screen to show now, or the test alert.
 // A real alert comes first: the test is dropped while one is on.
-void MiniMode::applyWebRequests(View& v,uint16_t screens) {
+void MiniMode::applyWebRequests(View& v,uspmini::ScreenMask screens) {
   if(pageWanted_&&rotation_.show(millis(),screens,wantedPage_)){v.page=wantedPage_;v.asked=true;}
   pageWanted_=false;
   if(testAlert_&&(v.alarm||uint32_t(millis()-testAlertAt_)>=testAlertMs_))testAlert_=false;
@@ -4674,7 +4674,7 @@ int outageLeft(uint32_t& start) {
 // Look for the events the owner chose (ScreenPlan::events) and remember
 // the screen each one asks for. The sources are read in every mode, so a
 // change from before an event was switched on does not count later.
-void MiniMode::noteEvents(const ClockSettings& c,uint16_t screens) {
+void MiniMode::noteEvents(const ClockSettings& c,uspmini::ScreenMask screens) {
   const uint32_t now=millis();
   const uint8_t wanted=c.miniScreenPlan.events;
   Page page=Page::Power;
@@ -4688,7 +4688,7 @@ void MiniMode::noteEvents(const ClockSettings& c,uint16_t screens) {
 
 // Show the screen an event asks for, for one turn. A screen the owner has
 // just chosen stays for a while first.
-void MiniMode::applyEvents(View& v,uint16_t screens,bool busy) {
+void MiniMode::applyEvents(View& v,uspmini::ScreenMask screens,bool busy) {
   const uint32_t now=millis();
   if(v.asked)events_.rest(now);
   Page page;
@@ -4704,7 +4704,7 @@ void MiniMode::applyEvents(View& v,uint16_t screens,bool busy) {
 // rotationScreens()).
 void MiniMode::readPage(View& v, const Settings& settings) {
   const ClockSettings& c=*v.clock;
-  uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
+  uspmini::ScreenMask screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
       c.miniAlertPriority,c.miniAlertInRotation);
 #if USP_MINI_WIDGETS
   const uint16_t widgetsSec=widgetsTurnSec();
@@ -4718,7 +4718,7 @@ void MiniMode::readPage(View& v, const Settings& settings) {
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
-      widgetsSec,USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr,c.ownSlots());
+      widgetsSec,USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr);
   v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
   screenAction_=uspmini::ScreenAction::None;
 #if USP_MINI_AIDA64
