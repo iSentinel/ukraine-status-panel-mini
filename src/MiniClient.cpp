@@ -35,6 +35,7 @@
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
 #include <StackThunk.h>   // the second stack of the TLS library
+#include "TlsPause.h"     // the Wi-Fi library works during a handshake
 #if USP_MINI_MONO_IRAM
 #include <umm_malloc/umm_malloc.h>
 #include <umm_malloc/umm_heap_select.h>
@@ -164,6 +165,7 @@ extern "C" int thunk___real_br_ssl_client_reset(br_ssl_client_context*, const ch
 extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
                                           const char* name, int resume) {
   using namespace uspmini;
+  tlspause::chooseCurves(ctx->eng);
   const int ok = thunk___real_br_ssl_client_reset(ctx, name, resume);
   const HandshakeLimit* limit = handshakeLimit;
   if (!ok || !limit) return ok;

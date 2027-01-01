@@ -36,7 +36,7 @@ static void rotation() {
 static ScreenOrder savedOrder(const char* text) {
   JsonDocument doc;
   assert(!deserializeJson(doc, text));
-  ScreenOrder order = 0;
+  ScreenOrder order = kDefaultScreenOrder;
   assert(readScreenOrder(doc.as<JsonVariantConst>(), order));
   return order;
 }
@@ -47,17 +47,17 @@ static ScreenOrder savedOrder(const char* text) {
 static void legacyOrder() {
   const uint8_t legacy[] = {9, 8, 7, 4, 6, 5, 3, 10, 1, 0, 11, 13, 12, 15};
   const ScreenOrder order = savedOrder("[9,8,7,4,6,5,3,10,1,0,11,13,12,15]");
-  for (unsigned i = 0; i < 14; ++i) assert(screenId(order, i) == legacy[i]);
-  assert(screenId(order, 14) == 2 && screenId(order, 15) == 14 && kOrderSize == 16);
+  for (unsigned i = 0; i < 14; ++i) assert(order.ids[i] == legacy[i]);
+  assert(order.ids[14] == 2 && order.ids[15] == 14);
   // Saved again by this firmware, the list reads back unchanged.
   JsonDocument doc;
   writeScreenOrder(doc.to<JsonArray>(), order);
-  ScreenOrder again = 0;
+  ScreenOrder again = kDefaultScreenOrder;
   assert(doc.as<JsonArrayConst>().size() == 16);
   assert(readScreenOrder(doc.as<JsonVariantConst>(), again) && again == order);
   // The place the owner then gives the PC screen is kept as well.
   const ScreenOrder moved = savedOrder("[9,2,8,7,4,6,5,3,10,1,0,11,13,12,15]");
-  assert(screenId(moved, 1) == 2 && screenId(moved, 0) == 9);
+  assert(moved.ids[1] == 2 && moved.ids[0] == 9);
 }
 
 // "Show in rotation" switched off and on again (Aida64Settings::inRotation

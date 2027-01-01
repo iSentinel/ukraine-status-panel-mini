@@ -55,6 +55,7 @@ def image_files(folder):
 # labels) need the stand-ins for the Arduino headers in tests/host_include.
 HOST_INCLUDE_TESTS = (
     "test_scan_response",
+    "test_tls_pause",
     "test_network_search",
     "test_status_lows",
     "test_view_json",
@@ -82,6 +83,8 @@ HOST_INCLUDE_TESTS = (
 # need fuller stand-ins: the chip and a file system kept in memory
 # (tests/host_settings).
 HOST_SETTINGS_TESTS = (
+    "test_aida64_display",
+    "test_screen_order",
     "test_own_screen",
     "test_loader_upload",
     "test_settings",
@@ -92,6 +95,7 @@ HOST_SETTINGS_TESTS = (
     "test_settings_aida64",
     "test_settings_alert_relay",
     "test_event_log",
+    "test_meds",
     "test_news",
     "test_power_day_file",
     "test_mode_no_widgets",

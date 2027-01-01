@@ -109,6 +109,24 @@ void showEvents(Settings& s, const char* list, const char* lang = "uk") {
   s.clock.miniEvents = list;
   g_miniMode.dropHomeEvents();
 }
+/** The medicines view of the sports screen (src/MiniMeds.h) with no answer
+ *  saved yet. The panel's time is 16.12, a Wednesday, 14:26. */
+void showMeds(Settings& s, const char* list, const char* lang = "uk") {
+  showSports(s, SportsView::Meds, lang);
+  s.clock.miniMeds = list;
+  g_miniMode.clearDoses();
+}
+constexpr uint32_t kMedsDay = 20803u * 1440;   // 16.12.2026 in minutes since 1970
+const char* const kMeds =
+    "1111111 2026-12-01 00:00 ---------- 08:00,14:20,20:00 Вітамін D|1 таблетка\n"
+    "0010000 2026-12-01 00:00 ---------- 21:30 Омега-3 дуже довга назва|10 капсул після їжі\n"
+    "1101111 2026-12-01 00:00 ---------- 15:00 Не сьогодні|1\n";
+// Due with the second drawing of a case, a minute after the first one.
+const char* const kMedsDue =
+    "1111111 2026-12-01 00:00 ---------- 14:26 Вітамін D|1 таблетка\n"
+    "1111111 2026-12-01 00:00 ---------- 14:26 ЛЕВОТИРОКСИН НАТРІЮ ШЩЮ|1,5 таблетки за 30 хв до їжі\n"
+    "1111111 2026-12-01 00:00 ---------- 14:26 Омега-3|ЩОДЕННО ДВІ ШТУКИ ПО 100\n";
+
 const char* const kEvents =
     "2026-12-16 18:30 n 30 Стоматолог, кабінет 12\n"
     "2026-12-17 --:-- w 0 Вивезення сміття\n"
@@ -118,7 +136,7 @@ const char* const kEvents =
 void ownScreen(Settings& s, const char* layout, const char* lang = "uk") {
   show(s, kTimePageMask, lang);
   s.clock.miniOwn[0].layout = layout;
-  s.clock.miniOwn[0].on = true;
+  s.clock.miniScreens |= kOwn1PageMask;
   s.clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
 }
 
@@ -829,6 +847,39 @@ const Case kCases[] = {
     {"events-reminder-alert", [](Settings& s) {
        show(s, kTimePageMask);
        s.clock.miniEvents = "2026-12-16 14:56 n 30 Стоматолог";
+       kyivAlert(Ballistic);
+     }},
+    // ---- medicines (src/MiniMeds.h) ----
+    {"meds-uk", [](Settings& s) { showMeds(s, kMeds); }},
+    {"meds-private-en", [](Settings& s) {
+       showMeds(s, kMeds, "en");
+       s.clock.miniMedsPrivate = true;
+       // The reminder would cover the list: this dose is put off.
+       g_miniMode.answerDose(s.clock, kMedsDay + 14 * 60 + 20, "Вітамін D", DoseState::Later);
+     }},
+    {"meds-none-ru", [](Settings& s) { showMeds(s, "", "ru"); }},
+    {"meds-reminder-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniMeds = kMedsDue;
+     }},
+    {"meds-reminder-more-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniMeds =
+           "1111111 2026-12-01 00:00 ---------- 14:26 Аспирин|100 мг\n"
+           "1111111 2026-12-01 00:00 ---------- 14:26 Магний B6|2 таблетки\n"
+           "1111111 2026-12-01 00:00 ---------- 14:26 Цинк|1 таблетка\n"
+           "1111111 2026-12-01 00:00 ---------- 14:26 Витамин C|500 мг\n"
+           "1111111 2026-12-01 00:00 ---------- 14:26 Железо|1 капсула\n";
+     }},
+    {"meds-reminder-private-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.clock.miniMeds = kMedsDue;
+       s.clock.miniMedsPrivate = true;
+     }},
+    // During an alert it waits (SAME_AS in tests/test_screens.py).
+    {"meds-reminder-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniMeds = kMedsDue;
        kyivAlert(Ballistic);
      }},
     // ---- alert map (src/MiniAlertMap.h) ----
@@ -2310,11 +2361,10 @@ bool checkEventSwitchedOff() {
 bool checkOwnScreensWithTimer() {
   EventWalk walk;
   ClockSettings& clock = walk.settings().clock;
-  clock.miniScreens = kTimePageMask;
+  clock.miniScreens = kTimePageMask | kOwnPageMask;
   clock.miniRotateSec = 15;
   clock.miniOwn[0].layout = "First|c30";
   clock.miniOwn[1].layout = "Second|d20";
-  clock.miniOwn[0].on = clock.miniOwn[1].on = true;
   clock.miniScreenPlan.events = 0;
   clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
   walk.expect("the pinned own screen", 100, Page::Own1);
@@ -2559,6 +2609,82 @@ bool checkReminderOfNextDay() {
   walk.expect("tomorrow's reminder", 20, reminder);
   walk.expect("the usual screen after it", 40, nullptr);
   return walk.passed();
+}
+
+/** The reminder of a medicine: it comes again after an alert and every ten
+ *  minutes, until the answer. A dose nobody answered is noted once. */
+bool checkMedsReminder() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniAlertsOn = true;
+  s.clock.miniMeds = "1111111 2026-12-16 00:00 ---------- 14:20,20:00 A|1";
+  MiniMode mode;
+  mode.clearDoses();
+  bool good = true;
+  // After `seconds` the reminder must be on the screen, or must not be.
+  const auto expect = [&](const char* what, int seconds, bool shown) {
+    for (int i = 0; i < seconds; ++i) {
+      wait(1);
+      mode.service(s);
+    }
+    mode.service(s);
+    const std::vector<uint16_t> drawn = picture();
+    // The card of the reminder reaches up to y 8, no other screen has it.
+    const bool card = drawn[12 * 240 + 120] == drawn[228 * 240 + 120] &&
+                      drawn[12 * 240 + 120] != drawn[3 * 240 + 120];
+    if (card == shown) return;
+    std::fprintf(stderr, "FAIL medicines, %s\n", what);
+    good = false;
+  };
+  const uint32_t due = kMedsDay + 14 * 60 + 20;
+  expect("the reminder", 0, true);
+  world.alert = Alert::Active;
+  expect("an alert comes first", 2, false);
+  world.alert = Alert::Clear;
+  expect("it is back after the alert", 11, true);
+  expect("its minute is over", 61, false);
+  expect("not before ten minutes", 500, false);
+  expect("again after ten minutes", 60, true);
+  good = good && mode.answerDose(s.clock, due, "A", DoseState::Later) == 200;
+  expect("put off", 2, false);
+  expect("still put off", 1700, false);
+  expect("half an hour later", 110, true);
+  LittleFS.writeLimit = 0;
+  good = good && mode.answerDose(s.clock, due, "A", DoseState::Taken) == 503;
+  expect("an answer that was not saved changes nothing", 1, true);
+  LittleFS.writeLimit = SIZE_MAX;
+  good = good && mode.answerDose(s.clock, due, "A", DoseState::Taken) == 200 &&
+         mode.answerDose(s.clock, due, "A", DoseState::Taken) == 200 &&
+         mode.answerDose(s.clock, due, "A", DoseState::Later) == 409 &&
+         mode.answerDose(s.clock, due + 60, "A", DoseState::Taken) == 404 &&
+         mode.answerDose(s.clock, due, "B", DoseState::Taken) == 404;
+  expect("taken", 700, false);
+  // Another medicine in the same line of the list has no answer yet.
+  const String first = s.clock.miniMeds;
+  s.clock.miniMeds = "1111111 2026-12-16 00:00 ---------- 14:20 B|1";
+  ++s.clock.miniMedsList;
+  expect("another medicine at the same time", 20, true);
+  s.clock.miniMeds = first;
+  ++s.clock.miniMedsList;
+  expect("its minute is over, too", 61, false);
+  expect("the first one is still taken", 700, false);
+  // 20:00 is never answered: one line in the file, written at midnight.
+  for (int i = 0; i < 12 * 60; ++i) {
+    wait(60);
+    mode.service(s);
+  }
+  const std::string file = LittleFS.files["/meds.txt"];
+  const size_t missed = file.find("\nN ");
+  if (missed == std::string::npos || file.find("\nN ", missed + 1) != std::string::npos ||
+      file.find("\nT ") == std::string::npos || file.find("\nT ", file.find("\nT ") + 1) != std::string::npos) {
+    std::fprintf(stderr, "FAIL medicines, the file:%s", file.c_str());
+    good = false;
+  }
+  return mode.clearDoses() && good;
 }
 
 /** A new list of the home server that finds no memory leaves the old one;
@@ -2961,6 +3087,7 @@ int main(int argc, char** argv) {
   if (!checkNotices()) return 1;   // it has named the message
   if (!checkReminderAmongNotices() || !checkReminderOfNextDay()) return 1;
   if (!checkNews()) return 1;
+  if (!checkMedsReminder()) return 1;   // it has named the step
   if (!checkHomeEventsGiveWayToAlerts()) {
     std::fprintf(stderr, "FAIL the events of a home server and the memory of alert checks\n");
     return 1;

@@ -50,14 +50,14 @@ programs:
 
 | `code` | HTTP | Meaning |
 |---|---|---|
-| `invalid` | 400, 415, 501 | something in the request is wrong; the same request will not work |
+| `invalid` | 400, 404, 409, 415, 501 | something in the request is wrong; the same request will not work. 404 and 409 only from `/api/meds`: there is no such dose, or it is not due and cannot be put off |
 | `off` | 409 | the screen it needs is switched off in the settings |
 | `repeat` | 409 | the same message came less than 5 minutes ago |
 | `full` | 409 | too many messages wait already |
 | `large` | 413, 431 | the request is too long |
 | `save` | 500, 503 | the panel could not save or delete the data |
 | `memory` | 503 | not enough free memory now; try again a little later |
-| `time` | 408, 503 | it took too long; try again |
+| `time` | 408, 503 | it took too long, or the panel does not know the time yet (`/api/meds`); try again |
 
 The missing web password (401), a request from a foreign web page (403) and
 an unknown address (404) are answered with plain text, without `code`.
@@ -342,6 +342,11 @@ panel shows them on the screen "Sport and events" and reminds of them. The
 format, a script for calendars and a Home Assistant example:
 [EVENTS.md](EVENTS.md).
 
+## Medicines
+
+`GET /api/meds` lists the doses of today with their answers, `POST /api/meds`
+keeps an answer: [MEDICINES.md](MEDICINES.md#for-programs).
+
 ## Show values from a home server
 
 The screen "Home server values" shows a title and up to four values that
@@ -575,6 +580,7 @@ the memory the panel needs for its alerts:
 |---|---|
 | `/api/config`, `/api/import` | 8192 bytes |
 | `/api/notify`, `/api/widgets`, `/api/events` | 512 bytes |
+| `/api/meds` | 256 bytes |
 | `/api/screen` | 128 bytes |
 | `/api/reboot`, `/api/factory`, `/api/crash/clear`, `/api/news/seen` | 64 bytes |
 | any other address | no body |
@@ -771,3 +777,49 @@ The first tells the number of the panel and the state of its reports:
 `takenAgo` (seconds since the server took a report, -1: none since the
 start). The second gives the last report in full, code 404 when there is
 none. The third asks the server to delete all reports of this panel.
+
+## Rules for a new function
+
+For those who write the firmware. A new function uses **one name**
+everywhere, the short one of `tools/feature_list.py`
+(`python3 tools/build_custom.py --list`). `tides` stands for it here:
+
+| Where | How |
+|---|---|
+| list of functions | a line in `tools/feature_list.py` and a box in `.github/workflows/custom.yml`; `/api/info` and the constructor of builds take it from there |
+| settings | one object, `"tides":{"on":true}`, next to `clock` and `mqtt` |
+| `/api/status` | one object, `"tides":{...}`, see below |
+| address, only when it needs one | `/api/tides`: GET reads, POST changes; what does not fit there goes below it, like `/api/history/clear` |
+| MQTT state | one key `tides` with its main value; further values as `tides_age` and so on |
+| screen | `tides` in `/api/screen` and in the list of screens |
+
+The object in the status:
+
+```json
+"tides":{"error":"","ageSec":120,"http":200,"level":14}
+```
+
+- `error` is always there. `disabled`: switched off in the settings. Empty:
+  all is well. Anything else: a short reason in English, with the words the
+  other functions use (`HTTP status`, `memory`, `no data`).
+- `ageSec` is the age of the shown data in seconds. A value that is not
+  known is left out, never sent as 0 or -1.
+- `http` is the code of the last answer, for a function with a source.
+- Its own values follow. The name carries the unit when it is not clear:
+  `Sec`, `Ms`, `Km`. Times are Unix time in seconds.
+- A build without the function sends no object.
+
+For every address:
+
+- it is a row of `kRoutes` in `src/WebPortal.cpp` with its method and the
+  largest size of its request, and it is described in `openapi.yaml`;
+- every refusal goes through `refuse()` with a `code` from
+  [the table above](#when-a-request-is-refused);
+- a request never waits for another server: it takes the data and answers,
+  the work is done later. The alert check always goes first.
+
+Older functions have names like `miniFuelError` and `miniFuelHttp`, and
+settings like `clock.miniFuel`. They stay as they are: programs and saved
+copies use them, and sending everything twice would cost memory. New fields
+of an older function keep its older form. A field is removed or gets another
+meaning only together with a new `api` number.
