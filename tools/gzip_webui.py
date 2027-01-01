@@ -8,8 +8,9 @@ The settings page needs no command: edit src/webui.html, and every firmware
 build makes its header in the build folder (extra_script.py). The header is
 not in the repository, so two changes of the page never collide in it.
 
-The page of the loader is small and rarely changes. Its header is in the
-repository. After an edit of src/loader/loader.html run:
+The page of the loader and the page /diag of the diagnostic firmware are
+small and rarely change. Their headers are in the repository. After an edit
+of src/loader/loader.html or src/web/diag.html run:
 
     python tools/gzip_webui.py
 
@@ -49,8 +50,8 @@ the images it builds and measures use Zopfli.
 Output is deterministic (gzip header mtime=0), so re-running without
 changes leaves the header untouched on the same machine. Another
 compressor (zlib instead of Zopfli, or zlib-ng) gives other bytes, so CI
-runs `python tools/gzip_webui.py --check`, which compares what the loader
-header decompresses to with its source instead. It also reads the settings
+runs `python tools/gzip_webui.py --check`, which compares what these
+headers decompress to with their sources instead. It also reads the settings
 page, so a wrong marker or script line in it is found as well.
 """
 
@@ -84,8 +85,16 @@ LOADER_PAGE = (
     "Gzip-compressed upload page of the loader, served from PROGMEM with\n"
     "// `Content-Encoding: gzip` by src/loader/LoaderMain.cpp.",
 )
-# The header of the loader page, kept in the repository
+DIAG_PAGE = (
+    "web/diag.html",
+    "DIAG_HTML_GZ",
+    "Gzip-compressed page /diag of the diagnostic firmware (MiniDiag.h),\n"
+    "// served from PROGMEM by handleDiagPage in WebPortal.cpp.",
+)
+# The headers of these pages, kept in the repository
 LOADER_HEADER = "loader/loader_page.h"
+DIAG_HEADER = "web/diag_page.h"
+STORED_PAGES = ((LOADER_PAGE, LOADER_HEADER), (DIAG_PAGE, DIAG_HEADER))
 
 # A line that pulls in a shared file, for example "//@include web/sha256.js".
 INCLUDE = re.compile(rb"^[ \t]*//@include ([\w./-]+)[ \t]*$", re.MULTILINE)
@@ -310,22 +319,24 @@ def etag_line(name: str, raw: bytes) -> str:
 
 
 def check() -> int:
-    """Return 0 when the loader header matches its source (bytes and ETag).
+    """Return 0 when every stored header matches its source (bytes and ETag).
 
     Raises ValueError when the settings page has a wrong marker or script
     line. Its header is made by every build, so it cannot be out of date.
     """
     source(SETTINGS_PAGE[0])
-    src, name, _ = LOADER_PAGE
-    text = (ROOT / "src" / LOADER_HEADER).read_text(encoding="utf-8")
-    body = text.split("PROGMEM = {", 1)[1]
-    blob = bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", body))
-    raw = source(src)
-    if gzip.decompress(blob) == raw and etag_line(name, raw) in text:
-        print(f"{LOADER_HEADER} matches {src}")
-        return 0
-    print(f"{LOADER_HEADER} is out of date: run python tools/gzip_webui.py")
-    return 1
+    stale = 0
+    for (src, name, _), header in STORED_PAGES:
+        text = (ROOT / "src" / header).read_text(encoding="utf-8")
+        body = text.split("PROGMEM = {", 1)[1]
+        blob = bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", body))
+        raw = source(src)
+        if gzip.decompress(blob) == raw and etag_line(name, raw) in text:
+            print(f"{header} matches {src}")
+        else:
+            print(f"{header} is out of date: run python tools/gzip_webui.py")
+            stale = 1
+    return stale
 
 
 def header_text(src: str, name: str, what: str, raw: bytes) -> tuple:
@@ -375,18 +386,17 @@ def build_page(defines, folder: pathlib.Path, *, minify=False) -> set:
 
 
 def main() -> None:
-    """Write the header of the loader page from its source."""
+    """Write the stored headers from their sources."""
     if zopfli_gzip is None:
         print(NO_ZOPFLI_NOTE)
-    src, name, what = LOADER_PAGE
-    raw = source(src)
-    text, blob = header_text(src, name, what, raw)
-    (ROOT / "src" / LOADER_HEADER).write_text(text, encoding="utf-8",
-                                              newline="\n")
-    print(
-        f"{src}: {len(raw)} B -> gzip {len(blob)} B "
-        f"({100 * len(blob) / len(raw):.1f}%, {COMPRESSOR}) -> {LOADER_HEADER}"
-    )
+    for (src, name, what), header in STORED_PAGES:
+        raw = source(src)
+        text, blob = header_text(src, name, what, raw)
+        (ROOT / "src" / header).write_text(text, encoding="utf-8", newline="\n")
+        print(
+            f"{src}: {len(raw)} B -> gzip {len(blob)} B "
+            f"({100 * len(blob) / len(raw):.1f}%, {COMPRESSOR}) -> {header}"
+        )
 
 
 def show_saving(off) -> int:
@@ -409,7 +419,8 @@ def show_saving(off) -> int:
 def parse_args(argv):
     """Read the command line (see --help)."""
     parser = argparse.ArgumentParser(
-        description="Rebuild src/loader/loader_page.h from loader.html. "
+        description="Rebuild src/loader/loader_page.h from loader.html and "
+        "src/web/diag_page.h from diag.html. "
         "The settings page needs no command: every firmware build makes it.",
         epilog="Examples:  python tools/gzip_webui.py   |   "
         "python tools/gzip_webui.py --check   |   "
@@ -417,8 +428,8 @@ def parse_args(argv):
     )
     parser.add_argument(
         "--check", action="store_true",
-        help="only compare the loader header with its source (exit code 1 "
-        "when it is out of date) and look for wrong lines in the settings page",
+        help="only compare the stored headers with their sources (exit code "
+        "1 when one is out of date) and look for wrong lines in the settings page",
     )
     parser.add_argument(
         "--off", action="append", default=[], metavar="FLAG",

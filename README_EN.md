@@ -240,7 +240,7 @@ Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a
 | 📶 Wi-Fi | up to 4 networks (2.4 GHz only), device name, setup hotspot |
 | 📍 Place | find your city: it sets the weather, sunrise and sunset, and can also set the time zone, the alert region and the power operator; a second weather place with a weather screen of its own (for example Kyiv while you live in Warsaw) |
 | 🖥️ Screens | which screens to show and for how long, time and date format, look of the clock (plain digits or flip cards), second clock, the four cities of the world clock; any of the status dots in the corner can be switched off |
-| 🌦️ Weather | forecast for 2, 3 or 5 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality |
+| 🌦️ Weather | forecast for 2, 3 or 5 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality; a moving weather picture |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |
 | ⚡ Power | operator and group of the outage schedule; screen layout (two 12-hour bands, list of the next outages, or a grid of 24 hours); Shelly address and model |

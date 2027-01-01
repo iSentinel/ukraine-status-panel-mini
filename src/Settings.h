@@ -166,6 +166,7 @@ struct ClockSettings {
   // kWeatherHumidity, kWeatherWind, kWeatherIce (MiniCities.h). JSON:
   // "miniWeatherLines", 0..15; all on by default.
   uint8_t miniWeatherLines;
+  bool miniWeatherMotion; // the weather picture moves (MiniWeatherMotion.h)
   bool miniBetaUpdates;   // look for test versions too (MiniUpdateCheck.h)
   bool miniHistory;       // keep the history of events in flash (MiniEventLog.h)
   char miniPowerOperator[41],miniPowerGroup[13];

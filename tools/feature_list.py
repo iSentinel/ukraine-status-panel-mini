@@ -91,6 +91,7 @@ OTHER_FLAGS = {
     "USP_MINI_MONO_IRAM": "second memory area for monobank on the ESP8266",
     "USP_MINI_BODY_LIMIT": "size limits of web requests",
     "USP_MINI_PORTAL_DIAG": "test counters of the web page",
+    "USP_MINI_DIAG_REPORTS": "the diagnostic firmware, which sends reports",
 }
 
 

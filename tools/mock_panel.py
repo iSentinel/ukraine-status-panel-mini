@@ -94,6 +94,7 @@ DEFAULT_CONFIG = {
         "miniForecastDays": 3,
         "miniAirOn": True,
         "miniWeatherLines": 15,
+        "miniWeatherMotion": False,
         "miniBetaUpdates": False,
         "miniHistory": True,
         "miniMeds": "1111111 2026-01-01 00:00 ---------- 08:00,20:00 Vitamin D|1 tablet",

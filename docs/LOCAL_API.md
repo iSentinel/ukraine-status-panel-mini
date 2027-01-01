@@ -759,3 +759,21 @@ Requests to `/api/screen` and `/api/notify` are only written to the log.
 Add `--alert` to see the page during an alert, `--help` for all options.
 With `--screen` the panel's screen is drawn too, and these requests change
 it: see [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).
+
+## Diagnostic firmware
+
+Only the diagnostic firmware ([DIAG_FIRMWARE.md](DIAG_FIRMWARE.md)) answers
+these. Its status has `"miniDiag": true`.
+
+```
+curl http://PANEL/api/diag
+curl http://PANEL/api/diag/report
+curl -X POST http://PANEL/api/diag/forget -d ""
+```
+
+The first tells the number of the panel and the state of its reports:
+`waiting` (a report is not sent yet), `forget` (the data is to be deleted),
+`status` (HTTP code of the last request, negative without an answer) and
+`takenAgo` (seconds since the server took a report, -1: none since the
+start). The second gives the last report in full, code 404 when there is
+none. The third asks the server to delete all reports of this panel.

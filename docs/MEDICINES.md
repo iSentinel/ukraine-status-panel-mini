@@ -122,4 +122,6 @@ events (`-D USP_MINI_EVENTS=0`) has none either.
 
 The checks: `tests/test_meds.cpp` (the list, the states, the file),
 the `meds-*` pictures and the reminder in `tests/test_screens.py`,
-`tests/meds.cjs` (the settings page). Not yet checked on a real panel.
+`tests/meds.cjs` (the settings page). On a real Ultra the time of a dose, the
+answers, a practice alert and a restart were checked on 1 January 2027; the
+picture on the display and the ESP32 boards were not.

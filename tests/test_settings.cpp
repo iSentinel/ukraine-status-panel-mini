@@ -115,7 +115,7 @@ const char* const kFull = R"({
     "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
     "miniSports": {"views": 114, "football": 1, "remind": 30},
     "miniEvents": "2027-01-05 18:30 n 30 Стоматолог\n2027-03-08 --:-- y 0 Birthday",
-    "miniWeatherLines": 5, "miniPowerLayout": 2, "miniPowerLargeCells": true,
+    "miniWeatherLines": 5, "miniWeatherMotion": true, "miniPowerLayout": 2, "miniPowerLargeCells": true,
     "miniPower": {"operator": "dtek-kyiv", "group": "3.1"},
     "miniShelly": {"host": "192.168.1.50", "type": 1, "phase": 2},
     "miniSvitlobot": {"mode": 1, "offSec": 180, "key": "channel-key-1", "host": "192.168.1.7"},
@@ -144,6 +144,7 @@ void defaults() {
   expect("default zone is Kyiv", c.tz == "Europe/Kyiv" && c.tzPosix == DEFAULT_TZ_POSIX);
   expect("default language", c.lang == "uk");
   expect("default clock has plain digits", c.miniClockFace == 0);
+  expect("default weather picture stands still", !c.miniWeatherMotion);
   expect("default alerts: Kyiv, on, first", c.miniAlertRegion == 31 && c.miniAlertsOn &&
                                               c.miniAlertPriority && !c.miniDistrictKey[0]);
   expect("default weather is the first city", c.weatherCity == 0 && c.lat != 0 && c.lon != 0);
@@ -162,6 +163,9 @@ void roundTrip() {
                                        !strcmp(a.clock.weatherName, "New York") &&
                                        std::fabs(a.clock.lon + 74.01f) < 0.001f);
   expect("the look of the clock is kept", a.clock.miniClockFace == 1);
+  expect("the moving weather picture is kept", a.clock.miniWeatherMotion);
+  expect("a wrong value does not stop the weather picture",
+         apply(a, R"({"clock":{"miniWeatherMotion":"no"}})") && a.clock.miniWeatherMotion);
   expect("an unknown look of the clock is not taken",
          apply(a, R"({"clock":{"miniClockFace":9}})") && a.clock.miniClockFace == 1);
   expect("the second place is kept", !strcmp(a.clock.weather2Name, "Tokyo"));

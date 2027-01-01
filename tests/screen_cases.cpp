@@ -39,6 +39,7 @@
 #include "MiniPowerLayout.h"
 #include "MiniStatusDots.h"
 #include "MiniTheme.h"
+#include "MiniWeatherMotion.h"
 #include "Net.h"   // netIPv4()
 #include "fake_world.h"
 #include "live_panel.h"
@@ -80,6 +81,13 @@ void wait(int seconds) {
 void show(Settings& s, uint16_t screens, const char* lang = "uk") {
   s.clock.miniScreens = screens;
   s.clock.lang = lang;
+}
+
+/** The weather screen with a moving picture for the weather code `code`. */
+void movingWeather(Settings& s, uint8_t code) {
+  show(s, kWeatherPageMask);
+  s.clock.miniWeatherMotion = true;
+  world.weather.code = code;
 }
 
 /** The large clock on flip cards in time format `format` (0..2). */
@@ -491,6 +499,17 @@ const Case kCases[] = {
     {"weather-uk-five-days", [](Settings& s) {
        show(s, kWeatherPageMask);
        s.clock.miniForecastDays = 5;
+     }},
+    // One step of the moving pictures (src/MiniWeatherMotion.h).
+    {"weather-moving-rain-uk", [](Settings& s) { movingWeather(s, 61); }},
+    {"weather-moving-fog-uk", [](Settings& s) { movingWeather(s, 45); }},
+    {"weather-moving-storm-uk", [](Settings& s) { movingWeather(s, 95); }},
+    {"weather-moving-two-places", [](Settings& s) {
+       movingWeather(s, 71);
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 1;
+       secondPlace(s, "Одеса", 46.48f, 30.73f);
+       world.weather2.code = 0;
      }},
     {"weather-en-now-air", [](Settings& s) {
        show(s, kWeatherPageMask, "en");
@@ -1922,6 +1941,130 @@ bool checkFlipTurn() {
   return turned && caughtUp && atOnce && gaveWay && whole;
 }
 
+/** Start the weather screen; `change` may set something else first. */
+void startWeather(MiniMode& m, Settings& s, uint8_t code, void (*change)(Settings&) = nullptr) {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;   // the first step of the movement
+  s.setDefaults();
+  movingWeather(s, code);
+  if (change) change(s);
+  m.service(s);
+}
+
+/** Pictures of the screen during one round of the movement, `hostMillis` is
+ *  then at its start again. */
+std::vector<std::vector<uint16_t>> motionPictures(MiniMode& m, const Settings& s) {
+  std::vector<std::vector<uint16_t>> seen;
+  for (int step = 0; step < kWeatherSteps; ++step) {
+    m.service(s);
+    seen.push_back(picture());
+    hostMillis += kWeatherStepMs;
+  }
+  return seen;
+}
+
+/** True when nothing moves on the weather screen after `change`. */
+bool weatherStands(void (*change)(Settings&)) {
+  Settings s;
+  MiniMode m;
+  startWeather(m, s, 61, change);
+  const std::vector<uint16_t> first = picture();
+  for (const auto& p : motionPictures(m, s))
+    if (p != first) return false;
+  return true;
+}
+
+/** True when only the 40 x 40 points of the weather picture move, and the
+ *  whole screen drawn again at the same moment looks the same. */
+bool weatherMovesInPlace(uint8_t code) {
+  Settings s;
+  MiniMode m;
+  startWeather(m, s, code);
+  const std::vector<std::vector<uint16_t>> seen = motionPictures(m, s);
+  bool moved = false;
+  for (const auto& p : seen)
+    for (int i = 0; i < int(p.size()); ++i) {
+      if (p[i] == seen[0][i]) continue;
+      moved = true;
+      const int x = i % Arduino_GFX::kWidth - 20, y = i / Arduino_GFX::kWidth - 61;
+      if (x < 0 || y < 0 || x >= kWeatherPicture || y >= kWeatherPicture) return false;
+    }
+  hostMillis += 5 * kWeatherStepMs;
+  m.service(s);
+  const std::vector<uint16_t> later = picture();
+  m.invalidate(s);
+  m.service(s);
+  return moved && picture() == later;
+}
+
+/** The moving cloud in its usual place looks like the still picture. */
+bool movingCloudLooksStill() {
+  Settings s;
+  MiniMode moving, still;
+  startWeather(moving, s, 3);
+  const std::vector<std::vector<uint16_t>> seen = motionPictures(moving, s);
+  startWeather(still, s, 3, [](Settings& o) { o.clock.miniWeatherMotion = false; });
+  const std::vector<uint16_t> usual = picture();
+  for (const auto& p : seen)
+    if (p == usual) return true;
+  return false;
+}
+
+/** A full repaint just before an alert check draws only the still picture;
+ *  the movement goes on after the check. */
+bool repaintLeavesTimeForAlertCheck() {
+  Settings s;
+  MiniMode still, moving;
+  startWeather(still, s, 71, [](Settings& o) { o.clock.miniWeatherMotion = false; });
+  const std::vector<uint16_t> usual = picture();   // one large snowflake
+  startWeather(moving, s, 71);
+  const bool moved = picture() != usual;
+  hostMillis += 5 * kWeatherStepMs;
+  world.alertCheckSoon = true;
+  moving.invalidate(s);
+  moving.service(s);
+  const bool stood = picture() == usual;
+  world.alertCheckSoon = false;
+  hostMillis += kWeatherStepMs;
+  moving.service(s);
+  return moved && stood && picture() != usual;
+}
+
+/** The moving weather picture: what moves, and when it stands still. */
+bool checkWeatherMotion() {
+  bool passed = movingCloudLooksStill();
+  if (!passed) std::printf("FAIL moving weather: the cloud has another shape\n");
+  if (!repaintLeavesTimeForAlertCheck()) {
+    std::printf("FAIL moving weather: a repaint just before an alert check\n");
+    passed = false;
+  }
+  for (uint8_t code : {0, 1, 3, 45, 51, 61, 71, 95}) {
+    const bool ok = weatherMovesInPlace(code);
+    if (!ok) std::printf("FAIL moving weather: code %d\n", code);
+    passed = passed && ok;
+  }
+  const struct { const char* name; void (*change)(Settings&); } stands[] = {
+      {"switched off", [](Settings& s) { s.clock.miniWeatherMotion = false; }},
+      {"unknown weather", [](Settings&) { world.weather.code = 42; }},
+      {"old weather", [](Settings&) { world.weatherFresh = false; }},
+      {"alert check soon", [](Settings&) { world.alertCheckSoon = true; }},
+      {"energy saving", [](Settings& s) { s.clock.miniSaveNight = world.night = true; }},
+      {"alert in the frame", [](Settings& s) {
+         s.clock.miniAlertFrame = true;
+         s.clock.miniAlertPriority = false;
+         s.clock.miniAlertDuration = false;   // its seconds change
+         kyivAlert(Missile);
+       }},
+  };
+  for (const auto& c : stands) {
+    const bool ok = weatherStands(c.change);
+    if (!ok) std::printf("FAIL moving weather: %s\n", c.name);
+    passed = passed && ok;
+  }
+  return passed;
+}
+
 /** The screen shown after `seconds` more. */
 Page pageAfter(MiniMode& m, const Settings& s, int seconds) {
   wait(seconds);
@@ -2894,7 +3037,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL feed configuration or polling after settings change\n");
     return 1;
   }
-  if (!checkFlipTurn()) return 1;   // it has named what is wrong
+  if (!checkFlipTurn() || !checkWeatherMotion()) return 1;   // they have named what is wrong
   int drawn = 0, failed = 0;
   for (const Case& c : kCases) {
     if (!wanted(c.name, count, names)) continue;
