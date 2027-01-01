@@ -4474,12 +4474,13 @@ uspmini::ScreenMask activeScreens(const ClockSettings& clock) {
 // True while the backlight should be raised: during an alert and its test.
 bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear||testAlert_; }
 #if USP_SQUARE_SCREEN
-uint8_t MiniMode::alertSteps(uint8_t bright,uint8_t usual) {
+uint8_t MiniMode::glassSteps(uint8_t bright,uint8_t usual) {
   const bool alert=uspmini::alarmVisible(miniClient.alert())||testAlert_;
   const uint32_t now=millis();
   alertLight_.update(now,alert,miniClient.threats());
+  if(alert)return alertLight_.steps(now,bright,usual);
   // Without a connection nobody knows: that is no reason for a bright night.
-  return alert?alertLight_.steps(now,bright,usual):uspmini::AlertLight::readable(usual);
+  return alertAttention()?uspmini::AlertLight::readable(usual):usual;
 }
 #endif
 

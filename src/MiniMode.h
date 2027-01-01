@@ -110,9 +110,11 @@ class MiniMode {
   void invalidate(const Settings&) { drawn_=false; feedsPending_=true; }
   bool alertAttention() const;
 #if USP_SQUARE_SCREEN
-  /** The light of the AMOLED while alertAttention() holds (MiniAlertLight.h).
-   *  Both values are in steps; `usual` is the light without an alert. */
-  uint8_t alertSteps(uint8_t bright,uint8_t usual);
+  /** The light of the AMOLED (MiniAlertLight.h), in steps. Ask always, also
+   *  without an alert: it has to see that an alert is over.
+   *  @param bright the light of a new alert
+   *  @param usual the light of this hour without an alert */
+  uint8_t glassSteps(uint8_t bright,uint8_t usual);
 #endif
 #if USP_MINI_SAVING
   /** Whether the panel saves energy now, and why (MiniSaving.h). */

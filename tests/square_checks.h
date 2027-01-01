@@ -161,7 +161,7 @@ bool checkLongAlert(const char* folder) {
   const auto light = [&](int seconds) {
     wait(seconds);
     t.m.service(t.s);
-    return t.m.alertSteps(kBright, kNight);
+    return t.m.glassSteps(kBright, kNight);
   };
   kyivAlert(Missile | Drone);
   bool good = expectThat(light(1) == kBright && light(290) == kBright, "an alert begins bright");
@@ -173,6 +173,12 @@ bool checkLongAlert(const char* folder) {
   kyivAlert(Missile | Drone | Ballistic);
   good = expectThat(light(1) == kBright, "a new threat brings the light") && good;
   light(360);
+  world.alert = Alert::Clear;
+  good = expectThat(light(1) == kNight && t.m.glassSteps(kBright, 0) == 0, "the usual light after the alert") && good;
+  light(3600);
+  world.alert = Alert::Active;   // the same threats as before
+  good = expectThat(light(1) == kBright && light(290) == kBright && light(60) == kNight,
+                    "the next alert has its own five minutes") && good;
   world.alert = Alert::Unknown;
   return expectThat(light(1) == kNight, "no connection is no reason for a bright night") && good;
 }
