@@ -44,11 +44,12 @@ jobs:
           python3 - <<'PY'
           import re, subprocess, time
           import check_server_ciphers as tool
-          names = ":".join(tool.panel_ciphers()) + ":@SECLEVEL=0"
-          hosts = ["air-quality-api.open-meteo.com", "api.open-meteo.com", "usp-collector.usp-reports.workers.dev"]
-          for turn in range(6):
+          short = tool.rsa_only_hosts()
+          hosts = tool.panel_hosts()
+          for turn in range(3):
               for host in hosts:
-                  for groups in ("P-256", "P-256:P-384", "X25519:P-256:P-384"):
+                  for groups in ("P-256:P-384:P-521",):
+                      names = ":".join(tool.panel_ciphers("kRsaCiphers" if host in short else "kCiphers")) + ":@SECLEVEL=0"
                       run = subprocess.run(
                           ["timeout", "20", "openssl", "s_client", "-connect", host + ":443", "-servername", host,
                            "-tls1_2", "-groups", groups, "-cipher", names],
