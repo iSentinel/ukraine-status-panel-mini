@@ -397,4 +397,7 @@ int main() {
   testWrongPart();
   testNoVersionMark();
   testNoPlanToday();
+  testAwaited();
   testNoMemoryForPlan();
+  std::puts("PASS: backup requests: the right part, one version, one more attempt");
+}
