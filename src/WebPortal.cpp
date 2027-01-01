@@ -33,6 +33,10 @@
 // The settings page (src/webui.html) with the features of this build, made
 // by extra_script.py in the build folder (docs/WEB_PAGE_PARTS.md).
 #include "webui_cut.h"
+#include "MiniDiag.h"   // USP_MINI_DIAG_REPORTS
+#if USP_MINI_DIAG_REPORTS
+#include "web/diag_page.h"
+#endif
 #include "StatusJson.h"
 #include "PortalRefusal.h"
 #include "Sha256Stream.h"
@@ -547,6 +551,53 @@ static void handleRoot() {
   sendBytes(200, "text/html", (PGM_P)WEBUI_HTML_GZ, WEBUI_HTML_GZ_LEN);
 }
 
+#if USP_MINI_DIAG_REPORTS
+// GET /diag: what this firmware sends, in three languages.
+static void handleDiagPage() {
+  if (!requireAuth()) return;
+  server.sendHeader("Cache-Control", "no-cache");
+  server.sendHeader("Content-Encoding", "gzip");
+  sendBytes(200, "text/html", (PGM_P)DIAG_HTML_GZ, DIAG_HTML_GZ_LEN);
+}
+
+// GET /api/diag: the number of the panel and the state of its reports. The
+// key of the panel is never shown.
+static void handleDiagGet() {
+  if (!requireAuth()) return;
+  const auto& diag = uspmini::miniDiag;
+  char id[33], out[128];
+  uspmini::diagHex(diag.state().id, id);
+  USP_SNPRINTF(out, sizeof out, "{\"id\":\"%s\",\"waiting\":%s,\"forget\":%s,\"status\":%d,\"takenAgo\":%ld}", id,
+               diag.state().waiting ? "true" : "false", diag.forgetting() ? "true" : "false",
+               diag.lastStatus(), long(diag.takenAgoSec(millis())));
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", out);
+}
+
+// GET /api/diag/report: the last report as it was or will be sent.
+static void handleDiagReport() {
+  if (!requireAuth()) return;
+  std::unique_ptr<char[]> text(new (std::nothrow) char[uspmini::kDiagReportMax]);
+  if (!text) {
+    sendJsonMemoryError();
+    return;
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  File file = LittleFS.open(USP_DIAG_REPORT_FILE, "r");
+  const size_t size = file ? file.readBytes(text.get(), uspmini::kDiagReportMax) : 0;
+  file.close();
+  if (size) sendBytes(200, "application/json", text.get(), size);
+  else server.send(404, "text/plain", "");
+}
+
+// POST /api/diag/forget: ask the server to delete the reports of this panel.
+static void handleDiagForget() {
+  if (!requireAuth()) return;
+  if (uspmini::miniDiag.askForget()) sendOk();
+  else refuse(503, PSTR("not saved, try again"), PSTR("save"));
+}
+#endif  // USP_MINI_DIAG_REPORTS
+
 static void handleGetConfig() {
   if (!requireAuth()) return;
   server.sendHeader("Cache-Control", "no-store");
@@ -778,6 +829,9 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   // Records of the history that the flash did not take, only when there are any.
   if (uspmini::miniHistory.failures())
     member(out, PSTR(",\"miniHistoryFails\":"), unsigned(uspmini::miniHistory.failures()));
+#endif
+#if USP_MINI_DIAG_REPORTS
+  member(out, PSTR(",\"miniDiag\":"), true);   // the page links to /diag
 #endif
   // The page shows the card "What is new" (MiniNews.h).
   member(out, PSTR(",\"miniNews\":"), g_miniMode.newsOpen());
@@ -2117,6 +2171,13 @@ static void handleFactory() {
     return;
   }
 #endif
+#if USP_MINI_DIAG_REPORTS
+  // Also only with success: a new owner gets a new number.
+  if (!uspmini::miniDiag.clear()) {
+    refuse(503, PSTR("Reports not deleted; settings unchanged"), PSTR("save"));
+    return;
+  }
+#endif
   const bool saved=factoryReset(*S);
   if(!saved){
     refuse(503, PSTR("Reset not saved; settings unchanged"), PSTR("save"));
@@ -2441,6 +2502,12 @@ static const PortalRoute kRoutes[] PROGMEM = {
 #if USP_MINI_HISTORY
     {"/api/history", HTTP_GET, handleHistoryGet, 0},
     {"/api/history/clear", HTTP_POST, handleHistoryClear, kMaxButtonBytes},
+#endif
+#if USP_MINI_DIAG_REPORTS
+    {"/diag", HTTP_GET, handleDiagPage, 0},
+    {"/api/diag", HTTP_GET, handleDiagGet, 0},
+    {"/api/diag/report", HTTP_GET, handleDiagReport, 0},
+    {"/api/diag/forget", HTTP_POST, handleDiagForget, kMaxButtonBytes},
 #endif
     {"/api/export", HTTP_GET, handleExport, 0},
     {"/api/import", HTTP_POST, handleImport, kMaxSettingsBytes},
