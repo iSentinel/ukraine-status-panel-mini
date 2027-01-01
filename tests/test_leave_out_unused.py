@@ -19,7 +19,7 @@ from leave_out_unused import (  # noqa: E402
 
 SRC = ROOT / "src"
 # Made by tools/gzip_webui.py: the settings page, no code of the firmware.
-GENERATED = {"webui.h", "loader_page.h"}
+GENERATED = {"loader_page.h"}
 
 
 def plain_name(tail):

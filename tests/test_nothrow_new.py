@@ -105,7 +105,7 @@ class NothrowNewTests(unittest.TestCase):
 
     def test_sources_use_no_exceptions(self):
         for path in sorted((ROOT / "src").rglob("*")):
-            if path.suffix in (".h", ".cpp") and path.name != "webui.h":
+            if path.suffix in (".h", ".cpp"):
                 with self.subTest(file=path.name):
                     code = code_only(path.read_text(encoding="utf-8"))
                     self.assertNotRegex(code, r"\b(try|catch|throw)\b")
