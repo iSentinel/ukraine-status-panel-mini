@@ -85,6 +85,7 @@ def pick(host, ciphers):
     context.verify_mode = ssl.CERT_NONE
     context.maximum_version = ssl.TLSVersion.TLSv1_2   # the newest the panel has
     context.set_ciphers(":".join(ciphers) + ":@SECLEVEL=0")
+    context.set_ecdh_curve("prime256v1")   # trial: the only curve offered
     try:
         with socket.create_connection((host, 443), TIMEOUT) as plain:
             with context.wrap_socket(plain, server_hostname=host) as secure:

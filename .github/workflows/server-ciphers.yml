@@ -7,6 +7,8 @@
 name: server ciphers
 
 on:
+  push:
+    branches: [claude/trial-p256]
   workflow_dispatch:
   pull_request:
     paths:
@@ -39,3 +41,28 @@ jobs:
         run: |
           pip install --quiet loguru
           python3 code/tools/check_server_ciphers.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Curve and keys of each server
+        if: always()
+        run: |
+          cd code/tools
+          python3 - <<'PY'
+          import re, subprocess
+          import check_server_ciphers as tool
+          rsa = tool.rsa_only_hosts()
+          for host in tool.panel_hosts():
+              names = tool.panel_ciphers("kRsaCiphers" if host in rsa else "kCiphers")
+              text = ""
+              for _ in range(3):
+                  run = subprocess.run(
+                      ["timeout", "15", "openssl", "s_client", "-connect", host + ":443", "-servername", host,
+                       "-tls1_2", "-groups", "P-256", "-cipher", ":".join(names) + ":@SECLEVEL=0"],
+                      stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                  text = run.stdout
+                  if "Cipher is ECDHE" in text:
+                      break
+              key = re.findall(r"(?:Server|Peer) Temp Key: (.*)", text)
+              cipher = re.findall(r"Cipher is (.*)", text)
+              keys = re.findall(r"a:PKEY: (.*)", text)
+              print("RESULT", host, "|", key, "|", cipher[:1], "|", keys)
+          PY
