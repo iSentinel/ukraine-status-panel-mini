@@ -77,6 +77,9 @@ delete the old reports.
 - When the server does not answer, the panel tries again in 15 minutes,
   30 minutes, 1 hour and then every hour. It never restarts and never joins
   the network again because of that.
+- When there is not enough memory to send a report, the next try comes in 5
+  minutes. Like other downloads, a report closes the connection to AIDA64
+  for a moment when it needs the memory.
 - When the panel stops while a report is on its way for the first time, the
   next try comes an hour after the start, so that sending can never keep the
   panel in a circle of restarts.

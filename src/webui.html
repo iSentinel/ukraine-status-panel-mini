@@ -2913,7 +2913,9 @@ function saveRatesOnly(fuelOnly=false){
  return quiet(currentConfig().then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
-  var screens=((mask&~(fuelOnly?512:96))|bits)||1;
+  // 0 is right when only an own screen is on. The panel keeps its clock on
+  // when no screen is left.
+  var screens=(mask&~(fuelOnly?512:96))|bits;
   var changes={clock:{miniScreens:screens}};
   changes.clock[fuelOnly?'miniFuel':'miniCurrency']=rates;
   return sendJson('/api/config',JSON.stringify(changes));
@@ -3281,7 +3283,7 @@ if(C.alertRelay)relaySettings();
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
   keepOthersChanges(changes,c);
-  changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|4096|8192|16384|32768))|changes.clock.miniScreens)||1;
+  changes.clock.miniScreens=(mask&~(27|256|512|1024|2048|4096|8192|16384|32768))|changes.clock.miniScreens;
   return sendJson('/api/config',JSON.stringify(changes));
  })).then(function(r){
   if(!configSaved(r)||r.reboot)return;

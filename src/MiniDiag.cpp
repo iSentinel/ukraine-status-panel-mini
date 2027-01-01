@@ -267,6 +267,10 @@ bool MiniDiag::forgotten() {
 }
 
 void MiniDiag::finished(Job job, int status, uint32_t now) {
+  if (!status) {   // nothing else changes: the report is still untried
+    timer_.notSent(now);
+    return;
+  }
   status_ = status;
   DiagAnswer answer = diagAnswer(status);
   // Only 204 ends a deletion. Until then no report is made or sent.

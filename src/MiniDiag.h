@@ -31,7 +31,8 @@ class MiniDiag {
   /** What to send now. */
   enum class Job : uint8_t { None, Report, Forget };
   Job job(uint32_t now) const;
-  /** The request has ended with this HTTP code, or a negative number. */
+  /** The request has ended with this HTTP code, a negative number without an
+   *  answer, or 0 when it was not sent. */
   void finished(Job job, int status, uint32_t now);
 
   /** The owner wants the data on the server deleted. The wish is kept in

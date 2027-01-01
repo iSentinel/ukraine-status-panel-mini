@@ -14,6 +14,6 @@ int main() {
   // The world clock (11) sits right after the clock (0) and the second
   // weather place (10) right after the weather (1), so the SvitloBot id is
   // two slots later in the default order.
-  assert(screenId(kDefaultScreenOrder, 9) == 8);
+  assert(kDefaultScreenOrder.ids[9] == 8);
   std::puts("PASS: nopower excludes SvitloBot from active screens and API names");
 }

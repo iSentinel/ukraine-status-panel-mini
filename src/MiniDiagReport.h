@@ -27,6 +27,7 @@ constexpr uint32_t kDiagFirstMs = 180000;       // nothing in the first 3 minute
 constexpr uint32_t kDiagEveryMs = 900000;       // a report every 15 minutes
 constexpr uint32_t kDiagGapMs = 65000;          // the server takes one a minute
 constexpr uint32_t kDiagLongestPauseMs = 3600000;
+constexpr uint32_t kDiagUnsentMs = 300000;      // next try of a request that was not sent
 constexpr uint32_t kDiagHourMs = 3600000;
 constexpr uint32_t kDiagKeepSec = 20 * 86400;   // a report not sent for longer is dropped
 constexpr uint8_t kDiagHours = 48;              // hours without the server that are kept
@@ -334,6 +335,13 @@ class DiagTimer {
     pause_ = !failed ? kDiagGapMs : failed_ ? pause_ * 2 : kDiagEveryMs;
     if (pause_ > kDiagLongestPauseMs) pause_ = kDiagLongestPauseMs;
     failed_ = failed;
+  }
+  /** The request was not sent, for example for lack of memory. That says
+   *  nothing about the server, so the pauses do not grow. */
+  void notSent(uint32_t now) {
+    triedAt_ = now;
+    pause_ = kDiagUnsentMs;
+    failed_ = false;
   }
   /** The panel may have crashed while sending: no request for an hour, so
    *  that it cannot crash again and again. Call it at the start. */

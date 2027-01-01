@@ -39,6 +39,7 @@ NAMES = {
     "clock.miniWeatherLines": "Lines on the weather screen (sum of numbers)",
     "clock.miniForecastDays": "Days of forecast",
     "clock.miniAirOn": "Air quality",
+    "clock.miniScreenList": "Screens: order, switched off (-), own seconds",
     "clock.miniScreens": "Screens switched on",
     "clock.miniScreenOrder": "Order of the screens",
     "clock.miniRotateSec": "Time of one screen, seconds",

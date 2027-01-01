@@ -23,6 +23,22 @@
 
 <sub>Фото пристроїв: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
+### 🔜 Планується
+
+Підтримка цих пристроїв планується. Завантажити прошивку для них поки не можна: вона з'явиться після перевірки на справжньому пристрої.
+
+<table>
+<tr><th>Пристрій</th><th>Годинник</th><th>Тривога</th><th>Відключення світла</th></tr>
+<tr><td align="center"><img src="https://ae-pic-a1.aliexpress-media.com/kf/S1d05b93b162d4b4eab4056951fb66413o.png" width="170" alt="GeekMagic Radar 360"><br><b>GeekMagic Radar 360</b> (ESP32-S3)<br>круглий 2,1", 360×360<br>магазин: <a href="https://www.aliexpress.com/item/1005013407945060.html">AliExpress</a></td><td align="center"><img src="assets/screens/planned/radar360-clock.png" width="200" alt="GeekMagic Radar 360: Годинник"></td><td align="center"><img src="assets/screens/planned/radar360-alert.png" width="200" alt="GeekMagic Radar 360: Тривога"></td><td align="center"><img src="assets/screens/planned/radar360-power.png" width="200" alt="GeekMagic Radar 360: Відключення світла"></td></tr>
+<tr><td align="center"><img src="https://www.waveshare.com/media/catalog/product/cache/1/image/560x560/9df78eab33525d08d6e5fb8d27136e95/e/s/esp32-s3-touch-amoled-2.16-1.jpg" width="170" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16"><br><b>Waveshare ESP32-S3-Touch-AMOLED-2.16</b> (ESP32-S3)<br>AMOLED 2,16", 480×480, сенсорний<br>магазин: <a href="https://www.waveshare.com/esp32-s3-touch-amoled-2.16.htm">Waveshare</a> · <a href="https://www.aliexpress.com/item/1005011930415731.html">AliExpress</a></td><td align="center"><img src="assets/screens/planned/amoled216-clock.png" width="200" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16: Годинник"></td><td align="center"><img src="assets/screens/planned/amoled216-alert.png" width="200" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16: Тривога"></td><td align="center"><img src="assets/screens/planned/amoled216-power.png" width="200" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16: Відключення світла"></td></tr>
+<tr><td align="center"><img src="https://www.waveshare.com/media/catalog/product/cache/1/image/560x560/9df78eab33525d08d6e5fb8d27136e95/e/s/esp32-s3-touch-lcd-3.49-5.jpg" width="170" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49"><br><b>Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49</b> (ESP32-S3)<br>довга смуга 3,49", 640×172, сенсорний<br>магазин: <a href="https://www.waveshare.com/esp32-s3-touch-lcd-3.49.htm">Waveshare</a> · <a href="https://www.aliexpress.com/item/1005009982360416.html">AliExpress</a> · <a href="https://www.aliexpress.com/item/1005009894437640.html">AliExpress (SpotPear)</a></td><td align="center"><img src="assets/screens/planned/strip349-clock.png" width="200" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49: Годинник"></td><td align="center"><img src="assets/screens/planned/strip349-alert.png" width="200" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49: Тривога"></td><td align="center"><img src="assets/screens/planned/strip349-power.png" width="200" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49: Відключення світла"></td></tr>
+<tr><td align="center"><img src="https://cdn-static.spotpear.com/uploads/picture/product/esp32/ESP32-S3-AI-1.54-MUMA/0%E9%A6%96%E5%9B%BE1-ESP32-S3-AI-1.54-MUMA-04-1.jpg" width="170" alt="SpotPear ESP32-S3 1.54&quot; MUMA"><br><b>SpotPear ESP32-S3 1.54" MUMA</b> (ESP32-S3)<br>1,54", 240×240<br>магазин: <a href="https://spotpear.com/shop/ESP32-S3-AI-1.54-inch-LCD-Display-TouchScreen-N16R8-muma-DeepSeek.html">SpotPear</a> · <a href="https://www.aliexpress.com/item/1005008884232596.html">AliExpress</a></td><td align="center"><img src="tests/screens/clock-uk.png" width="200" alt="SpotPear ESP32-S3 1.54&quot; MUMA: Годинник"></td><td align="center"><img src="tests/screens/alert-kyiv-ballistic-uk.png" width="200" alt="SpotPear ESP32-S3 1.54&quot; MUMA: Тривога"></td><td align="center"><img src="tests/screens/theme-forest-power-uk.png" width="200" alt="SpotPear ESP32-S3 1.54&quot; MUMA: Відключення світла"></td></tr>
+</table>
+
+Такий вигляд мають мати екрани: картинки намальовані на комп'ютері кодом самої прошивки, дані в них вигадані. Це не фото пристрою в роботі, і деталі ще можуть змінитися.
+
+<sub>Фото пристроїв: магазини з таблиці (Waveshare, SpotPear, AliExpress).</sub>
+
 ## 📺 Екрани
 
 <p align="center">
@@ -253,6 +269,23 @@
 | 🏠 MQTT | необов'язкове надсилання стану панелі на MQTT-брокер і в Home Assistant ([докладніше](docs/MQTT_HOME_ASSISTANT.md)) |
 | 🖥️ AIDA64 | необов'язкове читання датчиків ПК з AIDA64: адреса комп'ютера, готовий профіль, пороги кольорів, показання зараз ([докладніше](docs/AIDA64.md), [якщо ПК не відповідає](docs/AIDA64_FIREWALL_UA.md)) |
 | 🛠️ Система | мова, оновлення прошивки, резервна копія налаштувань, пароль сторінки, поворот і кольори екрана, перезавантаження |
+
+### 📶 Якщо панель часто втрачає зв'язок
+
+Панель працює лише в мережі Wi-Fi 2,4 ГГц. На тій самій частоті працюють
+бездротові клавіатури й миші з USB-приймачем, і деякі з них заважають
+пристроям Wi-Fi поруч. Так було з клавіатурою за 30 см від панелі: частина
+даних не доходила, і перевірки тривог часом не вдавалися.
+
+- **Як перевірити:** вимкніть бездротову клавіатуру й мишу на 10 хвилин, потім
+  увімкніть на 10 хвилин, і так два-три рази. Якщо збої щоразу є з ними й
+  зникають без них, причина, найімовірніше, в них. Одного разу замало: збої
+  бувають нерівномірно.
+- **Що може допомогти:** відсуньте від них панель, перенесіть USB-приймач
+  подалі від панелі на подовжувачі або під'єднайте клавіатуру кабелем.
+
+Панель на ESP8266 (збірка `ultra`) пом'якшує таку заваду сама, але не
+прибирає її повністю.
 
 ## 🛟 Режим порятунку
 

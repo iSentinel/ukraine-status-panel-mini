@@ -276,11 +276,23 @@ static PGM_P guardReject() {
 
 static bool guardAllowed() { return guardReject() == nullptr; }
 
+// Every refusal but the login (401) and the firmware upload goes through
+// here: `error` is the reason and `code` the word for programs, both kept in
+// flash. Without `code` it is the usual one of the status (PortalRefusal.h).
+__attribute__((noinline)) static void refuse(int status, PGM_P error, PGM_P code = nullptr) {
+  char body[portalrefusal::kBodySize];
+  const size_t size = portalrefusal::writeBody(
+      body, code ? code : portalrefusal::usualCode(status), error);
+  server.send_P(status, "application/json", body, size);
+}
+
 // Returns true when the request may proceed; on false it has already answered.
 static bool guardRequest() {
   PGM_P why = guardReject();
   if (!why) return true;
-  server.send_P(403, "text/plain", why);
+  // Programs that send a firmware file read its answers as plain text
+  if (server.uri() == F("/update")) server.send_P(403, "text/plain", why);
+  else refuse(403, why);
   return false;
 }
 
@@ -512,16 +524,6 @@ static void sendOk() {
   server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
 }
 
-// Every JSON refusal goes through here: `error` is the reason and `code` the
-// word for programs, both kept in flash. Without `code` it is the usual one
-// of the status (PortalRefusal.h).
-__attribute__((noinline)) static void refuse(int status, PGM_P error, PGM_P code = nullptr) {
-  char body[portalrefusal::kBodySize];
-  const size_t size = portalrefusal::writeBody(
-      body, code ? code : portalrefusal::usualCode(status), error);
-  server.send_P(status, "application/json", body, size);
-}
-
 static void sendJsonMemoryError() {
   refuse(503, PSTR("not enough memory to send this, try again"));
 }
@@ -588,7 +590,7 @@ static void handleDiagReport() {
   const size_t size = file ? file.readBytes(text.get(), uspmini::kDiagReportMax) : 0;
   file.close();
   if (size) sendBytes(200, "application/json", text.get(), size);
-  else server.send(404, "text/plain", "");
+  else refuse(404, PSTR("no report yet"));
 }
 
 // POST /api/diag/forget: ask the server to delete the reports of this panel.
@@ -1585,7 +1587,11 @@ static bool validMiniNames(const JsonDocument& doc,bool restoring) {
 // (0 bands, 1 list, 2 hour grid, 3 Shelly, 4 SvitloBot host) and the place
 // of the compact seconds (0 as before, 1 upper right, 2 lower right).
 static bool validMiniLooks(JsonObjectConst clock) {
-  uspmini::ScreenOrder order;
+  uspmini::ScreenList list;
+  if(!clock[USP_KEY("miniScreenList")].isUnbound()&&
+     !uspmini::readScreenList(clock[USP_KEY("miniScreenList")].as<const char*>(),list))
+    return rejectSettings(PSTR("Invalid screen list"));
+  uspmini::ScreenOrder order=S->clock.miniScreenOrder;
   if(!clock[USP_KEY("miniScreenOrder")].isUnbound()&&
      !uspmini::readScreenOrder(clock[USP_KEY("miniScreenOrder")],order))
     return rejectSettings(PSTR("Invalid screen order"));
@@ -1632,7 +1638,10 @@ static bool currencyGiven(JsonObjectConst clock,bool restoring) {
   const ClockSettings& stored=S->clock;
   const auto currency=clock[USP_KEY("miniCurrency")];
   if(!USP_MINI_CURRENCY||currency.isUnbound())return true;
-  const int screens=clock[USP_KEY("miniScreens")]|int(stored.miniScreens);
+  uspmini::ScreenList named;
+  const uspmini::ScreenMask screens=
+      uspmini::readScreenList(clock[USP_KEY("miniScreenList")].as<const char*>(),named)?named.on:
+      clock[USP_KEY("miniScreens")]|stored.miniScreens;
   const auto source=uspmini::CurrencySource(currency[USP_KEY("source")]|int(stored.miniCurrencySource));
   const uint8_t list=uint8_t(currency[USP_KEY("list")]|int(stored.miniCurrencyList));
   return uspmini::currencySaveAllowed(restoring,screens&uspmini::kCurrencyPageMask,source,list);
@@ -1746,11 +1755,11 @@ static bool readSettingsBody(JsonDocument& doc) {
   bodyrelease::ReleaseOnExit<PortalServer> release(server);
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
   const String* plain = server.plainBody();
-  if (!plain) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
+  if (!plain) { refuse(400, PSTR("no body")); return false; }
   const String& body = *plain;
 #else
   const String key("plain");
-  if (!server.hasArg(key)) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
+  if (!server.hasArg(key)) { refuse(400, PSTR("no body")); return false; }
   const String& body = server.arg(key);
 #endif
   // The core adds "plain" only for a request with a body, so an empty one
@@ -2287,7 +2296,7 @@ static void handleExport() {
   if (!requireAuth()) return;
   const bool secrets = server.arg("secrets") == "1";
   if (secrets && !S->auth.pass.length()) {
-    server.send_P(403, "text/plain", PSTR("Set a page password first (System tab)"));
+    refuse(403, PSTR("Set a page password first (System tab)"));
     return;
   }
   server.sendHeader("Cache-Control", "no-store");
@@ -2299,7 +2308,7 @@ static void handleExport() {
     return;
   }
   File f = LittleFS.open("/config.json", "r");
-  if (!f) { server.send_P(404, "text/plain", PSTR("no config saved yet")); return; }
+  if (!f) { refuse(404, PSTR("no config saved yet")); return; }
   server.streamFile(f, "application/json");
   f.close();
 }
@@ -2536,7 +2545,7 @@ static void handleNotFound() {
     server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString(), true);
     server.send(302, "text/plain", "");
   } else {
-    server.send_P(404, "text/plain", PSTR("Not found"));
+    refuse(404, PSTR("Not found"));
   }
 }
 
