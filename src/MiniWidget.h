@@ -46,6 +46,7 @@
 #include <string.h>
 #include <memory>
 #include <new>
+#include "MiniDecimal.h"     // formatDecimal()
 #include "MiniFlashText.h"   // USP_SNPRINTF(), USP_TEXT_IS(): texts stay in flash
 #include "MiniJsonText.h"
 
@@ -137,7 +138,7 @@ inline bool hasNonZeroDigit(const char* text) {
  */
 inline bool formatWidgetNumber(double v, char* out, size_t size, int digits = -1) {
   if (!isfinite(v) || fabs(v) >= 1e9) return false;
-  const int n = USP_SNPRINTF(out, size, "%.*f", digits < 0 ? 2 : digits, v);
+  const int n = formatDecimal(out, size, v, digits < 0 ? 2 : digits);
   if (n <= 0 || size_t(n) >= size) return false;
   if (digits < 0) {
     char* end = out + n - 1;              // last digit

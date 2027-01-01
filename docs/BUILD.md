@@ -814,6 +814,7 @@ they have no data lines on the USB socket.
 | `tools/page_builds.py` | Which settings page each variant gets; checks the page inside a built image |
 | `tools/build_names.py` | The one list of builds: build names, file names, slot sizes. Writes it for the panel (`src/UpdateBuilds.h`) and the page (`src/web/update_builds.js`) |
 | `tools/check_ram_budget.py`, `tools/ram_budget.json` | CI check of the static RAM of the ESP8266 builds against their budget |
+| `src/MiniDecimal.h` | Writes numbers with a fraction. Use it instead of `%f`, which the ESP8266 builds leave out to save 16 KB (`tools/no_float_printf.py`) |
 | `src/MiniSmoothText.cpp` | Draws smooth (anti-aliased) text |
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
 | `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |

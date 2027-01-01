@@ -36,6 +36,7 @@
 #include "MiniDiagScreen.h"
 #include "MiniHistory.h"         // USP_MINI_HISTORY, totals of the mains
 #include "Platform.h"
+#include "MiniDecimal.h"     // formatDecimal(), wholeNumber()
 #include "MiniFlashText.h"   // USP_SNPRINTF(), textEmpty(): texts in flash
 #include <Arduino_GFX_Library.h>
 #include <LittleFS.h>
@@ -910,9 +911,9 @@ void drawForecast(const uspmini::Weather& w) {
     gfxDev()->fillRoundRect(x,140,width,57,6,tile());
     cardText(w.days[i].date,x,width,144,1,muted());
     char v[16];
-    USP_SNPRINTF(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].high));
+    USP_SNPRINTF(v,sizeof(v),"%+d",uspmini::shownDegrees(w.days[i].high));
     cardText(v,x,width,155,3,ink());
-    USP_SNPRINTF(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].low));
+    USP_SNPRINTF(v,sizeof(v),"%+d",uspmini::shownDegrees(w.days[i].low));
     cardText(v,x,width,179,2,accent());
   }
 }
@@ -992,18 +993,18 @@ void weatherTexts(Language lang,const uspmini::Weather& w,uint8_t lines,WeatherT
   char value[16],unit[8];
   out.feels[0]=out.humidity[0]=out.wind[0]=0;
   if(lines&uspmini::kWeatherFeels) {
-    snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),uspmini::shownDegrees(w.feels));
+    snprintf_P(value,sizeof(value),PSTR("%+d°C"),uspmini::shownDegrees(w.feels));
     detailText(out.feels,lang,MINI_LABEL_LITERAL("ВІДЧУВАЄТЬСЯ"),MINI_LABEL_LITERAL("ОЩУЩАЕТСЯ"),
         MINI_LABEL_LITERAL("FEELS LIKE"),value);
   }
   if(lines&uspmini::kWeatherHumidity) {
-    snprintf_P(value,sizeof(value),PSTR("%.0f%%"),w.humidity);
+    snprintf_P(value,sizeof(value),PSTR("%d%%"),uspmini::wholeNumber(w.humidity));
     detailText(out.humidity,lang,MINI_LABEL_LITERAL("ВОЛОГІСТЬ:"),MINI_LABEL_LITERAL("ВЛАЖНОСТЬ:"),
         MINI_LABEL_LITERAL("HUMIDITY:"),value);
   }
   if((lines&uspmini::kWeatherWind)&&w.wind>=0) {
     uspmini::copyFlashLabel(unit,lang==Language::En?MINI_LABEL_LITERAL("M/S"):MINI_LABEL_LITERAL("М/С"));
-    snprintf_P(value,sizeof(value),PSTR("%.0f %s"),w.wind,unit);
+    snprintf_P(value,sizeof(value),PSTR("%d %s"),uspmini::wholeNumber(w.wind),unit);
     detailText(out.wind,lang,MINI_LABEL_LITERAL("ВІТЕР:"),MINI_LABEL_LITERAL("ВЕТЕР:"),
         MINI_LABEL_LITERAL("WIND:"),value);
   }
@@ -1058,7 +1059,12 @@ void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y,
 // the right. `name` may be changed.
 void weatherTitle(char (&name)[sizeof(ClockSettings::weatherName)],float lat,float lon,uint16_t bg) {
   using namespace uspmini;
-  if(!name[0])USP_SNPRINTF(name,sizeof(name),"%.3f, %.3f",lat,lon);
+  if(!name[0]) {
+    char north[kCoordinateSize],east[kCoordinateSize];
+    formatDecimal(north,sizeof(north),lat,3);
+    formatDecimal(east,sizeof(east),lon,3);
+    USP_SNPRINTF(name,sizeof(name),"%s, %s",north,east);
+  }
   fitText(kSmoothText,name,name,kStatusDotX-kStatusDotR-16);
   smoothText(kSmoothText,name,kPanelIPX,2,ink(),bg);
 }
@@ -1112,7 +1118,7 @@ void drawWeatherBody(Language lang,const uspmini::Weather& w,const uspmini::Air*
   weatherIcon(20,rows.top,w.code,bg);
   // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
-  snprintf_P(line,sizeof(line),PSTR("%+.0f°C"),uspmini::shownDegrees(w.temp));
+  snprintf_P(line,sizeof(line),PSTR("%+d°C"),uspmini::shownDegrees(w.temp));
   miniUaText(line,76,rows.top,forecast?4:5,stale?muted():ink());
   weatherHeadline(lang,w,lines&uspmini::kWeatherIce,rows.headline,stale);
   const uint16_t color=s_alarmScreen?ink():muted();
@@ -1150,7 +1156,7 @@ void compactWeather(Language lang,const uspmini::Weather* w,bool fresh,bool seen
   if(!seen||!w){unavailable(lang,y+12,false);return;}
   weatherIcon(x,y,w->code,bg);
   char value[24];
-  snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),uspmini::shownDegrees(w->temp));
+  snprintf_P(value,sizeof(value),PSTR("%+d°C"),uspmini::shownDegrees(w->temp));
   miniUaText(value,x+(scale==3?56:46),y+(scale==3?4:12),scale,fresh?ink():muted());
 }
 // Place name of the second city, cut to `room` pixels, 21 rows high.
@@ -1166,16 +1172,16 @@ void compactWeatherDetails(Language lang,const uspmini::Weather& w,uint8_t lines
                            int y,int scale) {
   char value[36];
   if(lines&uspmini::kWeatherFeels) {
-    snprintf_P(value,sizeof(value),PSTR("~%+.0f°C"),uspmini::shownDegrees(w.feels));
+    snprintf_P(value,sizeof(value),PSTR("~%+d°C"),uspmini::shownDegrees(w.feels));
     miniUaText(value,8,y,scale,ink());
   }
   if(lines&uspmini::kWeatherHumidity) {
-    snprintf_P(value,sizeof(value),PSTR("%.0f%%"),w.humidity);
+    snprintf_P(value,sizeof(value),PSTR("%d%%"),uspmini::wholeNumber(w.humidity));
     miniUaText(value,88,y,scale,ink());
   }
   if((lines&uspmini::kWeatherWind)&&w.wind>=0) {
     // The same unit as on the separate weather screen.
-    snprintf_P(value,sizeof(value),lang==Language::En?PSTR("%.0f M/S"):PSTR("%.0f М/С"),w.wind);
+    snprintf_P(value,sizeof(value),lang==Language::En?PSTR("%d M/S"):PSTR("%d М/С"),uspmini::wholeNumber(w.wind));
     miniUaText(value,156,y,scale,ink());
   }
 }
@@ -1185,7 +1191,7 @@ void compactForecast(const uspmini::Weather& w,int y,uint16_t bg) {
   if(n!=2&&n!=3)return;
   for(int i=0;i<n;++i) {
     char value[24];
-    snprintf_P(value,sizeof(value),PSTR("%+.0f/%+.0f"),uspmini::shownDegrees(w.days[i].high),uspmini::shownDegrees(w.days[i].low));
+    snprintf_P(value,sizeof(value),PSTR("%+d/%+d"),uspmini::shownDegrees(w.days[i].high),uspmini::shownDegrees(w.days[i].low));
     const int x=8+i*(224/n);
     textAt(value,x,y,1,ink(),bg);
   }
@@ -3954,7 +3960,7 @@ void ownTexts(Language lang,const ClockSettings& c,const uspmini::OwnRow& row,co
   }else if(row.kind=='d')dayAndDate(lang,now,c.miniDateFormat,true,out.value);
   else if(row.kind=='n')ownCountdown(lang,row,now,out);
   else {
-    USP_SNPRINTF(out.value,sizeof(out.value),"%+.0f",shownDegrees(miniClient.weather().temp));
+    USP_SNPRINTF(out.value,sizeof(out.value),"%+d",shownDegrees(miniClient.weather().temp));
     strlcpy(out.unit,"\xC2\xB0" "C",sizeof(out.unit));
   }
 }
