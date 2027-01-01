@@ -93,6 +93,7 @@ DEFAULT_CONFIG = {
         "miniForecastDays": 3,
         "miniAirOn": True,
         "miniWeatherLines": 15,
+        "miniWeatherMotion": False,
         "miniBetaUpdates": False,
         "miniHistory": True,
         "miniPowerLayout": 0,
