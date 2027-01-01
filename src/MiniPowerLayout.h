@@ -45,6 +45,11 @@ inline uint8_t replacedStatsLayout(bool shelly, bool host) {
   return uint8_t(PowerLayout::Bands);
 }
 
+/** True for a look that shows the measured mains next to the plan. */
+inline bool comparesPower(int value) {
+  return value==int(PowerLayout::Compare)||value==int(PowerLayout::CompareHost);
+}
+
 // ---------------------------------------------------------------------------
 // Where the parts of the Power screen go, in screen points (240 x 240).
 // The alert footer starts at y=200, so nothing here goes below y=198.

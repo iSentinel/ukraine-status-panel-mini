@@ -347,8 +347,12 @@ class MiniClient {
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
   const PowerHistory& meterHistory() const { return meterHistory_; }
   void compareHost(bool selected) {
-    if(selected!=compareHost_){compareHost_=selected;meterHistory_.clear();++statusRevision_;}
+    if(selected!=compareHost_){compareHost_=selected;forgetPowerDay();++statusRevision_;}
   }
+  /** Save today's measurements when it is time; called from the main loop. */
+  void servicePowerDay(bool shown);
+  /** Save them at once: the panel restarts in a moment. */
+  void savePowerDayNow();
 #endif
   uint32_t statusRevision() const { return statusRevision_; }
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
@@ -677,7 +681,13 @@ class MiniClient {
   const char* shellyError_ = "disabled";
 #endif
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
+  /** Another device: what the old one measured no longer applies. */
+  void forgetPowerDay() { meterHistory_.clear(); dayLoaded_=false; }
+  uint32_t dayNumber() const;
+  void recordPower(MeterSample sample);
   PowerHistory meterHistory_;
+  uint32_t daySavedAt_=0;     // the next save counts from here (MiniPowerDayFile.h)
+  bool dayLoaded_=false;      // the file was read, so it may be written
   bool compareHost_=false;
 #endif
   uint32_t statusRevision_=0;
