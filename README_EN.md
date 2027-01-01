@@ -274,6 +274,7 @@ your browser.
 
 ## 🔗 More
 
+- 🧩 [A firmware with your own set of features](docs/CUSTOM_BUILD.md)
 - 🛠️ [Build and developer notes](docs/BUILD.md)
 - 🏠 [Panel requests for a smart home](docs/LOCAL_API.md)
 - 📝 [Release notes](RELEASE_NOTES.md)

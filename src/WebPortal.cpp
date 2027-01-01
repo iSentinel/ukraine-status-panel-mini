@@ -30,13 +30,9 @@
 #endif
 #include "JsonText.h"
 #include <LittleFS.h>
-#if USP_WEBUI_CUT
-// The page of a build that turns features off, made by extra_script.py in
-// the build folder (docs/WEB_PAGE_PARTS.md).
+// The settings page (src/webui.html) with the features of this build, made
+// by extra_script.py in the build folder (docs/WEB_PAGE_PARTS.md).
 #include "webui_cut.h"
-#else
-#include "webui.h"
-#endif
 #include "StatusJson.h"
 #include "Sha256Stream.h"
 #include "BoardImageIdentity.h"
@@ -532,7 +528,7 @@ static void handleRoot() {
     server.send(304);
     return;
   }
-  server.sendHeader("Content-Encoding", "gzip");   // WEBUI_HTML_GZ is gzip'd (webui.h is generated)
+  server.sendHeader("Content-Encoding", "gzip");   // WEBUI_HTML_GZ is gzip'd (webui_cut.h is generated)
   sendBytes(200, "text/html", (PGM_P)WEBUI_HTML_GZ, WEBUI_HTML_GZ_LEN);
 }
 
