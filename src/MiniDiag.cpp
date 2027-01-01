@@ -263,6 +263,9 @@ bool MiniDiag::forgotten() {
   if (!removeReports()) return false;
   newNumber();
   state_.boot = 1;
+  reports_ = 0;   // the next report is the first one and begins now
+  readCounters(before_);
+  madeSec_ = platformUptimeSec();
   return true;
 }
 

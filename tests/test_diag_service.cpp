@@ -254,6 +254,8 @@ void forget() {
   expect("a new report not at once", !LittleFS.files.count(kReport));
   run(2 * kMin);
   expect("and under a new number", LittleFS.files.count(kReport) && report()["id"] != old && report()["boot"] == 1);
+  expect("the first one, about the time after the deletion only",
+         report()["n"] == 1 && report()["sec"].as<uint32_t>() <= 16 * 60);
 }
 
 void troubles() {
