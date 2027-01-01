@@ -591,6 +591,13 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    Then run `python tools/make_beta_lists.py dist/latest*.json`: the
    test lists (see below) must name the release too, and the host tests
    fail while a board's test list is missing or older than its release.
+   Then choose the releases that panels may go back to: usually add the
+   previous one to `EARLIER` in `tools/make_history_lists.py`, after a
+   check on a panel that it keeps the settings, and run
+   `python tools/make_history_lists.py`. It writes
+   `firmware/history-<board>.json` for **Show earlier versions**
+   ([EARLIER_VERSIONS.md](EARLIER_VERSIONS.md)). The new release is in
+   these lists too, so the host tests fail until this is done.
    Then run `python3 tools/firmware_matrix.py`: the tables of
    `docs/FIRMWARE_MATRIX.md` must show the new lists, and the host tests
    fail while they do not. Do the same after a change of the version in
@@ -639,9 +646,10 @@ stays a draft: delete it on the **Releases** page, find the cause and run
 the workflow again.
 
 Only the newest release stays in `firmware/`, together with every older
-folder that a release list still names (see below). After the GitHub
-release is published, delete the folder of the previous version when no
-list names it: its files stay in that version's GitHub release. Before
+folder that a release list (see below) or a list of earlier versions
+(`history-<board>.json`) still names. After the GitHub release is
+published, delete the folders that no list names: their files stay in the
+GitHub releases of those versions. Before
 that run `python tools/keep_known_apps.py VERSION`, for example with
 `0.6.2`: it keeps the checksums of these files, so that the upload tool
 still accepts them. Commit `tools/known_apps.json` together with the

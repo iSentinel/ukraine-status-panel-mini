@@ -224,6 +224,8 @@ Every update file of the current source and the version of each update list: [do
   of the web page. Never during an alert: an alert removes the message.
   For testers the same card has **Get test versions**: the panel and the
   button then also offer test builds made before a release.
+  To go back, tick **Show earlier versions** there
+  ([docs/EARLIER_VERSIONS.md](docs/EARLIER_VERSIONS.md)).
 
 ## ⚙️ Settings
 
