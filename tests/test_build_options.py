@@ -39,7 +39,8 @@ SUPPORTED = (
      "usp_mini_loader", "usp_mini_pro_noshelly_touch", "usp_mini_nmtv_nopower_touch",
      "usp_mini_ultra_soak",             # test runs on the Ultra, not a release
      "usp_mini_radar360", "usp_mini_amoled216",   # only compiled, not a release
-     "usp_mini_muma154", "usp_mini_strip349", "usp_mini_strip349v1"}   # the same
+     "usp_mini_muma154", "usp_mini_strip349", "usp_mini_strip349v1",   # the same
+     "usp_mini_ultra_diag"}             # the diagnostic firmware, installed only by hand
     | {f"usp_mini_{board}{kind}" for board in BOARDS for kind in ("", "_noshelly", "_nopower")}
 ) - {"usp_mini_nmtv"}    # no Shelly build for NM-TV-154 (PR 109)
 

@@ -27,6 +27,17 @@ A row can show:
 | Text | your text |
 | Days to a date | how many days are left, "today", or how many days ago it was |
 | Home server, value 1 to 4 | a value sent to the panel by a home server ([LOCAL_API.md](LOCAL_API.md)); without a text of yours it has its own name |
+| Wi-Fi signal | the signal in dBm, yellow when it is weak (below -80); "none" without a connection |
+| Age of the alert, weather or Shelly data | how long ago the last good answer came: "just now" below a minute, then for example "5 min" |
+
+An age tells at a glance whether the panel still gets its data:
+
+- "not yet": no good answer since the panel started;
+- "off": the source is switched off, or no screen of the rotation uses it.
+  These rows ask no server: the weather comes only when the weather screen or
+  a row "Temperature outside" is on, the Shelly data only when something else
+  uses the meter;
+- yellow: the last request failed, or the data is too old to use.
 
 A value the panel does not know, or an old one, is grey; an unknown one is
 a dash.
@@ -57,15 +68,25 @@ To see only your screen, choose it as the **Pinned screen**.
 ```
 
 There are always two of them. `at` is the place in the list of all 18
-screens, from 0. `layout` is the name and the rows, separated by `|`. A row
+screens, from 0. When the copy also has `miniScreenList`, that list says
+which screens are on and where they stand
+([SCREEN_ORDER.md](SCREEN_ORDER.md)). `layout` is the name and the rows, separated by `|`. A row
 is a letter for what it shows, a digit for the size (1 to 3), a digit for
 the colour (0 usual, 1 blue, 2 grey, 3 green, 4 yellow, 5 red) and the text.
 The letters are `t` text, `c` clock, `d` date, `w` temperature, `1` to `4` a
-home server value, and `n` days to a date with the date as YYYYMMDD after
-the colour. The list is taken as a whole or refused.
+home server value, `n` days to a date with the date as YYYYMMDD after
+the colour, `r` the Wi-Fi signal, and `A`, `W`, `S` the age of the alert,
+weather and Shelly data. The list is taken as a whole or refused.
 
 Older firmware ignores `miniOwn`, so going back is safe; your screens are
 gone after its next save. Keep a copy of the settings (**Export**) first.
+
+The rows `r`, `A`, `W` and `S` came after 0.7.0. Firmware 0.7.0 and older that
+has own screens does not know them and refuses the whole list: both own
+screens are empty there, also one without such a row. All other settings
+stay. The saved list is kept until the first save in that firmware: after an
+update before it both screens are back. An import of such a file there is
+refused with "Invalid own screens".
 
 The rules are in `src/MiniOwnScreen.h`, their tests in
 `tests/test_own_screen.cpp`, the pictures `own-*` in `tests/screens` and

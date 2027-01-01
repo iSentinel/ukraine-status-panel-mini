@@ -76,6 +76,7 @@ struct CrashSnapshot {
   char     reason[24];     // see crashReasonLabel()
   char     fw[16];         // FW_VERSION of the image that crashed
   bool     hasRegisters;   // false for abort and stack overflow: the three below are not known
+  uint8_t  code;           // CrashReasonCode
   uint32_t exccause;       // Xtensa EXCCAUSE
   uint32_t epc1;           // faulting PC, for addr2line
   uint32_t excvaddr;       // faulting address
@@ -236,6 +237,7 @@ static inline void crashToSnapshot(const CrashRtc& r, CrashSnapshot& out) {
   strlcpy(out.reason, crashReasonLabel(r.rstReason), sizeof(out.reason));
   crashCopyFw(out.fw, sizeof(out.fw), r);
   out.hasRegisters = crashHasRegisters(r.rstReason);
+  out.code        = r.rstReason;
   out.exccause    = r.exccause;
   out.epc1        = r.epc1;
   out.excvaddr    = r.excvaddr;

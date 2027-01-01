@@ -40,7 +40,7 @@ class IdentityTests(unittest.TestCase):
 
     def test_variants(self):
         for board in LAYOUTS:
-            for suffix in ("", "-noshelly", "-nopower"):
+            for suffix in ("", "-noshelly", "-nopower", "-custom"):
                 variant = board + suffix
                 with self.subTest(variant=variant):
                     result = verify(fixture(board, variant), board, variant=variant)
@@ -67,6 +67,15 @@ class IdentityTests(unittest.TestCase):
     def test_variant_mismatch(self):
         with self.assertRaises(ValueError):
             verify(fixture("c2", "c2-noshelly"), "c2", variant="c2")
+
+    def test_own_build_only_when_named(self):
+        """A build with a chosen set of features is never taken for another."""
+        with self.assertRaises(ValueError):
+            verify(fixture("c2", "c2-custom"), "c2", require_identity=True)
+        with self.assertRaises(ValueError):
+            verify(fixture("c2", "c2-custom"), "c2", variant="c2")
+        with self.assertRaises(ValueError):
+            verify(fixture("c2", "sdc2-custom"), "c2", variant="c2-custom")
 
     def test_legacy(self):
         path = ROOT / "firmware/0.5.4/usp-mini-0.5.4-sdc2.bin"

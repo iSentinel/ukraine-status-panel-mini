@@ -37,18 +37,18 @@ def measure(src, off):
 
 
 def main():
-    """Run read-only measurements with an installed Terser CLI."""
+    """Run read-only measurements (needs "npm ci")."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--off", action="append", default=[])
     args = parser.parse_args()
-    src = web.FILES[0][0]
+    src = web.SETTINGS_PAGE[0]
     unknown = set(args.off) - web.page_flags(src)
     if unknown:
         parser.error(f"Unknown flags: {sorted(unknown)}")
     print(f"Compressor: {web.COMPRESSOR}")
     measure(src, set(args.off))
     if not args.off:
-        measure(web.FILES[1][0], set())
+        measure(web.LOADER_PAGE[0], set())
 
 
 if __name__ == "__main__":

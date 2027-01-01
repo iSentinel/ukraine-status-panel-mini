@@ -1,5 +1,5 @@
 #pragma once
-#include <ArduinoJson.h>
+#include "JsonText.h"
 #include <memory>
 #include <new>
 
@@ -11,11 +11,11 @@ inline std::unique_ptr<char[]> takeJsonReply(JsonDocument& doc, size_t& size) {
   size = 0;
   if (!doc.overflowed()) {
     doc.shrinkToFit();
-    const size_t expected = measureJson(doc);
+    const size_t expected = jsonLength(doc);
     if (expected && expected < SIZE_MAX) {
       // One spare byte also detects output longer than the measured length.
       out.reset(new (std::nothrow) char[expected + 1]);
-      if (out && serializeJson(doc, out.get(), expected + 1) == expected)
+      if (out && writeJson(doc, out.get(), expected + 1) == expected)
         size = expected;
       else
         out.reset();

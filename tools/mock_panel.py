@@ -35,6 +35,7 @@ ArduinoJson.h 7.4.3.
 """
 
 import argparse
+import calendar
 import copy
 import json
 import struct
@@ -51,6 +52,7 @@ from link_faults import MODES, LinkFaults
 
 PAGE = "webui.html"
 SIM_PAGE = Path(__file__).with_name("screen_sim.html")
+SHAPES = Path(__file__).parents[1] / "src" / "MiniAlertMapShapes.h"
 OK = {"ok": True}
 
 # Settings as a new panel sends them (GET /api/config), shortened to what
@@ -92,8 +94,11 @@ DEFAULT_CONFIG = {
         "miniForecastDays": 3,
         "miniAirOn": True,
         "miniWeatherLines": 15,
+        "miniWeatherMotion": False,
         "miniBetaUpdates": False,
         "miniHistory": True,
+        "miniMeds": "1111111 2026-01-01 00:00 ---------- 08:00,20:00 Vitamin D|1 tablet",
+        "miniMedsPrivate": False,
         "miniPowerLayout": 0,
         "miniPower": {"operator": "dtek-kem", "group": "1.1"},
         "miniShelly": {"host": "", "type": 0, "phase": 0},
@@ -122,6 +127,36 @@ DEFAULT_CONFIG = {
     "aida64": {"enabled": False, "host": "", "port": 8080},
     "alertRelay": {"enabled": False, "host": "", "port": 8642, "keySet": False},
 }
+
+
+def make_view(minute):
+    """Answer of GET /api/view: made-up levels, schedule and weather."""
+    return {
+        "minute": minute,
+        "map": "00100000020000300000600000",
+        "mapFresh": True,
+        "mapAgeSec": 40,
+        "group": "3.1",
+        "today": [[0, 480, 1], [480, 720, 2], [720, 1200, 1], [1200, 1440, 2]],
+        "tomorrow": [[0, 120, 3], [120, 1440, 1]],
+        "weather": {
+            "place": "Kyiv",
+            "fresh": True,
+            "temp": -2,
+            "feels": -7,
+            "humidity": 84,
+            "wind": 5,
+            "code": 73,
+            "days": [["01.01", 0, -6], ["02.01", 3, -1], ["03.01", 2, 0]],
+        },
+    }
+
+
+def map_shapes():
+    """Answer of GET /api/map: the table of the firmware, as bytes."""
+    table = SHAPES.read_text(encoding="utf-8").split("USP_FLASH = {")[1]
+    numbers = table.split("};")[0].split(",")
+    return bytes(int(number) for number in numbers if number.strip())
 
 
 def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
@@ -168,10 +203,10 @@ def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
         "miniAirPm25": 10.9,
         "miniAirAgeSec": 600,
         "miniPowerEnabled": True,
-        "miniPowerStats": True,
         "miniPowerState": 1,
         "miniPowerEmergency": False,
         "miniPowerError": "",
+        "miniPowerWaiting": False,
         "miniPowerBackup": False,
         "miniPowerBackupError": "",
         **svitlobot_status(svitlobot_mode),
@@ -247,6 +282,13 @@ def history_sample(now):
             records.append(history_record(at + 600, wifi_lost, state, 200))
             records.append(history_record(at + 684, wifi_back, state))
     return b"".join(records)
+
+
+def dose_lines(now):
+    """The doses of today as GET /api/meds sends them (docs/MEDICINES.md)."""
+    today = calendar.timegm(time.localtime(now)[:3] + (0, 0, 0)) // 60
+    return [f"{state} {today + hour * 60} Vitamin D|1 tablet\n"
+            for state, hour in (("T", 8), ("D", 20))]
 
 
 def merge(target, update):
@@ -364,11 +406,22 @@ class Panel(BaseHTTPRequestHandler):
             self.reply(Panel.sim.command("config") if Panel.sim else Panel.config)
         elif path == "/api/status":
             self.reply(self.status())
+        elif path == "/api/view":
+            now = time.localtime()
+            self.reply(make_view(now.tm_hour * 60 + now.tm_min))
+        elif path == "/api/map":
+            self.reply(map_shapes(), "application/octet-stream")
         elif path == "/api/history":
             query = parse_qs(address.query)
             at = int(query["from"][0]) * 8
             data = Panel.history if query["file"] == ["new"] else b""
             self.reply(data[at:at + 2048], "application/octet-stream")
+        elif path == "/api/meds":
+            query = parse_qs(address.query)
+            # No answer is kept: the files of the history are empty.
+            lines = [] if "file" in query else dose_lines(time.time())
+            text = "".join(lines[int(query.get("from", ["0"])[0]):])
+            self.reply(text.encode(), "text/plain; charset=utf-8")
         elif path == "/api/scan":
             # A list, as the panel sends it.
             self.reply([{"ssid": "HomeWiFi", "rssi": -58, "enc": True}])
@@ -421,6 +474,7 @@ class Panel(BaseHTTPRequestHandler):
             "/api/factory",
             "/api/crash/clear",
             "/api/news/seen",
+            "/api/meds",
         ):
             logger.info("{} (nothing happens in the mock)", path)
             self.reply(OK)

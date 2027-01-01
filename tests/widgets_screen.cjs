@@ -68,8 +68,8 @@ async function save(page) {
  assert.equal(writes[1].clock.miniScreens&32768,32768);
  assert.deepEqual(writes[1].clock.miniScreenOrder,[0,11,1,10,3,5,15,7,4,8,9,13,12,6,2,14]);
  // 3. "Show now" asks the panel for this screen by its name.
- await page.locator('#screenOrder li[data-page="15"] .peek').click();
- await page.waitForFunction(()=>document.getElementById('toast').textContent!=='');
+ // The click ends before the request is sent, so wait for its answer
+ await Promise.all([page.waitForResponse('**/api/screen'), page.locator('#screenOrder li[data-page="15"] .peek').click()]);
  assert.deepEqual(asked,['page=widgets']);
  await page.close();
  // 4. Saved settings are shown again, in Ukrainian.

@@ -31,7 +31,11 @@
 // check looks for exactly this name in latest.json, so a panel is never
 // offered a file built for the other board.
 #include "BoardTarget.h"
-#if defined(USP_ENABLE_EXPERIMENTAL_TOUCH)
+#if defined(USP_CUSTOM_BUILD)
+// A set of features somebody chose (tools/build_custom.py). No update list
+// has this name, so such a panel is never offered a usual file by itself.
+#define FW_VARIANT FW_BOARD "-custom"
+#elif defined(USP_ENABLE_EXPERIMENTAL_TOUCH)
 #if USP_ENABLE_EXPERIMENTAL_TOUCH != 1 || !defined(USP_TOUCH_PIN)
 #error "Experimental touch requires a supported board and explicit value 1"
 #endif

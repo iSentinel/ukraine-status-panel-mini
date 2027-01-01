@@ -409,6 +409,27 @@ static void twoNetworks() {
   late.expect(LinkStep::Next, 74000, true);
 }
 
+// The radio is switched off and on 10 minutes after the drop and then every
+// 10 minutes, but not while the router is about to give an address. The
+// joins go on in between. Never on the ESP32.
+static void radioOffAndOn() {
+  for (uint32_t from : {1000u, 0xffffffffu - 20000u}) {
+    Drop drop(1, from);
+    for (uint32_t radio : {600000u, 1200000u}) {
+      for (LinkStep step; (step = drop.until(radio)) != LinkStep::None; drop.passed += 100)
+        assert(step == LinkStep::Again);
+      drop.expect(LinkStep::Radio, radio);
+    }
+    drop.expect(LinkStep::Again, 1210000);
+  }
+  Drop late;
+  while (late.until(599000) != LinkStep::None) late.passed += 100;
+  late.expect(LinkStep::Radio, 629000, true);
+  SteadyDrop esp32;
+  for (LinkStep step; (step = esp32.until(1300000)) != LinkStep::None; esp32.passed += 100)
+    assert(step == LinkStep::Again);
+}
+
 // Back in between: the next drop starts from the beginning.
 static void shortDrops() {
   Drop drop;
@@ -469,6 +490,7 @@ int main() {
   flappingRouter();
   neverAnAddress();
   twoNetworks();
+  radioOffAndOn();
   shortDrops();
   std::puts("Wi-Fi retry policy: PASS");
 }

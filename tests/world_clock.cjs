@@ -81,8 +81,8 @@ async function findLodz(page,p) {
  assert.equal(writes[1].clock.miniScreens&2048,2048);
  // 3. "Show now" asks the panel for the world clock screen.
  await page.locator('nav [data-t="screenSettings"]').click();
- await page.locator('#screenOrder li[data-page="11"] .peek').click();
- await page.waitForFunction(()=>document.getElementById('toast').textContent!=='');
+ // The click ends before the request is sent, so wait for its answer
+ await Promise.all([page.waitForResponse('**/api/screen'), page.locator('#screenOrder li[data-page="11"] .peek').click()]);
  assert.deepEqual(asked,['page=world']);
  // 4. The second clock still works with the same search.
  await page.locator('nav [data-t="clockSettings"]').click();

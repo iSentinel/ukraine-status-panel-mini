@@ -31,7 +31,7 @@
 #ifndef USP_MINI_CURRENCY
 #define USP_MINI_CURRENCY 1
 #endif
-#include <ArduinoJson.h>
+#include "JsonText.h"
 #include "MiniMonoIram.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -314,7 +314,7 @@ class CurrencyScan {
     expectItem_ = false;
     if (length_ > kCurrencyItemMax) return true;   // too long: skipped
     JsonDocument doc;
-    if (deserializeJson(doc, buffer_, length_)) return false;
+    if (readJson(doc, buffer_, length_)) return false;
     int index = -1;
     const JsonObjectConst o = doc.as<JsonObjectConst>();
     // The item about the project's rates file: no pair, only its time.

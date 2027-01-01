@@ -162,6 +162,7 @@ enum class LinkStep : uint8_t {
   None,   // nothing
   Again,  // join the same network again
   Next,   // join the next saved network
+  Radio,  // switch the radio off and on, then join the same network
 };
 
 // Normal operation: the connection dropped. The Wi-Fi library tries to come
@@ -174,8 +175,14 @@ enum class LinkStep : uint8_t {
 // growing pauses: its driver refuses a join while one is running
 // (ESP_ERR_WIFI_CONN) and carries on with it.
 //
+// A radio that stays without the network for long may be stuck itself: one
+// Ultra was offline until it was restarted (issue 436). So the ESP8266 also
+// switches the radio off and on every kRadioMs. The panel keeps running and
+// shows the clock, which a restart without the network would not do.
+//
 // `LastPause`: the longest pause, as an index of kPausesMs.
-template <uint8_t LastPause>
+// `RestartRadio`: true to switch the radio off and on as well.
+template <uint8_t LastPause, bool RestartRadio>
 class LinkRetryOf {
  public:
   // Call on every pass of the main loop. `connected`: the panel has an
@@ -189,9 +196,15 @@ class LinkRetryOf {
     }
     if (!down_) {
       down_ = true;
+      radioAt_ = now;
       newNetwork(now);
     }
     if (waitsForAddress(now, associated)) return LinkStep::None;
+    if (RestartRadio && now - radioAt_ >= kRadioMs) {
+      radioAt_ = now;
+      newNetwork(now);
+      return LinkStep::Radio;
+    }
     if (networks > 1 && now - since_ >= kNextNetworkMs) {
       newNetwork(now);
       return LinkStep::Next;
@@ -206,6 +219,7 @@ class LinkRetryOf {
   static constexpr uint32_t kPausesMs[] = {10000, 20000, 30000};
   // How long one network is tried before the next saved one.
   static constexpr uint32_t kNextNetworkMs = 45000;
+  static constexpr uint32_t kRadioMs = 600000;
 
   void newJoin(uint32_t now) {
     tried_ = now;
@@ -229,14 +243,15 @@ class LinkRetryOf {
 
   uint32_t since_ = 0;        // when the tries of this network began
   uint32_t tried_ = 0;        // when the last join began, or the drop
+  uint32_t radioAt_ = 0;      // when the radio was last switched off and on, or the drop
   uint32_t acceptedAt_ = 0;   // when the router accepted the panel
   uint8_t pause_ = 0;         // index of the pause before the next join
   bool down_ = false;         // the panel has no address
   bool accepted_ = false;     // acceptedAt_ is from this join
 };
 
-using LinkRetry = LinkRetryOf<2>;         // ESP8266: 10, 20, then 30 s
-using SteadyLinkRetry = LinkRetryOf<0>;   // ESP32: always 10 s
+using LinkRetry = LinkRetryOf<2, true>;          // ESP8266: 10, 20, then 30 s
+using SteadyLinkRetry = LinkRetryOf<0, false>;   // ESP32: always 10 s
 
 // ESP32: go to another saved network. While a join is running the driver
 // refuses the settings of another network (ESP_ERR_WIFI_STATE), and after a

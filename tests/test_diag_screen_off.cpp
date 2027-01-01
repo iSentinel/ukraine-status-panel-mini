@@ -14,7 +14,8 @@ int main() {
   Page page = Page::Time;
   // "Show now" from the web page: the name is unknown in this build.
   assert(!pageByName("diag", page) && page == Page::Time);
-  assert(strcmp(pageName(Page::Diag), "diag") != 0);
+  // Its name stays in the saved list, for an update to another build.
+  assert(strcmp(pageName(Page::Diag), "diag") == 0);
   // Only the diagnostics screen chosen: the clock is shown instead.
   assert(visibleScreens(kDiagPageMask) == kTimePageMask);
   assert(visibleScreens(kWeatherPageMask | kDiagPageMask) == kWeatherPageMask);
@@ -23,5 +24,5 @@ int main() {
   assert(!r.show(100, visibleScreens(kDiagPageMask), Page::Diag));
   // The settings keep the bit.
   assert(savedScreens(kDiagPageMask) == kDiagPageMask);
-  std::puts("PASS: build without the diagnostics screen: no name, clock fallback, choice kept");
+  std::puts("PASS: build without the diagnostics screen: not asked for, clock fallback, choice kept");
 }

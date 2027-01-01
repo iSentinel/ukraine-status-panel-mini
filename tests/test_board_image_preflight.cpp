@@ -30,7 +30,7 @@ int main() {
   };
   unsigned checks=0;
   for(const auto& p:boards) {
-    for(const auto* suffix:{"","-noshelly","-nopower"}) {
+    for(const auto* suffix:{"","-noshelly","-nopower","-custom"}) {
       char variant[24];
       std::snprintf(variant,sizeof(variant),"%s%s",p.board,suffix);
       const auto b=prefix(p,variant);

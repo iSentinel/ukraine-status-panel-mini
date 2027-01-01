@@ -6,7 +6,6 @@
 #include <time.h>
 #include "Clock.h"
 #include "MiniClient.h"
-#include "MiniPowerLayout.h"
 #include "Platform.h"
 #include "RestartWhy.h"
 #include "Settings.h"
@@ -18,21 +17,8 @@ namespace uspmini {
 MiniHistory miniHistory;
 
 namespace {
-// The longest time one write may take: the flash chip needs up to 0.4 s to
-// erase a block, and a write can need two. A write starts only when it
-// surely ends before the next alert check.
-constexpr uint32_t kWriteWorstMs = 1000;
 // After a failed write the next try comes a minute later.
 constexpr uint32_t kRetryMs = 60000;
-// One step of the totals: a file is opened and 512 bytes are read, a few
-// milliseconds. The rest is reserve for a slow or worn flash chip.
-constexpr uint32_t kCountWorstMs = 100;
-// Opening a file needs a little memory; alert checks need it more.
-constexpr uint32_t kMinBlock = 4096;
-
-// Asked last, only when a file is about to be opened: finding the largest
-// free piece takes the Ultra a walk through its whole memory.
-bool memoryFits() { return platformMaxFreeBlock() >= kMinBlock; }
 
 // The mains as the panel knows them. The Shelly or the pinged device of the
 // SvitloBot settings comes first: its state already waits out short pauses
@@ -92,30 +78,13 @@ void MiniHistory::service(const Settings& settings) {
   }
   on_ = on;
   const bool retryLater = failed_ && uint32_t(millis() - failedAt_) < kRetryMs;
-  if (log_.waitingCount() && !retryLater) {
-    if (miniClient.lanStepFits(kWriteWorstMs) && memoryFits()) save();
-    return;
-  }
-#if USP_MINI_POWER_STATS
-  if (settings.clock.miniPowerLayout == uint8_t(PowerLayout::Stats) && clockTrusted() &&
-      miniClient.lanStepFits(kCountWorstMs) && memoryFits())
-    stats_.step(LittleFS, uint32_t(time(nullptr)));
-#endif
+  if (log_.waitingCount() && !retryLater && miniClient.lanStepFits(kFileWriteWorstMs) &&
+      fileMemoryFits())
+    save();
 }
 
-#if USP_MINI_POWER_STATS
-const PowerStats& MiniHistory::stats() const { return stats_.totals(); }
-uint8_t MiniHistory::statsRevision() const { return stats_.revision(); }
-#endif
-
 void MiniHistory::save() {
-  bool moved = false;
-  const uint8_t saved = saveEvents(LittleFS, log_.waiting(), log_.waitingCount(), &moved);
-  log_.saved(saved);
-#if USP_MINI_POWER_STATS
-  if (saved || moved) stats_.changed();
-  else stats_.interrupt();
-#endif
+  log_.saved(saveEvents(LittleFS, log_.waiting(), log_.waitingCount()));
   failed_ = log_.waitingCount() > 0;
   if (!failed_) return;
   failedAt_ = millis();
@@ -134,12 +103,7 @@ size_t MiniHistory::read(bool old, uint32_t from, uint8_t* out, size_t size) con
 
 bool MiniHistory::clear() {
   log_.clear();
-  const bool gone = deleteEvents(LittleFS);
-#if USP_MINI_POWER_STATS
-  if (gone) stats_.clear();
-  else stats_.changed();   // the totals show what is still there
-#endif
-  return gone;
+  return deleteEvents(LittleFS);
 }
 }  // namespace uspmini
 #endif  // USP_MINI_HISTORY
