@@ -14,6 +14,8 @@ The Weather tab has four parts, top to bottom:
    When a shared screen cannot be used (city 2 empty or a screen switched
    off), the page says why, and city 2 keeps its own row in the rotation.
 4. Weather screen: forecast length, lines and air quality.
+   The forecast has 2, 3 or 5 days, today included, for both cities. All
+   the days stand on the weather screen at once, in cards of equal width.
 
 Picking city 1 sets only the time zone, and only when "Also set the time
 zone from this place" is ticked. Alerts and the power schedule never change

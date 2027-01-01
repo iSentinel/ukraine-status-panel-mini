@@ -134,9 +134,12 @@ def build_rows(ini):
 
 
 def list_rows(folder):
-    """One row per published update list: file, version, panel files."""
+    """One row per published update list: file, version, panel files.
+
+    The lists of earlier versions (history-*.json) offer no update.
+    """
     rows = []
-    for path in sorted(folder.glob("*.json")):
+    for path in sorted({*folder.glob("latest*.json"), *folder.glob("beta-*.json")}):
         data = json.loads(path.read_text(encoding="utf-8"))
         files = data.get("files", {})
         names = {entry.get("name") for entry in files.values()}

@@ -28,7 +28,7 @@
 #if defined(ARDUINO_ARCH_ESP32)
 #include <lwip/sockets.h>           // select(), for AnswerLink
 #endif
-#include <ArduinoJson.h>
+#include "JsonText.h"
 #include <LittleFS.h>
 // The settings page (src/webui.html) with the features of this build, made
 // by extra_script.py in the build folder (docs/WEB_PAGE_PARTS.md).
@@ -789,6 +789,9 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   member(out, PSTR(",\"miniPowerEmergency\":"),
          plan && uspmini::powerEmergency(*plan, int64_t(time(nullptr)), netConnected()));
 #if USP_MINI_POWER
+  // The operator has not published a plan for today yet.
+  member(out, PSTR(",\"miniPowerWaiting\":"),
+         plan && uspmini::powerAwaited(*plan, int64_t(time(nullptr))));
   // The backup source: is its plan in use, and how did its last request go.
   member(out, PSTR(",\"miniPowerBackup\":"),
          plan && uspmini::backupPlanHolds(*plan, int64_t(time(nullptr))));
@@ -1661,7 +1664,7 @@ static bool readSettingsBody(JsonDocument& doc) {
     server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
     return false;
   }
-  if (DeserializationError err = deserializeJson(doc, body)) {
+  if (DeserializationError err = readJson(doc, body.c_str(), body.length())) {
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
     if (err == DeserializationError::NoMemory)
       recordPortalMemory(PortalMemReason::JsonNoMemory, g_portalBodyBytes);

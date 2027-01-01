@@ -66,6 +66,8 @@ void MiniClient::setWeatherLocation(float, float, uint32_t, uint8_t days) {
   weather_ = world.weather;
   weather_.forecastDays = days;   // the service sends the days asked for
   weatherSeen_ = world.weatherSeen;
+  weatherGood_ = uint32_t(world.weatherAt);
+  weatherError_ = world.weatherFails ? "HTTP transport" : weatherSeen_ ? "" : "not checked";
   weatherRevisions_ = WeatherRevisions(world.revision, world.weather2Revision);
 }
 bool MiniClient::weatherFresh() const { return weatherSeen_ && world.weatherFresh; }
@@ -222,6 +224,10 @@ void MiniClient::setBetaUpdates(bool) {
 }
 void MiniClient::service() {
   ++world.serviceCalls;
+  // The last good alert check was 3 seconds ago, while the checks work.
+  alertError_ = world.alertFailsFrom ? "HTTP transport" : world.alertSeen ? "" : "not checked";
+  if (world.alertSeen)
+    alertSuccess_.note(uint32_t(world.alertFailsFrom ? world.alertFailsFrom : millis() - 3000));
   // The meter keeps reporting even when settings have not changed.
   const uint32_t reading = uint32_t(millis() - 12000);
   if (shellyHost_[0] && shelly_.goodAt != reading) {

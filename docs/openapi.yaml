@@ -518,8 +518,8 @@ components:
             code: {type: integer, description: The WMO weather code}
             days:
               type: array
-              description: "Up to 3 days: `[date, highest, lowest]`"
-              maxItems: 3
+              description: "Up to 5 days: `[date, highest, lowest]`"
+              maxItems: 5
               items:
                 type: array
                 items: {}

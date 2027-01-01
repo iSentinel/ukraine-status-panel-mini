@@ -591,6 +591,13 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    Then run `python tools/make_beta_lists.py dist/latest*.json`: the
    test lists (see below) must name the release too, and the host tests
    fail while a board's test list is missing or older than its release.
+   Then choose the releases that panels may go back to: usually add the
+   previous one to `EARLIER` in `tools/make_history_lists.py`, after a
+   check on a panel that it keeps the settings, and run
+   `python tools/make_history_lists.py`. It writes
+   `firmware/history-<board>.json` for **Show earlier versions**
+   ([EARLIER_VERSIONS.md](EARLIER_VERSIONS.md)). The new release is in
+   these lists too, so the host tests fail until this is done.
    Then run `python3 tools/firmware_matrix.py`: the tables of
    `docs/FIRMWARE_MATRIX.md` must show the new lists, and the host tests
    fail while they do not. Do the same after a change of the version in
@@ -639,9 +646,10 @@ stays a draft: delete it on the **Releases** page, find the cause and run
 the workflow again.
 
 Only the newest release stays in `firmware/`, together with every older
-folder that a release list still names (see below). After the GitHub
-release is published, delete the folder of the previous version when no
-list names it: its files stay in that version's GitHub release. Before
+folder that a release list (see below) or a list of earlier versions
+(`history-<board>.json`) still names. After the GitHub release is
+published, delete the folders that no list names: their files stay in the
+GitHub releases of those versions. Before
 that run `python tools/keep_known_apps.py VERSION`, for example with
 `0.6.2`: it keeps the checksums of these files, so that the upload tool
 still accepts them. Commit `tools/known_apps.json` together with the
@@ -842,7 +850,7 @@ they have no data lines on the USB socket.
 | `tools/check_page.cjs` | Looks through every tab of the settings page, of a made-up or a real panel |
 | `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
 | `factory_test/` | Test on a real Ultra: factory firmware, loader, USP Mini on the same Wi-Fi, and back ([README](../factory_test/README.md)) |
-| `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
+| `tools/leave_out_unused.py` | Build step that leaves out library functions nothing calls: pictures and video on the screen, certificates as text. It saves 24 KB on the Ultra |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |
 | `tools/verify_release_images.py` | Checks every file of a release folder with the check of its board |
