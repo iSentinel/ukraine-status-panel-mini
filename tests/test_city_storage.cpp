@@ -69,5 +69,6 @@ int main() {
   checkUrl(0);
   checkUrl(2);
   checkUrl(3);
+  checkUrl(kForecastDaysMax);
   std::puts("PASS: built-in city storage and forecast URL bounds");
 }

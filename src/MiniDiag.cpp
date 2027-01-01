@@ -112,6 +112,7 @@ void readCounters(DiagCounters& out) {
   out.good = miniClient.alertSuccess().count;
   out.memory = miniClient.alertMemorySkips();
   for (uint8_t i = 0; i < kSourceCount; ++i) out.fails[i] = miniClient.sourceFails().of(Source(i));
+  out.unsent = miniClient.sourceFails().unsent();
   for (uint8_t i = 0; i < kFailStepCount; ++i) out.steps[i] = MiniClient::failSteps().of(FailStep(i));
 }
 

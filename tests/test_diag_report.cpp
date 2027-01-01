@@ -42,6 +42,8 @@ DiagData usual() {
   d.now.good = 59;
   d.now.fails[uint8_t(Source::Weather)] = 3;
   d.before.fails[uint8_t(Source::Weather)] = 1;
+  d.now.unsent = 7;
+  d.before.unsent = 5;
   d.now.steps[uint8_t(FailStep::PutOff)] = 2;
   d.on = 1u << DiagAlerts | 1u << DiagHistory;
   d.epoch = 1800000000;
@@ -64,6 +66,7 @@ DiagData longest() {
   d.now.drops = d.now.reordered = d.now.lost = d.now.skips = most;
   d.now.checks = d.now.good = d.now.memory = most;
   for (uint16_t& count : d.now.fails) count = UINT16_MAX;
+  d.now.unsent = UINT16_MAX;
   for (uint16_t& count : d.now.steps) count = UINT16_MAX;
   d.crashed = d.crash.hasRegisters = d.crash.hasDetail = d.crash.uptimeKnown = true;
   d.crash.code = 254;
@@ -100,6 +103,7 @@ void usualReport(const char* folder) {
   expect("why it started", doc["start"] == "update");
   expect("only the growth of a counter", doc["fails"]["weather"] == 2 && doc["fails"].size() == 1);
   expect("the step has the name that /api/status uses", doc["steps"]["putOff"] == 2);
+  expect("requests that were not sent", doc["unsent"] == 2);
   expect("the features in use", doc["on"].size() == 2 && doc["on"][1] == "history");
   expect("no crash, no hours, no journal: no such fields",
          doc["crash"].isNull() && doc["offline"].isNull() && doc["wifi"]["log"].isNull());
@@ -116,6 +120,7 @@ void longestReport(const char* folder) {
   std::printf("      %zu bytes, %zu hours, %zu lines\n", report.size(), doc["offline"].size(),
               doc["wifi"]["log"].size());
   expect("the crash is whole", doc["crash"]["trace"].size() == CRASH_TRACE_WORDS);
+  expect("and the requests not sent", doc["unsent"] == UINT16_MAX);
   expect("all sources and steps", doc["fails"].size() == kSourceCount && doc["steps"].size() == kFailStepCount);
   const size_t lines = doc["wifi"]["log"].size();
   expect("some of the journal, and it ends with the newest line",

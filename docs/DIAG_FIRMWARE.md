@@ -38,6 +38,7 @@ The page `/diag` shows the last report in full, as it was or will be sent.
 | `wifi` | signal, channel, losses of the network and the longest of them in seconds since the start, the reason code of the last one, repairs of the Wi-Fi library ([SELF_RECOVERY.md](SELF_RECOVERY.md)) and the newest lines of the [Wi-Fi journal](WIFI_LOG.md) |
 | `alerts` | alert checks: all, good, not sent for lack of memory; the longest delay since the start in milliseconds |
 | `fails`, `steps` | failed downloads by source and by step, with the names of `miniFails` and `miniFailSteps` ([LOCAL_API.md](LOCAL_API.md)) |
+| `unsent` | requests that the panel did not send, for example for lack of memory; left out when there are none |
 | `on` | names of the features in use |
 | `offline` | hours in which the server got nothing, at most 48: how many hours ago, lowest free memory, losses of the network, 1 when the panel started in it |
 

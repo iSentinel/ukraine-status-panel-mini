@@ -129,6 +129,7 @@ void testMixedFuelFiles() {
   // A request refused for lack of memory keeps the pause.
   ask(client, kAverage, kNoMemory);
   assert(average.delay == 60 * kMinute && pause() == 60);
+  assert(client.sourceFails_.of(uspmini::Source::Fuel) == 5 && client.sourceFails_.unsent() == 1);
   ask(client, kAverage, kGoodAverage);
   assert(!*average.error && average.delay == kFuelPollMs && pause() == 0);
   ask(client, kAverage, kNoFile);

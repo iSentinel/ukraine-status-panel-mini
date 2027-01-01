@@ -45,16 +45,17 @@ enum class LinkAnswer : uint8_t {
 };
 
 /**
- * What an HTTPS request that was sent says about the connection.
+ * What an HTTPS request says about the connection.
  *
- * @param status  its HTTP code, negative without an answer.
+ * @param status  its HTTP code, negative without an answer, 0: not sent.
  * @param tls     its TLS error, 0 for none. The server did answer then.
  * @param expired its time ran out, also in the middle of the answer.
  */
 constexpr LinkAnswer linkAnswer(int status, int tls, bool expired) {
-  return expired || (status < 0 && !tls) ? LinkAnswer::Failed
-         : status > 0                    ? LinkAnswer::Good
-                                         : LinkAnswer::None;
+  return !status                           ? LinkAnswer::None
+         : expired || (status < 0 && !tls) ? LinkAnswer::Failed
+         : status > 0                      ? LinkAnswer::Good
+                                           : LinkAnswer::None;
 }
 
 class LinkWatch {

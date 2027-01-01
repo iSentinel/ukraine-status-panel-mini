@@ -73,6 +73,7 @@ struct DiagCounters {
   uint32_t checks = 0, good = 0, memory = 0;   // alert checks
   uint16_t fails[kSourceCount] = {};
   uint16_t steps[kFailStepCount] = {};
+  uint16_t unsent = 0;   // requests that the panel did not send, all sources together
 };
 
 // Features that are switched on, as bits of DiagData::on.
@@ -281,6 +282,8 @@ inline size_t writeDiagReport(const DiagData& d, const char* model, const char* 
   diagCrash(out, d);
   diagCounters(out, PSTR(",\"fails\":{"), kSourceNames, d.now.fails, d.before.fails);
   diagCounters(out, PSTR(",\"steps\":{"), kFailStepNames, d.now.steps, d.before.steps);
+  if (d.now.unsent != d.before.unsent)
+    out.add(PSTR(",\"unsent\":%u"), unsigned(uint16_t(d.now.unsent - d.before.unsent)));
   diagFeatures(out, d.on);
   constexpr size_t kWifi = 170, kJournal = 260;   // the longest "wifi" and about 10 lines
   diagOffline(out, d, kWifi + kJournal);
