@@ -13,7 +13,7 @@ if env.subst("$PIOENV") in ("usp_mini_release", "usp_mini_release_noshelly",
 # build-tool command lines, dropping args. This re-tokenizes and dispatches directly.
 PROJECT_DIR = env.subst("$PROJECT_DIR")
 
-# Never compile a stale generated Web UI, even for local development builds.
+# Never compile a stale loader page or a settings page with a wrong marker.
 subprocess.run([sys.executable, os.path.join(PROJECT_DIR, "tools", "gzip_webui.py"),
                 "--check"], cwd=PROJECT_DIR, check=True)
 
@@ -90,13 +90,11 @@ env.AddBuildMiddleware(_with_build_commit, "*BuildId.cpp")
 # ---------------------------------------------------------------------------
 # Settings page of this build.
 #
-# src/webui.h holds the page with the settings of every feature. A build
-# that turns a feature off with its flag (for example -D USP_MINI_FUEL=0)
-# gets a page without the parts marked for that flag in src/webui.html, so
-# their bytes do not take flash (docs/WEB_PAGE_PARTS.md). The page is made
-# in the build folder, and only WebPortal.cpp (which serves it) is compiled
-# with USP_WEBUI_CUT=1 to use it. A build that turns nothing off uses
-# src/webui.h as before.
+# Every build makes its page from src/webui.html in the build folder. A
+# build that turns a feature off with its flag (for example
+# -D USP_MINI_FUEL=0) gets a page without the parts marked for that flag, so
+# their bytes do not take flash (docs/WEB_PAGE_PARTS.md). Only WebPortal.cpp
+# (which serves the page) is compiled with that folder in its path.
 import gzip_webui  # noqa: E402
 if os.environ.get("USP_WEBUI_MINIFY") == "1":
     import webui_minify  # noqa: E402,F401
@@ -109,16 +107,14 @@ def _with_build_page(node_env, node):
     minify = os.environ.get("USP_WEBUI_MINIFY") == "1"
     off = gzip_webui.build_page(node_env.get("CPPDEFINES", []), folder,
                                 minify=minify)
-    if not off and not minify:
-        return node
-    print("Settings page without " + (", ".join(sorted(off)) or "nothing"))
+    print("Settings page " + ("without " + ", ".join(sorted(off)) if off
+                              else "with every part"))
     if minify:
         print("Settings page: JS/CSS minification enabled")
     if gzip_webui.zopfli_gzip is None:
         # The page still works; only its compressed bytes are larger
         print(gzip_webui.NO_ZOPFLI_NOTE)
     file_env = node_env.Clone()
-    file_env.Append(CPPDEFINES=[("USP_WEBUI_CUT", 1)])
     file_env.Prepend(CPPPATH=[folder])
     return file_env.Object(node)
 

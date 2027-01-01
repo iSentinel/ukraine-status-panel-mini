@@ -111,9 +111,10 @@ def fake_build(root, variant, text_size, symbols, page):
     blob = gzip.compress(page, mtime=0)
     (build / "firmware.bin").write_bytes(b"\xe9" + blob + bytes(100))
     (build / "firmware.elf").write_bytes(tiny_elf(text_size, symbols))
-    Path(root, "src").mkdir()
+    header = build / cbs.PAGE_HEADER
+    header.parent.mkdir()
     body = ", ".join(f"0x{b:02x}" for b in blob)
-    Path(root, "src", "webui.h").write_text(
+    header.write_text(
         f"static const uint8_t WEBUI_HTML_GZ[] PROGMEM = {{\n{body}\n}};\n")
 
 

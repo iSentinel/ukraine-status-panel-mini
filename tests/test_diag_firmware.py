@@ -68,7 +68,7 @@ class DiagFirmware(unittest.TestCase):
 
     def test_uses_are_inside_the_flag(self):
         for path in sorted((ROOT / "src").rglob("*")):
-            if path.suffix not in (".cpp", ".h") or path.name in OWN | {"webui.h"}:
+            if path.suffix not in (".cpp", ".h") or path.name in OWN:
                 continue
             lines = without_flag(path.read_text(encoding="utf-8"))
             used = [line for line in lines if USES.search(line.split("//")[0])]

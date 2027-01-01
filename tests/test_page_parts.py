@@ -8,8 +8,8 @@ tests check, without a browser and without a firmware build:
 - that a wrong marking (a part inside a part, a missing @endif) stops;
 - how the flags of a build are read (only an explicit 0 turns a part off);
 - that the real page has the parts named in the documentation, that the
-  full page equals src/webui.h, and that a cut page is smaller;
-- the page a build makes (made again after an edit, an old one removed);
+  loader page is up to date, and that a cut page is smaller;
+- the page a build makes (made again after an edit);
 - reading the flags of each variant from platformio.ini, and the check
   of the page inside a built image (tools/page_builds.py).
 Run: python3 tests/test_page_parts.py
@@ -177,8 +177,7 @@ class RealPage(unittest.TestCase):
             self.assertIn(f"`{flag}`", doc)
 
     def test_cut_page_header(self):
-        """Each flag off makes a smaller header with the same array name;
-        the page with every part is the one in src/webui.h."""
+        """Each flag off makes a smaller header with the same array name."""
         full = len(generator.compress(generator.source("webui.html")))
         with tempfile.TemporaryDirectory() as tmp:
             for flag in sorted(self.FLAGS):
@@ -210,9 +209,9 @@ class BuildPage(unittest.TestCase):
         """The page inside the header the build made."""
         return gzip.decompress(page_builds.header_blob(self.out))
 
-    def test_made_again_and_removed(self):
+    def test_made_again(self):
         """An edit of the page or of an included file shows in the next
-        build; a build with nothing off removes the old file."""
+        build; a build with nothing off gets the page with every part."""
         folder = self.out.parent
         off = generator.build_page([("USP_MINI_FUEL", "0")], folder)
         self.assertEqual(off, {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE"} | RealPage.ONLY_WHEN_SET)
@@ -227,7 +226,16 @@ class BuildPage(unittest.TestCase):
         self.assertEqual(generator.build_page(
             ["USP_MINI_FUEL=1", "USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1",
              "USP_MINI_ALERT_RELAY=1"], folder), set())
-        self.assertFalse(self.out.exists())
+        self.assertEqual(self.page(), generator.source("webui.html"))
+        self.assertIn("without the parts of: nothing.",
+                      self.out.read_text(encoding="utf-8"))
+
+    def test_same_page_is_not_written_again(self):
+        """An unchanged page keeps its file, so nothing is compiled again."""
+        generator.build_page([], self.out.parent)
+        before = self.out.stat().st_mtime_ns
+        generator.build_page([], self.out.parent)
+        self.assertEqual(self.out.stat().st_mtime_ns, before)
 
 
 class Variants(unittest.TestCase):
@@ -296,7 +304,7 @@ class Variants(unittest.TestCase):
 
     def test_check_image(self):
         """The right page inside the image passes; a missing page, another
-        page or an old page file of a full build is found."""
+        page or the page of an earlier build with other flags is found."""
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp)
             image = build / "firmware.bin"
@@ -311,15 +319,15 @@ class Variants(unittest.TestCase):
             image.write_bytes(b"code")
             self.assertEqual(len(page_builds.check_image(variant, image, build)), 1)
             with patch.object(page_builds, "variants_off", return_value={"usp_mini_release": set()}):
-                full = page_builds.header_blob(ROOT / "src/webui.h")
-                image.write_bytes(full)
-                self.assertEqual(len(page_builds.check_image("usp_mini_release", image, build)), 1)
+                image.write_bytes(blob)
+                self.assertTrue(page_builds.check_image("usp_mini_release", image, build))
                 # The same build folder built again as a full build (cut -> full):
-                # the build removes the old page file, and the check passes.
+                # the build makes the full page, and the check passes.
                 generator.build_page(["USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1",
                                       "USP_MINI_ALERT_RELAY=1"],
                                      build / "webui")
-                self.assertFalse((build / "webui" / generator.CUT_HEADER).exists())
+                image.write_bytes(
+                    page_builds.header_blob(build / "webui" / generator.CUT_HEADER))
                 self.assertEqual(page_builds.check_image("usp_mini_release", image, build), [])
 
 

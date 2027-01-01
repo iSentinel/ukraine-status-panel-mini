@@ -130,6 +130,7 @@ Already running USP Mini? In the web page open **System → Firmware update** an
 - [Diagnostic firmware: sends reports about its work, installed only by hand](docs/DIAG_FIRMWARE.md)
 - [Optimization plan and measured flash and RAM use by build](docs/OPTIMIZATION_PLAN.md)
 - 🛠️ [Build and developer notes](docs/BUILD.md): PlatformIO environments, `tools/build_release_set.py`, source tree
+- 🧩 [A firmware with your own set of features](docs/CUSTOM_BUILD.md): `tools/build_custom.py` or a form in GitHub Actions
 - 🧮 [Several panels](docs/SEVERAL_PANELS.md): one list with versions, and what differs in their settings (`tools/panels.py`)
 - 📦 [Move the settings](docs/MOVE_SETTINGS.md) to another panel: what moves, what stays, what to correct
 - 📝 [Release notes](RELEASE_NOTES.md)

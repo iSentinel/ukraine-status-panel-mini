@@ -29,7 +29,7 @@ class OneJsonCopyTests(unittest.TestCase):
         """If this fails, use writeJson(), jsonLength() or readJson()."""
         # The loader is a separate small program with one call of each.
         files = [path for path in SRC.glob("*") if path.suffix in (".h", ".cpp")
-                 and path.name not in ("JsonText.h", "webui.h")]
+                 and path.name != "JsonText.h"]
         self.assertGreater(len(files), 100)
         for path in files:
             allowed = {"deserializeJson"} if path.name in READ_BY_PIECES else set()

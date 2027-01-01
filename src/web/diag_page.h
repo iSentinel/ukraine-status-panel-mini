@@ -1,6 +1,6 @@
 // GENERATED FILE -- do not edit by hand.
 // Produced by tools/gzip_webui.py from src/web/diag.html (the source of truth).
-// Regenerate after editing it:  python tools/gzip_webui.py
+// How to make it again: see the top of tools/gzip_webui.py.
 //
 // Gzip-compressed page /diag of the diagnostic firmware (MiniDiag.h),
 // served from PROGMEM by handleDiagPage in WebPortal.cpp.

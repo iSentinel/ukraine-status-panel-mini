@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""Regenerate src/webui.h (and the loader page) from their HTML sources.
+"""Turn the HTML pages into C headers for the firmware.
 
 The web UI ships as a gzip-compressed byte array in PROGMEM and is served with
-`Content-Encoding: gzip` (see handleRoot in src/WebPortal.cpp). src/webui.html
-is the source of truth: edit it, then rerun:
+`Content-Encoding: gzip` (see handleRoot in src/WebPortal.cpp).
+
+The settings page needs no command: edit src/webui.html, and every firmware
+build makes its header in the build folder (extra_script.py). The header is
+not in the repository, so two changes of the page never collide in it.
+
+The page of the loader and the page /diag of the diagnostic firmware are
+small and rarely change. Their headers are in the repository. After an edit
+of src/loader/loader.html or src/web/diag.html run:
 
     python tools/gzip_webui.py
 
@@ -28,10 +35,8 @@ of their own, in the comment style of the place (HTML, script or style):
     ...                            ...                        ...
     <!--@endif-->                  //@endif                   /*@endif*/
 
-The marker lines never reach the panel. src/webui.h keeps every part (the
-page of a build with every feature). A build that sets the flag to 0
-(-D USP_MINI_FUEL=0 in platformio.ini) gets a page without that part:
-extra_script.py makes it with page_header() while the firmware is built
+The marker lines never reach the panel. A build that sets the flag to 0
+(-D USP_MINI_FUEL=0 in platformio.ini) gets a page without that part
 (docs/WEB_PAGE_PARTS.md). Parts cannot be nested.
 
 Pages are compressed with Zopfli when the Python package "zopfli" is
@@ -43,10 +48,11 @@ works the same, only its bytes are larger. CI installs the package, so
 the images it builds and measures use Zopfli.
 
 Output is deterministic (gzip header mtime=0), so re-running without
-changes leaves the headers untouched on the same machine. Another
+changes leaves the header untouched on the same machine. Another
 compressor (zlib instead of Zopfli, or zlib-ng) gives other bytes, so CI
-runs `python tools/gzip_webui.py --check`, which compares what each
-header decompresses to with its source instead.
+runs `python tools/gzip_webui.py --check`, which compares what these
+headers decompress to with their sources instead. It also reads the settings
+page, so a wrong marker or script line in it is found as well.
 """
 
 import argparse
@@ -66,30 +72,29 @@ except ImportError:
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# source, generated header, array name, what the array is
-FILES = [
-    (
-        "webui.html",
-        "webui.h",
-        "WEBUI_HTML_GZ",
-        "Gzip-compressed single-page config UI, served from PROGMEM with\n"
-        "// `Content-Encoding: gzip` by handleRoot in WebPortal.cpp.",
-    ),
-    (
-        "loader/loader.html",
-        "loader/loader_page.h",
-        "LOADER_HTML_GZ",
-        "Gzip-compressed upload page of the loader, served from PROGMEM with\n"
-        "// `Content-Encoding: gzip` by src/loader/LoaderMain.cpp.",
-    ),
-    (
-        "web/diag.html",
-        "web/diag_page.h",
-        "DIAG_HTML_GZ",
-        "Gzip-compressed page /diag of the diagnostic firmware (MiniDiag.h),\n"
-        "// served from PROGMEM by handleDiagPage in WebPortal.cpp.",
-    ),
-]
+# Each page: source, array name, what the array is
+SETTINGS_PAGE = (
+    "webui.html",
+    "WEBUI_HTML_GZ",
+    "Gzip-compressed single-page config UI, served from PROGMEM with\n"
+    "// `Content-Encoding: gzip` by handleRoot in WebPortal.cpp.",
+)
+LOADER_PAGE = (
+    "loader/loader.html",
+    "LOADER_HTML_GZ",
+    "Gzip-compressed upload page of the loader, served from PROGMEM with\n"
+    "// `Content-Encoding: gzip` by src/loader/LoaderMain.cpp.",
+)
+DIAG_PAGE = (
+    "web/diag.html",
+    "DIAG_HTML_GZ",
+    "Gzip-compressed page /diag of the diagnostic firmware (MiniDiag.h),\n"
+    "// served from PROGMEM by handleDiagPage in WebPortal.cpp.",
+)
+# The headers of these pages, kept in the repository
+LOADER_HEADER = "loader/loader_page.h"
+DIAG_HEADER = "web/diag_page.h"
+STORED_PAGES = ((LOADER_PAGE, LOADER_HEADER), (DIAG_PAGE, DIAG_HEADER))
 
 # A line that pulls in a shared file, for example "//@include web/sha256.js".
 INCLUDE = re.compile(rb"^[ \t]*//@include ([\w./-]+)[ \t]*$", re.MULTILINE)
@@ -131,14 +136,14 @@ PART_MARK = re.compile(
 # in the code is 0, and so the page leaves their parts out as well.
 DEFAULT_OFF = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_ALERT_RELAY")
 
-# File name of the settings page of a build that turns features off, in
-# the folder that build_page() is given.
+# File name of the settings page of a build, in the folder that
+# build_page() is given. Its parts are cut to the features of the build.
 CUT_HEADER = "webui_cut.h"
 
 HEADER = """\
 // GENERATED FILE -- do not edit by hand.
 // Produced by tools/gzip_webui.py from src/{src} (the source of truth).
-// Regenerate after editing it:  python tools/gzip_webui.py
+// How to make it again: see the top of tools/gzip_webui.py.
 //
 // {what}
 #pragma once
@@ -314,19 +319,24 @@ def etag_line(name: str, raw: bytes) -> str:
 
 
 def check() -> int:
-    """Return 0 when every header matches its source (page bytes and ETag)."""
-    bad = 0
-    for src, out, name, _ in FILES:
-        text = (ROOT / "src" / out).read_text(encoding="utf-8")
+    """Return 0 when every stored header matches its source (bytes and ETag).
+
+    Raises ValueError when the settings page has a wrong marker or script
+    line. Its header is made by every build, so it cannot be out of date.
+    """
+    source(SETTINGS_PAGE[0])
+    stale = 0
+    for (src, name, _), header in STORED_PAGES:
+        text = (ROOT / "src" / header).read_text(encoding="utf-8")
         body = text.split("PROGMEM = {", 1)[1]
         blob = bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", body))
         raw = source(src)
         if gzip.decompress(blob) == raw and etag_line(name, raw) in text:
-            print(f"{out} matches {src}")
+            print(f"{header} matches {src}")
         else:
-            print(f"{out} is out of date: run python tools/gzip_webui.py")
-            bad = 1
-    return bad
+            print(f"{header} is out of date: run python tools/gzip_webui.py")
+            stale = 1
+    return stale
 
 
 def header_text(src: str, name: str, what: str, raw: bytes) -> tuple:
@@ -348,14 +358,13 @@ def header_text(src: str, name: str, what: str, raw: bytes) -> tuple:
 def page_header(out: pathlib.Path, off, *, minify=False) -> int:
     """Write the settings page without the parts in `off` to `out`.
 
-    For a build that turns features off (see extra_script.py). The array
-    has the same name as in src/webui.h, so the firmware code is the
-    same. The file is written only when its text changes, so an
-    unchanged page does not make the compiler run again. Returns the
-    size of the gzip bytes.
+    The file is written only when its text changes, so an unchanged page
+    does not make the compiler run again. Returns the size of the gzip
+    bytes.
     """
-    src, _, name, what = FILES[0]
-    note = f"{what}\n// Built without the parts of: {', '.join(sorted(off))}."
+    src, name, what = SETTINGS_PAGE
+    note = (f"{what}\n// Built without the parts of: "
+            f"{', '.join(sorted(off)) or 'nothing'}.")
     text, blob = header_text(src, name, note, source(src, off, minify=minify))
     out.parent.mkdir(parents=True, exist_ok=True)
     if not out.exists() or out.read_text(encoding="utf-8") != text:
@@ -366,34 +375,27 @@ def page_header(out: pathlib.Path, off, *, minify=False) -> int:
 def build_page(defines, folder: pathlib.Path, *, minify=False) -> set:
     """Make the settings page of one firmware build (see extra_script.py).
 
-    `defines` are the build's macros (see flags_off()). When the build
-    turns marked flags off, the page without their parts is written to
-    `folder`/CUT_HEADER and the flags are returned. Otherwise an old
-    CUT_HEADER left by an earlier build with other flags is removed, so
-    it can never be used by mistake, and an empty set is returned.
-    The page is made again on every build, so an edit of the page, of an
-    included file or of the flags is never missed.
+    `defines` are the build's macros (see flags_off()). The page without
+    the parts of the flags that are off is written to `folder`/CUT_HEADER,
+    and these flags are returned. The page is made again on every build, so
+    an edit of the page, of an included file or of the flags is never missed.
     """
-    out = pathlib.Path(folder) / CUT_HEADER
-    off = flags_off(defines, page_flags(FILES[0][0]))
-    if off or minify:
-        page_header(out, off, minify=minify)
-    elif out.exists():
-        out.unlink()
+    off = flags_off(defines, page_flags(SETTINGS_PAGE[0]))
+    page_header(pathlib.Path(folder) / CUT_HEADER, off, minify=minify)
     return off
 
 
 def main() -> None:
-    """Write every generated header from its source."""
+    """Write the stored headers from their sources."""
     if zopfli_gzip is None:
         print(NO_ZOPFLI_NOTE)
-    for src, out, name, what in FILES:
+    for (src, name, what), header in STORED_PAGES:
         raw = source(src)
         text, blob = header_text(src, name, what, raw)
-        (ROOT / "src" / out).write_text(text, encoding="utf-8", newline="\n")
+        (ROOT / "src" / header).write_text(text, encoding="utf-8", newline="\n")
         print(
             f"{src}: {len(raw)} B -> gzip {len(blob)} B "
-            f"({100 * len(blob) / len(raw):.1f}%, {COMPRESSOR}) -> {out}"
+            f"({100 * len(blob) / len(raw):.1f}%, {COMPRESSOR}) -> {header}"
         )
 
 
@@ -401,7 +403,7 @@ def show_saving(off) -> int:
     """Print how many bytes the settings page saves without the parts in
     `off` and of the parts that need them (with_dependents); writes nothing.
     Returns 1 for an unknown flag name."""
-    src = FILES[0][0]
+    src = SETTINGS_PAGE[0]
     unknown = set(off) - page_flags(src)
     off = with_dependents(off)
     if unknown:
@@ -417,16 +419,17 @@ def show_saving(off) -> int:
 def parse_args(argv):
     """Read the command line (see --help)."""
     parser = argparse.ArgumentParser(
-        description="Rebuild src/webui.h and src/loader/loader_page.h "
-        "from their HTML sources.",
+        description="Rebuild src/loader/loader_page.h from loader.html and "
+        "src/web/diag_page.h from diag.html. "
+        "The settings page needs no command: every firmware build makes it.",
         epilog="Examples:  python tools/gzip_webui.py   |   "
         "python tools/gzip_webui.py --check   |   "
         "python tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY",
     )
     parser.add_argument(
         "--check", action="store_true",
-        help="only compare the headers with their sources (exit code 1 "
-        "when one is out of date)",
+        help="only compare the stored headers with their sources (exit code "
+        "1 when one is out of date) and look for wrong lines in the settings page",
     )
     parser.add_argument(
         "--off", action="append", default=[], metavar="FLAG",
