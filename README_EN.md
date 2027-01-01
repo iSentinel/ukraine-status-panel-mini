@@ -23,6 +23,17 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 
 <sub>Device photos: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
+### 🔜 Planned
+
+These devices are planned for support. There is no firmware to download for them yet: it will appear after a check on the real device.
+
+| Device | Chip | Screen |
+|---|---|---|
+| GeekMagic Radar 360 | ESP32-S3 | round, 2.1", 360×360 |
+| Waveshare ESP32-S3-Touch-AMOLED-2.16 | ESP32-S3 | AMOLED, 2.16", 480×480, touch |
+| Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49 | ESP32-S3 | long bar, 3.49", 640×172, touch |
+| SpotPear ESP32-S3 1.54" MUMA | ESP32-S3 | 1.54", 240×240 |
+
 ## 📺 Screens
 
 <p align="center">
