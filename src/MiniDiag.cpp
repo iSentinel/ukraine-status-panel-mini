@@ -288,7 +288,10 @@ void MiniDiag::finished(Job job, int status, uint32_t now) {
       timer_.made(now);   // the next report in 15 minutes
     } else if (answer == DiagAnswer::Taken) {
       taken_ = true;
-      takenAt_ = hourAt_ = now;
+      takenAt_ = now;
+    }
+    if (answer == DiagAnswer::Taken) {   // a new hour without the server begins
+      hourAt_ = now;
       hourDrops_ = netWifiLosses().ended;
       laterHour_ = true;
     }
