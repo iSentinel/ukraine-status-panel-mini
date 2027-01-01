@@ -5,6 +5,7 @@
 #ifdef ARDUINO
 #include <pgmspace.h>
 #endif
+#include "MiniDecimal.h"     // formatDecimal()
 #include "MiniFlashText.h"   // USP_SNPRINTF()
 namespace uspmini {
 enum class Language : uint8_t { En, Uk, Ru };
@@ -124,11 +125,14 @@ inline bool validWeatherLines(int lines) { return lines>=0 && lines<=kWeatherAll
 constexpr unsigned weatherUrlCapacity(int days) { return days ? 280 : 224; }
 inline bool weatherUrl(float lat,float lon,char* out,unsigned capacity,int days=0) {
   if (!(lat>=-90 && lat<=90 && lon>=-180 && lon<=180) || !validForecastDays(days)) return false;
+  char north[kCoordinateSize],east[kCoordinateSize];
+  formatDecimal(north,sizeof(north),lat,5);
+  formatDecimal(east,sizeof(east),lon,5);
   const int n=USP_SNPRINTF(out,capacity,
-      "https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f"
+      "https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
       "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code"
       ",wind_speed_10m&wind_speed_unit=ms"
-      "%s&forecast_days=%d&timezone=auto",double(lat),double(lon),
+      "%s&forecast_days=%d&timezone=auto",north,east,
       days?"&daily=weather_code,temperature_2m_max,temperature_2m_min":"",
       days?days:1);
   return n>0 && unsigned(n)<capacity;

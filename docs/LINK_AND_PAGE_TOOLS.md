@@ -11,6 +11,7 @@ on a computer and change nothing on a panel.
 | How does the page behave on a bad connection? | `tools/mock_panel.py --link` |
 | Does a panel stay healthy under load? | `tools/panel_stress.py` |
 | Did the panel lose the Wi-Fi after a restart? | `tools/wifi_log_check.py` |
+| How does an SDC2 behave under load and after a Wi-Fi loss? | `tools/sdc2_board_check.py`, see [SDC2_BOARD_CHECK.md](SDC2_BOARD_CHECK.md) |
 
 Every tool explains its options with `--help`.
 
@@ -48,6 +49,11 @@ bad interval with a likely reason:
 | the connection was cut, or the answer came in slowly | lost packets or too little memory |
 | the panel answered with an error code | the connection is fine, the request was refused |
 | the request failed, and the pings do not say why | ping does not work on this computer |
+
+When the uptime does not fit the clock, for example 30 s and a minute later
+40 s, the panel restarted in between or the clock of this computer was changed.
+The report lists such a moment as "not clear" with the numbers before and
+after, and adds nothing to the counts.
 
 The report also says what to check next. A reason is a hint, not a proof:
 short trouble between two measurements is not seen. With `--json` the same

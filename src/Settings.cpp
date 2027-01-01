@@ -672,7 +672,7 @@ void ClockSettings::alertFromJson(JsonObjectConst o) {
 
 // Power screen look, the schedule group, the Shelly meter and SvitloBot.
 void ClockSettings::powerFromJson(JsonObjectConst o) {
-  readValid(o[USP_KEY("miniPowerLayout")], miniPowerLayout, uspmini::validPowerLayout);
+  readValid(o[USP_KEY("miniPowerLayout")], miniPowerLayout, uspmini::acceptedPowerLayout);
   readBool(o[USP_KEY("miniPowerLargeCells")], miniPowerLargeCells);
   readBool(o[USP_KEY("miniPowerShowProgress")], miniPowerShowProgress);
   readBool(o[USP_KEY("miniPowerShowNote")], miniPowerShowNote);
@@ -687,7 +687,13 @@ void ClockSettings::powerFromJson(JsonObjectConst o) {
   if(!o[USP_KEY("miniShelly")].isUnbound())shellyFromJson(o[USP_KEY("miniShelly")].as<JsonObjectConst>());
 #if USP_MINI_POWER
   if(!o[USP_KEY("miniSvitlobot")].isUnbound())svitlobotFromJson(o[USP_KEY("miniSvitlobot")].as<JsonObjectConst>());
+  const bool host=miniSvitlobotHost[0]&&miniSvitlobotMode==uint8_t(uspmini::SvitlobotMode::Host);
+#else
+  const bool host=false;
 #endif
+  // Last, because the choice depends on the devices read above.
+  if(miniPowerLayout==uspmini::kRetiredStatsLayout)
+    miniPowerLayout=uspmini::replacedStatsLayout(miniShellyHost[0],host);
 }
 
 // Weather place (a preset city or a searched place) and sun brightness.
