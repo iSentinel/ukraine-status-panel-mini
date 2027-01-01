@@ -13,8 +13,11 @@ every build.
   installation is done with a ready-made file ([README](../README_EN.md)).
   The boards with an ESP32 (`sdc2`, `c2`, `nmtv`, `pro`) take a file of your
   own from version 0.7.0 on: an older version refuses it.
-- Save a copy of the settings: System tab, "Settings backup". A build
-  without a feature may drop the settings of that feature at the next save.
+- Save a copy of the settings: System tab, "Settings backup". A build of
+  your own keeps the settings of the features it does not have, and a later
+  build with them finds them again. They are not on its page and not in its
+  backup copy; "Factory reset" erases them. The ready-made builds keep only
+  the settings of their own features.
 - Only the ready-made builds are tested on real panels. A set of your own is
   built and its size is checked, nothing more.
 
