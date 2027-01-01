@@ -5,8 +5,9 @@ The panel offers a list of ciphers (kCiphers in src/MiniClient.cpp) and each
 server picks one. This tool asks every HTTPS server named in src/ and prints
 a table: what the server picks from that list, what it picks when it is also
 offered ciphers that the firmware leaves out (CCM), and how many ciphers of
-the list it takes. A server that takes fewer than two is an error: it could
-become unreachable when it changes its settings.
+the list it takes. A server that picks nothing from the whole list is an
+error, because that list is what the panel offers. So is one that takes fewer
+than two ciphers: it could become unreachable when it changes its settings.
 
 One server gets a shorter list, only for its RSA certificate (kRsaCiphers).
 It has a table of its own, with the answers to that list.
@@ -153,9 +154,10 @@ def report(title, hosts, ciphers):
         answers = dict(zip(hosts, pool.map(lambda host: ask(host, ciphers), hosts)))
     print("\n".join([f"**{title}**", "", *table(answers), ""]))
     poor = [host for host, answer in answers.items()
-            if answer and len(answer[2]) < LEAST_ACCEPTED]
+            if answer and (not answer[0] or len(answer[2]) < LEAST_ACCEPTED)]
     if poor:
-        logger.error("too few common ciphers: {}", ", ".join(poor))
+        logger.error("nothing picked from the offer of the panel, or too few common "
+                     "ciphers: {}", ", ".join(poor))
     return not poor and any(answers.values())
 
 

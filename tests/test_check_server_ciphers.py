@@ -54,6 +54,17 @@ class ServerCipherTests(unittest.TestCase):
             self.assertGreater(len(asked), 5)
             self.assertTrue(all(ciphers == full for ciphers in asked.values()))
 
+    def test_whole_offer_counts(self):
+        """Single ciphers that work do not make up for a refused whole list."""
+        for name in ("kCiphers", "kRsaCiphers"):
+            ciphers = tool.panel_ciphers(name)
+            for whole_works in (False, True):
+                def pick(_, offer):
+                    return offer[0] if len(offer) == 1 or whole_works else ""
+                with self.subTest(name, whole_works=whole_works), \
+                        mock.patch.object(tool, "pick", pick), mock.patch("builtins.print"):
+                    self.assertEqual(tool.report("x", ["a.b"], ciphers), whole_works)
+
     def test_ask(self):
         """The server takes one cipher of the list and prefers CCM."""
         def pick(_, ciphers):
