@@ -43,6 +43,7 @@ class App(NamedTuple):
     board: str
     layout: str
     sha256: str
+    target: str = ""  # what the panel reports as imageTarget with this file
 
 
 def requires_descriptor(version):
@@ -133,7 +134,7 @@ def identify(data, allowed=None):
         )
     if version not in {"0.5.4", "0.6.0-rc1"}:
         check_target(data, target)
-    return App(version, variant, board, LAYOUTS[board], digest)
+    return App(version, variant, board, LAYOUTS[board], digest, expected(target))
 
 
 def match(app, board, variant=None):
@@ -179,8 +180,13 @@ def panel_check(app, status, after=False):
             "0.6.0-rc10",
         )
         or "imageTarget" in status
+        or variant in OWN_BUILDS
     ):
-        if status.get("imageTarget") not in targets(variant):
+        # All own builds of a board have one name: only the target shows that
+        # another one started
+        new_own = after and variant in OWN_BUILDS
+        allowed = {app.target} if new_own else targets(variant)
+        if status.get("imageTarget") not in allowed:
             raise ValueError("panel target and variant disagree")
         if app.version == "0.6.0-rc1":
             raise ValueError("unmarked RC1 is not a supported rollback")

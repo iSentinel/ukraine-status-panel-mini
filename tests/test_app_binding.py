@@ -184,6 +184,16 @@ class GuardTest(unittest.TestCase):
         guard.panel_check(app, booted, after=True)
         with self.assertRaises(ValueError):
             guard.panel_check(app, dict(booted, variant="esp8266-nopower"), after=True)
+        # From one chosen set to another: the name is the same, only the
+        # target shows which of them runs
+        for other in ("esp8266", "esp8266-noshelly"):
+            old = dict(booted, imageTarget=guard.expected(other))
+            guard.panel_check(app, old)
+            with self.assertRaises(ValueError):
+                guard.panel_check(app, old, after=True)
+        silent = {key: booted[key] for key in booted if key != "imageTarget"}
+        with self.assertRaises(ValueError):
+            guard.panel_check(app, silent, after=True)
 
     def test_panel_record(self):
         app = guard.identify(IMAGE.read_bytes())
