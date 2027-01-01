@@ -21,6 +21,7 @@
 #endif
 #if defined(ARDUINO_ARCH_ESP32)
 #include <lwip/sockets.h>
+#include "MiniMqttUnread.h"
 #endif
 
 #if USP_MINI_MQTT_WIDGETS && !USP_MINI_WIDGETS
@@ -79,6 +80,7 @@ class PanelPort final : public MqttPort {
   void close() override {
     if (!client_) return;
 #if defined(ARDUINO_ARCH_ESP32)
+    unread_.forget();
     client_->stop();
 #else
     client_->abort();
@@ -89,7 +91,11 @@ class PanelPort final : public MqttPort {
 
   bool connected() override { return client_ && client_->connected(); }
 
+#if defined(ARDUINO_ARCH_ESP32)
+  int read() override { return client_ ? unread_.read(*client_) : -1; }
+#else
   int read() override { return client_ && client_->available() > 0 ? client_->read() : -1; }
+#endif
 
   // All or nothing, without waiting. ESP8266: the packet is written only
   // when the TCP send buffer has room for all of it, and then write() only
@@ -184,6 +190,9 @@ class PanelPort final : public MqttPort {
   // One connection for the firmware; it outlives the port object, which
   // is made anew for every step.
   static NetClient* client_;
+#if defined(ARDUINO_ARCH_ESP32)
+  MqttUnread unread_;   // of this port object only, so of one service call
+#endif
 };
 NetClient* PanelPort::client_ = nullptr;
 }  // namespace

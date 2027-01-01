@@ -28,6 +28,7 @@
 #include <vector>
 #include "MiniAlertSkip.h"
 #include "MiniMqttSession.h"
+#include "MiniMqttUnread.h"
 #include "MiniPollPolicy.h"
 #include "mqtt_test_packets.h"
 
@@ -52,7 +53,7 @@ int check(const char* name, bool ok) {
 }
 
 /** A made-up broker and panel: records what the session does. */
-class FakePort final : public MqttPort {
+class FakePort : public MqttPort {
  public:
   bool reachable = true;    // open() works
   bool takes = true;        // send() takes packets
@@ -1451,6 +1452,96 @@ int testAlertsFirstReset() {
                   waited + 1000 >= 300000 && waited <= 300000);
   return failed;
 }
+/** The network client below the port, as MqttUnread uses it. */
+struct FakeClient {
+  std::deque<uint8_t>& bytes;
+  int asked = 0;            // calls of available()
+  int failNext = 0;         // so many reads fail although bytes are there
+  int available() { ++asked; return int(bytes.size()); }
+  int read() {
+    if (failNext) { --failNext; return -1; }
+    if (bytes.empty()) return -1;
+    const uint8_t b = bytes.front();
+    bytes.pop_front();
+    return b;
+  }
+};
+
+/** Reads like the port of the ESP32 boards. `call()` is one service call. */
+class UnreadPort final : public FakePort {
+ public:
+  FakeClient client{incoming};
+  MqttUnread unread;
+  int read() override { return up ? unread.read(client) : -1; }
+  void close() override { unread.forget(); FakePort::close(); }
+  void call(MqttSession& s, uint32_t now) {
+    unread = MqttUnread();   // the port object is made anew for every call
+    s.service(listening(now), *this);
+  }
+};
+
+// A long message arrives whole, with one question for each batch of bytes.
+int testUnreadMessage(size_t piece, int mostAsked) {
+  MqttSession s;
+  UnreadPort port;
+  uint32_t t = bringListening(s, port);
+  port.client.asked = 0;
+  const std::string text(400, 't');
+  std::vector<uint8_t> all = incoming(kListen, text);
+  const std::vector<uint8_t> second = incoming(kListen, "second");
+  all.insert(all.end(), second.begin(), second.end());   // back to back
+  size_t most = 0;
+  for (size_t at = 0; at < all.size() || !port.incoming.empty(); t += 10) {
+    const size_t end = at + piece < all.size() ? at + piece : all.size();
+    port.say(std::vector<uint8_t>(all.begin() + at, all.begin() + end));
+    at = end;
+    const size_t before = port.incoming.size();
+    port.call(s, t);
+    if (before - port.incoming.size() > most) most = before - port.incoming.size();
+  }
+  std::printf("  pieces of %zu bytes: asked %d times for %zu bytes\n", piece, port.client.asked,
+              all.size());
+  return check("both messages arrive unchanged and in order", port.messages.size() == 2 &&
+               port.messages[0] == text && port.messages[1] == "second") +
+         check("the network is asked once for each batch", port.client.asked <= mostAsked) +
+         check("no call reads more than one batch", most <= size_t(kMqttReadBatch));
+}
+
+int testUnread() {
+  int failed = testUnreadMessage(1000, 10) + testUnreadMessage(7, 160) + testUnreadMessage(1, 1000);
+  {
+    // Bytes are reported, but the read fails: the next call gets them.
+    std::deque<uint8_t> bytes = {1, 2};
+    FakeClient client{bytes};
+    client.failNext = 1;
+    MqttUnread unread;
+    failed += check("a failed read gives no byte", unread.read(client) == -1);
+    failed += check("and the network is asked again", unread.read(client) == 1 && client.asked == 2);
+    failed += check("the known second byte needs no question", unread.read(client) == 2 && client.asked == 2);
+    failed += check("nothing more: -1", unread.read(client) == -1 && client.asked == 3);
+    bytes = {3, 4};
+    failed += check("new bytes are found", unread.read(client) == 3 && client.asked == 4);
+    unread.forget();   // closed; the next connection has nothing to read
+    std::deque<uint8_t> none;
+    FakeClient next{none};
+    failed += check("a closed connection leaves nothing behind", unread.read(next) == -1 && next.asked == 1);
+  }
+  {
+    // Rubbish in the middle of a batch closes the line; the rest is dropped.
+    MqttSession s;
+    UnreadPort port;
+    const uint32_t t = bringListening(s, port);
+    port.say({0x20, 2, 0, 0});   // a second CONNACK is not allowed
+    port.say(incoming(kListen, "late"));
+    port.call(s, t);
+    failed += check("closed inside a batch: nothing after it is taken",
+                    !port.up && port.messages.empty() && s.problem() == MqttProblem::BadAnswer);
+    port.accepts = true;
+    for (uint32_t later = t + 10; later < t + 120000 && !port.up; later += 10) port.call(s, later);
+    failed += check("the next connection works", port.up);
+  }
+  return failed;
+}
 }  // namespace
 
 int main() {
@@ -1460,7 +1551,7 @@ int main() {
                testListenReconnect() + testAlertChecksAndMqtt() + testEarlyReturn() + testListenAfterYield() + testSubAckRules() +
                testMissingSubAck() + testCommandSubscribe() + testCommandMessages() +
                testCommandSubAckMissing() + testCommandTopicClash() +
-               testAlertsFirst() + testAlertsFirstReset();
+               testAlertsFirst() + testAlertsFirstReset() + testUnread();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }
