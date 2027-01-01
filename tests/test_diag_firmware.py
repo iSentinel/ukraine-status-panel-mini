@@ -80,8 +80,8 @@ class DiagFirmware(unittest.TestCase):
         AIDA64, as a download does; otherwise it may never be sent."""
         text = (ROOT / "src/MiniClient.cpp").read_text(encoding="utf-8")
         code = text.split("void sendDiag(", 1)[1].split("\n}\n", 1)[0]
-        self.assertLess(0, code.find("makeRoom(rq)"))
-        self.assertLess(code.find("makeRoom(rq)"), code.find("admitTls("))
+        self.assertLess(0, code.find("aida64MakeWay("))
+        self.assertLess(code.find("aida64MakeWay("), code.find("admitTls("))
 
     def test_not_a_release(self):
         files = [*sorted((ROOT / "firmware").glob("*.json")),
