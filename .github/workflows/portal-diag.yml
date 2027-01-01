@@ -20,6 +20,9 @@ jobs:
   ultra-portal-diag:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # The smaller settings page, as in the published builds
+      USP_WEBUI_MINIFY: "1"
     steps:
       - name: Get the exact commit of this run
         env:
@@ -39,9 +42,15 @@ jobs:
           path: ~/.platformio
           key: platformio-usp_mini_release-${{ hashFiles('platformio.ini') }}
 
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
       - name: Build and check the standard and diagnostic images
         run: |
           pip install --quiet platformio loguru zopfli==0.4.3
+          npm ci --no-audit --no-fund
           variant=usp_mini_release
           image=".pio/build/$variant/firmware.bin"
           pio run -e "$variant" | tee normal.log

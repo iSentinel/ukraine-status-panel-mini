@@ -12,8 +12,9 @@
 #include <stdint.h>
 #include "MiniFlashText.h"   // USP_FLASH
 
-// To add a reason: a name here and in kRestartNames, and a text for the owner
-// in RESTART_TEXTS (webui.html).
+// To add a reason: a name at the end here and in kRestartNames, and a text for
+// the owner at the end of RESTART_TEXTS (webui.html). The numbers are in the
+// files of the event history (MiniEventLog.h): never change them.
 enum class RestartWhy : uint8_t {
   Restart,      // a restart nobody explained, for example of an older firmware
   Power,        // the power was switched on

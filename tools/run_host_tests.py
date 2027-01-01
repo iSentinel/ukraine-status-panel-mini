@@ -57,6 +57,7 @@ HOST_INCLUDE_TESTS = (
     "test_scan_response",
     "test_network_search",
     "test_status_lows",
+    "test_view_json",
     "test_alert_success",
     "test_alert_skip",
     "test_link_watch",
@@ -94,7 +95,6 @@ HOST_SETTINGS_TESTS = (
     "test_news",
     "test_mode_no_widgets",
     "test_history_service",
-    "test_power_stats",
 )
 
 # Tests of code that uses the network library (lwIP) itself need the

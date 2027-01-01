@@ -38,7 +38,7 @@
 // Everything here is plain C++ without the chip, so it is tested on a
 // computer (tests/test_widget.cpp).
 #pragma once
-#include <ArduinoJson.h>
+#include "JsonText.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -314,7 +314,7 @@ inline WidgetError readWidgetScreen(JsonObjectConst root, WidgetSnapshot& out) {
 inline WidgetError readWidgetJson(JsonDocument& doc, const char* json, size_t len) {
   if (len > kWidgetMaxBytes) return WidgetError::TooLarge;
   const DeserializationError failure =
-      deserializeJson(doc, json, len, DeserializationOption::NestingLimit(3));
+      readJson(doc, json, len, 3);
   if (failure == DeserializationError::NoMemory) return WidgetError::NoMemory;
   if (failure || !doc.is<JsonObjectConst>()) return WidgetError::NotJson;
   return WidgetError::None;

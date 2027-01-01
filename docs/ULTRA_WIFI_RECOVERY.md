@@ -108,10 +108,23 @@ time to the next valid alert with passive recovery. Revert to observation
 if the trial lengthens an outage, interrupts a healthy service or loops.
 Cover overlaps and timer wrap in [recovery tests](../tests/test_dead_link_recovery.cpp).
 
-**Built after the trial of 28 December.** In four bad times on one Ultra
-the loss ended at once after a new join (twice) and went on for 290 s and
-428 s without one (twice). The Ultra now joins again after two unanswered
-alert checks in a row, in every build:
+**Built after the trial of 28 December, changed on 31 December.** In four
+bad times on one Ultra the loss ended at once after a new join (twice) and
+went on for 290 s and 428 s without one (twice). So 0.6.2 joined again after
+two unanswered alert checks in a row. A larger test did not confirm that it
+helps. In the night of 31 December one Ultra took turns in 40 bad times,
+20 with a join and 20 without:
+
+| | Join | Nothing |
+| --- | --- | --- |
+| Until the loss ended, average / middle / longest | 17 / 7 / 92 s | 11 / 7 / 30 s |
+| Loss came back within 5 minutes | 10 of 20 | 15 of 20 |
+| Answered alert checks in the next 5 minutes, per case | 23.9 | 22.9 |
+
+None of these differences is larger than chance can explain. But in the
+same night four new joins on two panels failed at first and took 24, 57, 79
+and 133 s. So the Ultra now joins again only as a last resort, **after
+10 minutes without any answer to an alert check**:
 
 - Not within 5 minutes of any other join, also after a change of the alert
   region, and not while the dead-link recovery runs. It never starts or
@@ -127,8 +140,8 @@ second failing service would have been too late: in the bad times most of
 the unanswered requests were alert checks. For a region with two servers
 ([ALERT_SOURCES.md](ALERT_SOURCES.md)) both have to stay silent, and an
 answer from either one starts the count again. So an outage of one costs no
-join, also when checks of the other one were not sent for lack of memory. The city of Kyiv and the few districts without
-a second server have only one: there the panel cannot tell a bad connection
+join, also when checks of the other one were not sent for lack of memory.
+The few districts without a second server have only one: there the panel cannot tell a bad connection
 from a server that is down, and such an outage costs one join, about
 2 seconds without Wi-Fi, however long it is.
 `miniLink` in [`/api/status`](LOCAL_API.md) counts the joins.

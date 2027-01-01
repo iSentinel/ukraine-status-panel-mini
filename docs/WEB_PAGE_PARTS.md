@@ -48,13 +48,12 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_CURRENCY` | Exchange rates card (Rates tab) and its code. "Save rates" then sends the stored source and currencies back |
 | `USP_MINI_CRYPTO` | Crypto card with its list of coins (Rates tab), its style and its code. "Save rates" then sends the stored coins back |
 | `USP_MINI_AIDA64` | The AIDA64 tab with its button and code, and the PC readings on Status. Left out unless the build sets the flag to 1. The row "PC sensors (AIDA64)" of the screen order stays, hidden, as the "Home server" row does |
-| `USP_MINI_ALERT_MAP` | The hint under the screen order that explains the alert map and names the source of its shapes, and the choice of its views and threat signs. Left out unless the build sets the flag to 1. The row "Alert map" of the screen order stays, hidden |
+| `USP_MINI_ALERT_MAP` | The hint under the screen order that explains the alert map and names the source of its shapes, the choice of its views and threat signs, and the map on the alert card of the Status tab. Left out unless the build sets the flag to 1. The row "Alert map" of the screen order stays, hidden |
 | `USP_MINI_ALERT_RELAY` | The card "Own alert server" of the Alerts tab with its code, and its line on Status. Left out unless the build sets the flag to 1 |
 | `USP_MINI_MQTT` | MQTT tab with its button and code (saves 1 700 B) |
 | `USP_MINI_MQTT_WIDGETS` | The field "Topic for the Home server screen" of the MQTT tab and its hint (issue 108); its two lines of code stay and work without it. A part between two MQTT parts: every build without MQTT or without the Home server screen sets this flag to 0 too |
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations; the check box of the Shelly dot in the "Status dots" card |
 | `USP_MINI_HISTORY` | Event history card (Status tab), its code and the line about failed writes (docs/EVENT_HISTORY.md). No build sets it to 0 now |
-| `USP_MINI_POWER_STATS` | Power statistics card (Power tab), its style and code. It counts from the event history, so a page without `USP_MINI_HISTORY` leaves it out too. No build sets it to 0 now |
 | `USP_MINI_HOME_DIAG` | Shelly and SvitloBot diagnostics in the Device card and its health line (PR 71) |
 | `USP_MINI_SPORTS` | The cards "Sport and events" and "Events and reminders" (Screens tab): the views of the sports screen, the football competition and the owner's events. Their code stays and works without the cards |
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
@@ -68,8 +67,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_POWER` | Power and SvitloBot tabs with their buttons and code, the "power group" row of the first steps, the power operator lookup of the place search and their translations (the NoPower builds) |
 
 Some parts work only together with the outage schedule: the Shelly card,
-the hint about today's totals, the home diagnostics and the power
-statistics. A page without
+the hint about today's totals and the home diagnostics. A page without
 `USP_MINI_POWER` leaves them out too, also when the build does not set
 their flags to 0 (`needs` in `tools/feature_list.py`; a firmware without
 the schedule has none of them). This is how the Shelly and totals parts
@@ -107,7 +105,6 @@ generator cost calculator):
 | `USP_MINI_MQTT_WIDGETS` | 445 B (page of 18.12.2026) |
 | `USP_MINI_POWER_TOTALS` | 199 B (measured later, with that hint) |
 | `USP_MINI_HISTORY` | 2 603 B (page of 24.12.2026) |
-| `USP_MINI_POWER_STATS` | 1 499 B (page of 24.12.2026) |
 | `USP_MINI_FUEL`, `USP_MINI_SHELLY` | 2 927 B |
 | all three | 3 415 B |
 
@@ -173,7 +170,7 @@ python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
 6. Run the browser tests on the page of every build (CI does the same):
 
    ```
-   python3 tools/run_web_tests.py --each-build
+   python3 tools/run_web_tests.py --minify --each-build
    ```
 
    This runs them on the full page and on the page of every distinct set

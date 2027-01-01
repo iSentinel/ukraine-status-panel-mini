@@ -63,7 +63,7 @@ main{padding:16px;max-width:760px}
 .card,.tile,#statusNotice{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
 #statusNotice{border-color:#d29922}
 /* Overview: one card for each subject. "on" is an alert, "old" is what the page can not confirm now */
-#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0 14px}
+#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:0 14px}
 .tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-family:inherit;font-size:13px;line-height:1.45;text-align:left;color:var(--mut);cursor:pointer}
 .tile:hover{border-color:var(--mut)}
 .tile .name{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:4px}
@@ -72,6 +72,23 @@ main{padding:16px;max-width:760px}
 .tile.on b,.tile.on svg{color:var(--red)}
 .tile.old{border-style:dashed}
 .tile.old b,.tile.old svg{color:var(--mut)}
+/* Pictures of the cards: the map, the schedule, the weather. "dim" is not valid now */
+.pic{width:100%;margin-top:8px}.dim,.old .pic{filter:grayscale(1);opacity:.55}
+.cap{display:flex;justify-content:space-between}
+/*@if USP_MINI_ALERT_MAP*/
+.pic canvas{display:block;width:100%;max-width:464px;margin:auto;image-rendering:pixelated}
+/*@endif*/
+/*@if USP_MINI_POWER*/
+.plan{display:block;position:relative;height:22px;margin:2px 0 6px;background:var(--in);outline:1px solid var(--bd)}
+.plan i{position:absolute;top:0;bottom:0;background:#2a9630}.plan .k2{background:#ff8c00}.plan .k3{background:#858585}
+.plan u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--fg);outline:1px solid var(--card)}
+.plan.thin{height:10px}
+/*@endif*/
+.wx{display:flex;align-items:center;gap:14px;color:var(--fg)}
+.tile .wx b{font-size:38px;font-weight:600}.tile .wx svg{width:60px;height:60px;stroke-width:1.5}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:8px;margin-top:12px;text-align:center}
+.days>span{background:var(--in);border-radius:9px;padding:8px 4px}
+.days em{display:block;font:600 19px system-ui;color:var(--fg)}.days em+em{font-size:14px;color:var(--link)}
 summary{cursor:pointer;color:var(--link);padding:8px 0}
 #saveBar{position:sticky;bottom:0;z-index:4;padding:10px 16px;background:var(--bg);border-top:1px solid var(--bd);text-align:center}
 #saveBar:has([hidden]){display:none}
@@ -109,12 +126,6 @@ td{padding:6px 4px}
 .kv:last-child{border:0}.kv b{font-weight:600}
 .toast{position:fixed;z-index:6;bottom:76px;left:50%;transform:translateX(-50%);background:var(--in);border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
 .toast.show{opacity:1}
-/*@if USP_MINI_POWER_STATS*/
-.statbar{display:flex;height:12px;min-width:80px;border-radius:3px;overflow:hidden;background:var(--bd)}
-#statsTable th{font-size:12px;font-weight:400;color:var(--mut);text-align:left;padding:4px}
-.statbar i{background:var(--acc)}
-.statbar i+i{background:var(--red)}
-/*@endif*/
 .toast.err{border-color:var(--red);color:var(--red);font-weight:600}
 .muted.err,small.err{color:var(--red);font-weight:600;font-size:14px}
 .net{padding:8px;border:1px solid var(--bd);border-radius:8px;margin:4px 0;cursor:pointer;display:flex;justify-content:space-between}
@@ -242,7 +253,7 @@ THEME_MEDIA.onchange=applyTheme;
   <!--@if USP_MINI_HISTORY-->
   <div class="card" id="historyCard"><h2>Event history / Історія подій / История событий</h2>
    <div class="chk"><input id="miniHistory" type="checkbox"><label for="miniHistory">Keep the history on the panel / Зберігати історію на панелі / Хранить историю на панели</label></div>
-   <small class="hint">Alerts of your place, mains power and restarts of the panel, for one to two months. Mains power needs a Shelly or SvitloBot monitoring. Time when the panel was off is left out: it is not known. Press "Save settings" after a change. / Тривоги вашого місця, світло й перезапуски панелі, за один-два місяці. Для світла потрібен Shelly або стеження Світлобота. Час, коли панель була вимкнена, пропущено: про нього нічого не відомо. Після зміни натисніть «Зберегти налаштування». / Тревоги вашего места, свет и перезапуски панели, за один-два месяца. Для света нужен Shelly или наблюдение Светлобота. Время, когда панель была выключена, пропущено: о нём ничего не известно. После изменения нажмите «Сохранить настройки».</small>
+   <small class="hint">Alerts of your place, mains power, losses of the Wi-Fi and restarts of the panel, for one to two months. Mains power needs a Shelly or SvitloBot monitoring. Time when the panel was off is left out: it is not known. Press "Save settings" after a change. / Тривоги вашого місця, світло, обриви Wi-Fi й перезапуски панелі, за один-два місяці. Для світла потрібен Shelly або стеження Світлобота. Час, коли панель була вимкнена, пропущено: про нього нічого не відомо. Після зміни натисніть «Зберегти налаштування». / Тревоги вашего места, свет, обрывы Wi-Fi и перезапуски панели, за один-два месяца. Для света нужен Shelly или наблюдение Светлобота. Время, когда панель была выключена, пропущено: о нём ничего не известно. После изменения нажмите «Сохранить настройки».</small>
    <div style="margin-top:12px"><button class="btn sec" type="button" onclick="historyShow()">Show / Показати / Показать</button>
     <button class="btn sec" type="button" onclick="historyCsv()">Download CSV / Завантажити CSV / Скачать CSV</button>
     <button class="btn danger" type="button" onclick="historyClear()">Delete / Видалити / Удалить</button></div>
@@ -775,7 +786,7 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint">Elapsed since locally detected, not official start. Resets on reboot, clear or region change.</small>
     <label for="miniAlertRegion">Alert region / Регіон тривог / Регион тревог</label>
     <select id="miniAlertRegion"><option value="31">Kyiv city / м. Київ / г. Киев</option><option value="13">Ivano-Frankivsk region / Івано-Франківська область / Ивано-Франковская область</option><option value="9999">Crimea / Автономна Республіка Крим / Автономная Республика Крым</option><option value="8">Volyn region / Волинська область / Волынская область</option><option value="4">Vinnytsia region / Вінницька область / Винницкая область</option><option value="9">Dnipropetrovsk region / Дніпропетровська область / Днепропетровская область</option><option value="28">Donetsk region / Донецька область / Донецкая область</option><option value="10">Zhytomyr region / Житомирська область / Житомирская область</option><option value="11">Zakarpattia region / Закарпатська область / Закарпатская область</option><option value="12">Zaporizhzhia region / Запорізька область / Запорожская область</option><option value="14">Kyiv region / Київська область / Киевская область</option><option value="15">Kirovohrad region / Кіровоградська область / Кировоградская область</option><option value="16">Luhansk region / Луганська область / Луганская область</option><option value="27">Lviv region / Львівська область / Львовская область</option><option value="17">Mykolaiv region / Миколаївська область / Николаевская область</option><option value="18">Odesa region / Одеська область / Одесская область</option><option value="19">Poltava region / Полтавська область / Полтавская область</option><option value="5">Rivne region / Рівненська область / Ровенская область</option><option value="20">Sumy region / Сумська область / Сумская область</option><option value="21">Ternopil region / Тернопільська область / Тернопольская область</option><option value="22">Kharkiv region / Харківська область / Харьковская область</option><option value="23">Kherson region / Херсонська область / Херсонская область</option><option value="3">Khmelnytskyi region / Хмельницька область / Хмельницкая область</option><option value="24">Cherkasy region / Черкаська область / Черкасская область</option><option value="26">Chernivtsi region / Чернівецька область / Черновицкая область</option><option value="25">Chernihiv region / Чернігівська область / Черниговская область</option></select>
-    <small class="hint">Kyiv city: the main source is Kyiv Digital, there is no backup. alerts.in.ua only adds the mark of ballistic missiles.</small>
+    <small class="hint">Kyiv city: the main source is Kyiv Digital, the backup is siren.pp.ua, which does not name the threat. alerts.in.ua only adds the mark of ballistic missiles.</small>
     <small class="hint">Other regions and districts: the main source is siren.pp.ua, the backup is <a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a>. The districts of Crimea and the Alchevsk, Dovzhansk, Luhansk and Rovenky districts have only NEPTUN.</small>
     <small class="hint">The panel is not an official warning system: check the official notifications too.</small>
     <label for="miniDistrict">District / Район / Район</label>
@@ -831,7 +842,7 @@ THEME_MEDIA.onchange=applyTheme;
    <small class="hint">Chernivtsi region: one number, 1 to 12. / Чернівецька область: одне число, від 1 до 12. / Черновицкая область: одно число, от 1 до 12.</small>
    <div class="muted" id="miniPowerLookupStatus"></div>
    <label for="miniPowerLayout">Screen layout / Вигляд екрана / Вид экрана</label>
-   <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option><option id="planStatsOption" value="5" hidden>Statistics of 7 and 30 days / Статистика за 7 і 30 днів / Статистика за 7 и 30 дней</option></select>
+   <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option></select>
    <small id="planFactHint" class="hint" hidden>Selected phase, latest reading per 5 min. Green ≥50 V, orange &lt;50 V, yellow dash no reply, dark no sample. Today only, cleared on restart. / Обрана фаза, останній замір за 5 хв. Зелений ≥50 В, помаранчевий &lt;50 В, жовта риска без відповіді, темний без даних. За сьогодні, до перезапуску. / Выбранная фаза, последний замер за 5 мин. Зелёный ≥50 В, оранжевый &lt;50 В, жёлтая черта без ответа, тёмный без данных. За сегодня, до перезагрузки.</small>
    <small class="hint" id="planHostHint" hidden>Enable IP monitoring in SvitloBot. Green means reply, yellow pending, orange likely outage after the delay. Ping cannot confirm voltage. / Увімкніть перевірку IP у Світлоботі. Зелений — є відповідь, жовтий — очікування, помаранчевий — імовірне відключення після затримки. Пінг не вимірює напругу. / Включите проверку IP в Світлоботе. Зелёный — есть ответ, жёлтый — ожидание, оранжевый — вероятное отключение после задержки. Пинг не измеряет напряжение.</small>
    <!--@endif-->
@@ -863,16 +874,6 @@ THEME_MEDIA.onchange=applyTheme;
     <select id="miniShellyPhase"><option value="0">A (L1)</option><option value="1">B (L2)</option><option value="2">C (L3)</option></select>
    </div>
    <div class="muted" id="miniShellyStatus"></div>
-  </div>
-  <!--@endif-->
-  <!--@if USP_MINI_POWER_STATS-->
-  <div class="card" id="statsCard"><h2>Power statistics / Статистика світла / Статистика света</h2>
-   <small class="hint">Counted from the event history of the panel (Status tab), so the history must be on. "Unknown" is time when the panel was off or the meter did not answer; it is not counted as "no power". / Рахується з історії подій панелі (вкладка «Стан»), тому історію треба ввімкнути. «Невідомо» це час, коли панель була вимкнена або лічильник не відповідав; він не вважається відключенням. / Считается по истории событий панели (вкладка «Состояние»), поэтому историю нужно включить. «Неизвестно» это время, когда панель была выключена или счётчик не отвечал; оно не считается отключением.</small>
-   <label for="statsBy">Group by / Групувати за / Группировать по</label>
-   <select id="statsBy" onchange="statsShow()"><option value="day">Days / Днями / Дням</option><option value="week">Weeks / Тижнями / Неделям</option><option value="month">Months / Місяцями / Месяцам</option></select>
-   <button class="btn sec" type="button" style="margin-top:12px" onclick="statsShow()">Show / Показати / Показать</button>
-   <div id="statsNote" class="muted" role="status" style="margin-top:8px"></div>
-   <table id="statsTable"></table>
   </div>
   <!--@endif-->
  <!--@if USP_MINI_POWER-->
@@ -1134,7 +1135,7 @@ var I18N=[
  // Alerts tab
  ['Off: no alert line, colour or alert screen, and no alert downloads (for a panel outside Ukraine).','Вимкнено: без рядка тривоги, кольору й екрана тривоги, і без завантаження тривог (для панелі поза Україною).','Выключено: без строки тревоги, цвета и экрана тревоги, и без загрузки тревог (для панели вне Украины).'],
  ['Elapsed since locally detected, not official start. Resets on reboot, clear or region change.','Час від виявлення тривоги пристроєм, а не від офіційного початку. Скидається після перезавантаження, відбою або зміни регіону.','Время с момента, когда устройство заметило тревогу, а не с официального начала. Сбрасывается при перезагрузке, отбое или смене региона.'],
- ['Kyiv city: the main source is Kyiv Digital, there is no backup. alerts.in.ua only adds the mark of ballistic missiles.','Київ: основне джерело Kyiv Digital, запасного немає. alerts.in.ua лише додає позначку балістики.','Киев: основной источник Kyiv Digital, запасного нет. alerts.in.ua только добавляет отметку о баллистике.'],
+ ['Kyiv city: the main source is Kyiv Digital, the backup is siren.pp.ua, which does not name the threat. alerts.in.ua only adds the mark of ballistic missiles.','Київ: основне джерело Kyiv Digital, запасне siren.pp.ua, воно не називає загрозу. alerts.in.ua лише додає позначку балістики.','Киев: основной источник Kyiv Digital, запасной siren.pp.ua, он не называет угрозу. alerts.in.ua только добавляет отметку о баллистике.'],
  ['Other regions and districts: the main source is siren.pp.ua, the backup is','Інші області й райони: основне джерело siren.pp.ua, запасне','Другие области и районы: основной источник siren.pp.ua, запасной'],
  ['. The districts of Crimea and the Alchevsk, Dovzhansk, Luhansk and Rovenky districts have only NEPTUN.','. Для районів Криму та Алчевського, Довжанського, Луганського й Ровеньківського районів є лише NEPTUN.','. Для районов Крыма и Алчевского, Довжанского, Луганского и Ровеньковского районов есть только NEPTUN.'],
  ['The panel is not an official warning system: check the official notifications too.','Панель не є офіційною системою оповіщення: перевіряйте й офіційні сповіщення.','Панель не является официальной системой оповещения: проверяйте и официальные оповещения.'],
@@ -3154,6 +3155,7 @@ async function powerLoadOperators(){
 function configSaved(r){
  if(!r.ok){toast(r.error||'Save failed',true);return false}
  $('configNotice').hidden=true;   // of an earlier save without an answer
+ viewForget();
  if(r.reboot){
   rebootPlanned=true;
   toast('Saved — rebooting...');
@@ -3262,7 +3264,7 @@ var STATUS_MS=5000,STATUS_TIMEOUT_MS=8000,statusTimer=0,statusRead=null;
 // While one long request runs (saving, a firmware upload, the Wi-Fi search)
 // the status is not asked for: statusHold() before it, statusRelease() after.
 var statusHeld=0;
-function statusHold(){statusHeld++;clearTimeout(statusTimer);statusTimer=0}
+function statusHold(){statusHeld++;viewDrop();clearTimeout(statusTimer);statusTimer=0}
 function statusRelease(){if(statusHeld&&!--statusHeld)statusNext()}
 // Runs one long request (a promise) with the status reads paused.
 function quiet(request){statusHold();return request.finally(statusRelease)}
@@ -3291,6 +3293,7 @@ function loadStatus(){
  if(statusHeld)return Promise.resolve();
  // one is under way; it schedules the next
  if(statusRead)return statusRead;
+ viewDrop();
  var ac=new AbortController(),kill=setTimeout(function(){ac.abort()},STATUS_TIMEOUT_MS);
  statusRead=j('/api/status',{signal:ac.signal,cache:'no-store'}).then(function(s){
   if(!s || typeof s.mode!=='string' || typeof s.connected!=='boolean' ||
@@ -3301,13 +3304,18 @@ function loadStatus(){
   $('statusNotice').hidden=true;
   $('clockNow').hidden=false;
   $('sunNow').hidden=false;
- }).catch(statusUnavailable).then(function(){
-  clearTimeout(kill);statusRead=null;statusNext()});
+  return true;
+ }).catch(statusUnavailable).then(function(good){
+  clearTimeout(kill);statusRead=null;statusNext();
+  return good&&loadView()});
  return statusRead;
 }
 function statusNext(){clearTimeout(statusTimer);statusTimer=0;if(!document.hidden&&!statusHeld)statusTimer=setTimeout(loadStatus,STATUS_MS)}
 document.addEventListener('visibilitychange',function(){
- if(document.hidden){clearTimeout(statusTimer);statusTimer=0}else loadStatus()});
+ if(document.hidden){clearTimeout(statusTimer);statusTimer=0;return}
+ // what was shown before a long pause is not the state of now
+ if(overviewOf&&Date.now()-lastStatusAt>VIEW_MS)overview(overviewOf,true);
+ loadStatus()});
 function recoveryStatus(s){
  var safe=s.miniSafeMode===true;
  var known=typeof s.miniSafeMode==='boolean';
@@ -3368,8 +3376,8 @@ function savingShown(s){
 }
 //@endif
 // ---- overview: the cards at the top of the Status tab ----
-// They are drawn from the status reply alone, so each names the region and
-// the place this reply is about, not what is being typed in the settings.
+// They are drawn from the replies of the panel alone, so each names the region
+// and the place its reply is about, not what is being typed in the settings.
 var overviewOf=null;   // the last good status reply
 var NOT_KNOWN='Not known / Невідомо / Неизвестно';
 var ALERT_WORDS={clear:'No alert / Тривоги немає / Тревоги нет',active:'Alert / Тривога / Тревога',
@@ -3383,9 +3391,67 @@ var THREAT_WORDS={drone:TARGET_WORDS[1],missile:TARGET_WORDS[2],ballistic:TARGET
 function hoursText(sec){return Math.floor(sec/3600)+':'+('0'+Math.floor(sec/60)%60).slice(-2)}
 // atLeast: it began before the panel started to watch
 function forText(sec,atLeast){return T('for / вже / уже')+' '+(atLeast?'>':'')+hoursText(sec)}
-// One card. tab: the settings it opens; look: "", "on" or "old".
-function tile(tab,look,name,main,note){
- return '<button type="button" class="tile '+look+'" data-open="'+tab+'"><span class="name">'+icon(tab)+esc(name)+'</span><b>'+esc(T(main))+'</b><span>'+esc(note)+'</span></button>'}
+// The numbers behind the pictures (GET /api/view): asked for after a status
+// reply, only while the Status tab is open, and not more often than VIEW_MS.
+// When the last ones are older than VIEW_OLD_MS, the pictures are grey.
+var VIEW_MS=30000,VIEW_OLD_MS=90000,view={},viewAt=0,viewAsked=0,viewStop=null;
+// The status, with the alert in it, comes first: numbers still on their way
+// are given up when it is asked for again or a long request starts.
+function viewDrop(){if(viewStop)viewStop.abort();viewStop=null}
+// After a save the pictures of the old settings go, a reply on its way too.
+function viewForget(){view={};viewAt=viewAsked=0}
+function viewOld(){return Date.now()-viewAt>VIEW_OLD_MS}
+function loadView(){
+ var now=Date.now(),asked=viewAsked;
+ if(statusHeld||document.hidden||!$('status').classList.contains('active')||overviewOf.mode==='ap'||asked&&Math.abs(now-asked)<VIEW_MS)return;
+ viewAsked=now;viewStop=new AbortController();
+ var stop=viewStop.signal;
+ return fetch('/api/view',{cache:'no-store',signal:stop}).then(answer).then(function(v){
+  if(viewAsked!==now||!v||typeof v.minute!=='number')return;
+  view=v;viewAt=Date.now();
+  //@if USP_MINI_ALERT_MAP
+  return loadShapes(stop);
+  //@endif
+ }).then(function(){if(!stop.aborted)overview(overviewOf)}).catch(function(){})}
+//@if USP_MINI_ALERT_MAP
+// The shapes of the regions (GET /api/map), the table of
+// src/MiniAlertMapShapes.h. They are the same until the next update.
+var mapRuns=null;
+function loadShapes(stop){
+ if(mapRuns||!view.map)return;
+ return fetch('/api/map?'+encodeURIComponent(overviewOf.build||overviewOf.version),{signal:stop}).then(function(r){
+  if(!r.ok)throw Error();
+  return r.arrayBuffer()}).then(function(b){mapRuns=new Uint8Array(b)}).catch(function(){})}
+function mapPicture(){
+ if(!mapRuns||!view.map)return '';
+ var at=new Date(viewAt-view.mapAgeSec*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ return '<span class="pic'+(view.mapFresh&&!viewOld()?'':' dim')+'"><canvas width="232" height="154" role="img" aria-label="'+esc(T('Alert map / Мапа тривог / Карта тревог'))+'"></canvas><span class="cap"><span>'+
+  esc(T('with an alert / із тривогою / с тревогой'))+': '+view.map.replace(/0/g,'').length+'/'+view.map.length+'</span><span>NEPTUN '+esc(at)+'</span></span></span>'}
+// Region id -> area of the map, as mapArea() of src/MiniAlertMap.h.
+function mapArea(id){return id>=3&&id<=5?id-2:id>=8&&id<=28?id-4:id===9999?25:id===31?26:0}
+// Draws the map as src/MiniAlertMapDraw.cpp does, without the dots of the
+// occupied territory. A digit of view.map is the level of the whole area
+// plus 3 times the higher level of its districts: those get stripes.
+function drawMap(home){
+ var canvas=$('tiles').querySelector('canvas');if(!canvas)return;
+ var W=canvas.width,H=canvas.height,g=canvas.getContext('2d'),im=g.createImageData(W,H),px=new Uint32Array(im.data.buffer);
+ // colours as bytes a, b, g, r
+ var ink=[0xff525129,0xff20bdf6,0xff4534de],border=0xff8c7a6b,own=document.documentElement.dataset.theme==='light'?0xff000000:0xffffffff;
+ var above=new Uint8Array(W),at=0,left=0,area=0;
+ for(var y=0;y<H;y++)for(var x=0,before=0;x<W;x++){
+  // one run: (area << 3 | length), or (area << 3) and then the length
+  if(!left){area=mapRuns[at]>>3;left=mapRuns[at++]&7||mapRuns[at++]}
+  left--;
+  var level=Number(view.map[area-1]),part=level/3|0;
+  if(area!==above[x]||area!==before)px[y*W+x]=home&&(area===home||above[x]===home||before===home)?own:border;
+  else if(area)px[y*W+x]=ink[part&&((x+y)&3)<2?part:level%3];
+  above[x]=before=area}
+ g.putImageData(im,0,0)}
+//@endif
+// One card. tab: the settings it opens; look: "", "on" or "old"; pic: HTML
+// of its picture, if any.
+function tile(tab,look,name,main,note,pic){
+ return '<button type="button" class="tile '+look+'" data-open="'+tab+'"><span class="name">'+icon(tab)+esc(name)+'</span>'+(main?'<b>'+esc(T(main))+'</b>':'')+'<span>'+esc(note)+'</span>'+(pic||'')+'</button>'}
 // The region of the reply, in the words of the list on the Alerts tab.
 function regionText(s){
  var o=document.querySelector('#miniAlertRegion option[value="'+Number(s.miniAlertRegionId)+'"]');
@@ -3398,25 +3464,81 @@ function threatText(s){
 // on" may be over: it is never shown as the state of now.
 function lastKnown(text){return T('last known / останнє відоме / последнее известное')+': '+text}
 function alertTile(s,lost){
- var words=ALERT_WORDS[s.miniAlert]||NOT_KNOWN,name=T('Alerts')+regionText(s);
- if(C.clock&&C.clock.miniAlerts===false)return tile('alertSettings','old',name,'Switched off / Вимкнено / Выключено','');
- if(lost)return tile('alertSettings','old',name,NOT_KNOWN,lastKnown(T(words)));
+ var words=ALERT_WORDS[s.miniAlert]||NOT_KNOWN,name=T('Alerts')+regionText(s),pic='';
+ //@if USP_MINI_ALERT_MAP
+ pic=mapPicture();
+ //@endif
+ if(C.clock&&C.clock.miniAlerts===false)return tile('alertSettings','old',name,'Switched off / Вимкнено / Выключено','',pic);
+ if(lost)return tile('alertSettings','old',name,NOT_KNOWN,lastKnown(T(words)),pic);
  var on=/active$/.test(s.miniAlert),note=on?[forText(s.miniAlertObservedSec||0),threatText(s)]:[];
  if(s.miniAlertsToday!=null)note.push(T('today / сьогодні / сегодня')+': '+s.miniAlertsToday+', '+T('in total / разом / всего')+' '+hoursText(s.miniAlertsTodaySec||0));
- return tile('alertSettings',s.miniAlert==='active'?'on':s.miniAlert==='clear'?'':'old',name,words,note.filter(Boolean).join(' · '))}
+ return tile('alertSettings',s.miniAlert==='active'?'on':s.miniAlert==='clear'?'':'old',name,words,note.filter(Boolean).join(' · '),pic)}
 //@if USP_MINI_POWER
-// The mains as SvitloBot sees them, when it does; otherwise the plan.
+// The schedule from the minute `now` on, in words, or '' when it says nothing
+// certain. A list of [start, end, kind]: 1 no outage, 2 outage, 3 possible
+// outage. The next change counts only when no unknown time and no possible
+// outage lies before it. After midnight the list of tomorrow goes on.
+function planText(now){
+ var kind=0,until=now,next=0;
+ (view.today||[]).concat((view.tomorrow||[]).map(function(d){return [d[0]+1440,d[1]+1440,d[2]]})).forEach(function(d){
+  if(next||d[1]<=now)return;
+  if(d[0]>until)next=3;   // a gap
+  else if(!kind||d[2]===kind){kind=d[2];until=d[1]}
+  else next=d[2]});
+ var left=' '+hoursText((until-now)*60);
+ if(kind===2&&next===1)return T('Outage ends in / До кінця відключення / До конца отключения')+left;
+ if(kind===1&&until>=1440)return T('No more outages today / Сьогодні більше без відключень / Сегодня больше без отключений');
+ return kind===1&&next===2?T('Outage in / До відключення / До отключения')+left:''}
+// One bar of the schedule: minutes `from` to `to` of a day, a mark at `now`.
+function planBar(day,from,to,now){
+ var part=100/(to-from);
+ return '<span class="plan'+(now<0?' thin':'')+'">'+day.map(function(d){
+  var a=Math.max(d[0],from),b=Math.min(d[1],to);
+  return b>a?'<i class="k'+Number(d[2])+'" style="left:'+(a-from)*part+'%;width:'+(b-a)*part+'%"></i>':''}).join('')+
+  (now>=from&&now<to?'<u style="left:'+(now-from)*part+'%"></u>':'')+'</span>'}
+function planHours(list){return '<span class="cap">'+list.map(function(h){return '<span>'+('0'+h).slice(-2)+'</span>'}).join('')+'</span>'}
+// Today in two bars as on the panel's screen, tomorrow in a thin one.
+function planPicture(now,valid){
+ var day=view.today;if(!day)return '';
+ function clock(m){return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
+ var off=day.filter(function(d){return d[2]===2}).map(function(d){return clock(d[0])+'–'+clock(d[1])}).join(', ');
+ return '<span class="pic'+(valid?'':' dim')+'" role="img" aria-label="'+esc(T('Outages today / Відключення сьогодні / Отключения сегодня')+': '+(off||'-'))+'">'+
+  planHours([0,3,6,9,12])+planBar(day,0,720,now)+planHours([12,15,18,21,24])+planBar(day,720,1440,now)+
+  (view.tomorrow?'<span class="cap">'+esc(T('tomorrow / завтра / завтра'))+'</span>'+planBar(view.tomorrow,0,1440,-1):'')+'</span>'}
+// The time to the next change of the schedule, then the mains as SvitloBot sees
+// them. When the schedule tells no time, the mains come first.
 function powerTile(s,lost){
  if(!s.miniPowerEnabled)return '';
  var mains={'power on':'Power is on / Світло є / Свет есть','power off':'No power / Світла немає / Света нет'}[s.miniSvitlobot];
  var plan=s.miniPowerEmergency?'Emergency outages / Аварійні відключення / Аварийные отключения':
   ['No schedule / Графіка немає / Графика нет','Schedule received / Графік отримано / График получен','The schedule is old / Графік застарів / График устарел'][s.miniPowerState]||NOT_KNOWN;
- if(lost)return tile('powerSettings','old',T('Power'),NOT_KNOWN,lastKnown((mains?T(mains)+' '+forText(s.miniMainsMinutes*60,!s.miniMainsExact)+' · ':'')+T(plan)));
- return tile('powerSettings',!mains&&s.miniPowerState!==1?'old':'',T('Power'),mains||plan,
-  mains?forText(s.miniMainsMinutes*60,!s.miniMainsExact)+' · '+T(plan):'')}
+ var now=view.minute+Math.floor((Date.now()-viewAt)/60000);
+ // after midnight the days of the last reply are those of yesterday
+ var valid=!lost&&!viewOld()&&s.miniPowerState===1&&!s.miniPowerEmergency&&view.minute>=0&&now<1440;
+ var soon=valid&&planText(now),lasts=mains&&forText(s.miniMainsMinutes*60,!s.miniMainsExact);
+ var name=T('Power')+(view.group?' · '+view.group:''),pic=planPicture(now,valid);
+ if(lost)return tile('powerSettings','old',name,NOT_KNOWN,lastKnown((mains?T(mains)+' '+lasts+' · ':'')+T(plan)),pic);
+ return tile('powerSettings',!mains&&s.miniPowerState!==1?'old':'',name,soon||mains||plan,
+  !mains?'':soon?T(mains)+' '+lasts:lasts+' · '+T(plan),pic)}
 //@endif
+// Weather codes in words and pictures, the groups of src/MiniWeatherCodes.h.
+var CLOUD='M7 15a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.5 3.5 0 0 1 0 7z';
+var SKY=[[/^0$/,'Clear / Ясно / Ясно','M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2','#e0a100'],
+ [/^[123]$/,'Cloudy / Хмарно / Облачно',CLOUD],[/^4[58]$/,'Fog / Туман / Туман',CLOUD+'M6 18h12M8 21h8'],
+ [/^5\d/,'Drizzle / Мряка / Морось',CLOUD+'M9 18v1M13 18v1M17 18v1'],[/^(6\d|8[012])/,'Rain / Дощ / Дождь',CLOUD+'M9 18l-1 4M13 18l-1 4M17 18l-1 4'],
+ [/^(7\d|8[56])/,'Snow / Сніг / Снег','M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M9 3l3 3 3-3M9 21l3-3 3 3'],[/^9\d/,'Thunderstorm / Гроза / Гроза',CLOUD+'M13 15l-3 4h4l-2 4','#e0a100']];
+function degrees(n){return (n>0?'+':'')+Number(n)+'°'}
+function weatherPicture(w,sun){
+ var sky=SKY.filter(function(k){return k[0].test(w.code)})[0]||[0,NOT_KNOWN,CLOUD];
+ return '<span class="pic"><span class="wx"><svg viewBox="0 0 24 24" aria-hidden="true" style="color:'+(sky[3]||'#8fa3c7')+'"><path d="'+sky[2]+'"/></svg><b>'+degrees(w.temp)+'</b><span>'+esc(T(sky[1]))+'</span></span><span>'+
+  esc(T('feels like / відчувається / ощущается')+' '+degrees(w.feels)+' · '+T('humidity / вологість / влажность')+' '+w.humidity+'%'+
+   (w.wind==null?'':' · '+T('wind / вітер / ветер')+' '+w.wind+' '+T('m/s / м/с / м/с'))+(sun?' · ☀ '+sun:''))+'</span><span class="days">'+
+  w.days.map(function(d){return '<span>'+esc(d[0])+'<em>'+degrees(d[1])+'</em><em>'+degrees(d[2])+'</em></span>'}).join('')+'</span></span>'}
 function weatherTile(s,lost){
- var fresh=s.miniWeatherFresh&&!lost;
+ var fresh=s.miniWeatherFresh&&!lost,w=view.weather;
+ if(w){
+  fresh=w.fresh&&!lost&&!viewOld();
+  return tile('weatherSettings',fresh?'':'old',T('Weather')+' · '+w.place,'',fresh?'':T('the data is old / дані застаріли / данные устарели'),weatherPicture(w,s.sun))}
  return tile('weatherSettings',fresh?'':'old',T('Weather'),s.miniWeatherCity||'Not set / Не задано / Не задано',
   T(fresh?'data is fresh / дані свіжі / данные свежие':s.miniWeatherSeen?'the data is old / дані застаріли / данные устарели':'no data yet / даних ще немає / данных ещё нет'))}
 function overview(s,lost){
@@ -3433,6 +3555,9 @@ function overview(s,lost){
   $('tiles').innerHTML=$('tiles').drawn=html;
   chosen=chosen&&$('tiles').querySelector('[data-open='+chosen.dataset.open+']');
   if(chosen)chosen.focus({preventScroll:true})}
+ //@if USP_MINI_ALERT_MAP
+ drawMap(mapArea(Number(s.miniAlertRegionId)));
+ //@endif
  $('netLine').textContent='Wi-Fi: '+(s.ssid||'-')+(s.rssi?', '+s.rssi+' dBm':'')}
 $('tiles').onclick=function(e){var card=e.target.closest('.tile');if(card)openTab(card.dataset.open)};
 function showStatus(s){
@@ -3474,7 +3599,6 @@ function showStatus(s){
 //@endif
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
- featureShown(['planStatsOption'],s.miniPowerStats===true);
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
  featureShown(['planFactOption'],s.miniShelly!==undefined&&s.miniPowerEnabled!==undefined);
  powerTotals=s.miniPowerTotals===true;
@@ -3528,8 +3652,8 @@ function showStatus(s){
     (s.miniWeatherSeen?kv('Weather age',s.miniWeatherAgeSec+' s'):'')+
     kv('Flash chip',s.flashRealBytes+' B')+kv('Free sketch space',s.freeSketchBytes+' B'):'');
 }
-// Why the panel started (RestartWhy.h). An older panel sends only the words
-// of the chip.
+// Why the panel started, in the order of RestartWhy.h: the event history has
+// only the number. An older panel sends only the words of the chip.
 var RESTART_TEXTS={restart:'Restart / Перезапуск / Перезапуск',
  power:'Power was switched on / Увімкнули живлення / Включили питание',
  'low-power':'The supply voltage dropped / Просіла напруга живлення / Просело напряжение питания',
@@ -3542,8 +3666,8 @@ var RESTART_TEXTS={restart:'Restart / Перезапуск / Перезапус�
  factory:'Factory reset / Скидання до заводських налаштувань / Сброс до заводских настроек',
  wifi:'The saved Wi-Fi network is back / Збережена мережа Wi-Fi знову доступна / Сохранённая сеть Wi-Fi снова доступна',
  'rescue-end':'Rescue mode ended / Завершився режим порятунку / Завершился режим спасения',
- 'wifi-stuck':'The router stopped answering / Роутер перестав відповідати / Роутер перестал отвечать',
- 'after-crash':'Back to normal work after a program error / Повернення до звичайної роботи після збою / Возврат к обычной работе после сбоя'};
+ 'after-crash':'Back to normal work after a program error / Повернення до звичайної роботи після збою / Возврат к обычной работе после сбоя',
+ 'wifi-stuck':'The router stopped answering / Роутер перестав відповідати / Роутер перестал отвечать'};
 // Sources that failed since the panel started, for the status list, such as
 // "Weather: 3; Fuel prices: 1". The panel counts alert checks on its own.
 var SOURCE_NAMES={alerts:'Alerts',weather:'Weather',weather2:'Second weather place',air:'Air quality',
@@ -3779,7 +3903,7 @@ function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.fl
 // ---- event history (src/MiniEventLog.h) ----
 // The panel sends its records as they are in its file, 8 bytes each: time
 // (Unix seconds, 4 bytes, low byte first), kind, state, detail, check byte.
-var HISTORY_KIND={start:1,change:2,check:3,stop:4};
+var HISTORY_KIND={start:1,change:2,check:3,stop:4,wifiLost:5,wifiBack:6};
 // a state holds this long without a newer record (kEventHoldSec)
 var HISTORY_HOLD=3900;
 // the largest answer of /api/history, bytes (kHistoryPart in WebPortal.cpp)
@@ -3835,17 +3959,36 @@ function historyRuns(spans,field,bridge){
 var HISTORY_WORDS={
  mains:[,'Power on / Світло є / Свет есть','No power / Світла немає / Света нет'],
  alert:[,'All clear / Відбій / Отбой','Alert / Тривога / Тревога'],
+ started:'Panel started / Панель запущено / Панель запущена',
+ wifi:'No Wi-Fi, reason code / Немає Wi-Fi, код причини / Нет Wi-Fi, код причины',
+ counted:'Other Wi-Fi losses in an hour / Інших обривів Wi-Fi за годину / Других обрывов Wi-Fi за час',
+ // up to version 0.6.2
  start:['Panel restarted / Панель перезапущено / Панель перезапущена',
   'Panel got power / Панель отримала живлення / Панель получила питание',
   'Panel restarted after a fault / Панель перезапущено після збою / Панель перезапущена после сбоя']};
-// Every event for the table, the newest first: {at,text,length}.
+// The exact cause of a start, a name of RESTART_TEXTS. Up to version 0.6.2
+// the panel wrote only one of three (kEventStartWhy in MiniEventLog.h).
+function historyCause(r){return r.kind===HISTORY_KIND.start&&Object.keys(RESTART_TEXTS)[r.detail-16]||''}
+// Losses of the Wi-Fi: {at,text,more,length}. One that a restart ended has
+// no length: when the network came back is not known.
+function historyWifi(records){
+ var out=[],open=null,K=HISTORY_KIND;
+ records.forEach(function(r){
+  if(r.kind===K.check&&r.detail)out.push({at:r.at,text:HISTORY_WORDS.counted,more:r.detail});
+  if(r.kind===K.wifiBack&&open)open.length=r.at-open.at;
+  if(r.kind===K.wifiLost)out.push(open={at:r.at,text:HISTORY_WORDS.wifi,more:r.detail});
+  else if(r.kind!==K.change&&r.kind!==K.check)open=null});
+ return out}
+// Every event for the table, the newest first: {at,text,more,length}.
 function historyEvents(records,now){
- var spans=historySpans(records,now),out=[];
+ var spans=historySpans(records,now),out=historyWifi(records);
  ['mains','alert'].forEach(function(field){
   historyRuns(spans,field,600).forEach(function(run){
    out.push({at:run.from,text:HISTORY_WORDS[field][run.value],length:run.to-run.from})})});
  records.forEach(function(r){
-  if(r.kind===HISTORY_KIND.start)out.push({at:r.at,text:HISTORY_WORDS.start[r.detail]||HISTORY_WORDS.start[0]})});
+  var cause=historyCause(r);
+  if(cause)out.push({at:r.at,text:HISTORY_WORDS.started,more:RESTART_TEXTS[cause]});
+  else if(r.kind===HISTORY_KIND.start)out.push({at:r.at,text:HISTORY_WORDS.start[r.detail]||HISTORY_WORDS.start[0]})});
  return out.sort(function(a,b){return b.at-a.at})}
 // Writes a time by the panel's time zone, or by the one of the browser when
 // it does not know the panel's.
@@ -3863,7 +4006,8 @@ async function historyShow(){
  try{
   var events=historyEvents(await historyRead(),Date.now()/1000);
   $('historyTable').innerHTML=events.slice(0,HISTORY_ROWS).map(function(e){
-   return '<tr><td style="white-space:nowrap">'+esc(historyTime(e.at))+'</td><td>'+esc(T(e.text))+'</td><td>'+(e.length?historyLength(e.length):'')+'</td></tr>'}).join('');
+   return '<tr><td style="white-space:nowrap">'+esc(historyTime(e.at))+'</td><td>'+esc(T(e.text)+(e.more!=null?': '+T(e.more):''))+'</td><td>'+
+    (!e.length?'':e.length<60?e.length+' '+T('s / с / с'):historyLength(e.length))+'</td></tr>'}).join('');
   $('historyNote').textContent=!events.length?'No records yet / Записів ще немає / Записей ещё нет':
    events.length>HISTORY_ROWS?'The newest 100 events; the CSV file has them all / Останні 100 подій; у файлі CSV є всі / Последние 100 событий; в файле CSV есть все':
    'Time, event, how long (hours:minutes) / Час, подія, скільки тривала (години:хвилини) / Время, событие, сколько длилось (часы:минуты)';
@@ -3872,11 +4016,15 @@ var HISTORY_FAILED='The history could not be read, try again / Не вдалос
 function historyFailed(){$('historyNote').textContent=HISTORY_FAILED}
 // Records as a table for a spreadsheet, one line per record.
 function historyTable(records){
- var kinds=[,'start','change','check','stop'],mains=['unknown','on','off'],alerts=['unknown','clear','alert'];
+ var kinds=[,'start','change','check','stop','wifi lost','wifi back'],mains=['unknown','on','off'],alerts=['unknown','clear','alert'];
  var sources=['','shelly','ping','panel'],starts=['restart','power on','fault'];
- return ['time_utc,unix,record,power,alert,power_source,start'].concat(records.map(function(r){
+ // the exact causes that are not a plain restart
+ var rough={power:1,'low-power':1,crash:2,frozen:2,'after-crash':2};
+ return ['time_utc,unix,record,power,alert,power_source,start,start_cause,wifi_reason,wifi_losses_counted'].concat(records.map(function(r){
+  var cause=historyCause(r),K=HISTORY_KIND;
   return [new Date(r.at*1000).toISOString().slice(0,19)+'Z',r.at,kinds[r.kind]||r.kind,mains[r.mains]||'',alerts[r.alert]||'',
-   sources[r.source],r.kind===HISTORY_KIND.start?starts[r.detail]||'':''].join(',')})).join('\r\n')+'\r\n'}
+   sources[r.source],r.kind===K.start?starts[cause?rough[cause]||0:r.detail]||'':'',
+   cause,r.kind===K.wifiLost?r.detail:'',r.kind===K.check?r.detail:''].join(',')})).join('\r\n')+'\r\n'}
 async function historyCsv(){
  try{
   var link=document.createElement('a');
@@ -3889,71 +4037,6 @@ function historyClear(){
  j('/api/history/clear',{method:'POST'}).then(function(){$('historyTable').innerHTML='';
   $('historyNote').textContent='Deleted / Видалено / Удалено'}).catch(function(){
   $('historyNote').textContent='The history was not deleted, try again / Історію не видалено, спробуйте ще / История не удалена, попробуйте ещё'})}
-//@endif
-//@if USP_MINI_POWER_STATS
-// ---- statistics of the mains, counted from the event history ----
-// Day of a moment by the panel's clock: "2026-12-24". A week is named after
-// its Monday, a month is "2026-12".
-function statsGroup(by){
- var format=historyFormat('sv',{year:'numeric',month:'2-digit',day:'2-digit'});
- return function(at){
-  var day=format.format(at*1000);
-  if(by==='month')return day.slice(0,7);
-  if(by!=='week')return day;
-  var date=new Date(day+'T12:00Z');
-  date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
-  return date.toISOString().slice(0,10)}}
-// The card shows the last 200 days. A full history holds at most 171 days
-// (4096 hourly records) unless the panel was off in between. The limit also
-// keeps the count short when a record has a wrong, much older time.
-var STATS_DAYS=200;
-// Seconds with and without power in each day, week or month, the oldest
-// first: [{key,on,off,all,cuts}]. `all` counts from the first record to now,
-// so all-on-off is the time that is not known. `cuts` counts the outages
-// that began in this group.
-function statsCount(spans,now,by){
- var groupOf=statsGroup(by),groups=[],byKey={};
- function group(at){
-  var key=groupOf(at);
-  if(!byKey[key])groups.push(byKey[key]={key:key,on:0,off:0,all:0,cuts:0});
-  return byKey[key]}
- // In every time zone a day begins at a whole quarter of an hour, so time
- // is counted by quarters. Days of 23 and 25 hours come out right too.
- function add(from,to,field){
-  for(var at=from,end;at<to;at=end){
-   end=Math.min(to,(Math.floor(at/900)+1)*900);
-   group(at)[field]+=end-at}}
- // only the time from the limit to now
- var first=now-STATS_DAYS*86400;
- spans=spans.filter(function(s){return s.to>first&&s.from<now}).map(function(s){
-  return Object.assign({},s,{from:Math.max(s.from,first),to:Math.min(s.to,now)})});
- if(!spans.length)return groups;
- add(spans.reduce(function(from,s){return Math.min(from,s.from)},now),now,'all');
- spans.forEach(function(s){if(s.mains)add(s.from,s.to,s.mains===1?'on':'off')});
- historyRuns(spans,'mains',600).forEach(function(run){if(run.value===2)group(run.from).cuts++});
- return groups}
-// "Thu, 24.12", "21.12 – 27.12" or "December 2026".
-function statsName(key,by){
- var locale=['en-GB','uk','ru'][i18nCol()],date=new Date((by==='month'?key+'-01':key)+'T12:00Z');
- function text(look){look.timeZone='UTC';return date.toLocaleDateString(locale,look)}
- if(by==='month')return text({month:'long',year:'numeric'});
- if(by!=='week')return text({weekday:'short',day:'2-digit',month:'2-digit'});
- var first=text({day:'2-digit',month:'2-digit'});
- date.setUTCDate(date.getUTCDate()+6);
- return first+' – '+text({day:'2-digit',month:'2-digit'})}
-function statsRow(g,by){
- function bar(sec){return '<i style="width:'+(100*sec/g.all).toFixed(1)+'%"></i>'}
- return '<tr><td>'+esc(statsName(g.key,by))+'</td><td><div class="statbar" aria-hidden="true">'+bar(g.on)+bar(g.off)+
-  '</div></td><td>'+historyLength(g.off)+'</td><td>'+g.cuts+'</td><td>'+historyLength(Math.max(0,g.all-g.on-g.off))+'</td></tr>'}
-async function statsShow(){
- $('statsNote').textContent='Loading… / Завантаження… / Загрузка…';
- try{
-  var by=gv('statsBy'),now=Date.now()/1000,groups=statsCount(historySpans(await historyRead(),now),now,by);
-  var known=groups.some(function(g){return g.on||g.off});
-  $('statsTable').innerHTML=known?'<tr>'+['','','No power, h:min / Без світла, год:хв / Без света, ч:мин','Outages / Відключень / Отключений','Unknown / Невідомо / Неизвестно'].map(function(name){
-   return '<th scope="col">'+esc(T(name))+'</th>'}).join('')+'</tr>'+groups.reverse().map(function(g){return statsRow(g,by)}).join(''):'';
-  $('statsNote').textContent=known?'':'No records of the mains yet: switch on the event history and set up a Shelly or SvitloBot monitoring / Записів про світло ще немає: увімкніть історію подій і налаштуйте Shelly або стеження Світлобота / Записей о свете ещё нет: включите историю событий и настройте Shelly или наблюдение Светлобота';
- }catch(e){$('statsNote').textContent=HISTORY_FAILED}}
 //@endif
 
 // settings backup

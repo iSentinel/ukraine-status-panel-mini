@@ -37,7 +37,7 @@ def measure(src, off):
 
 
 def main():
-    """Run read-only measurements with an installed Terser CLI."""
+    """Run read-only measurements (needs "npm ci")."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--off", action="append", default=[])
     args = parser.parse_args()
