@@ -165,6 +165,9 @@ void fillBattery(const MiniMode::View& v,const uspmini::BatteryDay& day,const us
 void curtainWindow(FrameCanvas& c) { uspmini::drawSquareCurtain(c,s_menuLook,s_curtain,s_curtainHeight); }
 void screensWindow(FrameCanvas& c) { uspmini::drawSquareScreens(c,s_menuLook,s_screens); }
 void batteryWindow(FrameCanvas& c) { uspmini::drawSquareBattery(c,s_menuLook,s_batteryPage); }
+
+/** True when the line at the bottom is the usual "no alert". */
+bool quietAlert(const MiniMode::View& v) { return v.alert==Alert::Clear&&!v.allClear&&!v.test; }
 } // namespace
 
 /** Tell the timers of the light what is new on the glass. */
@@ -172,7 +175,7 @@ void MiniMode::noteGlass(const View& v,bool touched) {
   const uint32_t now=millis();
   if(touched)alertLight_.brighten(now);
   idle_.update(now,touched||notice_||v.page!=lastPage_);
-  quietLine_.update(now,touched||v.alert!=Alert::Clear||v.allClear||v.test);
+  quietLine_.update(now,touched||!quietAlert(v));
 }
 
 /** Give the finger and the battery to the rules of the windows. */

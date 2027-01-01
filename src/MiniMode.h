@@ -171,6 +171,7 @@ class MiniMode {
   bool dosesDrawn_=false;       // this reminder is on the glass
 #endif
   void noteGlass(const View&,bool touched);
+  bool lastQuiet_=false;        // the line "no alert" was drawn dim
   uspmini::AlertLight alertLight_;
   uspmini::RestTimer idle_{30UL*60*1000};       // the same screen without a touch
   uspmini::RestTimer quietLine_{5UL*60*1000};   // "no alert" without news

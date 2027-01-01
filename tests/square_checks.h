@@ -211,6 +211,30 @@ bool checkRest(const char* folder) {
          expectThat(picture() != night, "the night clock moves") && good;
 }
 
+/** The dim line "no alert" ends at once with the first news, also when
+ *  nothing else on the screen changes in that minute. */
+bool checkQuietEnds() {
+  const auto weather = [](Alert alert, bool touch) {
+    Touched t("uk");
+    show(t.s, kWeatherPageMask);
+    t.m.invalidate(t.s);
+    for (const int seconds : {1, 400, 20}) {
+      wait(seconds);
+      t.m.service(t.s);
+    }
+    const auto dim = picture();
+    world.alert = alert;
+    t.finger(touch ? Gesture::Up : Gesture::None);
+    const auto first = picture();
+    t.m.invalidate(t.s);
+    t.m.service(t.s);
+    return first != dim && first == picture();
+  };
+  return expectThat(weather(Alert::Unknown, false), "an unknown alert is bright at once") &
+         expectThat(weather(Alert::Clear, true), "a touch lights the line at once") &
+         expectThat(!weather(Alert::Clear, false), "without news it stays dim");
+}
+
 /** The cards of the full-screen flip clock in the middle of their turn. */
 bool checkFlipFace(const char* folder) {
   Touched t;
@@ -368,7 +392,7 @@ bool checkDosesFromPage() {
 /** All the checks of the square glass. */
 bool checkWindows(const char* folder) {
   const bool good = checkNoMemory() && checkCurtain(folder) & checkTiles(folder) & checkScreenList(folder) &
-                    checkBattery(folder) & checkAlertCloses() & checkLongAlert(folder) & checkRest(folder) &
+                    checkBattery(folder) & checkAlertCloses() & checkLongAlert(folder) & checkRest(folder) & checkQuietEnds() &
                     checkFlipFace(folder) &
                     checkDoseTicks(folder) & checkManyDoses(folder) & checkDosesAlert(folder) &
                     checkDosesFromPage();

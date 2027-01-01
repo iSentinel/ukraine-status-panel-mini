@@ -4879,7 +4879,6 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.threats=miniClient.threats();
 #if USP_SQUARE_SCREEN
   v.alertRests=alertLight_.rests();
-  v.quiet=quietLine_.rests();
 #endif
 #if USP_MINI_NEAREST
   if(const auto* target=miniClient.nearestTarget())v.nearest=uspmini::nearestKey(*target);
@@ -5281,6 +5280,9 @@ void MiniMode::remember(const View& v) {
   lastSecondClock_=c.clock2Posix[0]!=0;
   lastShowDuration_=c.miniAlertDuration;
   lastAlertFrame_=c.miniAlertFrame;
+#if USP_SQUARE_SCREEN
+  lastQuiet_=v.quiet;
+#endif
   drawn_=true; lastPage_=v.page; lastLang_=v.lang; lastCity_=c.weatherCity;
   lastWeatherLines_=c.miniWeatherLines;
   lastSports_=v.sports;
@@ -5577,6 +5579,8 @@ void MiniMode::render(const Settings& settings,Language lang) {
   View v=read(settings,lang);
 #if USP_SQUARE_SCREEN
   if(serviceMenu(v))v=read(settings,lang);
+  // Only now: serviceMenu() has told the timer what is new.
+  v.quiet=quietLine_.rests()&&quietAlert(v);
 #endif
 #if USP_MINI_EVENTS
   expireHomeEvents();
