@@ -29,11 +29,20 @@ static void testAnswers() {
   assert(read(ShellyType::ThreePhase,three,out)&&out.count==3);
   assert(std::fabs(out.volts[0]-236.1f)<0.01f&&out.volts[1]==0&&
          std::fabs(out.volts[2]-229.95f)<0.01f);
+  // Spaces around a number and a long fraction are fine.
+  assert(read(ShellyType::Switch,"{\"voltage\":\r\n 230.4 \r\n\t  }",out)&&
+         std::fabs(out.volts[0]-230.4f)<0.01f);
+  assert(read(ShellyType::Switch,"{\"voltage\":230.399993896484}",out)&&
+         std::fabs(out.volts[0]-230.4f)<0.01f);
+  assert(read(ShellyType::Switch,"{\"voltage\":0.5,\"a\":[{\"b\":[1]},2]}",out)&&out.volts[0]==0.5f);
   // The wrong model is chosen: no voltage under the name it uses.
   assert(!read(ShellyType::Switch,three,out));
   for(const char* bad:{"","[1]","error","{}","{\"voltage\":null}","{\"voltage\":\"230\"}",
       "{\"voltage\":401}","{\"voltage\":-1}","{\"voltage\":1.2.3}","{\"voltage\":}",
-      "{\"voltage\":999999999999999}","{\"voltage\":230","{\"xvoltage\":230}",
+      "{\"voltage\":999999999999999}","{\"voltage\":230.1234567e3}","{\"voltage\":2 30}",
+      "{\"voltage\":230.12345678901234567890e3}","{\"voltage\":23e1}","{\"voltage\":230.}",
+      "{\"voltage\":0230}","{\"voltage\":230]","{\"a\":[1},\"voltage\":230}",
+      "{\"a\":{\"b\":1],\"voltage\":230}","{\"voltage\":230","{\"xvoltage\":230}",
       "{\"voltage_long_name\":230}","{\"a\":{\"voltage\":230}}","{\"a\":[\"voltage\",230]}",
       "{\"a\":\"\\\"voltage\\\":230,\"}","{\"voltage\",230}",
       "{{{{{{{{{{{{{{{{\"voltage\":230}"}){

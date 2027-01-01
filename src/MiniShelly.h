@@ -94,12 +94,12 @@ struct ShellyStatus {
  */
 class ShellyScan {
  public:
-  explicit ShellyScan(ShellyType type) : type_(type) {}
+  explicit ShellyScan(ShellyType type) : type_(type) { begin(); }
 
   /** Take the next byte. False when this cannot be the answer of a Shelly. */
   bool feed(char c) {
     if (inText_) return feedText(c);
-    if (c == ' ' || c == '\r' || c == '\n' || c == '\t') return true;
+    if (c == ' ' || c == '\r' || c == '\n' || c == '\t') return feedSpace();
     if (!depth_ && c != '{') return false;
     if (c == '"') {
       inText_ = true;
@@ -107,6 +107,7 @@ class ShellyScan {
       begin();
     } else if (c == '{' || c == '[') {
       phase_ = kNoPhase;
+      squares_ = uint16_t(squares_ << 1 | (c == '['));
       return ++depth_ < kDeepest;
     } else if (c == ':') {
       phase_ = depth_ == 1 ? phaseOfWord() : kNoPhase;
@@ -114,7 +115,7 @@ class ShellyScan {
     } else if (c == ',' || c == '}' || c == ']') {
       if (phase_ != kNoPhase) takeNumber();
       phase_ = kNoPhase;
-      if (c != ',') closed_ = !--depth_;
+      if (c != ',') return close(c == ']');
     } else {
       keep(c);
     }
@@ -145,12 +146,31 @@ class ShellyScan {
     return true;
   }
 
+  // A space ends a number, so one is kept to find "2 30".
+  bool feedSpace() {
+    if (phase_ != kNoPhase && size_ && word_[size_ - 1] != ' ') keep(' ');
+    return true;
+  }
+
+  // False for a bracket of the other kind than the one that was opened.
+  bool close(bool square) {
+    if (bool(squares_ & 1) != square) return false;
+    squares_ >>= 1;
+    closed_ = !--depth_;
+    return true;
+  }
+
   void begin() { word_[size_ = 0] = 0; }
 
-  // Keeps the beginning of a name or a number; a longer one matches nothing.
+  // Keeps a name or a number. One that does not fit becomes an empty text,
+  // which is neither a known name nor a number.
   void keep(char c) {
-    if (size_ < sizeof(word_) - 1) word_[size_++] = c;
-    word_[size_] = 0;
+    if (size_ < sizeof(word_) - 1) {
+      word_[size_++] = c;
+      word_[size_] = 0;
+    } else {
+      word_[0] = 0;
+    }
   }
 
   // The phase whose voltage has the name just read, kNoPhase for others.
@@ -160,10 +180,11 @@ class ShellyScan {
     return known ? uint8_t(word_[0] - 'a') : kNoPhase;
   }
 
-  // Reads "230.4". Anything else, such as null, is not a voltage.
+  // Reads "230.4". Anything else, such as null or 23e1, is not a voltage.
   void takeNumber() {
     float value = 0, step = 0;
-    if (!size_) return;
+    if (size_ && word_[size_ - 1] == ' ') --size_;
+    if (!size_ || (word_[0] == '0' && size_ > 1 && word_[1] != '.')) return;
     for (uint8_t i = 0; i < size_; ++i) {
       if (word_[i] == '.' && i && step == 0) { step = 1; continue; }
       if (word_[i] < '0' || word_[i] > '9') return;
@@ -171,13 +192,14 @@ class ShellyScan {
       if (step == 0) value = value * 10 + digit;
       else value += digit * (step /= 10);
     }
-    if (!plausibleVoltage(value)) return;
+    if (step == 1 || !plausibleVoltage(value)) return;   // 1: nothing after the point
     volts_[phase_] = value;
     found_ |= 1u << phase_;
   }
 
   const ShellyType type_;
-  char word_[12] = "";
+  char word_[24];
+  uint16_t squares_ = 0;   // the open brackets, one bit each: 1 is "["
   uint8_t size_ = 0, depth_ = 0, phase_ = kNoPhase, found_ = 0;
   bool inText_ = false, escaped_ = false, closed_ = false;
   float volts_[3] = {0, 0, 0};
