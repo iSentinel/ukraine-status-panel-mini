@@ -289,7 +289,9 @@ __attribute__((noinline)) static void refuse(int status, PGM_P error, PGM_P code
 static bool guardRequest() {
   PGM_P why = guardReject();
   if (!why) return true;
-  refuse(403, why);
+  // Programs that send a firmware file read its answers as plain text
+  if (server.uri() == F("/update")) server.send_P(403, "text/plain", why);
+  else refuse(403, why);
   return false;
 }
 
