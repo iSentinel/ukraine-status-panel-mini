@@ -50,6 +50,10 @@ on:
         description: Events and reminders
         type: boolean
         default: true
+      meds:
+        description: Medicine reminders (needs the events)
+        type: boolean
+        default: true
       aida64:
         description: PC sensors screen (AIDA64)
         type: boolean

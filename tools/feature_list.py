@@ -66,6 +66,7 @@ FEATURES = (
             ("USP_MINI_FUEL",)),
     Feature("USP_MINI_SPORTS", "Sports screen"),
     Feature("USP_MINI_EVENTS", "Events and reminders", ("USP_MINI_SPORTS",)),
+    Feature("USP_MINI_MEDS", "Medicine reminders", ("USP_MINI_EVENTS",)),
     Feature("USP_MINI_AIDA64", "PC sensors screen (AIDA64)"),
     Feature("USP_MINI_ALERT_MAP", "Alert map of Ukraine"),
     Feature("USP_MINI_ALERT_RELAY", "Own alert server at home"),

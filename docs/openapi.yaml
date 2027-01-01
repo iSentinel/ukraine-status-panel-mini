@@ -206,6 +206,71 @@ paths:
         "503": {$ref: "#/components/responses/NoMemory"}
         default: {$ref: "#/components/responses/Refused"}
 
+  /api/meds:
+    get:
+      tags: [state]
+      summary: The doses of the medicines, or a part of the history of answers
+      description: >-
+        Without `file`: the doses of today and of the last 24 hours, one in a
+        line, such as `D 29985600 Vitamin D|1 tablet`: state, planned time,
+        name and dose. States: `A` to come, `D` due, `L` put off, `N` not
+        confirmed, `T` taken, `S` skipped. With `file`: a part of the file of
+        answers, with lines such as
+        `T 29985600 1799129520 Vitamin D|1 tablet|`, where the second number
+        is the time of the answer in Unix seconds; leave out lines of another
+        form. The planned time is in minutes since 1970 by the panel's own
+        calendar and is no Unix time. Ask again with a larger `from` until the
+        answer is empty. Explained in docs/MEDICINES.md.
+      x-feature: USP_MINI_MEDS
+      parameters:
+        - name: file
+          in: query
+          description: >-
+            The older or the newer file of answers; when left out, the doses
+          schema: {type: string, enum: [old, new]}
+        - name: from
+          in: query
+          description: >-
+            Where to begin, from 0: the number of a dose, or with `file` the
+            number of a byte. A part of a file may end inside a letter.
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        "200":
+          description: Up to 1024 bytes of text; empty when there is no more
+          content:
+            text/plain:
+              schema: {type: string}
+        "503":
+          description: Not enough free memory, or the time is not known yet
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        default: {$ref: "#/components/responses/Refused"}
+    post:
+      tags: [state]
+      summary: Answer about one dose, or delete all answers
+      x-feature: USP_MINI_MEDS
+      x-max-body: 256
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema: {$ref: "#/components/schemas/DoseAnswer"}
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "400": {$ref: "#/components/responses/WrongRequest"}
+        "404":
+          description: There is no such dose
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: This dose cannot be put off, it is not due
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503": {$ref: "#/components/responses/NotSaved"}
+        default: {$ref: "#/components/responses/Refused"}
+
   /api/history:
     get:
       tags: [state]
@@ -535,7 +600,7 @@ components:
             repeat: the same message came a moment ago; full: too many
             messages wait; large: the request is too long; save: the panel
             could not save or delete; memory: not enough free memory now;
-            time: it took too long. Firmware up to 0.7.0 leaves it out
+            time: it took too long, or the clock is not set yet. Firmware up to 0.7.0 leaves it out
         error: {type: string, description: The reason in English}
     Info:
       type: object
@@ -676,6 +741,26 @@ components:
           maximum: 60
           default: 5
           description: Minutes of a break between two rounds
+    DoseAnswer:
+      type: object
+      required: [do]
+      description: "`at` and `name` are needed for every answer except `clear`."
+      properties:
+        do:
+          type: string
+          enum: [T, S, L, clear]
+          description: >-
+            `T` taken, `S` skipped, `L` remind again in 30 minutes, `clear`
+            delete all answers
+        at:
+          type: integer
+          minimum: 0
+          description: >-
+            The planned time of the dose as GET gives it, minutes since 1970
+            by the panel's own calendar
+        name:
+          type: string
+          description: The whole name of the medicine, 1 to 48 bytes
     Message:
       type: object
       required: [text]

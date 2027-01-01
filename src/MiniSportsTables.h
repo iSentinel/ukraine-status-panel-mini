@@ -35,6 +35,7 @@
 #include <string.h>
 #include "MiniEvents.h"     // USP_MINI_EVENTS
 #include "MiniFlashText.h"  // USP_KEY(), USP_SNPRINTF()
+#include "MiniMeds.h"       // USP_MINI_MEDS
 #include "MiniSports.h"
 
 namespace uspmini {
@@ -44,11 +45,12 @@ namespace uspmini {
 /**
  * The views of the sports screen. The value is the number of the view's bit
  * in the setting "miniSports": {"views": ...}. Each time the screen comes,
- * it shows the next chosen view. Events are the owner's own ones
- * (MiniEvents.h); they need no file.
+ * it shows the next chosen view. Events and Meds are the owner's own ones
+ * (MiniEvents.h, MiniMeds.h); they need no file.
  */
-enum class SportsView : uint8_t { Calendar, Race, Drivers, Teams, Matches, League, Events };
-constexpr uint8_t kSportsViewCount = 7;
+enum class SportsView : uint8_t { Calendar, Race, Drivers, Teams, Matches, League, Events,
+                                  Meds };
+constexpr uint8_t kSportsViewCount = 8;
 constexpr uint8_t kSportsViewsAll = (1u << kSportsViewCount) - 1;
 constexpr uint8_t kSportsViewsDefault = 1;   // the race calendar, as before
 constexpr uint8_t sportsViewBit(SportsView view) { return uint8_t(1u << uint8_t(view)); }
@@ -81,6 +83,9 @@ inline uint8_t shownSportsViews(uint8_t views, uint8_t football) {
   views &= kSportsViewsAll;
 #if !USP_MINI_EVENTS
   views &= uint8_t(~sportsViewBit(SportsView::Events));
+#endif
+#if !USP_MINI_MEDS
+  views &= uint8_t(~sportsViewBit(SportsView::Meds));
 #endif
   const uint8_t league = sportsViewBit(SportsView::League);
   if (football == uint8_t(Football::UkraineInEurope) && (views & league))

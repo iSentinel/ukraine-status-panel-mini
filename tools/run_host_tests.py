@@ -92,6 +92,7 @@ HOST_SETTINGS_TESTS = (
     "test_settings_aida64",
     "test_settings_alert_relay",
     "test_event_log",
+    "test_meds",
     "test_news",
     "test_power_day_file",
     "test_mode_no_widgets",

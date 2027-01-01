@@ -26,6 +26,7 @@
 
 #include "Settings.cpp"
 #include "MiniWidget.h"   // USP_MINI_WIDGETS: is the home server screen built
+#include "MiniMeds.h"
 #include "MiniSports.h"   // USP_MINI_SPORTS: is the Formula 1 screen built
 
 // The objects the Arduino core gives to the firmware.
@@ -214,7 +215,7 @@ void sportsViews() {
   expect("settings without them change nothing", apply(s, R"({"clock":{"miniRotateSec":20}})") &&
          s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4);
   apply(s, R"({"clock":{"miniSports":{"views":0,"football":6}}})");
-  apply(s, R"({"clock":{"miniSports":{"views":128,"football":-1,"remind":5}}})");
+  apply(s, R"({"clock":{"miniSports":{"views":256,"football":-1,"remind":5}}})");
   apply(s, R"({"clock":{"miniSports":"on"}})");
   expect("wrong values are left out", s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4 &&
                                       s.clock.miniSportsRemind == 0);
@@ -245,6 +246,29 @@ void ownEvents() {
          uspmini::sameSettingsStrings(s, copy) == !bool(USP_MINI_EVENTS));
   apply(s, R"({"clock":{"miniEvents":""}})");
   expect("an empty list removes the events", s.clock.miniEvents.length() == 0);
+}
+
+// The owner's medicines (src/MiniMeds.h): like the events, whole or not at all.
+void ownMeds() {
+  Settings s = fresh();
+  expect("a new panel has no medicines", s.clock.miniMeds.length() == 0 && !s.clock.miniMedsPrivate);
+  apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 08:00,20:00 A|1 tablet","miniMedsPrivate":true}})");
+  expect("medicines are taken", bool(s.clock.miniMeds.length()) == bool(USP_MINI_MEDS) &&
+                                s.clock.miniMedsPrivate == bool(USP_MINI_MEDS));
+  expect("and saved", has(text(s, false), "08:00,20:00 A|1 tablet") == bool(USP_MINI_MEDS));
+  const String kept = s.clock.miniMeds;
+  apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 25:00 A|1 tablet"}})");
+  expect("a list with a mistake changes nothing", s.clock.miniMeds == kept);
+  // The answers are read again when the list has a new number.
+  const uint16_t number = s.clock.miniMedsList;
+  apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 08:00,20:00 A|1 tablet","miniMedsPrivate":true}})");
+  expect("the same list keeps its number", s.clock.miniMedsList == number);
+  apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 08:00,20:00 B|1 tablet"}})");
+  expect("another list has another number", (s.clock.miniMedsList != number) == bool(USP_MINI_MEDS));
+  s.clock.miniMeds = kept;
+  Settings copy = s;
+  copy.clock.miniMeds = "";
+  expect("a lost list is noticed", uspmini::sameSettingsStrings(s, copy) == !bool(USP_MINI_MEDS));
 }
 
 // Own times, the pinned screen and the events ("miniRotation"). A build
@@ -1286,6 +1310,7 @@ int main(int argc, char** argv) {
   retiredStatistics();
   sportsViews();
   ownEvents();
+  ownMeds();
   dotsTakenAway();
   dotsOfOlderVersions();
   dotsOfOlderVersionsOtherScreens();

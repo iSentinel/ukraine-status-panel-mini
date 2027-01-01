@@ -2114,6 +2114,80 @@ static void handleEventsPost() {
 }
 #endif  // USP_MINI_EVENTS
 
+#if USP_MINI_MEDS || USP_MINI_HISTORY
+// Send one part of a list that the page reads in parts. An empty answer
+// tells the page that there is no more. The type is kept in flash.
+static void sendPart(const __FlashStringHelper* typeName, const char* part, size_t size) {
+  server.sendHeader("Cache-Control", "no-store");
+  const String type(typeName);
+  if (size) sendBytes(200, type.c_str(), part, size);
+  else server.send(200, type.c_str(), "");
+}
+#endif
+
+#if USP_MINI_MEDS
+// The largest answer of GET /api/meds. The page asks again for the next
+// part, so an alert check can run between two of them.
+constexpr size_t kMedsPart = 1024;
+
+// The doses of the page's list from number `from` on, one in a line
+// (doseLine() in MiniMeds.h), as many whole lines as fit. Returns their bytes.
+static size_t doseLines(const uspmini::DoseNotes& notes, long from, char* out) {
+  uspmini::DoseWalk walk(S->clock.miniMeds.c_str(), notes, time(nullptr));
+  uspmini::Dose dose;
+  size_t used = 0;
+  for (long i = 0; walk.next(dose); ++i) {
+    if (i < from) continue;
+    const int size = uspmini::doseLine(dose, walk.medicine(), out + used, kMedsPart - used);
+    if (size <= 0 || used + size_t(size) >= kMedsPart) break;
+    used += size_t(size);
+  }
+  return used;
+}
+
+// GET /api/meds?from=N: the doses of today and of the last 24 hours with
+// their states. With file=old|new: the file of the answers from byte N on.
+// An empty answer: there is no more. Only for the owner: no other address,
+// report or log names a medicine.
+static void handleMedsGet() {
+  if (!requireAuth()) return;
+  const bool file = server.hasArg(F("file"));
+  const uspmini::DoseNotes* notes = file ? nullptr : g_miniMode.doseNotes(S->clock);
+  if (!file && !notes && S->clock.miniMeds.length()) {
+    refuse(503, PSTR("The time is not known yet"), PSTR("time"));
+    return;
+  }
+  std::unique_ptr<char[]> part(new (std::nothrow) char[kMedsPart]);
+  if (!part) {
+    sendJsonMemoryError();
+    return;
+  }
+  const long from = server.arg(F("from")).toInt();
+  size_t size = 0;
+  if (from >= 0 && file)
+    size = uspmini::readMedFile(LittleFS, server.arg(F("file")) == F("old"), size_t(from),
+                                reinterpret_cast<uint8_t*>(part.get()), kMedsPart);
+  else if (from >= 0 && notes) size = doseLines(*notes, from, part.get());
+  sendPart(F("text/plain; charset=utf-8"), part.get(), size);
+}
+
+// POST /api/meds: do=T|S|L (taken, skipped, remind later: DoseState) with the
+// time and the medicine of a dose as GET gives them ("at", "name"), or do=clear:
+// delete the files of the answers.
+static void handleMedsPost() {
+  if (!requireAuth()) return;
+  const String& wish = server.arg(F("do"));
+  const char state = wish.length() == 1 ? wish[0] : 0;
+  int code = 400;
+  if (wish == F("clear")) code = g_miniMode.clearDoses() ? 200 : 503;
+  else if (state == 'T' || state == 'S' || state == 'L')
+    code = g_miniMode.answerDose(S->clock, uint32_t(strtoul(server.arg(F("at")).c_str(), nullptr, 10)),
+                                 server.arg(F("name")), uspmini::DoseState(state));
+  if (code == 200) sendOk();
+  else refuse(code, PSTR("Not saved"), code == 503 ? PSTR("save") : PSTR("invalid"));
+}
+#endif  // USP_MINI_MEDS
+
 #if USP_MINI_HISTORY
 // The largest answer of /api/history. The page asks again for the next
 // part, so an alert check can run between two of them.
@@ -2133,10 +2207,7 @@ static void handleHistoryGet() {
   const long from = server.arg(F("from")).toInt();
   const size_t size = from < 0 ? 0 : uspmini::miniHistory.read(
       old, uint32_t(from), reinterpret_cast<uint8_t*>(part.get()), kHistoryPart);
-  server.sendHeader("Cache-Control", "no-store");
-  const String type(F("application/octet-stream"));   // from flash: no RAM all the time
-  if (size) sendBytes(200, type.c_str(), part.get(), size);
-  else server.send(200, type.c_str(), "");
+  sendPart(F("application/octet-stream"), part.get(), size);
 }
 
 // POST /api/history/clear: delete the history. It goes on from now when it
@@ -2164,13 +2235,18 @@ static void handleCrashClear() {
 
 static void handleFactory() {
   if (!requireAuth()) return;
-#if USP_MINI_HISTORY
   // First, and only with success: a new owner must not see the old history.
-  if (!uspmini::miniHistory.clear()) {
+  bool cleared = true;
+#if USP_MINI_HISTORY
+  cleared = uspmini::miniHistory.clear();
+#endif
+#if USP_MINI_MEDS
+  cleared = g_miniMode.clearDoses() && cleared;
+#endif
+  if (!cleared) {
     refuse(503, PSTR("History not deleted; settings unchanged"), PSTR("save"));
     return;
   }
-#endif
 #if USP_MINI_DIAG_REPORTS
   // Also only with success: a new owner gets a new number.
   if (!uspmini::miniDiag.clear()) {
@@ -2469,6 +2545,7 @@ struct PortalRoute {
 // the like. The buttons (reboot, factory reset, clear the crash record)
 // take no body; a few bytes are allowed for scripts that send "{}".
 constexpr uint16_t kMaxScreenBytes = 128;
+constexpr uint16_t kMaxMedsBytes = 256;   // a name of 48 bytes, each as "%D0"
 constexpr uint16_t kMaxButtonBytes = 64;
 
 // Every page and API call except the firmware upload. The table stays in
@@ -2498,6 +2575,10 @@ static const PortalRoute kRoutes[] PROGMEM = {
 #endif
 #if USP_MINI_EVENTS
     {"/api/events", HTTP_POST, handleEventsPost, uspmini::kEventListBytes},
+#endif
+#if USP_MINI_MEDS
+    {"/api/meds", HTTP_GET, handleMedsGet, 0},
+    {"/api/meds", HTTP_POST, handleMedsPost, kMaxMedsBytes},
 #endif
 #if USP_MINI_HISTORY
     {"/api/history", HTTP_GET, handleHistoryGet, 0},
