@@ -34,8 +34,9 @@
 #include "LoopDiag.h"
 #include "BuildInfo.h"
 #include "MiniDiagScreen.h"
-#include "MiniHistory.h"         // USP_MINI_HISTORY, totals of the mains
+#include "MiniHistory.h"         // USP_MINI_HISTORY
 #include "Platform.h"
+#include "MiniDecimal.h"     // formatDecimal(), wholeNumber()
 #include "MiniFlashText.h"   // USP_SNPRINTF(), textEmpty(): texts in flash
 #include <Arduino_GFX_Library.h>
 #include <LittleFS.h>
@@ -910,9 +911,9 @@ void drawForecast(const uspmini::Weather& w) {
     gfxDev()->fillRoundRect(x,140,width,57,6,tile());
     cardText(w.days[i].date,x,width,144,1,muted());
     char v[16];
-    USP_SNPRINTF(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].high));
+    USP_SNPRINTF(v,sizeof(v),"%+d",uspmini::shownDegrees(w.days[i].high));
     cardText(v,x,width,155,3,ink());
-    USP_SNPRINTF(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].low));
+    USP_SNPRINTF(v,sizeof(v),"%+d",uspmini::shownDegrees(w.days[i].low));
     cardText(v,x,width,179,2,accent());
   }
 }
@@ -992,18 +993,18 @@ void weatherTexts(Language lang,const uspmini::Weather& w,uint8_t lines,WeatherT
   char value[16],unit[8];
   out.feels[0]=out.humidity[0]=out.wind[0]=0;
   if(lines&uspmini::kWeatherFeels) {
-    snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),uspmini::shownDegrees(w.feels));
+    snprintf_P(value,sizeof(value),PSTR("%+d°C"),uspmini::shownDegrees(w.feels));
     detailText(out.feels,lang,MINI_LABEL_LITERAL("ВІДЧУВАЄТЬСЯ"),MINI_LABEL_LITERAL("ОЩУЩАЕТСЯ"),
         MINI_LABEL_LITERAL("FEELS LIKE"),value);
   }
   if(lines&uspmini::kWeatherHumidity) {
-    snprintf_P(value,sizeof(value),PSTR("%.0f%%"),w.humidity);
+    snprintf_P(value,sizeof(value),PSTR("%d%%"),uspmini::wholeNumber(w.humidity));
     detailText(out.humidity,lang,MINI_LABEL_LITERAL("ВОЛОГІСТЬ:"),MINI_LABEL_LITERAL("ВЛАЖНОСТЬ:"),
         MINI_LABEL_LITERAL("HUMIDITY:"),value);
   }
   if((lines&uspmini::kWeatherWind)&&w.wind>=0) {
     uspmini::copyFlashLabel(unit,lang==Language::En?MINI_LABEL_LITERAL("M/S"):MINI_LABEL_LITERAL("М/С"));
-    snprintf_P(value,sizeof(value),PSTR("%.0f %s"),w.wind,unit);
+    snprintf_P(value,sizeof(value),PSTR("%d %s"),uspmini::wholeNumber(w.wind),unit);
     detailText(out.wind,lang,MINI_LABEL_LITERAL("ВІТЕР:"),MINI_LABEL_LITERAL("ВЕТЕР:"),
         MINI_LABEL_LITERAL("WIND:"),value);
   }
@@ -1058,7 +1059,12 @@ void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y,
 // the right. `name` may be changed.
 void weatherTitle(char (&name)[sizeof(ClockSettings::weatherName)],float lat,float lon,uint16_t bg) {
   using namespace uspmini;
-  if(!name[0])USP_SNPRINTF(name,sizeof(name),"%.3f, %.3f",lat,lon);
+  if(!name[0]) {
+    char north[kCoordinateSize],east[kCoordinateSize];
+    formatDecimal(north,sizeof(north),lat,3);
+    formatDecimal(east,sizeof(east),lon,3);
+    USP_SNPRINTF(name,sizeof(name),"%s, %s",north,east);
+  }
   fitText(kSmoothText,name,name,kStatusDotX-kStatusDotR-16);
   smoothText(kSmoothText,name,kPanelIPX,2,ink(),bg);
 }
@@ -1112,7 +1118,7 @@ void drawWeatherBody(Language lang,const uspmini::Weather& w,const uspmini::Air*
   weatherIcon(20,rows.top,w.code,bg);
   // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
-  snprintf_P(line,sizeof(line),PSTR("%+.0f°C"),uspmini::shownDegrees(w.temp));
+  snprintf_P(line,sizeof(line),PSTR("%+d°C"),uspmini::shownDegrees(w.temp));
   miniUaText(line,76,rows.top,forecast?4:5,stale?muted():ink());
   weatherHeadline(lang,w,lines&uspmini::kWeatherIce,rows.headline,stale);
   const uint16_t color=s_alarmScreen?ink():muted();
@@ -1150,7 +1156,7 @@ void compactWeather(Language lang,const uspmini::Weather* w,bool fresh,bool seen
   if(!seen||!w){unavailable(lang,y+12,false);return;}
   weatherIcon(x,y,w->code,bg);
   char value[24];
-  snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),uspmini::shownDegrees(w->temp));
+  snprintf_P(value,sizeof(value),PSTR("%+d°C"),uspmini::shownDegrees(w->temp));
   miniUaText(value,x+(scale==3?56:46),y+(scale==3?4:12),scale,fresh?ink():muted());
 }
 // Place name of the second city, cut to `room` pixels, 21 rows high.
@@ -1166,16 +1172,16 @@ void compactWeatherDetails(Language lang,const uspmini::Weather& w,uint8_t lines
                            int y,int scale) {
   char value[36];
   if(lines&uspmini::kWeatherFeels) {
-    snprintf_P(value,sizeof(value),PSTR("~%+.0f°C"),uspmini::shownDegrees(w.feels));
+    snprintf_P(value,sizeof(value),PSTR("~%+d°C"),uspmini::shownDegrees(w.feels));
     miniUaText(value,8,y,scale,ink());
   }
   if(lines&uspmini::kWeatherHumidity) {
-    snprintf_P(value,sizeof(value),PSTR("%.0f%%"),w.humidity);
+    snprintf_P(value,sizeof(value),PSTR("%d%%"),uspmini::wholeNumber(w.humidity));
     miniUaText(value,88,y,scale,ink());
   }
   if((lines&uspmini::kWeatherWind)&&w.wind>=0) {
     // The same unit as on the separate weather screen.
-    snprintf_P(value,sizeof(value),lang==Language::En?PSTR("%.0f M/S"):PSTR("%.0f М/С"),w.wind);
+    snprintf_P(value,sizeof(value),lang==Language::En?PSTR("%d M/S"):PSTR("%d М/С"),uspmini::wholeNumber(w.wind));
     miniUaText(value,156,y,scale,ink());
   }
 }
@@ -1185,7 +1191,7 @@ void compactForecast(const uspmini::Weather& w,int y,uint16_t bg) {
   if(n!=2&&n!=3)return;
   for(int i=0;i<n;++i) {
     char value[24];
-    snprintf_P(value,sizeof(value),PSTR("%+.0f/%+.0f"),uspmini::shownDegrees(w.days[i].high),uspmini::shownDegrees(w.days[i].low));
+    snprintf_P(value,sizeof(value),PSTR("%+d/%+d"),uspmini::shownDegrees(w.days[i].high),uspmini::shownDegrees(w.days[i].low));
     const int x=8+i*(224/n);
     textAt(value,x,y,1,ink(),bg);
   }
@@ -2007,81 +2013,6 @@ void powerList(Language lang,const uspmini::PowerSnapshot* s,
   powerListRows(lang,list,bg==tile()?base():tile());
   powerDayStrip(s->today,minute);
 }
-
-#if USP_MINI_POWER_STATS
-// "Statistics" layout (MiniPowerStats.h), in the same area as the list:
-//       y 102..118  "Сьогодні не було" (power) and the length
-//       y 124..163  a bar for each of the last 7 days, today on the right:
-//                   green with power, orange without, gray not known
-//       y 166..181  the day of the month under each bar
-//       y 183..199  the totals of 7 and of 30 days
-constexpr int kStatsBarY=124,kStatsBarH=40,kStatsBarW=26,kStatsBarStep=33;
-constexpr int kStatsNumberY=165,kStatsTotalY=183;
-
-/** Points of a bar of kStatsBarH for `part` minutes of a day. */
-int statsPoints(uint32_t part){
-  const int points=int((part*kStatsBarH+720)/1440);
-  if(points>kStatsBarH)return kStatsBarH;   // a day of 25 hours
-  return part&&!points?1:points;            // a short outage is still seen
-}
-
-/** The bar of one day and its number; `ago` days before today. */
-void powerStatsBar(const uspmini::MainsTime& day,int ago,int number,uint16_t bg){
-  using namespace uspmini;
-  const int x=8+(kStatsDays-1-ago)*kStatsBarStep;
-  const int off=statsPoints(day.off);
-  int on=statsPoints(day.on);
-  if(on>kStatsBarH-off)on=kStatsBarH-off;
-  auto* d=gfxDev();
-  d->fillRect(x,kStatsBarY,kStatsBarW,kStatsBarH,powerColor(PowerSlot::Unknown));
-  d->fillRect(x,kStatsBarY,kStatsBarW,off,powerColor(PowerSlot::Off));
-  d->fillRect(x,kStatsBarY+kStatsBarH-on,kStatsBarW,on,powerColor(PowerSlot::NotPlanned));
-  char text[4];
-  USP_SNPRINTF(text,sizeof(text),"%d",number);
-  smoothText(kSmoothSmall,text,x+(kStatsBarW-smoothWidth(kSmoothSmall,text))/2,
-             kStatsNumberY,ago?muted():ink(),bg);
-}
-
-/** Statistics of the observed mains, or why there is none yet. */
-void powerStats(Language lang,bool historyOn,int64_t epoch,uint16_t bg){
-  using namespace uspmini;
-  gfxDev()->fillRect(kPowerClearX,kPowerAreaY,kPowerClearW,kPowerAreaH,bg);
-  const PowerStats& stats=miniHistory.stats();
-  char words[56],length[32],line[96];
-  if(!historyOn||!epoch||!stats.period.known()){
-    copyFlashLabel(words,historyOn?
-        pick(lang,MINI_LABEL_LITERAL("Даних про світло ще немає"),
-            MINI_LABEL_LITERAL("Данных о свете ещё нет"),MINI_LABEL_LITERAL("No data on the mains yet")):
-        pick(lang,MINI_LABEL_LITERAL("Увімкніть історію подій"),
-            MINI_LABEL_LITERAL("Включите историю событий"),MINI_LABEL_LITERAL("Switch on the event history")));
-    powerNoteRow(words,kPowerRowY,bg==tile()?base():tile());
-    return;
-  }
-  copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("Сьогодні не було"),
-      MINI_LABEL_LITERAL("Сегодня не было"),MINI_LABEL_LITERAL("No power today")));
-  const int x=smoothText(kSmoothSmall,words,8,kPowerRowY,muted(),bg)+8;
-  // From 10 hours on in whole hours: the line has no room for minutes then.
-  unsigned minutes=stats.days[0].off;
-  if(minutes>=600)minutes=(minutes+30)/60*60;
-  powerDuration(lang,minutes,length);
-  smoothText(kSmoothSmall,length,x,kPowerRowY,ink(),bg);
-  for(int ago=0;ago<kStatsDays;++ago){
-    const time_t start=time_t(dayStart(time_t(epoch),ago));
-    struct tm day;
-    localtime_r(&start,&day);
-    powerStatsBar(stats.days[ago],ago,day.tm_mday,bg);
-  }
-  uint32_t week=0;
-  for(const auto& day:stats.days)week+=day.off;
-  copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
-  char days[8];
-  copyFlashLabel(days,pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
-  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsDays,days,unsigned((week+30)/60),words);
-  smoothText(kSmoothSmall,line,8,kStatsTotalY,ink(),bg);
-  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsPeriod,days,unsigned((stats.period.off+30)/60),words);
-  smoothText(kSmoothSmall,line,232-smoothWidth(kSmoothSmall,line),kStatsTotalY,ink(),bg);
-}
-#endif  // USP_MINI_POWER_STATS
 
 /** Left (x) and top (y) of the cell of `hour` in the grid. */
 struct PowerCellAt { int x,y; };
@@ -3954,7 +3885,7 @@ void ownTexts(Language lang,const ClockSettings& c,const uspmini::OwnRow& row,co
   }else if(row.kind=='d')dayAndDate(lang,now,c.miniDateFormat,true,out.value);
   else if(row.kind=='n')ownCountdown(lang,row,now,out);
   else {
-    USP_SNPRINTF(out.value,sizeof(out.value),"%+.0f",shownDegrees(miniClient.weather().temp));
+    USP_SNPRINTF(out.value,sizeof(out.value),"%+d",shownDegrees(miniClient.weather().temp));
     strlcpy(out.unit,"\xC2\xB0" "C",sizeof(out.unit));
   }
 }
@@ -4949,16 +4880,6 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
     else
 #endif
     compareNow(v.lang,plan,now,*v.clock,chart);
-    return;
-  }
-#endif
-#if USP_MINI_POWER_STATS
-  if(layout==uspmini::PowerLayout::Stats){
-    // Also without a plan for today, so not only when its marker moves.
-    const uint8_t revision=uspmini::miniHistory.statsRevision();
-    if(update.minute||update.timeline||revision!=lastStatsRevision_)
-      powerStats(v.lang,v.clock->miniHistory,v.powerEpoch,powerChartBg(v.bg));
-    lastStatsRevision_=revision;
     return;
   }
 #endif

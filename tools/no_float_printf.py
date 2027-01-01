@@ -1,11 +1,11 @@
-"""Leave the decimal-fraction code of the C library out of the loader.
+"""Leave out code that prints and reads fractions ("%f") on the ESP8266.
 
-Runs by itself during "pio run -e usp_mini_loader" (extra_scripts in
-platformio.ini); there is nothing to start by hand.
+Runs by itself in every ESP8266 build (extra_scripts in platformio.ini);
+there is nothing to start by hand.
 
-The ESP8266 core always adds the code that prints and reads fractions
-("%f"), about 13 KB. The loader never uses it, and its file must stay small
-for the update page of the factory firmware.
+The ESP8266 core always adds this code, about 16 KB. Our firmware does not
+use it: src/MiniDecimal.h writes numbers with a fraction. Without it, "%f"
+prints nothing, so tests/test_no_float_printf.py refuses a "%f" in src/.
 """
 
 Import("env")  # noqa: F821 (given by PlatformIO)

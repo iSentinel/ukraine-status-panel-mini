@@ -181,7 +181,7 @@ def parse_args(argv):
     parser.add_argument("--check", metavar="VARIANT",
                         help="check the page inside the image of VARIANT")
     parser.add_argument("--minify", action="store_true",
-                        help="verify an opt-in minified firmware page")
+                        help="the image was built with USP_WEBUI_MINIFY=1")
     parser.add_argument("--image", type=Path,
                         help="firmware.bin of VARIANT (default: .pio/build/VARIANT/firmware.bin)")
     return parser.parse_args(argv)
