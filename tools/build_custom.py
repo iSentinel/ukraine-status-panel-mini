@@ -206,7 +206,9 @@ def make(board, off):
 def check_image(image, info):
     """Raise ValueError for a file that a panel of this board would refuse."""
     name = identify(image, info["sha256"]).variant
-    if name != f"{info['board']}-custom":
+    # In the firmware the Ultra has the name of its chip
+    board = "esp8266" if info["board"] == "ultra" else info["board"]
+    if name != f"{board}-custom":
         raise ValueError(f"the file calls itself {name}")
 
 
