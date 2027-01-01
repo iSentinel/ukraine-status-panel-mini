@@ -71,12 +71,24 @@ void testSaved() {
   tap(page, doseArea(0, 2));
   page.saveFailed(late);
   assert(page.failed() && !page.toSave(late) && page.toSave(late + DoseTouch::kUndoMs));
-  page.saved(page.toSave(late + DoseTouch::kUndoMs), DoseState::Taken);
+  page.answered(1000, 0, DoseState::Taken);
   assert(!page.failed() && !tap(page, doseArea(0, 2)) && !page.done());
   page.known(1, DoseState::Due);
   assert(page.row(1).step == Step::Open);
   page.known(1, DoseState::Skipped);   // answered on the settings page
   assert(page.done() && page.row(1).answer == DoseState::Skipped);
+}
+
+/** The settings page answers a dose that was just touched: its answer is the
+ *  newer one. The touch on the other dose is still saved. */
+void testAnsweredElsewhere() {
+  DoseTouch page = pageOf(2);
+  const uint32_t late = kStart + DoseTouch::kUndoMs;
+  tap(page, kSkipArea);
+  page.answered(1000, 0, DoseState::Taken);
+  assert(page.row(0).answer == DoseState::Taken && page.toSave(late) == &page.row(1));
+  page.answered(1001, 1, DoseState::Taken);   // another time of the same medicine
+  assert(page.toSave(late) == &page.row(1));
 }
 
 void testNewReminder() {
@@ -96,6 +108,7 @@ int main() {
   testLastTouchCounts();
   testButtons();
   testSaved();
+  testAnsweredElsewhere();
   testNewReminder();
   std::puts("dose touch tests passed");
 }

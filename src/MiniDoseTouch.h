@@ -74,17 +74,21 @@ class DoseTouch {
   /** It could not be saved: try again as long after `now` as after a touch. */
   void saveFailed(uint32_t now) { touchedAt_ = now; failed_ = true; }
   bool failed() const { return failed_; }
-  /** Dose `i` has this state now. It may have come from the settings page. */
+  /** Dose `i` has this state now, for example after its four hours. */
   void known(int i, DoseState state) {
     if (rows_[i].step == Step::Chosen || state == DoseState::Due) return;
     rows_[i].step = Step::Saved;
     rows_[i].answer = state;
   }
-  /** The answer of `toSave()` was handled; `state` is what the dose has now. */
-  void saved(const Row* row, DoseState state) {
-    rows_[row - rows_].step = Step::Saved;
-    rows_[row - rows_].answer = state;
-    failed_ = false;
+  /** This dose has its answer now, from the glass or from the settings page.
+   *  A touch that is not saved yet is older and no longer counts. */
+  void answered(uint32_t plan, uint8_t med, DoseState state) {
+    for (int i = 0; i < count_; ++i) {
+      if (rows_[i].plan != plan || rows_[i].med != med) continue;
+      rows_[i].step = Step::Saved;
+      rows_[i].answer = state;
+      failed_ = false;
+    }
   }
   /** Nothing is left to answer here: the next doses may come. */
   bool done() const {

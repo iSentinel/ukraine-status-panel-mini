@@ -5500,12 +5500,18 @@ int MiniMode::answerDose(const ClockSettings& clock,uint32_t plan,const String& 
     if(!saveAnswer(LittleFS,state,plan,now,text))return 503;
     doses_->answer(plan,dose.med,state);
   }
+#if USP_SQUARE_SCREEN
+  doseTouch_.answered(plan,dose.med,state);
+#endif
   dosesChanged(clock);
   return 200;
 }
 
 bool MiniMode::clearDoses() {
   doses_.reset();
+#if USP_SQUARE_SCREEN
+  forgetDoses();
+#endif
   return uspmini::deleteMedFiles(LittleFS);
 }
 

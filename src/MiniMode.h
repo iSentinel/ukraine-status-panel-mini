@@ -154,6 +154,7 @@ class MiniMode {
   // The reminder of medicines with boxes to tick (MiniDoseTouchView.h).
   bool dosesOnGlass(const View&) const;
   void tapDoses(int x,int y);
+  void forgetDoses();
   void saveTouchedDose(const ClockSettings&);
   void fillDoses(const View&);
   bool drawDoses(const View&);

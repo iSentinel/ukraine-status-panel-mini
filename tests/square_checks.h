@@ -269,11 +269,42 @@ bool checkDosesAlert(const char* folder) {
   return expectThat(t.saved('T') == 3, "the reminder is back after the alert") && t.m.clearDoses() && good;
 }
 
+/** The settings page comes between a touch and its saving: an answer there,
+ *  a cleared history, another list. The older touch must not win. */
+bool checkDosesFromPage() {
+  Reminded t("uk");
+  t.tap(kSkipArea);
+  const uint32_t plan = kMedsDay + 13 * 60;
+  bool good = expectThat(t.m.answerDose(t.s.clock, plan, "Омега-3", DoseState::Taken) == 200, "the page answers");
+  for (int i = 0; i < 8; ++i) t.later(1);
+  good = expectThat(t.saved('T') == 1 && t.saved('S') == 2, "the answer of the page stays") && good;
+  good = expectThat(t.m.answerDose(t.s.clock, plan, "Омега-3", DoseState::Skipped) == 200 && t.saved('S') == 3,
+                    "a saved answer can be changed on the page") && good;
+  for (const bool anotherList : {false, true}) {
+    Reminded u("uk");
+    u.tick(0);
+    world.alert = Alert::Active;   // the reminder is covered
+    u.later(1);
+    if (anotherList) ++u.s.clock.miniMedsList;
+    else u.m.clearDoses();
+    for (int i = 0; i < 8; ++i) u.later(1);
+    good = expectThat(u.saved('T') == 0, "no touch of before is saved") && good;
+    world.alert = Alert::Clear;
+    u.later(1);
+    u.later(10);
+    u.tick(0);
+    for (int i = 0; i < 6; ++i) u.later(1);
+    good = expectThat(u.saved('T') == 1, "the reminder comes again and takes a tick") && good;
+  }
+  return good;
+}
+
 /** All the checks of the square glass. */
 bool checkWindows(const char* folder) {
   const bool good = checkNoMemory() && checkCurtain(folder) & checkTiles(folder) & checkScreenList(folder) &
                     checkBattery(folder) & checkAlertCloses() & checkFlipFace(folder) &
-                    checkDoseTicks(folder) & checkManyDoses(folder) & checkDosesAlert(folder);
+                    checkDoseTicks(folder) & checkManyDoses(folder) & checkDosesAlert(folder) &
+                    checkDosesFromPage();
   input = FakeInput();
   return good;
 }

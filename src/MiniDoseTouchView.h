@@ -80,11 +80,22 @@ void MiniMode::tapDoses(int x,int y) {
   noticeDrawn_=false;
 }
 
+/** The history or the list is another one: no touch of before counts. The
+ *  reminder ends; it comes again within ten seconds when a dose is due. */
+void MiniMode::forgetDoses() {
+  doseTouch_.clear();
+  if(notice_&&noticeMeds_)noticeMs_=0;
+  dosesShownAt_=0;
+}
+
 /** Save one answer that can no longer be taken back. It waits for a moment
  *  when the write surely ends before the next alert check. */
 void MiniMode::saveTouchedDose(const ClockSettings& clock) {
   using namespace uspmini;
-  if(dosesTouchList_!=clock.miniMedsList)doseTouch_.clear();   // another list: other numbers
+  if(dosesTouchList_!=clock.miniMedsList) {   // another list: other numbers
+    dosesTouchList_=clock.miniMedsList;
+    forgetDoses();
+  }
   const DoseTouch::Row* row=doseTouch_.toSave(millis());
   if(!row||!miniClient.lanStepFits(kMedWriteMs))return;
   const DoseNotes* notes=doseNotes(clock);
@@ -97,7 +108,7 @@ void MiniMode::saveTouchedDose(const ClockSettings& clock) {
     code=answerDose(clock,row->plan,name,row->answer);
   }
   if(code==503)doseTouch_.saveFailed(millis());
-  else doseTouch_.saved(row,code==200?row->answer:DoseState::Missed);
+  else if(code!=200)doseTouch_.answered(row->plan,row->med,DoseState::Missed);
   noticeDrawn_=false;
 }
 
@@ -107,10 +118,7 @@ void MiniMode::fillDoses(const View& v) {
   const char* list=v.clock->miniMeds.c_str();
   DoseRow rows[kDoseRows];
   const int due=doseRows(list,*doses_,uint32_t(time(nullptr)),true,rows);
-  if(doseTouch_.done()) {
-    doseTouch_.show(rows,due);
-    dosesTouchList_=v.clock->miniMedsList;
-  }
+  if(doseTouch_.done())doseTouch_.show(rows,due);
   s_doses={};
   s_doses.count=doseTouch_.count();
   int here=0;   // doses of this page that are due, as long as they are not saved

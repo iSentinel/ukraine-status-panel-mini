@@ -72,6 +72,9 @@ reminder has a box:
   ticked. A tap on such a dose takes this answer back, too.
 - The answers are saved 5 seconds after the last touch, in the same history as
   those of the settings page. From then on a wrong one is changed there.
+- An answer on the settings page is the newer one: a touch on the same dose
+  that is not saved yet no longer counts. Neither does any touch from before
+  the history was deleted or the list was changed.
 - When the flash does not take an answer, its line says "not saved", and the
   panel tries again every 5 seconds.
 - More than four doses: "+1" beside the time says how many wait. They come when
