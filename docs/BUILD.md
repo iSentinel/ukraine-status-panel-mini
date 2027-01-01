@@ -852,6 +852,8 @@ they have no data lines on the USB socket.
 | `factory_test/` | Test on a real Ultra: factory firmware, loader, USP Mini on the same Wi-Fi, and back ([README](../factory_test/README.md)) |
 | `tools/leave_out_unused.py` | Build step that leaves out library functions nothing calls: pictures and video on the screen, certificates as text. It saves 24 KB on the Ultra |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
+| `tools/build_custom.py` | Builds the firmware with the features you choose ([CUSTOM_BUILD.md](CUSTOM_BUILD.md)) |
+| `tools/feature_sizes.py` | Builds the firmware once without each feature and writes what each one costs |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |
 | `tools/verify_release_images.py` | Checks every file of a release folder with the check of its board |
 | `tools/record_tested.py` | Records a release file tested on a panel in `firmware/<version>/TESTED.json` |
