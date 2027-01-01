@@ -623,23 +623,24 @@ static void handleGetConfig() {
   sendJson(doc);
 }
 
-// No room for 128 bytes for this long: the client is gone. The core's 5 s per
+// No room for one piece for this long: the client is gone. The core's 5 s per
 // write held up every other request that long.
 constexpr uint32_t StatusSendTimeoutMs = 1500;
+using StatusOut = smalltv::PieceWriter<smalltv::kReplyPiece>;
 
-// GET /api/status. The reply is written in 128-byte pieces as the values are
+// GET /api/status. The reply is written in small pieces as the values are
 // read, never built whole (StatusJson.h): its length is not known before the
 // last value, and uptime and heap change meanwhile, so it goes out chunked.
 // 3.2.1 built a document and a String of it; six requests at once then left
 // the ESP8266 with a 648-byte largest block, and a diag build crashed.
 // The TLS gate keys (TlsGate.h); a sibling for the same reason as statusFetch.
-__attribute__((noinline)) static void statusTls(smalltv::PieceWriter<128>& out) {
+__attribute__((noinline)) static void statusTls(StatusOut& out) {
   const TlsGateStats& g = tlsGateStats();
   smalltv::writeStatusTls(out, g.free, g.block, g.skipped);
 }
 // The heap readings (lows since boot; heap and block at the last install's
 // validation); a sibling for the same reason as statusFetch. Reads only.
-__attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& out) {
+__attribute__((noinline)) static void statusReadings(StatusOut& out) {
   uint32_t heap, blk;
   platformLows(heap, blk);
   smalltv::writeStatusLows(out, heap, blk);
@@ -649,7 +650,6 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
   smalltv::statusout::member(out, PSTR(",\"wifiLostEnds\":"), txorder::lostEnds());
 #endif
 }
-using StatusOut = smalltv::PieceWriter<128>;
 using smalltv::statusout::member;
 using smalltv::statusout::memberReason;
 

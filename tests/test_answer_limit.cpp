@@ -149,7 +149,7 @@ Outcome sendStatus(const Network& network) {
   const unsigned long start = g_now;
   Client client(1500);
   smalltv::ChunkedSink<Client> sink(client);
-  smalltv::PieceWriter<128> out(sink);
+  smalltv::PieceWriter<smalltv::kReplyPiece> out(sink);
   client.readyOrAbandon(512);
   g_net.coreWrite(kHeaders.data(), kHeaders.size(), kCoreWaitMs);
   for (int i = 0; i < 400 && out.sent(); ++i) smalltv::jsonout::raw(out, "\"value\":1,");
@@ -198,7 +198,8 @@ void trickle() {
   Outcome done = sendPage(browser(1436, 3900));
   assert(!done.complete && done.ms == answer::kLimitMs);
   // The small send buffer of the ESP8266: 1072 bytes.
-  done = sendStatus(browser(140, 1400, 1072, 1072));
+  // The browser takes a little more than one framed piece at a time.
+  done = sendStatus(browser(smalltv::kReplyPiece + 12, 1400, 1072, 1072));
   assert(!done.complete && done.ms == answer::kLimitMs);
 }
 
