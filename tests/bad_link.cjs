@@ -57,15 +57,18 @@ async function until(page, ms, check, what) {
   assert(await runOn(page, ms, check), 'not in time: ' + what);
 }
 
-const isWell = () => configReady && !document.getElementById('statusBox').hidden &&
-  document.getElementById('statusNotice').hidden;
+// A page that still waits for its first status looks the same as a page
+// that has it, so the time of the last answer is asked for too.
+const isWell = () => configReady && lastStatusAt !== null &&
+  !document.getElementById('statusBox').hidden && document.getElementById('statusNotice').hidden;
 const isLost = () => document.getElementById('statusBox').hidden &&
   !document.getElementById('statusNotice').hidden && lastStatusAt !== null;
 
 async function testOpenPage(browser, mock, fault) {
   await link(mock, 'good');
   const t = await openPage(browser, mock), {page} = t;
-  await until(page, 5000, isWell, 'the page opens');
+  // No clock to move here: the first answers only need real time.
+  await page.waitForFunction(isWell, null, {timeout: 15000});
   await page.evaluate(name => { document.querySelector('#wifiTable .ws').value = name; }, TYPED);
   await link(mock, fault);
   await until(page, PAUSE_MS + STATUS_MS + 1000, isLost, `${fault}: the page says so`);
