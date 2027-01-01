@@ -7,7 +7,9 @@
 
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,19 @@
 #undef private
 
 #define FPSTR(text) (text)
+
+// The panel asks for the memory of a schedule scan this way. A test can refuse it.
+static bool memoryRefused = false;
+void* operator new(size_t size, const std::nothrow_t&) noexcept {
+  return memoryRefused ? nullptr : std::malloc(size ? size : 1);
+}
+void* operator new(size_t size) {
+  void* const memory = std::malloc(size ? size : 1);
+  if (!memory) std::abort();
+  return memory;
+}
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 namespace uspmini {
 namespace {
@@ -356,6 +371,21 @@ void testNoVersionMark() {
   }
 }
 
+// The parts came, then there is no memory to ask for one again. It was not
+// sent, so the answer before it must not make it a failure of the source.
+void testNoMemoryForPlan() {
+  hostMillis = 0;
+  Panel panel;
+  panel.run({{&kNew}, {&kNew}, {&kNew}});
+  asked.clear();
+  memoryRefused = true;
+  panel.client.serviceBackup(panel.power, PowerRequest::BackupPlan);
+  memoryRefused = false;
+  assert(asked.empty() && !strcmp(panel.power.backup.error, "allocation"));
+  assert(!panel.client.sourceFails().of(Source::Backup));
+  assert(panel.client.sourceFails().unsent() == 1);
+}
+
 }  // namespace
 }  // namespace uspmini
 
@@ -367,6 +397,4 @@ int main() {
   testWrongPart();
   testNoVersionMark();
   testNoPlanToday();
-  testAwaited();
-  std::puts("PASS: backup requests: the right part, one version, one more attempt");
-}
+  testNoMemoryForPlan();

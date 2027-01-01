@@ -1148,7 +1148,7 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
 LinkWatch g_linkWatch;
 FailSteps g_failSteps;   // and the failed ones here (MiniFailSteps.h)
 
-/** Note what a request that was sent says about the connection. The other
+/** Note what a request says about the connection. The other
  *  requests to NEPTUN are left out: they are no second way. */
 void noteLink(const FetchRequest& rq,const FetchDiag& diag,bool expired) {
 #if USP_MINI_TARGETS
@@ -1688,8 +1688,9 @@ ShellyView MiniClient::shellyView() const {
 void MiniClient::serviceShelly() {
   char url[kShellyUrlCapacity];
   ShellyStatus reading;
-  bool ok=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
-  if(!ok)shellyError_=PSTR("Shelly address");
+  const bool asked=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
+  bool ok=asked;
+  if(!asked)shellyError_=PSTR("Shelly address");
   else ok=fetchShelly(url,shellyType_,reading,shellyError_);
   const float volts=ok?reading.volts[shellyType_==ShellyType::ThreePhase?shellyPhase_:0]:0;
 #if USP_MINI_POWER
@@ -1704,7 +1705,7 @@ void MiniClient::serviceShelly() {
     if(shellyFails_<255)++shellyFails_;
     ++shellyRevision_;  // Refresh comparison even when the last good reading is cached.
   }
-  sourceFails_.note(Source::Shelly,ok);
+  sourceFails_.note(Source::Shelly,ok,asked);
   g_linkWatch.note(LinkWay::Home,ok?LinkAnswer::Good:
       textStartsWith(shellyError_,"Shelly not reachable")?LinkAnswer::Failed:LinkAnswer::None,
       millis());
@@ -1912,10 +1913,11 @@ USP_STEP static bool fetchBackupPlan(PowerRuntime& p,bool tomorrow,bool& more) {
 /** One request to the backup source, a part of the file. */
 void MiniClient::serviceBackup(PowerRuntime& p,PowerRequest part) {
   bool more=false;
+  p.backup.diag.status=0;   // stays 0 when the request is not sent
   const bool good=part==PowerRequest::BackupNote?fetchBackupNote(p.backup):
       fetchBackupPlan(p,part==PowerRequest::BackupTomorrow,more);
   if(good&&part!=PowerRequest::BackupNote)++powerRevision_;
-  sourceFails_.note(Source::Backup,good);
+  sourceFails_.note(Source::Backup,good,p.backup.diag.status!=0);
   networkDone_=millis();
   networkTried_=true;
   p.poll.finishBackup(part,networkDone_,good,more,p.backup.version.changed());
@@ -2035,7 +2037,7 @@ void MiniClient::serviceUpdate() {
   updateAt_=networkDone_=millis();
   networkTried_=true;
   updateDelay_=textEmpty(updateError_)?kUpdatePollMs:kUpdateRetryMs;
-  sourceFails_.note(Source::Update,textEmpty(updateError_));
+  sourceFails_.note(Source::Update,textEmpty(updateError_),diag.status!=0);
 }
 // Hide the found new version when no update check has worked for 2 days:
 // it may be old by now. Called on every service() pass, so the notice goes
@@ -2617,7 +2619,7 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
   const bool off=what==SvitlobotSend::PingOff;
   const bool ok=fetchSvitlobot(svitloKey_,off,svitloStatus_,svitloError_);
   svitlo_.sent(what,ok,millis(),svitloStatus_);
-  sourceFails_.note(Source::SvitloBot,ok);
+  sourceFails_.note(Source::SvitloBot,ok,svitloStatus_!=0);
   ++statusRevision_;
   networkDone_=millis();   // a short pause before the next download
   networkTried_=true;
@@ -2701,7 +2703,7 @@ void MiniClient::serviceTargets() {
   targetsAt_=networkDone_=millis();
   networkTried_=true;
   targetsDelay_=!ok?kTargetsRetryMs:unplacedThreats()?kUnplacedWaitMs:kTargetsPollMs;
-  sourceFails_.note(Source::Targets,ok);
+  sourceFails_.note(Source::Targets,ok,diag.status!=0);
 #if USP_MINI_ALERT_MAP
   if(kindsEnabled_) {
     kindsError_=targetsError_;
@@ -2806,7 +2808,7 @@ USP_STEP void MiniClient::serviceAlertMap() {
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
   else neptunSession.clear();
-  sourceFails_.note(Source::Map,textEmpty(mapError_));
+  sourceFails_.note(Source::Map,textEmpty(mapError_),diag.status!=0);
 #if defined(ARDUINO_ARCH_ESP8266)
   alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
 #endif
@@ -2851,7 +2853,7 @@ USP_STEP void MiniClient::serviceMapKinds() {
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,kindsError_,tooLarge}))kindsError_="";
   else neptunSession.clear();
-  sourceFails_.note(Source::Targets,textEmpty(kindsError_));
+  sourceFails_.note(Source::Targets,textEmpty(kindsError_),diag.status!=0);
 #if defined(ARDUINO_ARCH_ESP8266)
   alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
 #endif
