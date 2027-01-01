@@ -110,6 +110,7 @@ class MiniMode {
   void drawAlertParts(const View&);
   void drawTimeParts(const View&,bool repaint);
   void drawPowerParts(const View&,bool repaint);
+  void drawWeatherMotion(const View&,bool repaint);
   void drawCommonParts(const View&,bool repaint);
   void remember(const View&);
   bool drawNotice(const View&);
@@ -172,6 +173,7 @@ class MiniMode {
   uspmini::ClockWeather lastClockWeather_;   // weather last drawn in the clock screen's date line
 #endif
   uint8_t lastWeatherLayout_=255;
+  uint8_t lastWeatherStep_=0;   // step of the moving weather picture last drawn
   uint32_t lastRevision_=0,lastPowerRevision_=0;
   int lastPowerMinute_=-1;
   uint8_t lastPowerLayout_=0;   // uspmini::PowerLayout last drawn

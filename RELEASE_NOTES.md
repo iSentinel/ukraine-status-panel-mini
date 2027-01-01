@@ -81,6 +81,11 @@
   second clock and your own colours ([docs/FLIP_CLOCK.md](docs/FLIP_CLOCK.md)).
   Seen on the SmallTV Ultra with compact seconds and a second clock; the other
   layouts were checked on a computer only.
+- **A moving weather picture.** A check box on the Weather tab lets the picture
+  of the weather screen move: rain and snow fall, clouds drift, fog slides,
+  lightning flashes. It stands still during an alert and while the panel saves
+  energy ([docs/WEATHER_MOTION.md](docs/WEATHER_MOTION.md)). Off until you
+  switch it on. Checked on a computer only.
 - **The backup outage schedule helps in more cases.** Chernivtsi region has a
   schedule now: enter your group as one number, 1 to 12 (a group such as 1.1
   saved for this region before is cleared). When SvitloPulse

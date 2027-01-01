@@ -12,6 +12,7 @@
 #include "Clock.h"
 #include "Gfx.h"
 #include "MiniWeatherCodes.h"
+#include "MiniWeatherMotion.h"
 #include "MiniFont.h"
 #include "MiniSetup.h"
 #include "MiniTheme.h"
@@ -252,9 +253,29 @@ void snowflakeIcon(int x,int y,uint16_t col) {
   }
   d->fillCircle(cx,cy,3,col);
 }
+// Pictures on the screen now that may move (MiniWeatherMotion.h): at most
+// two, one of each place. Only fresh weather moves.
+struct MovingPicture { uint8_t x,y,code; };
+MovingPicture s_moving[2];
+uint8_t s_movingCount=0;   // drawFull() starts again from 0
+// One step of the moving weather picture, over the still or the last one.
+void weatherMotion(const MovingPicture& at,uint8_t step,uint16_t bg) {
+  using namespace uspmini;
+  const WeatherInks inks={bg,gfxTint(0xBDDF),gfxTint(0xFE25),accent(),muted()};
+  uint16_t points[kWeatherPicture];
+  gfxWindowBegin(at.x,at.y,kWeatherPicture,kWeatherPicture);
+  for(int row=0;row<kWeatherPicture;++row) {
+    weatherMotionRow(points,row,at.code,step,inks);
+    gfxWindowRow(points,kWeatherPicture);
+  }
+  gfxWindowEnd();
+}
 // Original procedural RGB565 icons, 40x40 logical pixels, no image buffer.
-void weatherIcon(int x,int y,uint8_t code,uint16_t bg) {
+// A `fresh` one is noted in s_moving.
+void weatherIcon(int x,int y,uint8_t code,bool fresh,uint16_t bg) {
   auto* d=gfxDev();
+  if(fresh&&uspmini::weatherMoves(uspmini::condition(code))&&s_movingCount<2)
+    s_moving[s_movingCount++]={uint8_t(x),uint8_t(y),code};
   const auto c=uspmini::condition(code);
   const uint16_t sun=gfxTint(0xFE25), cloud=gfxTint(0xBDDF);
   if(c==Condition::Unknown){textAt("?",x+14,y+9,3,muted(),bg);return;}
@@ -1120,7 +1141,7 @@ void drawWeatherBody(Language lang,const uspmini::Weather& w,const uspmini::Air*
   weatherTexts(lang,w,lines,texts);
   const int count=weatherLineCount(texts,air!=nullptr);
   const WeatherRows rows=weatherRows(forecast,count);
-  weatherIcon(20,rows.top,w.code,bg);
+  weatherIcon(20,rows.top,w.code,!stale,bg);
   // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
   snprintf_P(line,sizeof(line),PSTR("%+d°C"),uspmini::shownDegrees(w.temp));
@@ -1159,7 +1180,7 @@ void drawWeather2(Language lang,const ClockSettings& place,bool fresh,uint16_t b
 void compactWeather(Language lang,const uspmini::Weather* w,bool fresh,bool seen,
                     int x,int y,int scale,uint16_t bg) {
   if(!seen||!w){unavailable(lang,y+12,false);return;}
-  weatherIcon(x,y,w->code,bg);
+  weatherIcon(x,y,w->code,fresh,bg);
   char value[24];
   snprintf_P(value,sizeof(value),PSTR("%+d°C"),uspmini::shownDegrees(w->temp));
   miniUaText(value,x+(scale==3?56:46),y+(scale==3?4:12),scale,fresh?ink():muted());
@@ -4818,6 +4839,7 @@ bool MiniMode::needsRepaint(const View& v) const {
 void MiniMode::drawFull(const View& v) {
   const auto& c=*v.clock;
   gfxDev()->fillScreen(v.bg);
+  s_movingCount=0;
   if(v.page==Page::Alert){drawAlertParts(v);return;}
   if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg,v.newYear);
   else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg,v.power&&v.power->backup);
@@ -4909,6 +4931,21 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
     drawClockDate(v.lang,c,v.now,v.valid,weather,v.bg,v.newYear);
   lastClockWeather_=weather;
 #endif
+}
+
+// The next step of the moving weather pictures, when the owner wants them.
+// Nothing waits for a step: a busy panel leaves some out. The pictures stand
+// still during an alert, while the panel saves energy and just before an
+// alert check.
+void MiniMode::drawWeatherMotion(const View& v,bool repaint) {
+  if(!v.clock->miniWeatherMotion||v.alarm||v.test)return;
+#if USP_MINI_SAVING
+  if(saving_.on())return;
+#endif
+  const uint8_t step=uspmini::weatherStep(millis());
+  if(!repaint&&(step==lastWeatherStep_||!miniClient.lanStepFits(uspmini::kWeatherStepMs)))return;
+  lastWeatherStep_=step;
+  for(int i=0;i<s_movingCount;++i)weatherMotion(s_moving[i],step,v.bg);
 }
 
 // Parts of the power page that change: card, Kyiv clock, bands, tomorrow.
@@ -5201,6 +5238,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   if(repaint)drawFull(v);
   if(v.page==Page::Time)drawTimeParts(v,repaint);
   else if(v.page==Page::Power)drawPowerParts(v,repaint);
+  else if(uspmini::weatherPage(v.page))drawWeatherMotion(v,repaint);
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot){
     // Also when the mains state or its length in minutes changed.
