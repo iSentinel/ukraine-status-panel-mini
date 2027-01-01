@@ -199,18 +199,10 @@ void showSquareClock(const MiniMode::View& v,const uspmini::RoundLook& look) {
 
 /** True when the page has a look of its own for the square glass. */
 bool roundPage(const MiniMode::View& v) {
-  using uspmini::PowerLayout;
-  const auto layout=PowerLayout(v.clock->miniPowerLayout);
-  switch(v.page) {
-    case Page::Alert:case Page::Weather2:return true;
-    case Page::Time:return v.newYear==uspmini::NewYear::Off;
-    case Page::Weather:return !v.combined;
-    case Page::Power:return layout==PowerLayout::Bands||layout==PowerLayout::Grid;
 #if USP_MINI_ALERT_MAP
-    case Page::AlertMap:return !v.oblast;
+  if(v.page==Page::AlertMap)return !v.oblast;
 #endif
-    default:return false;
-  }
+  return usualLargePage(v);
 }
 
 /** Draw the page of `v` for the square glass. */

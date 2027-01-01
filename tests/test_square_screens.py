@@ -23,7 +23,7 @@ from test_round_screens import ROUND_CASES, run
 
 SIZE = 480      # points on each side of the glass
 MARGIN = 120    # TFT_MARGIN of the board
-FLAGS = ["-DUSP_SQUARE_SCREEN=1"]
+FLAGS = ["-DUSP_SQUARE_SCREEN=1", f"-DTFT_MARGIN={MARGIN}"]
 REFERENCES = screens.TESTS / "square_screens"
 # The same states as on the round glass, without the clock with hands, and
 # the ones only this glass has.
@@ -50,7 +50,7 @@ SQUARE_CASES = [name for name in ROUND_CASES if not name.startswith("round-")] +
 
 def main():
     """Draw all cases; compare those of SQUARE_CASES or write them anew."""
-    sys.exit(0 if run(SIZE, MARGIN, FLAGS, REFERENCES, SQUARE_CASES) else 1)
+    sys.exit(0 if run(SIZE, SIZE, FLAGS, REFERENCES, SQUARE_CASES) else 1)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,9 @@
 // panel, and decides when they are drawn. Included by MiniMode.cpp only: it
 // uses the texts and the colours of the usual screens.
 #include "MiniRound.h"
+#if USP_STRIP_SCREEN
+#include "MiniStrip.h"
+#endif
 #if USP_SQUARE_SCREEN
 #include "AmoledInput.h"
 #include "MiniFlipFace.h"
@@ -13,6 +16,8 @@
 namespace {
 #if USP_SQUARE_SCREEN
 FrameCanvas& s_canvas=uspmini::squareCanvas();   // MiniGlass.h
+#elif USP_STRIP_SCREEN
+FrameCanvas& s_canvas=uspmini::stripCanvas();   // MiniStrip.h
 #else
 FrameCanvas s_canvas;
 #endif
@@ -322,11 +327,8 @@ uspmini::RoundPower roundPower(const MiniMode::View& v) {
   return p;
 }
 
-#if USP_SQUARE_SCREEN
-#include "MiniSquareView.h"
-#else
-/** True when the page has a look of its own for the round glass. */
-bool roundPage(const MiniMode::View& v) {
+/** True when the page has a look of its own on every kind of large glass. */
+bool usualLargePage(const MiniMode::View& v) {
   using uspmini::PowerLayout;
   const auto layout=PowerLayout(v.clock->miniPowerLayout);
   switch(v.page) {
@@ -337,6 +339,13 @@ bool roundPage(const MiniMode::View& v) {
     default:return false;
   }
 }
+
+#if USP_SQUARE_SCREEN
+#include "MiniSquareView.h"
+#elif USP_STRIP_SCREEN
+#include "MiniStripView.h"
+#else
+bool roundPage(const MiniMode::View& v) { return usualLargePage(v); }
 /** Draw the page of `v` for the round glass. */
 void drawLargePage(const MiniMode::View& v,uint32_t alertSeconds) {
   if(v.page==Page::Alert)return drawRoundAlert(s_canvas,roundAlert(v,alertSeconds));

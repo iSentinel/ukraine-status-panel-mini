@@ -2844,12 +2844,47 @@ bool insideCircle(const char*) { return true; }   // a square glass
 #include "square_checks.h"
 #endif
 
+#if USP_STRIP_SCREEN
+/** True when a column from `left` to `right` has a point that differs. */
+bool columnsDiffer(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, int left, int right) {
+  for (int i = 0; i < int(a.size()); ++i) {
+    const int x = i % Arduino_GFX::kWidth;
+    if (x >= left && x < right && a[i] != b[i]) return true;
+  }
+  return false;
+}
+
+/** The long glass: a start-up screen stands alone in the middle, and the
+ *  time beside a screen of 240 x 240 points goes on. Runs before the cases:
+ *  the panel has no data yet. */
+bool checkBeside() {
+  const std::vector<uint16_t> black(Arduino_GFX::kWidth * Arduino_GFX::kHeight, 0);
+  gfxBoot("USP Mini", "test");
+  const bool alone = !columnsDiffer(picture(), black, 0, 234) && columnsDiffer(picture(), black, 234, 406) &&
+                     !columnsDiffer(picture(), black, 406, 640);
+  Settings s;
+  MiniMode m;
+  if (!startScene("map-signs-uk", s, m)) return false;
+  const std::vector<uint16_t> before = picture();
+  hostMillis += 60000;
+  world.now += 60;
+  m.service(s);
+  const bool goesOn = columnsDiffer(picture(), before, 206, 440);
+  if (alone && goesOn) return true;
+  std::printf("FAIL beside the small screen: alone %d, the time goes on %d\n", alone, goesOn);
+  return false;
+}
+#endif
+
 #if USP_FRAME_CANVAS
 /** Every case on a larger glass, also the screens made for 240 x 240, and
  *  an alert that begins and ends over each of them. */
 int checkLargeGlass(const char* folder) {
 #if USP_ROUND_SCREEN
   if (!checkRoundMemory()) return 1;   // it has named what is wrong
+#endif
+#if USP_STRIP_SCREEN
+  if (!checkBeside()) return 1;   // the same
 #endif
   int drawn = 0, failed = 0;
   for (const Case& c : kCases) {

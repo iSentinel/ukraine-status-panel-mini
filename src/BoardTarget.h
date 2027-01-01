@@ -1,6 +1,6 @@
 #pragma once
 // Development boards: serial-only until board-bound OTA is qualified.
-#if (defined(USP_BOARD_SDC2) + defined(USP_BOARD_C2) + defined(USP_BOARD_NMTV) + defined(USP_BOARD_PRO) + defined(USP_BOARD_RADAR360) + defined(USP_BOARD_AMOLED216)) > 1
+#if (defined(USP_BOARD_SDC2) + defined(USP_BOARD_C2) + defined(USP_BOARD_NMTV) + defined(USP_BOARD_PRO) + defined(USP_BOARD_RADAR360) + defined(USP_BOARD_AMOLED216) + defined(USP_BOARD_MUMA154) + defined(USP_BOARD_STRIP349)) > 1
 #error "Select exactly one board"
 #endif
 #if defined(ARDUINO_ARCH_ESP32)
@@ -13,7 +13,8 @@
 #if !defined(CONFIG_IDF_TARGET_ESP32) || !CONFIG_IDF_TARGET_ESP32
 #error "Classic ESP32 required"
 #endif
-#elif defined(USP_BOARD_RADAR360) || defined(USP_BOARD_AMOLED216)
+#elif defined(USP_BOARD_RADAR360) || defined(USP_BOARD_AMOLED216) || \
+      defined(USP_BOARD_MUMA154) || defined(USP_BOARD_STRIP349)
 #if !defined(CONFIG_IDF_TARGET_ESP32S3) || !CONFIG_IDF_TARGET_ESP32S3
 #error "ESP32-S3 required"
 #endif
@@ -22,7 +23,7 @@
 #endif
 #elif !defined(ARDUINO_ARCH_ESP8266)
 #error "Unsupported architecture"
-#elif defined(USP_BOARD_SDC2) || defined(USP_BOARD_C2) || defined(USP_BOARD_NMTV) || defined(USP_BOARD_PRO) || defined(USP_BOARD_RADAR360) || defined(USP_BOARD_AMOLED216)
+#elif defined(USP_BOARD_SDC2) || defined(USP_BOARD_C2) || defined(USP_BOARD_NMTV) || defined(USP_BOARD_PRO) || defined(USP_BOARD_RADAR360) || defined(USP_BOARD_AMOLED216) || defined(USP_BOARD_MUMA154) || defined(USP_BOARD_STRIP349)
 #error "ESP32 board on ESP8266"
 #endif
 
@@ -50,6 +51,18 @@
 #define FW_BOARD "amoled216"
 #define FW_HOST_MODEL "amoled216"  // model word in the network name
 #include "board_amoled216.h"
+#elif defined(USP_BOARD_MUMA154)
+#define FW_BOARD "muma154"
+#define FW_HOST_MODEL "muma154"  // model word in the network name
+#include "board_muma154.h"
+#elif defined(USP_BOARD_STRIP349)
+#if USP_STRIP349_V1
+#define FW_BOARD "strip349v1"   // the first version has other pins
+#else
+#define FW_BOARD "strip349"
+#endif
+#define FW_HOST_MODEL "strip349"  // model word in the network name
+#include "board_strip349.h"
 #else
 #define FW_BOARD "esp8266"
 // The first SmallTV and the SDPro clock run this build too; Ultra is the

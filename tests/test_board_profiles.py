@@ -14,6 +14,11 @@ BOARDS = [
     ("radar360", "RADAR360", "ESP32S3", (12, 11, 13, 8, -1, 5)),
     ("amoled216", "AMOLED216", "ESP32S3",
      {"QSPI_SCLK": 38, "QSPI_D0": 4, "QSPI_D3": 7, "QSPI_CS": 12, "RST": 39}),
+    ("muma154", "MUMA154", "ESP32S3", (4, 2, 47, 38, 5, 42)),
+    ("strip349", "STRIP349", "ESP32S3",
+     {"QSPI_SCLK": 10, "QSPI_D0": 11, "QSPI_D3": 14, "QSPI_CS": 9, "RST": -1, "BL": 42}),
+    ("strip349v1", "STRIP349 -DUSP_STRIP349_V1=1", "ESP32S3",
+     {"QSPI_SCLK": 10, "QSPI_D0": 11, "QSPI_D3": 14, "QSPI_CS": 9, "RST": 21, "BL": 8}),
 ]
 
 
@@ -26,7 +31,7 @@ def compile_case(folder, board, chip, code, flags=()):
            "-fsyntax-only", "-x", "c++", "-I", str(folder),
            "-I", str(ROOT / "src"), f"-DARDUINO_ARCH_{arch}", *flags]
     if board:
-        cmd += [f"-DUSP_BOARD_{board}"]
+        cmd += f"-DUSP_BOARD_{board}".split()
     return subprocess.run(cmd + ["-"], input=code, text=True,
                           capture_output=True)
 
@@ -46,6 +51,8 @@ def profiles(folder):
         src += "#ifdef USP_EXPERIMENTAL_BOARD\n#error experimental board\n#endif\n"
         if name == "nmtv":
             src += "#define LOW 0\nstatic_assert(TFT_PWR_PIN==21 && TFT_PWR_ON==0);\n"
+        if name == "muma154":   # the battery stays on only while it is high
+            src += "#define HIGH 1\nstatic_assert(TFT_PWR_PIN==3 && TFT_PWR_ON==1);\n"
         for suffix, flags in (("", ()), ("-noshelly", ("-DUSP_MINI_SHELLY=0",)),
                               ("-nopower", ("-DUSP_MINI_SHELLY=0", "-DUSP_MINI_POWER=0"))):
             check = src + f'static_assert(std::string_view(FW_VARIANT)=="{name}{suffix}");\n'
@@ -60,6 +67,7 @@ def rejections(folder):
     """Wrong board and architecture must fail compilation."""
     cases = (("C2", "ESP32", ()), ("PRO", "ESP32C2", ()),
              ("RADAR360", "ESP32", ()), ("AMOLED216", "ESP32", ()),
+             ("MUMA154", "ESP32", ()), ("STRIP349", "ESP32", ()),
              ("C2", "", ()), ("", "ESP32", ()),
              ("SDC2", "ESP32C2", ("-DUSP_BOARD_C2",)))
     for board, chip, flags in cases:

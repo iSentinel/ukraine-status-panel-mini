@@ -1,4 +1,4 @@
-"""Cross-check all fifteen C++ identifiers and streaming parser boundaries."""
+"""Cross-check all C++ identifiers and streaming parser boundaries."""
 import struct
 import subprocess
 import sys
@@ -59,7 +59,7 @@ def exercise(folder, board, chip, name):
     cmd = ["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
            "-I", str(folder), "-I", str(ROOT / "src"), f"-DARDUINO_ARCH_{arch}"]
     if board:
-        cmd.append(f"-DUSP_BOARD_{board}")
+        cmd += f"-DUSP_BOARD_{board}".split()   # may bring one more flag
     exe = folder / "parser"
     for suffix, flags in (("", []), ("-noshelly", ["-DUSP_MINI_SHELLY=0"]),
                           ("-nopower", ["-DUSP_MINI_POWER=0", "-DUSP_MINI_SHELLY=0"])):
@@ -89,4 +89,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         for target, macro, platform, _ in BOARDS:
             exercise(Path(temp), macro, platform, target)
-    print("PASS: 15 target records")
+    print(f"PASS: {3 * len(BOARDS)} target records")

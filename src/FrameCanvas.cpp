@@ -13,8 +13,10 @@ using namespace uspmini;
 namespace {
 constexpr size_t kBytes = size_t(FrameCanvas::kWidth) * FrameCanvas::kHeight * sizeof(uint16_t);
 constexpr int kFull = 15;       // the level of a point inside a shape
-constexpr int kBandRows = 2;    // rows sent together; some panels need pairs
 constexpr float kDegree = 3.14159265f / 180;
+
+#if !USP_STRIP_SCREEN
+constexpr int kBandRows = 2;    // rows sent together; some panels need pairs
 
 // Where the rows go: straight to the panel, or past the small picture that
 // takes the 240 x 240 screens (Gfx.h).
@@ -29,6 +31,7 @@ void glassBegin(int x, int y, int width) {
 void glassRow(uint16_t* row, int width) { gfxWindowRow(row, width); }
 void glassEnd() { gfxWindowEnd(); }
 #endif
+#endif  // !USP_STRIP_SCREEN
 
 // Never from the small internal memory: the network needs it.
 uint16_t* takeMemory() {
@@ -178,6 +181,15 @@ int FrameCanvas::text(const SmoothFont& font, const char* text, int x, int middl
   return x;
 }
 
+#if USP_STRIP_SCREEN
+// This panel takes only whole pictures.
+void FrameCanvas::show() {
+  if (sent_ && !memcmp(frame_.get(), shown_.get(), kBytes)) return;
+  memcpy(shown_.get(), frame_.get(), kBytes);
+  gfxGlassPicture(frame_.get());
+  sent_ = true;
+}
+#else
 void FrameCanvas::show() {
   for (int y = 0; y < kHeight; y += kBandRows) {
     int first = kWidth, last = -1;
@@ -211,4 +223,5 @@ void FrameCanvas::sendRows(int y, int x, int width) {
   }
   glassEnd();
 }
+#endif  // USP_STRIP_SCREEN
 #endif  // USP_FRAME_CANVAS

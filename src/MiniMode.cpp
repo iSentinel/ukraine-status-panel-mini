@@ -5309,6 +5309,9 @@ void MiniMode::render(const Settings& settings,Language lang) {
 #if USP_SQUARE_SCREEN
   if(serviceMenu(v))v=read(settings,lang);
 #endif
+#if USP_STRIP_SCREEN
+  updateBeside(v,duration_.seconds(),needsRepaint(v));
+#endif
 #if USP_MINI_EVENTS
   expireHomeEvents();
   remindEvents(v);

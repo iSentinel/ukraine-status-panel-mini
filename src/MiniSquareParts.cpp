@@ -1,5 +1,5 @@
 #include "MiniSquareParts.h"
-#if USP_SQUARE_SCREEN
+#if USP_SMALL_PICTURE
 #include <math.h>
 #include <string.h>
 #include "Gfx.h"
@@ -120,4 +120,4 @@ uint16_t readableOn(uint16_t back) {
   return light > 330 ? 0x0000 : 0xFFFF;
 }
 }  // namespace uspmini
-#endif  // USP_SQUARE_SCREEN
+#endif  // USP_SMALL_PICTURE

@@ -10,6 +10,9 @@ LAYOUTS = {
     "pro": "dual220",
     "radar360": "dual500",
     "amoled216": "dual500",
+    "muma154": "dual500",
+    "strip349": "dual500",
+    "strip349v1": "dual500",
 }
 FEATURES = {"": "S", "-noshelly": "N", "-nopower": "P"}
 

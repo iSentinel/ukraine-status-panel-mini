@@ -45,6 +45,11 @@ EXPECTED = {
     "usp_mini_radar360": set(),
     # The square AMOLED board: only compiled (docs/AMOLED216.md).
     "usp_mini_amoled216": set(),
+    # MUMA and the two versions of the long 3.49" board: only compiled
+    # (docs/MUMA154.md, docs/STRIP349.md).
+    "usp_mini_muma154": set(),
+    "usp_mini_strip349": set(),
+    "usp_mini_strip349v1": set(),
     # Test runs on the Ultra: the Ultra build with every feature and the
     # memory counters. Not a release.
     "usp_mini_ultra_soak": set(),
@@ -66,7 +71,8 @@ KEEP_ALIVE_WRAPS = ("-Wl,--wrap=ieee80211_getmgtframe", "-Wl,--wrap=ppTxPkt")
 WAITING_LIMIT = "MAX_PENDING_CLIENTS_PER_PORT"
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO",
-          "radar360": "RADAR360", "amoled216": "AMOLED216"}
+          "radar360": "RADAR360", "amoled216": "AMOLED216",
+          "muma154": "MUMA154", "strip349": "STRIP349", "strip349v1": "STRIP349"}
 # The boards with the same features as the Ultra (owner's decision of
 # 24.12.2026, NM-TV-154 of 26.12.2026; NM-TV-154 has no Shelly build).
 EQUAL_BOARDS = ("sdc2", "c2", "nmtv", "pro")

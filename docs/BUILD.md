@@ -133,6 +133,10 @@ The look of the clock with flip cards: [FLIP_CLOCK.md](FLIP_CLOCK.md).
 The round screens and the GeekMagic Radar 360, which so far is only
 compiled: [RADAR360.md](RADAR360.md).
 
+Two more boards that are only compiled: the SpotPear MUMA 1.54"
+([MUMA154.md](MUMA154.md)) and the long Waveshare / SpotPear 3.49"
+([STRIP349.md](STRIP349.md)).
+
 The colour themes ([THEMES.md](THEMES.md)) can be left out of any build
 with the flag `-D USP_MINI_THEMES=0`: the screens then have the usual
 colours, and the web page hides the list. Every published build has them.
