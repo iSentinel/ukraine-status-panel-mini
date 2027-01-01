@@ -70,7 +70,8 @@ async function texts(browser) {
   await page.click('#forget');
   assert.deepEqual(seen.posts, []);
   page.once('dialog', dialog => dialog.accept());
-  await Promise.all([page.waitForRequest('**/api/diag/forget'), page.click('#forget')]);
+  // The answer, not the request: only then the handler above has noted the POST.
+  await Promise.all([page.waitForResponse('**/api/diag/forget'), page.click('#forget')]);
   assert.deepEqual(seen.posts, ['/api/diag/forget']);
   assert.deepEqual(seen.errors, []);
   await page.close();

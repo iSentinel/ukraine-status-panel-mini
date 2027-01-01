@@ -120,10 +120,10 @@ class MiniMode {
   void readPage(View&, const Settings&);
   void readTimer(View&);
   void noteAlertEnd(View&);
-  void applyWebRequests(View&,uint16_t screens);
+  void applyWebRequests(View&,uspmini::ScreenMask screens);
 #if USP_MINI_SMART_ROTATION && USP_MINI_POWER
-  void noteEvents(const ClockSettings&,uint16_t screens);
-  void applyEvents(View&,uint16_t screens,bool busy);
+  void noteEvents(const ClockSettings&,uspmini::ScreenMask screens);
+  void applyEvents(View&,uspmini::ScreenMask screens,bool busy);
 #endif
   bool needsRepaint(const View&) const;
   void drawFull(const View&);

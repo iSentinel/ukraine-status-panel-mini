@@ -1577,7 +1577,11 @@ static bool validMiniNames(const JsonDocument& doc,bool restoring) {
 // (0 bands, 1 list, 2 hour grid, 3 Shelly, 4 SvitloBot host) and the place
 // of the compact seconds (0 as before, 1 upper right, 2 lower right).
 static bool validMiniLooks(JsonObjectConst clock) {
-  uspmini::ScreenOrder order;
+  uspmini::ScreenList list;
+  if(!clock[USP_KEY("miniScreenList")].isUnbound()&&
+     !uspmini::readScreenList(clock[USP_KEY("miniScreenList")].as<const char*>(),list))
+    return rejectSettings(PSTR("Invalid screen list"));
+  uspmini::ScreenOrder order=S->clock.miniScreenOrder;
   if(!clock[USP_KEY("miniScreenOrder")].isUnbound()&&
      !uspmini::readScreenOrder(clock[USP_KEY("miniScreenOrder")],order))
     return rejectSettings(PSTR("Invalid screen order"));
@@ -1624,7 +1628,10 @@ static bool currencyGiven(JsonObjectConst clock,bool restoring) {
   const ClockSettings& stored=S->clock;
   const auto currency=clock[USP_KEY("miniCurrency")];
   if(!USP_MINI_CURRENCY||currency.isUnbound())return true;
-  const int screens=clock[USP_KEY("miniScreens")]|int(stored.miniScreens);
+  uspmini::ScreenList named;
+  const uspmini::ScreenMask screens=
+      uspmini::readScreenList(clock[USP_KEY("miniScreenList")].as<const char*>(),named)?named.on:
+      clock[USP_KEY("miniScreens")]|stored.miniScreens;
   const auto source=uspmini::CurrencySource(currency[USP_KEY("source")]|int(stored.miniCurrencySource));
   const uint8_t list=uint8_t(currency[USP_KEY("list")]|int(stored.miniCurrencyList));
   return uspmini::currencySaveAllowed(restoring,screens&uspmini::kCurrencyPageMask,source,list);

@@ -1,13 +1,14 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
+#include <string>
 #include "MiniScreenOrder.h"
 using namespace uspmini;
 
 static ScreenOrder decode(const char* text) {
   JsonDocument doc;
   assert(!deserializeJson(doc,text));
-  ScreenOrder order=0;
+  ScreenOrder order=kDefaultScreenOrder;
   assert(readScreenOrder(doc.as<JsonVariantConst>(),order));
   return order;
 }
@@ -34,8 +35,8 @@ static void roundTrips() {
     insertAt(full,13,count/1716%14,15);    // home server: one of 14 places
     insertAt(full,14,count%15,2);
     insertAt(full,15,count/15%16,14);      // alert map: one of 16 places
-    ScreenOrder packed=0,restored=0;
-    for(unsigned i=0;i<16;++i)packed|=ScreenOrder(full[i])<<(4*i);
+    ScreenOrder packed=kDefaultScreenOrder,restored=kDefaultScreenOrder;
+    for(unsigned i=0;i<16;++i)packed.ids[i]=uint8_t(full[i]);
     JsonDocument doc;
     writeScreenOrder(doc.to<JsonArray>(),packed);
     assert(readScreenOrder(doc.as<JsonVariantConst>(),restored)&&restored==packed);
@@ -69,7 +70,46 @@ static void invalidOrders() {
   }
 }
 
+/** The list `text` as the panel writes it again; "" when it is refused. */
+static std::string again(const char* text) {
+  ScreenList list;
+  return readScreenList(text,list)?std::string(writeScreenList(list.order,list.on,list.seconds).c_str()):"";
+}
+
+// "miniScreenList": the names of the screens, off ("-") and own seconds.
+static void namedLists() {
+  const char* const full="weather,time:20,-world,-weather2:300,power,-currency,-crypto,alert:5,-voltage,"
+                         "-svitlobot,-own2,-fuel,-diag,-sports,-widgets,aida64,-map,own1:15";
+  assert(again(full)==full);
+  ScreenList list;
+  assert(readScreenList(full,list));
+  assert(list.on==(kTimePageMask|kWeatherPageMask|kPowerPageMask|kOwn1PageMask));
+  assert(list.seconds[0]==20&&list.seconds[10]==300&&list.seconds[7]==5&&list.seconds[16]==15&&!list.seconds[1]);
+  assert(list.order.ids[0]==1&&list.order.ids[10]==17&&list.order.ids[17]==16);
+  // Screens left out are off. The world clock and the second weather go
+  // beside their screens, the others to the end.
+  assert(again("weather,time")=="weather,-weather2,time,-world,-power,-currency,-crypto,alert,-voltage,"
+                                "-svitlobot,-fuel,-diag,-sports,-widgets,aida64,-map,-own1,-own2");
+  // A screen of newer firmware is left out, the rest is kept.
+  assert(again("time,radio:30,weather")==again("time,weather")&&again("time,-radio").size());
+  // With nothing switched on the clock is kept.
+  assert(readScreenList("-time,-weather",list)&&list.on==kTimePageMask);
+  assert(!readScreenList(nullptr,list));
+  for(const char* bad:{"",",","time,","time,,weather",",time","time,time","time,-time","--time","-","radio",
+                       "time:","time:4","time:301","time:0","time:20s","time:0020","time:20:30","time 20",
+                       "Time","time, weather","time:-5"})
+    assert(again(bad).empty());
+  // The longest text has room in the memory taken for it.
+  for(uint16_t& one:list.seconds)one=300;
+  const String longest=writeScreenList(kDefaultScreenOrder,0,list.seconds);
+  assert(longest.length()<=kScreenIds*16);
+  // Every screen has a name of its own, also one this build leaves out.
+  for(uint8_t a:kDefaultScreenOrder.ids)
+    assert(screenByName(pageName(a==7?Page::Alert:Page(a)),strlen(pageName(a==7?Page::Alert:Page(a))))==a);
+}
+
 int main() {
+  namedLists();
   roundTrips();
   invalidOrders();
   assert(decode("[0,11,1,10,3,5,6,7,4,8,9,13,12,15]")==kDefaultScreenOrder);
@@ -158,10 +198,10 @@ int main() {
   assert(pageByName("widgets",named)&&named==Page::Widgets&&pageBit(Page::Widgets)==kWidgetsPageMask);
   // The alert map is the last one in a new panel, after the PC screen. A
   // list saved before it existed gets it at the end; its own place is kept.
-  assert(kOrderSize==16&&screenId(kDefaultScreenOrder,14)==2&&screenId(kDefaultScreenOrder,15)==14);
+  assert(kNumberedIds==16&&kDefaultScreenOrder.ids[14]==2&&kDefaultScreenOrder.ids[15]==14);
   assert(decode("[0,11,1,10,3,5,6,7,4,8,9,13,12,15,2]")==kDefaultScreenOrder);
   assert(decode("[14,0,11,1,10,3,5,6,7,4,8,9,13,12,15,2]")!=kDefaultScreenOrder);
-  assert(screenId(decode("[14,0,11,1,10,3,5,6,7,4,8,9,13,12,15]"),0)==14);
-  assert(screenCount(kPageMask)==14);
+  assert(decode("[14,0,11,1,10,3,5,6,7,4,8,9,13,12,15]").ids[0]==14);
+  assert(screenCount(kPageMask)==16);
   printf("PASS: 3628800 order permutations (world clock, diagnostics, sports, home server and alert map screen in other places), invalid input, live changes, touch and alert priority\n");
 }
