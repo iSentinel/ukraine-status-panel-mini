@@ -197,6 +197,16 @@ async function checkMeasured(t, main) {
   await main({minute: 24, fact}, {miniPowerEmergency: true});
   assert.equal(await count(t, card + ' .pic.dim'), 0);
   assert.equal(await count(t, card + ' .plan.dim'), 3);
+  // no schedule or an old one: the card is old, the measurements are not
+  const filters = () => t.page.evaluate(card => [`${card} .pic`, '.plan', '.plan:nth-child(3)']
+    .map(s => getComputedStyle(document.querySelector(s)).filter), card);
+  for (const miniPowerState of [0, 2]) {
+    await main({minute: 24, fact}, {miniPowerState, miniSvitlobot: 'off'});
+    assert.equal(await count(t, '.old' + card), 1);
+    assert.deepEqual(await filters(), ['none', 'grayscale(1)', 'none'], 'state ' + miniPowerState);
+    await t.page.evaluate(() => overview(overviewOf, true));
+    assert.equal((await filters())[0], 'grayscale(1)', 'no answer: all of it is grey');
+  }
   await main({minute: 24, fact, today: undefined, tomorrow: undefined, factByPing: true});
   assert.deepEqual(await names(), ['plan', 'IP', 'plan', 'IP'], 'measurements without a schedule');
   await main({tomorrow: []});

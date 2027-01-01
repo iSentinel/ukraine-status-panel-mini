@@ -76,8 +76,9 @@ main{padding:16px;max-width:760px}
 .tile.on b,.tile.on svg{color:var(--red)}
 .tile.old{border-style:dashed}
 .tile.old b,.tile.old svg{color:var(--mut)}
-/* Pictures of the cards: the map, the schedule, the weather. "dim" is not valid now */
-.pic{width:100%;margin-top:8px}.dim,.old .pic{filter:grayscale(1);opacity:.55}
+/* Pictures of the cards: the map, the schedule, the weather. "dim" is not valid now,
+   "live" stays in colour on an old card: it has measurements of today */
+.pic{width:100%;margin-top:8px}.dim,.old .pic:not(.live){filter:grayscale(1);opacity:.55}
 .cap{display:flex;justify-content:space-between}
 /*@if USP_MINI_ALERT_MAP*/
 .pic canvas{display:block;width:100%;max-width:464px;margin:auto;image-rendering:pixelated}
@@ -3592,7 +3593,7 @@ function planPicture(now,valid,fresh){
  function half(from){
   return planHours([0,3,6,9,12].map(function(h){return h+from/60}))+planBar(day,from,from+720,now,fact&&plan,dim)+
    (fact?planBar(fact,from,from+720,now,seen):'')}
- return '<span class="pic'+(fact?' duo':'')+(valid||fact&&fresh?'':' dim')+'" role="img" aria-label="'+esc(T('Outages today / Відключення сьогодні / Отключения сегодня')+': '+outages(day)+
+ return '<span class="pic'+(fact?' duo':'')+(fact&&fresh?' live':valid?'':' dim')+'" role="img" aria-label="'+esc(T('Outages today / Відключення сьогодні / Отключения сегодня')+': '+outages(day)+
   (fact?'; '+seen+': '+outages(fact):''))+'">'+half(0)+half(720)+
   (/1/.test(view.fact)?'<span>'+esc(T('yellow: no reply / жовтий: немає відповіді / жёлтый: нет ответа'))+'</span>':'')+
   (view.tomorrow?'<span class="cap hours">'+esc(T('tomorrow / завтра / завтра')+(view.tomorrow[0]?'':': '+T('no schedule yet / графіка ще немає / графика ещё нет')))+'</span>'+
