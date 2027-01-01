@@ -172,18 +172,45 @@ class AlertSoakTests(unittest.TestCase):
         rows = sdc2_series(lambda i: (2, 2, 3, 9)[min(i, 3)], 6)
         found = soak.summarize(rows, SDC2)["wifi_losses"]
         self.assertEqual((found["count"], found["unlisted"]), (7, 2))
+        self.assertEqual(found["unclear"], [])
         self.assertEqual([x["ms"] for x in found["losses"]],
                          [3000, 6000, 7000, 8000, 9000])
         self.assertEqual(found["longest_ms"], 9000)
         self.assertNotIn("wifi_losses", soak.summarize(series(), CONFIG))
 
     def test_sdc2_wifi_losses_after_a_restart(self):
-        """A restart starts the number again; without one it cannot fall."""
-        rows = sdc2_series(lambda i: (5, 5, 1)[i], 3)
+        """Around a restart nothing is guessed, and the count goes on.
+
+        The uptimes 30 and 40 with 60 seconds between them: the panel
+        restarted, although its uptime is higher than before.
+        """
+        for uptime, after in ((5, 1), (40, 0), (40, 3)):
+            with self.subTest(uptime=uptime, after=after):
+                rows = sdc2_series(lambda i: (2, after, after + 1)[i], 3)
+                for row, seconds in zip(rows, (30, uptime, uptime + 60)):
+                    row["uptime"] = seconds
+                found = soak.wifi_losses(rows)
+                self.assertEqual(found["unclear"],
+                                 [dict(elapsed=60, before=2, now=after)])
+                self.assertEqual(found["count"], 1)
+                self.assertEqual(soak.transitions(rows)[1], 1)
+
+    def test_sdc2_losses_cannot_fall_without_a_restart(self):
+        """Such a log is damaged."""
         with self.assertRaises(ValueError):
-            soak.wifi_losses(rows)
-        rows[2]["uptime"] = 5
-        self.assertEqual(soak.wifi_losses(rows)["count"], 1)
+            soak.wifi_losses(sdc2_series(lambda i: (5, 4)[i], 2))
+
+    def test_sdc2_damaged_log(self):
+        """Wrong types in a saved row are refused, not a program error."""
+        for bad in (None, 7, [], dict(count=1, last=None),
+                    dict(count=1, last=7), dict(count=1, last=[7]),
+                    dict(count=1, last=[None]), dict(count=1, last="x"),
+                    dict(count=1, last=[["ms"]]), dict(count=1)):
+            with self.subTest(bad=bad):
+                row = sdc2_series(samples=1)[0]
+                row["wifi_drops"] = bad
+                with self.assertRaises(ValueError):
+                    soak.validate(row, SDC2)
 
     def test_sdc2_bad_losses(self):
         """Damaged records are refused, other fields are not saved."""

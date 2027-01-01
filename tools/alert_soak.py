@@ -104,8 +104,9 @@ def validate_drops(drops):
     """Validate the saved losses of the Wi-Fi of one row."""
     require(isinstance(drops, dict) and set(drops) == {"count", "last"}
             and is_counter(drops["count"]), "invalid Wi-Fi losses")
-    require(len(drops["last"]) == min(drops["count"], DROPS_KEPT)
-            and all(set(drop) == set(DROP)
+    require(isinstance(drops["last"], list)
+            and len(drops["last"]) == min(drops["count"], DROPS_KEPT)
+            and all(isinstance(drop, dict) and set(drop) == set(DROP)
                     and all(map(is_counter, drop.values()))
                     for drop in drops["last"]), "invalid Wi-Fi loss")
 
@@ -135,16 +136,24 @@ def validate(row, config):
             "invalid heap/block relation")
 
 
+def uptime_jumped(a, b):
+    """True when the uptime did not grow with the clock between two rows.
+
+    The panel restarted, or its clock cannot be trusted.
+    """
+    grown = b["uptime"] - a["uptime"]
+    return grown <= 0 or abs(b["elapsed"] - a["elapsed"] - grown) > 15
+
+
 def transitions(rows):
     """Count incomplete sampling, reboot/clock discontinuity, regressions."""
     gaps = jumps = regressions = 0
     monotonic = ("miniAlertChecks", "miniAlertGoodChecks", "miniAlertLateMaxMs")
     for a, b in zip(rows, rows[1:]):
         dt = b["elapsed"] - a["elapsed"]
-        du = b["uptime"] - a["uptime"]
         require(dt > 0, "unordered elapsed time")
         gaps += int(not 45 <= dt <= 75)
-        jumps += int(du <= 0 or abs(dt - du) > 15)
+        jumps += int(uptime_jumped(a, b))
         regressions += int(any(b[k] < a[k] for k in monotonic))
     return gaps, jumps, regressions
 
@@ -155,17 +164,24 @@ def wifi_losses(rows):
     A status has the number of losses since the start of the panel and only
     the last few of them. So the growth between two rows tells how many are
     new, and the ones that were no longer listed are counted as "unlisted".
-    A restart of the panel starts the number from 0 again.
+
+    A restart of the panel starts the number from 0 again, and the losses
+    just before it are gone. So where the uptime jumped nothing is counted:
+    the two numbers are shown in "unclear", and the count goes on from there.
     """
-    seen, unlisted = [], 0
+    seen, unlisted, unclear = [], 0, []
     for a, b in zip(rows, rows[1:]):
         before, now = a["wifi_drops"]["count"], b["wifi_drops"]["count"]
-        new = now if b["uptime"] < a["uptime"] else now - before
+        if uptime_jumped(a, b):
+            unclear.append(dict(elapsed=b["elapsed"], before=before, now=now))
+            continue
+        new = now - before
         require(new >= 0, "fewer Wi-Fi losses without a restart")
         listed = min(new, DROPS_KEPT)
         unlisted += new - listed
         seen += b["wifi_drops"]["last"][-listed:] if listed else []
     return dict(count=len(seen) + unlisted, unlisted=unlisted, losses=seen,
+                unclear=unclear,
                 longest_ms=max((drop["ms"] for drop in seen), default=0))
 
 

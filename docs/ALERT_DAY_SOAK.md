@@ -82,7 +82,9 @@ losses of the Wi-Fi, and the log would show none.
   counted in `wifi_losses`: how many ended during the run, the longest, and
   the time and the reason codes of each. The panel lists only the last four;
   `unlisted` is the number of those that were no longer in the list, and the
-  longest does not include them. The log holds no names and no addresses.
+  longest does not include them. Where the uptime jumped (a restart) nothing
+  is counted: `unclear` shows the two numbers, and the count goes on from
+  there. The log holds no names and no addresses.
 
 The profile was checked only with made-up statuses, not yet on a real board.
 
