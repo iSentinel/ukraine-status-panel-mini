@@ -1190,6 +1190,17 @@ bool readAnswer(FetchHttp& http,const FetchRequest& rq,BodySink& sink,
   return ok;
 }
 
+/** The PC with AIDA64 goes on sending while a request runs, and nobody reads
+ *  it then: up to 2 KB wait in memory. When the request needs them, close
+ *  that connection for a moment. */
+void makeRoom(const FetchRequest& rq) {
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_AIDA64
+  aida64MakeWay(tlsFreeNeed(rq.rx)+kAida64Room);
+#else
+  (void)rq;
+#endif
+}
+
 /**
  * Fetch one HTTPS answer and hand its body to `sink`.
  *
@@ -1206,12 +1217,9 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
     g_failSteps.note(netConnected()?FailStep::PutOff:FailStep::Wifi);
     out.error=PSTR("wifi or NTP");return false;
   }
-#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_AIDA64
-  // The PC goes on sending while a download runs, and nobody reads it then:
-  // up to 2 KB wait in memory. The requests with the short certificate list
-  // (alerts, targets, map) come too often to close the connection each time.
-  if(rq.trust!=kAlertGoogleRoots&&!rq.alertPoll)aida64MakeWay(tlsFreeNeed(rq.rx)+kAida64Room);
-#endif
+  // The requests with the short certificate list (alerts, targets, map) come
+  // too often to close the connection each time.
+  if(rq.trust!=kAlertGoogleRoots&&!rq.alertPoll)makeRoom(rq);
   TlsRoots roots;
   if(!admitTls(rq,roots,out.error)){g_failSteps.note(FailStep::PutOff);return false;}
   DeadlineState deadline;
@@ -1255,6 +1263,7 @@ int postDiag(HTTPClient& http,MiniDiag::Job job) {
  */
 __attribute__((noinline)) void sendDiag(const FetchRequest& rq,MiniDiag::Job job,const FetchReport& out) {
   if(!netConnected()||!clockSynced())return;
+  makeRoom(rq);
   TlsRoots roots;
   if(!admitTls(rq,roots,out.error))return;
   DeadlineState deadline;

@@ -75,6 +75,14 @@ class DiagFirmware(unittest.TestCase):
             with self.subTest(file=path.name):
                 self.assertEqual(used, [])
 
+    def test_report_makes_room(self):
+        """Before the check of the memory a report closes the connection to
+        AIDA64, as a download does; otherwise it may never be sent."""
+        text = (ROOT / "src/MiniClient.cpp").read_text(encoding="utf-8")
+        code = text.split("void sendDiag(", 1)[1].split("\n}\n", 1)[0]
+        self.assertLess(0, code.find("makeRoom(rq)"))
+        self.assertLess(code.find("makeRoom(rq)"), code.find("admitTls("))
+
     def test_not_a_release(self):
         files = [*sorted((ROOT / "firmware").glob("*.json")),
                  ROOT / "tools/build_release_set.py", ROOT / "tools/build_names.py",
