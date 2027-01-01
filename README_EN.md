@@ -272,13 +272,16 @@ with a USB receiver use the same frequency, and some of them disturb Wi-Fi
 devices nearby. This happened with a keyboard 30 cm away from a panel: a part
 of the data did not arrive, and some alert checks failed.
 
-- **How to check:** switch the wireless keyboard and mouse off for 10 minutes.
-  If there are fewer failures, they are the cause.
+- **How to check:** switch the wireless keyboard and mouse off for 10 minutes,
+  then on for 10 minutes, and repeat this two or three times. If the failures
+  come with them and go without them each time, they are the likely cause. Once
+  is not enough: failures come unevenly.
 - **What can help:** move the panel away from them, put the USB receiver
   farther from the panel on an extension cable, or connect the keyboard by
   cable.
 
-The panel softens this by itself but cannot remove it fully.
+A panel with ESP8266 (the `ultra` build) softens this by itself but cannot
+remove it fully.
 
 ## 🛟 Rescue mode
 
