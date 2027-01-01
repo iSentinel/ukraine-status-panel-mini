@@ -139,6 +139,8 @@ def make_view(minute):
         "group": "3.1",
         "today": [[0, 480, 1], [480, 720, 2], [720, 1200, 1], [1200, 1440, 2]],
         "tomorrow": [[0, 120, 3], [120, 1440, 1]],
+        "fact": "3" * 96 + "2" * 42 + "3" * 20 + "1" * 2,
+        "factByPing": False,
         "weather": {
             "place": "Kyiv",
             "fresh": True,

@@ -175,8 +175,37 @@ async function checkSchedule(browser) {
   assert.match(await t.page.textContent('[data-open=powerSettings]'), /Power is on for 3:12/);
   assert.equal(await main({today: undefined, tomorrow: undefined}, mains), 'Power is on');
   assert.equal(await count(t, '.plan'), 0);
+  await checkMeasured(t, main);
   assert.deepEqual(t.errors, []);
   await t.page.close();
+}
+
+// Plan and actual: 00:00 power, 00:05 not measured, 00:10 to 00:20 no power,
+// 00:20 no reply.
+async function checkMeasured(t, main) {
+  const card = '[data-open=powerSettings]', fact = '30221';
+  const bars = n => t.page.locator('.plan').nth(n).locator('i').evaluateAll(list =>
+    list.map(e => [e.className, parseFloat(e.style.left) * 7.2, parseFloat(e.style.width) * 7.2].map(v => v.toFixed?.(0) ?? v).join(' ')));
+  const names = () => t.page.locator('.plan').evaluateAll(list => list.map(e => e.dataset.n || ''));
+  await main({minute: 24, fact, factByPing: false});
+  assert.deepEqual(await names(), ['plan', 'actual', 'plan', 'actual', '']);
+  assert.deepEqual(await bars(1), ['k1 0 5', 'k2 10 10', 'k4 20 5']);
+  assert.deepEqual(await bars(3), [], 'the evening is still ahead');
+  assert.match(await t.page.getAttribute(card + ' .pic', 'aria-label'), /actual: 00:10–00:20$/);
+  assert.match(await t.page.textContent(card), /yellow: no reply/);
+  // emergency outages: the schedule is grey, the measurements are not
+  await main({minute: 24, fact}, {miniPowerEmergency: true});
+  assert.equal(await count(t, card + ' .pic.dim'), 0);
+  assert.equal(await count(t, card + ' .plan.dim'), 3);
+  await main({minute: 24, fact, today: undefined, tomorrow: undefined, factByPing: true});
+  assert.deepEqual(await names(), ['plan', 'IP', 'plan', 'IP'], 'measurements without a schedule');
+  await main({tomorrow: []});
+  assert.equal(await count(t, '.plan'), 2, 'nothing is known about tomorrow: no empty bar');
+  assert.match(await t.page.textContent(card), /tomorrow: no schedule yet/);
+  // after midnight the measurements are those of yesterday
+  await main({minute: 1439, fact});
+  await t.page.evaluate(() => { viewAt -= 65000; overview(overviewOf); });
+  assert.equal(await count(t, card + ' .pic.dim'), 1);
 }
 
 async function checkWeather(browser) {
