@@ -2114,9 +2114,13 @@ PAGE_NAMES[16]='own1';PAGE_NAMES[17]='own2';
 // What a row can show: its letter in the saved text, its name, an example of
 // the value and the unit for the preview.
 var OWN_KINDS=[['c','Clock / Годинник / Часы'],['d','Date / Дата / Дата'],['w','Temperature outside / Температура надворі / Температура на улице'],
- ['t','Text / Текст / Текст'],['n','Days to a date / Днів до дати / Дней до даты'],['1','Home server, value 1 / Домашній сервер, значення 1 / Домашний сервер, значение 1'],
+ ['t','Text / Текст / Текст'],['n','Days to a date / Днів до дати / Дней до даты'],['r','Wi-Fi signal / Сигнал Wi-Fi / Сигнал Wi-Fi'],
+ ['A','Age of the alert data / Вік даних про тривоги / Возраст данных о тревогах'],['W','Age of the weather data / Вік даних про погоду / Возраст данных о погоде'],
+ ['S','Age of the Shelly data / Вік даних Shelly / Возраст данных Shelly'],['1','Home server, value 1 / Домашній сервер, значення 1 / Домашний сервер, значение 1'],
  ['2','Home server, value 2 / Домашній сервер, значення 2 / Домашний сервер, значение 2'],['3','Home server, value 3 / Домашній сервер, значення 3 / Домашний сервер, значение 3'],
  ['4','Home server, value 4 / Домашній сервер, значення 4 / Домашний сервер, значение 4']];
+// The rows with the age of data: what they are called without a text.
+var OWN_AGES={A:'Alerts / Тривоги / Тревоги',W:'Weather / Погода / Погода',S:'Shelly'};
 var OWN_SIZES=[['1','Small / Малий / Мелкий'],['2','Medium / Середній / Средний'],['3','Large / Великий / Крупный']];
 var OWN_COLORS=[['0','Usual / Звичайний / Обычный','#efecee'],['1','Blue / Синій / Синий','#4abeff'],['2','Grey / Сірий / Серый','#9ca6b5'],
  ['3','Green / Зелений / Зелёный','#00ff00'],['4','Yellow / Жовтий / Жёлтый','#ffca00'],['5','Red / Червоний / Красный','#ff0000']];
@@ -2207,7 +2211,7 @@ function ownInput(type,value,name,change){
  return input;
 }
 function ownRowEditor(row,i,rows){
- var box=document.createElement('div'),what=ownChoice(row,'kind',OWN_KINDS.filter(function(k){return ownHome||!(k[0]>='1'&&k[0]<='4')||k[0]===row.kind}),'Shows / Показує / Показывает');
+ var box=document.createElement('div'),what=ownChoice(row,'kind',OWN_KINDS.filter(function(k){return k[0]===row.kind||(k[0]>='1'&&k[0]<='4'?ownHome:k[0]!=='S'||$('miniShellyHost'))}),'Shows / Показує / Показывает');
  box.className='ownRow';what.className='ownWhat';
  box.append(what,ownChoice(row,'size',OWN_SIZES,'Size / Розмір / Размер'),ownChoice(row,'color',OWN_COLORS,'Colour / Колір / Цвет'));
  if(row.kind==='n')box.append(ownInput('date',row.date.replace(/(....)(..)(..)/,'$1-$2-$3'),'Date / Дата / Дата',function(v){row.date=v.replace(/-/g,'')}));
@@ -2240,6 +2244,8 @@ function ownExample(r){
  if(r.kind==='d')return [r.text,two(now.getDate())+'.'+two(now.getMonth()+1)+'.'+now.getFullYear(),''];
  if(r.kind==='w')return [r.text,'+5','°C'];
  if(r.kind==='t')return [r.text,'',''];
+ if(r.kind==='r')return [r.text||'Wi-Fi','-58 dBm',''];
+ if(OWN_AGES[r.kind])return [r.text||T(OWN_AGES[r.kind]),T('just now / щойно / только что'),''];
  if(r.kind!=='n')return [r.text||T('Value / Значення / Значение'),'42','%'];
  var day=Date.UTC(+r.date.slice(0,4),+r.date.slice(4,6)-1,+r.date.slice(6)),left=Math.round((day-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);
  if(!left)return [r.text,T('today / сьогодні / сегодня'),''];

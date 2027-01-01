@@ -271,6 +271,18 @@ void ownScreens() {
   expect("what they need", s.clock.ownNeeds('w', 'w') == built && !s.clock.wantsHomeValues());
   apply(s, R"({"clock":{"miniOwn":[{"on":true,"at":5,"layout":"B|c90"},{"on":false,"at":0,"layout":""}]}})");
   expect("a wrong list keeps the old one", s.clock.ownNeeds('w', 'w') == built);
+  // Back to firmware that does not know a row: both screens are empty and
+  // the other settings stay. The file keeps the screens until a save.
+  Settings older;
+  boot(older, R"({"brightness":37,"clock":{"miniOwn":[
+      {"on":true,"at":5,"layout":"B|Z20"},{"on":true,"at":0,"layout":"A|c30"}]}})");
+  expect("an unknown row: no own screens", !older.clock.ownSlots().on && older.brightness == 37);
+  expect("the file is not changed", has(LittleFS.files["/config.json"], "B|Z20"));
+  boot(older, R"({"clock":{"miniOwn":[
+      {"on":true,"at":5,"layout":"B|r20|A20"},{"on":false,"at":0,"layout":""}]}})");
+  expect("the rows of the panel's own state", older.clock.ownSlots().on == built &&
+                                                  !older.clock.wantsHomeValues() &&
+                                                  !older.clock.ownNeeds('w', 'w'));
   apply(s, R"({"clock":{"miniOwn":[{"on":true,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");
   expect("values of the home server are wanted", s.clock.wantsHomeValues() == built);
   apply(s, R"({"clock":{"miniOwn":[{"on":false,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");
