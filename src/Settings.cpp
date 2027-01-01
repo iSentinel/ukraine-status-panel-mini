@@ -158,6 +158,7 @@ static void defaultLooks(ClockSettings& c) {
   c.miniForecastDays = 0;
   c.miniAirOn = false;     // one more request an hour: the owner switches it on
   c.miniWeatherLines = uspmini::kWeatherAllLines;
+  c.miniWeatherMotion = false;
   c.miniPowerLayout = 0;   // the original two-band screen
   c.miniPowerLargeCells = false;   // the grid as it was before 0.5.1
   c.miniPowerShowProgress = false;  // large cells: no progress bar,
@@ -277,6 +278,7 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
   o[USP_KEY("miniForecastDays")] = c.miniForecastDays;
   o[USP_KEY("miniAirOn")] = c.miniAirOn;
   o[USP_KEY("miniWeatherLines")] = c.miniWeatherLines;
+  o[USP_KEY("miniWeatherMotion")] = c.miniWeatherMotion;
   o[USP_KEY("miniPowerLayout")] = c.miniPowerLayout;
   o[USP_KEY("miniPowerLargeCells")] = c.miniPowerLargeCells;
   o[USP_KEY("miniPowerShowProgress")] = c.miniPowerShowProgress;
@@ -590,6 +592,7 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   readValid(o[USP_KEY("miniForecastDays")], miniForecastDays, uspmini::validForecastDays);
   readBool(o[USP_KEY("miniAirOn")], miniAirOn);
   readValid(o[USP_KEY("miniWeatherLines")], miniWeatherLines, uspmini::validWeatherLines);
+  readBool(o[USP_KEY("miniWeatherMotion")], miniWeatherMotion);
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
   // dropped; with none left the clock stays on. A screen this build leaves
   // out stays chosen here and is skipped only while the panel runs.

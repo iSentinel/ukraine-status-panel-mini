@@ -23,16 +23,18 @@ class EmbeddedWebUiTests(unittest.TestCase):
             try:
                 generator.ROOT = Path(tmp)
                 shutil.copytree(ROOT / "src", generator.ROOT / "src")
-                html = generator.ROOT / "src" / generator.LOADER_PAGE[0]
-                header = generator.ROOT / "src" / generator.LOADER_HEADER
-                with contextlib.redirect_stdout(io.StringIO()):
-                    html.write_bytes(html.read_bytes() + b"\n<!-- regression -->")
-                    self.assertEqual(generator.check(), 1)
-                    generator.main()
-                    self.assertEqual(generator.check(), 0)
-                    header.write_text(header.read_text().replace(
-                        'LOADER_HTML_GZ_ETAG ', 'WRONG_ETAG ', 1))
-                    self.assertEqual(generator.check(), 1)
+                for (src, name, _), stored in generator.STORED_PAGES:
+                    html = generator.ROOT / "src" / src
+                    header = generator.ROOT / "src" / stored
+                    with self.subTest(page=src), contextlib.redirect_stdout(io.StringIO()):
+                        html.write_bytes(html.read_bytes() + b"\n<!-- regression -->")
+                        self.assertEqual(generator.check(), 1)
+                        generator.main()
+                        self.assertEqual(generator.check(), 0)
+                        header.write_text(header.read_text().replace(
+                            f"{name}_ETAG ", "WRONG_ETAG ", 1))
+                        self.assertEqual(generator.check(), 1)
+                        generator.main()
             finally:
                 generator.ROOT = original
 
