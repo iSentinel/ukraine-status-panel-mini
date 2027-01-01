@@ -43,8 +43,12 @@ main{padding:16px;max-width:760px}
 /*@endif*/
 /*@if USP_MINI_SPORTS*/
 .eventRow{display:grid;grid-template-columns:1fr 1fr;gap:6px;border-top:1px solid var(--bd);padding:12px 0}
-.eventRow>[data-f=text],.eventRow>button{grid-column:1/-1}
-.eventRow input:not([type=text]){min-width:0;padding:8px 10px;background:var(--in);border:1px solid var(--bd);border-radius:8px;color:var(--fg);font:inherit}
+.eventRow>[data-f=text],.eventRow>.wide,.eventRow>button{grid-column:1/-1}
+.medDays{display:flex;flex-wrap:wrap;gap:4px 12px}
+.medDays label{margin:0}
+.medDose{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-top:1px solid var(--bd);padding:10px 0}
+.medDose>span{flex:1 1 100%;overflow-wrap:anywhere}
+.eventRow input:not([type=text]):not([type=checkbox]){min-width:0;padding:8px 10px;background:var(--in);border:1px solid var(--bd);border-radius:8px;color:var(--fg);font:inherit}
 #sportsViews{flex-wrap:wrap}
 #sportsViews label{flex:1 0 40%;margin:0;padding:0 8px}
 /*@endif*/
@@ -451,6 +455,11 @@ THEME_MEDIA.onchange=applyTheme;
      <label><input type="checkbox" data-sports-bit="16">Football: matches / Футбол: матчі / Футбол: матчи</label>
      <label id="sportsLeagueBox"><input type="checkbox" data-sports-bit="32">Football: table / Футбол: таблиця / Футбол: таблица</label>
      <label id="sportsEventsBox"><input type="checkbox" data-sports-bit="64">My events / Мої події / Мои события</label>
+  <!--@endif-->
+  <!--@if USP_MINI_MEDS-->
+     <label id="sportsMedsBox"><input type="checkbox" data-sports-bit="128">My medicines / Мої ліки / Мои лекарства</label>
+  <!--@endif-->
+  <!--@if USP_MINI_SPORTS-->
     </div>
     <label for="miniFootball">Football competition / Футбольний турнір / Футбольный турнир</label>
     <select id="miniFootball" onchange="sportsShow()">
@@ -499,6 +508,40 @@ THEME_MEDIA.onchange=applyTheme;
     </template>
     <button id="eventAdd" type="button" class="btn sec" onclick="eventAdd()">Add an event / Додати подію / Добавить событие</button>
     <small id="eventsStatus" role="status"></small>
+  </div>
+  <!--@endif-->
+  <!--@if USP_MINI_MEDS-->
+  <div class="card" id="medsCard" hidden><h2>Medicines / Ліки / Лекарства</h2>
+    <small class="hint">The panel only reminds. It gives no medical advice and has no sound: do not rely on it alone. It reminds every 10 minutes for 4 hours until you answer here. / Панель лише нагадує. Вона не дає медичних порад і не має звуку: не покладайтеся тільки на неї. Нагадує кожні 10 хвилин протягом 4 годин, доки ви не відповісте тут. / Панель только напоминает. Она не даёт медицинских советов и не имеет звука: не полагайтесь только на неё. Напоминает каждые 10 минут в течение 4 часов, пока вы не ответите здесь.</small>
+    <div id="medToday"></div>
+    <div id="medNote" class="muted" role="status"></div>
+    <button type="button" class="btn sec" onclick="medsToday()">Refresh / Оновити / Обновить</button>
+    <h3>What to take / Що приймати / Что принимать</h3>
+    <div id="medRows"></div>
+    <template id="medRow">
+     <div class="eventRow">
+     <input class="wide" data-f="name" type="text" maxlength="48" placeholder="Medicine / Ліки / Лекарство" aria-label="Medicine / Ліки / Лекарство">
+     <input class="wide" data-f="dose" type="text" maxlength="48" placeholder="Dose, for example 1 tablet / Дозування, наприклад 1 таблетка / Дозировка, например 1 таблетка" aria-label="Dose / Дозування / Дозировка">
+     <small class="hint wide">Times, up to 4 a day / Час, до 4 разів на день / Время, до 4 раз в день</small>
+     <input data-f="time" type="time" aria-label="Time / Час / Время"><input data-f="time" type="time" aria-label="Time / Час / Время">
+     <input data-f="time" type="time" aria-label="Time / Час / Время"><input data-f="time" type="time" aria-label="Time / Час / Время">
+     <div class="medDays wide">
+      <label><input type="checkbox">Mon / Пн / Пн</label><label><input type="checkbox">Tue / Вт / Вт</label><label><input type="checkbox">Wed / Ср / Ср</label><label><input type="checkbox">Thu / Чт / Чт</label><label><input type="checkbox">Fri / Пт / Пт</label><label><input type="checkbox">Sat / Сб / Сб</label><label><input type="checkbox">Sun / Нд / Вс</label>
+     </div>
+     <label>First day / Перший день / Первый день<input data-f="first" type="date" min="2020-01-01" max="2099-12-31"></label>
+     <label>Last day / Останній день / Последний день<input data-f="last" type="date" min="2020-01-01" max="2099-12-31"></label>
+     <button type="button" class="btn sec">Remove / Прибрати / Убрать</button>
+     </div>
+    </template>
+    <button id="medAdd" type="button" class="btn sec" onclick="medAdd()">Add a medicine / Додати ліки / Добавить лекарство</button>
+    <small id="medsStatus" role="status"></small>
+    <div class="chk"><input id="miniMedsPrivate" type="checkbox"><label for="miniMedsPrivate">Hide names and doses on the panel's screen / Не показувати назви й дозування на екрані панелі / Не показывать названия и дозировку на экране панели</label></div>
+    <small class="hint">Up to 8. No day ticked: paused. No last day: without an end. Press "Save settings" after a change. / До 8. Жодного дня не позначено: пауза. Без останнього дня: без кінця. Після зміни натисніть «Зберегти налаштування». / До 8. Ни один день не отмечен: пауза. Без последнего дня: без окончания. После изменения нажмите «Сохранить настройки».</small>
+    <h3>History / Історія / История</h3>
+    <button class="btn sec" type="button" onclick="medsHistory()">Show / Показати / Показать</button>
+    <button class="btn sec" type="button" onclick="medsCsv()">Download CSV / Завантажити CSV / Скачать CSV</button>
+    <button class="btn danger" type="button" onclick="medsClear()">Delete / Видалити / Удалить</button>
+    <table id="medTable"></table>
   </div>
   <!--@endif-->
   <div class="card"><h2>Background / Фон / Фон</h2>
@@ -2530,6 +2573,9 @@ function loadConfig(){
  //@if USP_MINI_SMART_ROTATION
  rotationPlanLoad(ck.miniRotation);
  //@endif
+ //@if USP_MINI_MEDS
+ medsLoad(ck);
+ //@endif
  //@if USP_MINI_HISTORY
  sc('miniHistory',ck.miniHistory===true);
  //@endif
@@ -2637,6 +2683,9 @@ function collect(){
  //@endif
  //@if USP_MINI_SAVING
  o.clock.miniSaveNight=gc('miniSaveNight'); o.clock.miniSaveBattery=gc('miniSaveBatteryOn')?numIn(gv('miniSaveBattery'),30,5,90):0; o.clock.miniSaveLevel=numIn(gv('miniSaveLevel'),10,0,100);
+ //@endif
+ //@if USP_MINI_MEDS
+ o.clock.miniMeds=medsSettings(); if(o.clock.miniMeds!==undefined)o.clock.miniMedsPrivate=gc('miniMedsPrivate');
  //@endif
  //@if USP_MINI_HISTORY
  o.clock.miniHistory=gc('miniHistory');
@@ -3826,6 +3875,151 @@ function eventsLoad(list){
  $('eventRows').textContent='';
  String(list||'').split('\n').forEach(function(line){var saved=EVENT_LINE.exec(line);if(saved)eventAdd(saved)});
  eventsFull()}
+//@if USP_MINI_MEDS
+// Medicines: one line of the list for each row of the card, as
+// src/MiniMeds.h reads it:
+// "1111100 2027-01-05 15:20 2027-01-12 08:00,20:00 Vitamin D|1 tablet".
+var MED_LINE=/^([01]{7}) (\S{10} \S{5}) (\S{10}) (\S+) ([^|]+)\|(.*)$/;
+var MED_ROWS=8,MED_BYTES=768;
+function medRows(){return Array.from(document.querySelectorAll('#medRows .eventRow'))}
+function medTimes(row){return Array.from(row.querySelectorAll('[data-f=time]'))}
+function medDays(row){return Array.from(row.querySelectorAll('.medDays input'))}
+function medsFull(){$('medAdd').disabled=medRows().length>=MED_ROWS}
+// A time as "2027-01-05 15:20" by the clock of the panel.
+function medTime(date){
+ try{return date.toLocaleString('sv',{timeZone:gv('tz')||undefined}).slice(0,16)}
+ catch(e){return date.toLocaleString('sv').slice(0,16)}}
+// From when the times of a row count. A medicine added or changed at noon is
+// not reminded of for the morning, so it is the moment of the last change.
+function medFrom(row){
+ var now=medTime(new Date()),first=eventField(row,'first').value;
+ return first>now.slice(0,10)?first+' 00:00':now}
+// Add a row: with the fields of a saved medicine, or an empty one.
+function medAdd(saved){
+ var row=$('medRow').content.firstElementChild.cloneNode(true),today=medTime(new Date());
+ var values=saved||['','1111111',today,'----------','08:00','',''];
+ medDays(row).forEach(function(box,i){box.checked=values[1][i]==='1'});
+ values[4].split(',').forEach(function(time,i){if(medTimes(row)[i])medTimes(row)[i].value=time});
+ eventField(row,'first').value=values[2].slice(0,10);
+ eventField(row,'last').value=values[3][0]==='-'?'':values[3];
+ eventField(row,'name').value=values[5]; eventField(row,'dose').value=values[6];
+ row.dataset.from=values[2];
+ row.addEventListener('input',function(e){
+  if(['dose','last'].indexOf(e.target.dataset.f)<0)row.dataset.from=medFrom(row)});
+ row.querySelector('button').onclick=function(){row.remove();medsFull()};
+ $('medRows').appendChild(row); medsFull();
+ if(!saved)eventField(row,'name').focus()}
+function medsWrong(message){fieldError('medsStatus',message);throw Error(message)}
+// One row as a line of the list; "" for a row without a name.
+function medLine(row){
+ var value=function(name){return eventField(row,name).value.trim().replace(/\|/g,'/')};
+ var bytes=function(text){return new TextEncoder().encode(text).length};
+ if(!value('name'))return '';
+ var times=medTimes(row).map(function(el){return el.value.slice(0,5)}).filter(Boolean).sort();
+ times=times.filter(function(time,i){return time!==times[i-1]});
+ if(!times.length)medsWrong('Choose the time / Виберіть час / Выберите время');
+ if(!value('first'))medsWrong('Choose the first day / Виберіть перший день / Выберите первый день');
+ if(value('last')&&value('last')<value('first'))medsWrong('The last day is before the first one / Останній день раніше за перший / Последний день раньше первого');
+ if(bytes(value('name'))>48||bytes(value('dose'))>48)medsWrong('Text too long: up to 24 Cyrillic or 48 Latin letters / Задовгий текст: до 24 літер кирилицею або 48 латиницею / Слишком длинный текст: до 24 букв кириллицей или 48 латиницей');
+ return [medDays(row).map(function(box){return box.checked?1:0}).join(''),row.dataset.from,value('last')||'----------',times.join(','),value('name')+'|'+value('dose')].join(' ')}
+// Two lines (read by MED_LINE) with one name at one time of the same day, as
+// medsClash() in src/MiniMeds.h.
+function medsClash(a,b){
+ var end=function(line){return line[3][0]==='-'?'9':line[3]};
+ return a[5]===b[5]&&a[2].slice(0,10)<=end(b)&&b[2].slice(0,10)<=end(a)&&
+  a[1].split('').some(function(on,i){return on==='1'&&b[1][i]==='1'})&&
+  a[4].split(',').some(function(time){return b[4].split(',').indexOf(time)>=0})}
+// The list as text; undefined (the panel keeps its list) with a firmware
+// without medicines.
+function medsSettings(){
+ if(!C.clock||C.clock.miniMeds===undefined)return undefined;
+ fieldClear('medsStatus');
+ var list=medRows().map(medLine).filter(Boolean);
+ var read=list.map(function(line){return MED_LINE.exec(line)});
+ if(read.some(function(a,i){return read.slice(0,i).some(function(b){return medsClash(a,b)})}))
+  medsWrong('Two medicines at the same time have the same name, change one / Двоє ліків на той самий час мають однакову назву, змініть одну / Два лекарства на одно время имеют одинаковое название, измените одно');
+ list=list.join('\n');
+ if(new TextEncoder().encode(list).length>MED_BYTES)medsWrong('The list is too long, shorten the texts / Список задовгий, скоротіть тексти / Список слишком длинный, сократите тексты');
+ return list}
+function medsLoad(clock){
+ featureShown(['medsCard','sportsMedsBox'],clock.miniMeds!==undefined);
+ $('medRows').textContent=''; sc('miniMedsPrivate',clock.miniMedsPrivate);
+ String(clock.miniMeds||'').split('\n').forEach(function(line){var saved=MED_LINE.exec(line);if(saved)medAdd(saved)});
+ medsFull(); if(clock.miniMeds)medsToday(); else $('medToday').textContent=''}
+// Reads an answer of /api/meds part by part until an empty one. `size` says
+// how far a part goes: its bytes, or its lines.
+async function medsRead(query,size){
+ var parts=[];
+ for(var from=0,n=0;n<64;n++){
+  var part=await fetchWithin('/api/meds?'+query+'from='+from,15000,function(r){
+   if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()});
+  if(!part.byteLength)break;
+  parts.push(part);from+=size(new Uint8Array(part))}
+ return (await new Blob(parts).text()).split('\n')}
+var MED_STATES={A:'Scheduled / Заплановано / Запланировано',D:'Take it now / Час прийняти / Пора принять',
+ L:'Put off / Відкладено / Отложено',N:'Not confirmed / Не підтверджено / Не подтверждено',
+ T:'Taken / Прийнято / Принято',S:'Skipped / Пропущено / Пропущено'};
+var MED_WISHES=[['T','Taken / Прийнято / Принято'],
+ ['L','In 30 min / Через 30 хв / Через 30 мин'],
+ ['S','Skip / Пропустити / Пропустить']];
+var MED_FAILED='The panel did not answer as expected, try again / Панель не відповіла як слід, спробуйте ще / Панель не ответила как надо, попробуйте ещё';
+// "Vitamin D, 1 tablet" as it was written: never translated (I18N_SKIP).
+function medText(name,dose){
+ var el=document.createElement('b');el.className='medText';el.textContent=name+(dose?', '+dose:'');return el}
+// The doses of today and of the last 24 hours with their buttons.
+async function medsToday(){
+ try{
+  var lines=await medsRead('',function(bytes){return bytes.filter(function(b){return b===10}).length});
+  var doses=lines.map(function(line){return /^(\w) (\d+) ([^|]+)\|(.*)$/.exec(line)}).filter(Boolean);
+  doses.sort(function(a,b){return a[2]-b[2]});
+  $('medToday').replaceChildren.apply($('medToday'),doses.map(medDose));
+  $('medNote').textContent=doses.length?'':'Nothing for today / На сьогодні нічого немає / На сегодня ничего нет';
+ }catch(e){$('medNote').textContent=MED_FAILED}}
+function medDose(dose){
+ var row=document.createElement('div'),text=document.createElement('span'),state=document.createElement('i');
+ row.className='medDose'; state.textContent=MED_STATES[dose[1]]||'';
+ text.append(medDay(medPlan(dose[2]))+' ',medText(dose[3],dose[4]),' ',state); row.append(text);
+ MED_WISHES.forEach(function(wish){
+  // the answer given already; and only what is due can be put off
+  if(wish[0]==='L'?!/[DL]/.test(dose[1]):wish[0]===dose[1])return;
+  var button=document.createElement('button');
+  button.type='button';button.className='btn sec';button.textContent=wish[1];
+  button.onclick=function(){medsSend({do:wish[0],at:dose[2],name:dose[3]}).then(medsToday,function(){$('medNote').textContent=MED_FAILED})};
+  row.append(button)});
+ return row}
+// The planned time of a dose comes as minutes of the panel's own calendar.
+function medPlan(minutes){return new Date(minutes*60000).toISOString().slice(0,16).replace('T',' ')}
+function medDay(t){return t.slice(8,10)+'.'+t.slice(5,7)+' '+t.slice(11)}
+function medsSend(form){return j('/api/meds',{method:'POST',body:new URLSearchParams(form)})}
+// The answers from both files, the oldest first: [,state,plan,answered at,name,dose].
+async function medsAnswers(){
+ var all=[],files=['old','new'],bytes=function(part){return part.length};
+ for(var i=0;i<files.length;i++)all=all.concat(await medsRead('file='+files[i]+'&',bytes));
+ return all.map(function(line){return /^([TSN]) (\d+) (\d+) ([^|]+)\|(.*)\|$/.exec(line)}).filter(Boolean)}
+async function medsHistory(){
+ try{
+  var rows=(await medsAnswers()).reverse().slice(0,100).map(function(a){
+   var row=document.createElement('tr'),add=function(what){var cell=document.createElement('td');cell.append(what);row.append(cell)};
+   add(medDay(medPlan(a[2])));add(medText(a[4],a[5]));add(MED_STATES[a[1]]);add(a[1]==='N'?'':medDay(medTime(new Date(a[3]*1000))));return row});
+  $('medTable').replaceChildren.apply($('medTable'),rows);
+  $('medNote').textContent=rows.length?'':'No records yet / Записів ще немає / Записей ещё нет';
+ }catch(e){$('medNote').textContent=MED_FAILED}}
+async function medsCsv(){
+ try{
+  var states={T:'taken',S:'skipped',N:'not confirmed'};
+  // A text that begins like a formula is kept a text by the apostrophe.
+  var cell=function(text){return '"'+text.replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"'};
+  var rows=(await medsAnswers()).map(function(a){
+   return [medPlan(a[2]),states[a[1]],a[1]==='N'?'':medTime(new Date(a[3]*1000)),cell(a[4]),cell(a[5])].join(',')});
+  var link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob(['\ufeff'+['planned,answer,answered,medicine,dose'].concat(rows).join('\r\n')+'\r\n'],{type:'text/csv'}));
+  link.download='medicines.csv';link.click();
+  setTimeout(function(){URL.revokeObjectURL(link.href)},1000);
+ }catch(e){$('medNote').textContent=MED_FAILED}}
+function medsClear(){
+ if(!confirm(T('Delete all answers about the medicines, also those of today? / Видалити всі відповіді про ліки, зокрема сьогоднішні? / Удалить все ответы о лекарствах, в том числе сегодняшние?')))return;
+ medsSend({do:'clear'}).then(function(){$('medTable').textContent='';return medsToday()}).catch(function(){$('medNote').textContent=MED_FAILED})}
+//@endif
 function fuelInputs(){return Array.from(document.querySelectorAll('#fuelChains input[data-fuel-bit]'))}
 // A row this firmware does not show (its box is hidden or left out of the
 // page) keeps the bit it had in the saved settings, whatever the page holds.
@@ -4484,7 +4678,7 @@ function T(s){
 
 // Places whose text must stay as it is: city names (the page reads them
 // back), language names, code samples and scripts.
-var I18N_SKIP='#miniPresetNote,#lang,datalist,code,script,style';
+var I18N_SKIP='#miniPresetNote,.medText,#lang,datalist,code,script,style';
 
 // Translates one text node, or one element's placeholder. The English text
 // is kept, so switching back to English or to another language works.

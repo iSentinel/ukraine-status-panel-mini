@@ -97,6 +97,10 @@ calendar file is not downloaded, and the web page hides its row. A fork
 that collects its own calendar names its address with
 `-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). No published build uses the flag.
 
+The medicine reminders (`docs/MEDICINES.md`) can be left out on their own
+with `-D USP_MINI_MEDS=0`. A build without the events has none of them.
+Every published build has them.
+
 The row "Average" of the fuel screen (the average price of Ukraine, a
 second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
 the fuel screen stays, the second file is never asked, the screen and the

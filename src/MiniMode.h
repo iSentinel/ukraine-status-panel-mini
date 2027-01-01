@@ -13,6 +13,7 @@
 #include "MiniNews.h"
 #include "MiniWidget.h"
 #include "MiniTimer.h"
+#include "MiniMeds.h"
 #include "MiniMqttPacket.h"   // USP_MINI_MQTT_WIDGETS
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniNoticeQueue.h"
@@ -65,6 +66,25 @@ class MiniMode {
   bool setHomeEvents(const String& list);
   void dropHomeEvents();
   const char* homeEvents() const { return homeEvents_?homeEvents_->list.c_str():""; }
+#endif
+#if USP_MINI_MEDS
+  /**
+   * The answers about the owner's medicines (MiniMeds.h), read from the
+   * file at the first call. nullptr without a medicine, without the time or
+   * without free memory.
+   */
+  const uspmini::DoseNotes* doseNotes(const ClockSettings&);
+  /**
+   * The owner's answer about one dose, from the settings page.
+   *
+   * @param plan,name which dose, see Dose in MiniMeds.h.
+   * @param state Taken, Skipped, or Later: remind again in half an hour.
+   * @return the HTTP status of the answer: 200, 404 (there is no such
+   *         dose), 409 (it cannot be put off) or 503 (not saved).
+   */
+  int answerDose(const ClockSettings&,uint32_t plan,const String& name,uspmini::DoseState state);
+  /** Delete the answers and their file. False: a part of it is left. */
+  bool clearDoses();
 #endif
 #if USP_MINI_MQTT_WIDGETS
   /** Let a message wait for its turn on the screen (MiniNoticeQueue.h). */
@@ -121,6 +141,10 @@ class MiniMode {
   void expireHomeEvents();
   void remindEvents(const View&);
   void offerReminders(const View&,uspmini::ReminderSearch&,uspmini::Reminder& best);
+#endif
+#if USP_MINI_MEDS
+  void remindMeds(const View&);
+  void dosesChanged(const ClockSettings&);
 #endif
 #if USP_MINI_SAVING
   void updateSaving(const ClockSettings&);
@@ -205,6 +229,13 @@ class MiniMode {
   std::unique_ptr<HomeEvents> homeEvents_;   // events a home server sent; empty = none
   uspmini::ReminderMark lastReminder_;
   uint32_t remindersAt_=0;      // millis() of the last look at them
+#endif
+#if USP_MINI_MEDS
+  std::unique_ptr<uspmini::DoseNotes> doses_;   // answers; empty = no medicine
+  uint16_t dosesList_=0;        // miniMedsList of the list they are for
+  uint32_t dosesAt_=0;          // millis() of the last look at the medicines
+  uint32_t dosesShownAt_=0;     // Unix time of the last reminder of them
+  bool noticeMeds_=false;       // the message shown is this reminder
 #endif
 #if USP_MINI_MQTT_WIDGETS
   bool noticeQueued_=false;     // the message shown came from notices_

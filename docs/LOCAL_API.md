@@ -50,14 +50,14 @@ programs:
 
 | `code` | HTTP | Meaning |
 |---|---|---|
-| `invalid` | 400, 415, 501 | something in the request is wrong; the same request will not work |
+| `invalid` | 400, 404, 409, 415, 501 | something in the request is wrong; the same request will not work. 404 and 409 only from `/api/meds`: there is no such dose, or it is not due and cannot be put off |
 | `off` | 409 | the screen it needs is switched off in the settings |
 | `repeat` | 409 | the same message came less than 5 minutes ago |
 | `full` | 409 | too many messages wait already |
 | `large` | 413, 431 | the request is too long |
 | `save` | 500, 503 | the panel could not save or delete the data |
 | `memory` | 503 | not enough free memory now; try again a little later |
-| `time` | 408, 503 | it took too long; try again |
+| `time` | 408, 503 | it took too long, or the panel does not know the time yet (`/api/meds`); try again |
 
 The missing web password (401), a request from a foreign web page (403) and
 an unknown address (404) are answered with plain text, without `code`.
@@ -342,6 +342,11 @@ panel shows them on the screen "Sport and events" and reminds of them. The
 format, a script for calendars and a Home Assistant example:
 [EVENTS.md](EVENTS.md).
 
+## Medicines
+
+`GET /api/meds` lists the doses of today with their answers, `POST /api/meds`
+keeps an answer: [MEDICINES.md](MEDICINES.md#for-programs).
+
 ## Show values from a home server
 
 The screen "Home server values" shows a title and up to four values that
@@ -575,6 +580,7 @@ the memory the panel needs for its alerts:
 |---|---|
 | `/api/config`, `/api/import` | 8192 bytes |
 | `/api/notify`, `/api/widgets`, `/api/events` | 512 bytes |
+| `/api/meds` | 256 bytes |
 | `/api/screen` | 128 bytes |
 | `/api/reboot`, `/api/factory`, `/api/crash/clear`, `/api/news/seen` | 64 bytes |
 | any other address | no body |
