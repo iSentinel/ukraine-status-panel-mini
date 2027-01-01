@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""An own build keeps the settings of features it does not have (#569).
+
+The real src/Settings.cpp is built on this computer: once with every
+feature and once without each one. For every such build:
+1. the settings file of the full build is the same after a save, but for
+   the one setting that was changed;
+2. a factory reset erases the settings of the left out feature too;
+3. a save of a ready-made build writes its own settings only, as before.
+
+A new setting inside "#if USP_MINI_..." makes this test fail until
+markLeftOut() in src/Settings.cpp knows it.
+
+Run: ARDUINOJSON=<folder> python3 tests/test_settings_kept.py (needs g++;
+no device, no network).
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from feature_list import FEATURES, with_dependents  # noqa: E402
+
+SOURCE = ROOT / "tests" / "settings_kept.cpp"
+# Settings that differ from a new panel in every group.
+FULL = re.search(r'kFull = R"\((.*?)\)"',
+                 (ROOT / "tests" / "test_settings.cpp").read_text(encoding="utf-8"), re.S)[1]
+MORE = {
+    "mode": "mini",
+    "mqtt": {"enabled": True, "host": "192.168.1.10", "user": "panel", "pass": "broker-secret",
+             "topic": "home/panel", "widgetTopic": "home/values", "commands": True},
+    "aida64": {"enabled": True, "host": "192.168.1.20", "port": 8080},
+    "alertRelay": {"enabled": True, "host": "192.168.1.30", "key": "0123456789abcdef" * 2},
+}
+
+
+def flags_without(off):
+    """Compiler flags of a build with every feature but the ones in `off`."""
+    return [f"-D{feature.flag}={int(feature.flag not in off)}" for feature in FEATURES]
+
+
+def build(folder, name, flags):
+    """Compile the program with these flags; returns its path."""
+    program = Path(folder) / name
+    subprocess.run(["g++", "-O0", "-std=c++17", f"-I{ROOT / 'tests/host_settings'}",
+                    f"-I{ROOT / 'src'}", f"-I{os.environ['ARDUINOJSON']}", *flags,
+                    str(SOURCE), "-o", str(program)], check=True)
+    return program
+
+
+def run(program, config, *args):
+    """The settings file the panel leaves after it started with `config`."""
+    path = program.with_suffix(".json")
+    path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    result = subprocess.run([program, path, *args], capture_output=True, check=True)
+    return json.loads(result.stdout)
+
+
+class SettingsKeptTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        """Build everything once; a few at a time."""
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.folder.cleanup)
+        cls.off = {feature.name: with_dependents({feature.flag}) for feature in FEATURES}
+        jobs = {name: ["-DUSP_CUSTOM_BUILD", *flags_without(off)]
+                for name, off in cls.off.items()}
+        jobs["full"] = flags_without(set())
+        jobs["ready"] = flags_without(cls.off["mqtt"])
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            built = pool.map(lambda job: build(cls.folder.name, *job), jobs.items())
+            cls.programs = dict(zip(jobs, built))
+        given = {**json.loads(FULL), **MORE}
+        given["clock"]["miniScreens"] = 0xFFFF   # every screen there is
+        cls.full = run(cls.programs["full"], given)
+
+    def test_the_full_file_has_everything(self):
+        """Otherwise the other tests would not notice a loss."""
+        for group in ("mqtt", "aida64", "alertRelay"):
+            with self.subTest(group):
+                self.assertLessEqual(MORE[group].items(), self.full[group].items())
+        self.assertLessEqual(json.loads(FULL)["clock"].keys(), self.full["clock"].keys())
+
+    def test_every_setting_survives_a_save(self):
+        for name in self.off:
+            with self.subTest(without=name):
+                self.assertEqual(run(self.programs[name], self.full), self.full)
+
+    def test_reset_erases_them(self):
+        for name in self.off:
+            with self.subTest(without=name):
+                text = json.dumps(run(self.programs[name], self.full, "reset"))
+                for secret in ("broker-secret", "channel-key-1", "192.168.1.", "home-pass-1",
+                               "0123456789abcdef"):
+                    self.assertNotIn(secret, text)
+
+    def test_ready_made_build(self):
+        """The owner's choice of 18.12.2026: it leaves them out."""
+        saved = run(self.programs["ready"], self.full)
+        self.assertEqual(saved, {k: v for k, v in self.full.items() if k != "mqtt"})
+
+
+if __name__ == "__main__":
+    unittest.main()

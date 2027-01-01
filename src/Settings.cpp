@@ -1002,7 +1002,7 @@ static void writeMarker() {
   f.close();
 }
 
-static bool saveSettingsImpl(const Settings& s);
+static bool saveSettingsImpl(const Settings& s, bool keep = true);
 
 // First install: save the factory defaults (open setup hotspot) so the next
 // boot finds a normal settings file. The home Wi-Fi is taken over when a
@@ -1087,11 +1087,84 @@ bool loadSettings(Settings& s) {
   return true;
 }
 
-static bool saveSettingsImpl(const Settings& s) {
+#if defined(USP_CUSTOM_BUILD)
+// An own build (docs/CUSTOM_BUILD.md) may lack any feature. Its settings
+// stay in the file, so a later build with that feature finds them again.
+// The ready-made builds have none of this code.
+
+// Copies one setting, if there is one.
+template <class Key>
+static void copyKey(JsonObjectConst from, JsonObject to, Key key) {
+  if (!from[key].isUnbound()) to[key] = from[key];
+}
+
+// The group of settings `key`, made when there is none yet.
+template <class Key>
+static JsonObject groupOf(JsonObject root, Key key) {
+  return root[key].template is<JsonObject>() ? root[key].template as<JsonObject>()
+                                            : root[key].template to<JsonObject>();
+}
+
+// Copies the settings that only a left out feature writes. A new setting
+// inside "#if USP_MINI_..." belongs here too: tests/test_settings_kept.py.
+static void copyLeftOut(JsonObjectConst from, JsonObject to) {
+  if (!USP_MINI_AIDA64) copyKey(from, to, USP_KEY("aida64"));
+  if (!USP_MINI_ALERT_RELAY) copyKey(from, to, USP_KEY("alertRelay"));
+  if (!USP_MINI_MQTT) {
+    copyKey(from, to, USP_KEY("mqtt"));
+  } else if (!USP_MINI_MQTT_WIDGETS) {
+    JsonObjectConst stored = from[USP_KEY("mqtt")];
+    JsonObject mqtt = groupOf(to, USP_KEY("mqtt"));
+    copyKey(stored, mqtt, USP_KEY("widgetTopic"));
+    copyKey(stored, mqtt, USP_KEY("commands"));
+  }
+  JsonObjectConst stored = from[USP_KEY("clock")];
+  JsonObject clock = groupOf(to, USP_KEY("clock"));
+  if (!USP_MINI_POWER) copyKey(stored, clock, USP_KEY("miniSvitlobot"));
+  if (!USP_MINI_WORLD_CLOCK) copyKey(stored, clock, USP_KEY("worldClocks"));
+  if (!USP_MINI_SMART_ROTATION) copyKey(stored, clock, USP_KEY("miniRotation"));
+  if (!USP_MINI_OWN_SCREENS) copyKey(stored, clock, USP_KEY("miniOwn"));
+  if (!USP_MINI_THEMES) copyKey(stored, clock, USP_KEY("miniTheme"));
+  if (!USP_MINI_EVENTS) copyKey(stored, clock, USP_KEY("miniEvents"));
+  if (!USP_MINI_SAVING) {
+    copyKey(stored, clock, USP_KEY("miniSaveNight"));
+    copyKey(stored, clock, USP_KEY("miniSaveBattery"));
+    copyKey(stored, clock, USP_KEY("miniSaveLevel"));
+  }
+}
+
+// Reads the settings of left out features from the file into `kept`. The
+// rest of the file is gone from memory before the new one is put together.
+// False when the memory is too short: then nothing may be saved.
+static bool readLeftOut(JsonDocument& kept) {
+  File file = LittleFS.open(CONFIG_PATH, "r");
+  if (!file) return true;   // the first save
+  JsonDocument stored;
+  const DeserializationError error = deserializeJson(stored, file);
+  file.close();
+  if (error == DeserializationError::NoMemory) return false;
+  // A damaged file has nothing to keep; the save replaces it.
+  if (!error) copyLeftOut(stored.as<JsonObjectConst>(), kept.to<JsonObject>());
+  return !kept.overflowed();
+}
+#endif
+
+// Writes the settings file. `keep`: an own build also keeps the settings of
+// features it does not have (a factory reset erases them).
+static bool saveSettingsImpl(const Settings& s, bool keep) {
   if(!uspmini::settingsUsable(s))return false;
+#if defined(USP_CUSTOM_BUILD)
+  JsonDocument kept;
+  if(keep&&!readLeftOut(kept))return false;
+#else
+  (void)keep;
+#endif
   JsonDocument doc;
   JsonObject root = doc.to<JsonObject>();
   settingsToJson(s, root, /*includeSecrets=*/true);
+#if defined(USP_CUSTOM_BUILD)
+  copyLeftOut(kept.as<JsonObjectConst>(), root);
+#endif
 
   // Never truncate the working settings when a full disk or interrupted
   // save prevents writing the replacement.
@@ -1107,7 +1180,8 @@ bool saveSettings(const Settings& s){
 }
 static bool factoryResetImpl(Settings& s) {
   if(!settingsMounted())return false;
-  return uspmini::factoryResetAtomically(s,saveSettingsImpl);
+  return uspmini::factoryResetAtomically(
+      s,[](const Settings& empty){return saveSettingsImpl(empty,/*keep=*/false);});
 }
 
 bool factoryReset(Settings& s){
