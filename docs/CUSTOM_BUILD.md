@@ -58,6 +58,8 @@ build".
 
 ## What a feature costs
 
+The table for the Ultra and the SDC2: [FEATURE_SIZES.md](FEATURE_SIZES.md).
+
 ```
 python3 tools/feature_sizes.py --board ultra --output sizes.md
 ```
