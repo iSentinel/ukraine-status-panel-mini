@@ -4473,6 +4473,15 @@ uspmini::ScreenMask activeScreens(const ClockSettings& clock) {
 
 // True while the backlight should be raised: during an alert and its test.
 bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear||testAlert_; }
+#if USP_SQUARE_SCREEN
+uint8_t MiniMode::alertSteps(uint8_t bright,uint8_t usual) {
+  const bool alert=uspmini::alarmVisible(miniClient.alert())||testAlert_;
+  const uint32_t now=millis();
+  alertLight_.update(now,alert,miniClient.threats());
+  // Without a connection nobody knows: that is no reason for a bright night.
+  return alert?alertLight_.steps(now,bright,usual):uspmini::AlertLight::readable(usual);
+}
+#endif
 
 static void configureFeeds(const Settings& settings) {
   miniClient.setAlertRegion(settings.clock.miniAlertRegion);
@@ -4601,6 +4610,9 @@ struct MiniMode::View {
   uspmini::PowerViewState powerState=uspmini::PowerViewState::Unknown;
   uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
   uint8_t threats=0;
+#if USP_SQUARE_SCREEN
+  bool alertRests=false;               // a long alert, see MiniAlertLight.h
+#endif
   uint8_t alertsToday=0;               // alerts seen today
   bool valid=false;
   bool alarm=false;
@@ -4862,6 +4874,9 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
                               settings.clock.miniCurfewEndMin,v.valid?v.second/60:-1);
   v.alert=miniClient.alert();
   v.threats=miniClient.threats();
+#if USP_SQUARE_SCREEN
+  v.alertRests=alertLight_.rests();
+#endif
 #if USP_MINI_NEAREST
   if(const auto* target=miniClient.nearestTarget())v.nearest=uspmini::nearestKey(*target);
 #endif

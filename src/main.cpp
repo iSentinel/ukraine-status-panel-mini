@@ -83,8 +83,14 @@ static uint8_t appEffectiveBrightness() {
   in.savingPct = g_settings.clock.miniSaveLevel;
 #endif
   if (!g_safeMode && g_miniMode.alertAttention()) {
+#if USP_SQUARE_SCREEN
+    const uint8_t usual = resolveBrightness(in);
+#endif
     in.wake = true;
     in.sliderPct = max<uint8_t>(in.sliderPct, 35);
+#if USP_SQUARE_SCREEN
+    return g_miniMode.alertSteps(resolveBrightness(in), usual);
+#endif
   }
   return resolveBrightness(in);
 }

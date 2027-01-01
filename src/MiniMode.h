@@ -16,6 +16,7 @@
 #include "MiniMeds.h"
 #if USP_SQUARE_SCREEN
 #include "AmoledInput.h"
+#include "MiniAlertLight.h"
 #include "MiniBattery.h"
 #include "MiniGlassMenu.h"
 #include "MiniDoseTouch.h"
@@ -108,6 +109,11 @@ class MiniMode {
   /** Settings changed: reconfigure feeds and redraw on the next service(). */
   void invalidate(const Settings&) { drawn_=false; feedsPending_=true; }
   bool alertAttention() const;
+#if USP_SQUARE_SCREEN
+  /** The light of the AMOLED while alertAttention() holds (MiniAlertLight.h).
+   *  Both values are in steps; `usual` is the light without an alert. */
+  uint8_t alertSteps(uint8_t bright,uint8_t usual);
+#endif
 #if USP_MINI_SAVING
   /** Whether the panel saves energy now, and why (MiniSaving.h). */
   const uspmini::PowerSaving& saving() const { return saving_; }
@@ -162,6 +168,7 @@ class MiniMode {
   uint16_t dosesTouchList_=0;   // miniMedsList of the doses in doseTouch_
   bool dosesDrawn_=false;       // this reminder is on the glass
 #endif
+  uspmini::AlertLight alertLight_;
   uspmini::GlassMenu menu_;
   uint32_t lastMenuKey_=0;      // what the open window showed last
   uspmini::ScreenMask menuScreens_=0;   // screens in rotation at the last update

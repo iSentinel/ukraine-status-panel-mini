@@ -153,6 +153,30 @@ bool checkAlertCloses() {
   return good;
 }
 
+/** A long alert gets dimmer and has few bright points; a touch and a new
+ *  threat bring the light back. Without a connection a night stays dim. */
+bool checkLongAlert(const char* folder) {
+  constexpr uint8_t kBright = 140, kNight = 30;
+  Touched t("uk");
+  const auto light = [&](int seconds) {
+    wait(seconds);
+    t.m.service(t.s);
+    return t.m.alertSteps(kBright, kNight);
+  };
+  kyivAlert(Missile | Drone);
+  bool good = expectThat(light(1) == kBright && light(290) == kBright, "an alert begins bright");
+  good = expectThat(light(60) == kNight, "a long alert gets dim") && good;
+  light(1);
+  good = save(picture(), folder, "window-alert-long-uk", "") && good;
+  t.finger(Gesture::Tap);
+  good = expectThat(light(1) == kBright && light(360) == kNight, "a touch brings the light for a while") && good;
+  kyivAlert(Missile | Drone | Ballistic);
+  good = expectThat(light(1) == kBright, "a new threat brings the light") && good;
+  light(360);
+  world.alert = Alert::Unknown;
+  return expectThat(light(1) == kNight, "no connection is no reason for a bright night") && good;
+}
+
 /** The cards of the full-screen flip clock in the middle of their turn. */
 bool checkFlipFace(const char* folder) {
   Touched t;
@@ -310,7 +334,7 @@ bool checkDosesFromPage() {
 /** All the checks of the square glass. */
 bool checkWindows(const char* folder) {
   const bool good = checkNoMemory() && checkCurtain(folder) & checkTiles(folder) & checkScreenList(folder) &
-                    checkBattery(folder) & checkAlertCloses() & checkFlipFace(folder) &
+                    checkBattery(folder) & checkAlertCloses() & checkLongAlert(folder) & checkFlipFace(folder) &
                     checkDoseTicks(folder) & checkManyDoses(folder) & checkDosesAlert(folder) &
                     checkDosesFromPage();
   input = FakeInput();
