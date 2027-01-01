@@ -2521,12 +2521,12 @@ void MiniClient::recordPower(MeterSample sample) {
 
 void MiniClient::savePowerDayNow() {
   if(!dayLoaded_||!fileMemoryFits())return;
-  daySavedAt_=millis();
-  savePowerDay(LittleFS,dayNumber(),meterHistory_);
+  const bool saved=savePowerDay(LittleFS,dayNumber(),meterHistory_);
+  daySavedAt_=millis()-(saved?0:kPowerDaySaveMs-kPowerDayRetryMs);
 }
 
 void MiniClient::servicePowerDay(bool shown) {
-  if(shown&&millis()-daySavedAt_>=kPowerDaySaveMs&&lanStepFits(kFileWriteWorstMs))savePowerDayNow();
+  if(shown&&millis()-daySavedAt_>=kPowerDaySaveMs&&lanStepFits(kPowerDayWorstMs))savePowerDayNow();
 }
 
 void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host) {

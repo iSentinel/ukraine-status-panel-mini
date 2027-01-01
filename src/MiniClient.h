@@ -685,7 +685,7 @@ class MiniClient {
   uint32_t dayNumber() const;
   void recordPower(MeterSample sample);
   PowerHistory meterHistory_;
-  uint32_t daySavedAt_=0;     // millis() of the last save (MiniPowerDayFile.h)
+  uint32_t daySavedAt_=0;     // the next save counts from here (MiniPowerDayFile.h)
   bool dayLoaded_=false;      // the file was read, so it may be written
   bool compareHost_=false;
 #endif

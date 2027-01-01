@@ -16,6 +16,34 @@ static void expect(const char* what, bool ok) {
   printf("FAIL: %s\n", what);
 }
 
+/** The flash fails in several ways: the last saved day stays and is read. */
+static void failedSaves(uint32_t meter, PowerHistory day, int64_t midnight, uint32_t today) {
+  day.record(midnight + 3600, MeterSample::On);
+  const auto check = [&](const char* what) {
+    const bool saved = savePowerDay(LittleFS, meter, day);
+    PowerHistory back;
+    loadPowerDay(LittleFS, meter, back);
+    expect(what, !saved && back.at(today, 2) == MeterSample::On &&
+                     back.at(today, 3) == MeterSample::Low && back.at(today, 12) == MeterSample::Empty);
+    expect("no half-written file is left", LittleFS.files.size() == 1);
+  };
+  LittleFS.writeLimit = 40;
+  check("a short write keeps the last saved day");
+  LittleFS.writeLimit = 2;
+  check("a write that stops at once does too");
+  LittleFS.writeLimit = SIZE_MAX;
+  LittleFS.commits = false;
+  check("so does a write that is lost");
+  LittleFS.commits = true;
+  LittleFS.renameWorks = false;
+  check("and a failed change of the name");
+  LittleFS.renameWorks = true;
+  expect("the next try saves the day", savePowerDay(LittleFS, meter, day));
+  PowerHistory back;
+  loadPowerDay(LittleFS, meter, back);
+  expect("with the newest measurement", back.at(today, 12) == MeterSample::On);
+}
+
 int main() {
   const int64_t midnight = dayIndex({2026, 12, 13}) * 86400 - 2 * 3600;   // in Kyiv
   constexpr uint32_t kToday = 20261213;
@@ -29,7 +57,7 @@ int main() {
 
   day.record(midnight + 600, MeterSample::On);
   day.record(midnight + 900, MeterSample::Low);
-  savePowerDay(LittleFS, meter, day);
+  expect("the day is saved", savePowerDay(LittleFS, meter, day));
   expect("the file is 84 bytes", LittleFS.files[USP_POWER_DAY_FILE].size() == 84);
 
   PowerHistory later;
@@ -50,6 +78,8 @@ int main() {
   PowerHistory other;
   loadPowerDay(LittleFS, powerDaySource("192.168.1.21", 0), other);
   expect("the file of another device is not used", other.date == 0);
+
+  failedSaves(meter, day, midnight, kToday);
 
   auto& stored = LittleFS.files[USP_POWER_DAY_FILE];
   stored.resize(40);
