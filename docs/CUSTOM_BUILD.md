@@ -11,6 +11,8 @@ every build.
 
 - The panel must already run Ukraine Status Panel Mini. The first
   installation is done with a ready-made file ([README](../README_EN.md)).
+  The boards with an ESP32 (`sdc2`, `c2`, `nmtv`, `pro`) take a file of your
+  own from version 0.7.0 on: an older version refuses it.
 - Save a copy of the settings: System tab, "Settings backup". A build
   without a feature may drop the settings of that feature at the next save.
 - Only the ready-made builds are tested on real panels. A set of your own is
@@ -44,6 +46,15 @@ The result is in `dist/ultra-custom/`: the file, its checksum and
 `build.json` with the features and sizes. `--show` prints the set without
 building, `--with voltage` adds a feature that the ready-made build of a
 board does not have, `--help` explains the rest.
+
+Upload `firmware.bin` on the page of the panel, or for `ultra` and `sdc2`
+with
+
+```
+python3 tools/ota_upload.py --host PANEL --image dist/ultra-custom/firmware.bin --sha256 SHA256
+```
+
+(`SHA256` from `build.json`; needs `pip install requests`).
 
 A feature that cannot work without a left out one is left out too: without
 the outage schedule (`power`) there is no Shelly voltage screen.

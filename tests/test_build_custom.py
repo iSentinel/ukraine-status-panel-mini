@@ -135,6 +135,18 @@ class ResultTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             custom.report("ultra", set(), b"", "nothing here")
 
+    def test_file_a_panel_would_refuse(self):
+        """The result has the name of its board and of a chosen set."""
+        info = {"board": "sdc2", "sha256": "0"}
+        for name, good in (("sdc2-custom", True), ("sdc2", False), ("c2-custom", False)):
+            with self.subTest(name), mock.patch.object(
+                    custom, "identify", return_value=mock.Mock(variant=name)):
+                if good:
+                    custom.check_image(b"", info)
+                else:
+                    with self.assertRaisesRegex(ValueError, name):
+                        custom.check_image(b"", info)
+
     def test_too_large(self):
         """A firmware that leaves too little room is not saved."""
         info = {"free": 8191, "file": 1}

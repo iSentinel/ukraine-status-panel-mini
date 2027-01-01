@@ -38,7 +38,8 @@ inline bool variantField(const uint8_t* p,const char* board) {
   if(n==0 || n>=12 || memcmp(p,board,n)!=0) return false;
   if(canonicalField(p,24,board)) return true;
   return canonicalField(p+n,24-n,"-noshelly") ||
-         canonicalField(p+n,24-n,"-nopower");
+         canonicalField(p+n,24-n,"-nopower") ||
+         canonicalField(p+n,24-n,"-custom");   // tools/build_custom.py
 }
 
 // Prefix admission only. Does NOT verify full image integrity, signature,
