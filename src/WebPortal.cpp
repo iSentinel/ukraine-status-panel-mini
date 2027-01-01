@@ -68,8 +68,9 @@
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
 #include "BodyReadWatch.h"
 #include "LineReadWatch.h"
-#include "RequestIntake.h"
 #endif
+#include "RequestIntake.h"
+#include "RequestGuard.h"
 #include "ConnectionEnds.h"
 #include "SilentClient.h"
 #include "Net.h"
@@ -98,6 +99,17 @@ extern int  appBacklightSteps();    // main.cpp: backlight level now, 0..255
 // member, `_currentVersion`, 0 for "1.0"). A reply of unknown length is sent
 // chunked only to a client of HTTP/1.1 or above (the cores' _prepareHeader), so
 // handleStatus needs to know which of the two it is writing.
+#if defined(ARDUINO_ARCH_ESP32) && USP_MINI_BODY_LIMIT
+// What RequestGuard.h asks the web page (see "receive limits" below).
+struct GuardRules {
+  static uint32_t now() { return millis(); }
+  static bool headersFit(const reqrules::Headers& headers);
+  static uint32_t bodyMs();
+  static bool takingFile();
+  static void refuse(portalbody::Verdict verdict);
+};
+#endif
+
 class PortalServer : public WebServerClass {
  public:
   explicit PortalServer(int port) : WebServerClass(port) {}
@@ -117,6 +129,8 @@ class PortalServer : public WebServerClass {
   // The Content-Length of the request in hand, as the core has read it:
   // the number of bytes it is about to read (receive limits, BodyGate).
   int requestContentLength() const { return _clientContentLength; }
+  // The core reads and answers every request through this connection.
+  NetworkClient& client() override { return _guarded; }
 #endif
   // Frees the memory of the request body once the page has read it
   // (BodyRelease.h, issue #131). Only the ESP8266 core keeps the body until
@@ -163,6 +177,18 @@ class PortalServer : public WebServerClass {
   void swapAside();
   intake::Intake _request;
   silentclient::Aside<WiFiClient> _aside;   // sent nothing yet, served later
+#endif
+#if defined(ARDUINO_ARCH_ESP32) && USP_MINI_BODY_LIMIT
+
+ protected:
+  NetworkClient& acceptClient() override;
+  void closeClient() override {
+    _guarded = NetworkClient();
+    WebServerClass::closeClient();
+  }
+
+ private:
+  reqguard::GuardedClient<NetworkClient, GuardRules> _guarded;
 #endif
 };
 static PortalServer     server(80);
@@ -2692,6 +2718,35 @@ static void refuseBody(Client& client, portalbody::Verdict verdict) {
   client.stop();
 }
 
+// The answer to headers that broke a rule of RequestRules.h.
+static portalbody::Verdict refusalOf(reqrules::HeadersVerdict verdict) {
+  switch (verdict) {
+    case reqrules::HeadersVerdict::BadLength:      return portalbody::Verdict::BadLength;
+    case reqrules::HeadersVerdict::FormRefused:    return portalbody::Verdict::FormRefused;
+    case reqrules::HeadersVerdict::BodyNotTaken:   return portalbody::Verdict::TooLarge;
+    case reqrules::HeadersVerdict::PiecesNotTaken: return portalbody::Verdict::BadFraming;
+    default:                                       return portalbody::Verdict::Accept;
+  }
+}
+
+// The headers of a request have all arrived (LineReadWatch.h on the ESP8266,
+// RequestGuard.h on the ESP32): a Content-Length must be there once and be
+// plain digits, and only the firmware upload takes a multipart form. A
+// request without a body (GET, HEAD, OPTIONS: the web server reads none after
+// them) must not announce one either. Rules in RequestRules.h.
+static bool checkHeaders(Client& client, const reqrules::Headers& headers) {
+  const HTTPMethod method = server.method();
+  // The same four methods as reqrules::methodTakesBody(): the core reads a
+  // body after these only, and takes any unknown method for a GET.
+  const bool takesBody = method == HTTP_POST || method == HTTP_PUT ||
+                         method == HTTP_PATCH || method == HTTP_DELETE;
+  const reqrules::HeadersVerdict verdict =
+      reqrules::checkHeaders(headers, takesBody, server.uri() == F("/update"));
+  if (verdict == reqrules::HeadersVerdict::Accept) return true;
+  refuseBody(client, refusalOf(verdict));
+  return false;
+}
+
 #if defined(ARDUINO_ARCH_ESP32)
 // ESP32: the core asks a handler's canRaw() after the headers and before
 // it reads a body that is not a multipart form (Parsing.cpp, core 3.3.13).
@@ -2709,6 +2764,7 @@ class BodyGate : public RequestHandler {
     return true;
   }
   bool canRaw(WebServer&, const String&) override {
+    if (g_bodyRefused) return false;   // its headers were refused already
     _verdict = bodyVerdict(server.requestContentLength());
     return _verdict != portalbody::Verdict::Accept;
   }
@@ -2723,6 +2779,26 @@ class BodyGate : public RequestHandler {
  private:
   portalbody::Verdict _verdict = portalbody::Verdict::Accept;
 };
+
+// The longest time for the firmware file. 1.5 MB in this time is 5 KB a
+// second, far below a weak home network.
+constexpr uint32_t kUploadTotalMs = 300000;
+
+NetworkClient& PortalServer::acceptClient() {
+  g_bodyRefused = false;   // one request on each connection
+  _guarded = _server.accept();
+  return _guarded;
+}
+bool GuardRules::headersFit(const reqrules::Headers& headers) {
+  return checkHeaders(server.client(), headers);
+}
+uint32_t GuardRules::bodyMs() {
+  return server.uri() == F("/update") ? kUploadTotalMs : intake::kBodyTotalMs;
+}
+bool GuardRules::takingFile() {
+  return server.uploadInProgress() && server.upload().status == UPLOAD_FILE_WRITE;
+}
+void GuardRules::refuse(portalbody::Verdict verdict) { refuseBody(server.client(), verdict); }
 #else
 // ESP8266: the core has no such step (BodyReadWatch.h). The hook below runs
 // when a request starts; it asks BodyReadWatch to run checkBodyRead() just
@@ -2763,33 +2839,9 @@ static void bodyStopped(Stream& client) {
   refuseBody(static_cast<Client&>(client), portalbody::Verdict::NoMemory);
 }
 
-// The answer to headers that broke a rule of RequestRules.h.
-static portalbody::Verdict refusalOf(reqrules::HeadersVerdict verdict) {
-  switch (verdict) {
-    case reqrules::HeadersVerdict::BadLength:      return portalbody::Verdict::BadLength;
-    case reqrules::HeadersVerdict::FormRefused:    return portalbody::Verdict::FormRefused;
-    case reqrules::HeadersVerdict::BodyNotTaken:   return portalbody::Verdict::TooLarge;
-    case reqrules::HeadersVerdict::PiecesNotTaken: return portalbody::Verdict::BadFraming;
-    default:                                       return portalbody::Verdict::Accept;
-  }
-}
-
-// The headers of a request have all arrived (LineReadWatch.h): a
-// Content-Length must be there once and be plain digits, and only the
-// firmware upload takes a multipart form. A request without a body (GET,
-// HEAD, OPTIONS: the web server reads none after them) must not announce
-// one either. Rules in RequestRules.h.
-static bool checkHeaders(Stream& client, const reqrules::Headers& headers) {
-  const HTTPMethod method = server.method();
-  // The same four methods as reqrules::methodTakesBody(): the core reads a
-  // body after these only, and takes any unknown method for a GET.
-  const bool takesBody = method == HTTP_POST || method == HTTP_PUT ||
-                         method == HTTP_PATCH || method == HTTP_DELETE;
-  const reqrules::HeadersVerdict verdict =
-      reqrules::checkHeaders(headers, takesBody, server.uri() == F("/update"));
-  if (verdict == reqrules::HeadersVerdict::Accept) return true;
-  refuseBody(static_cast<Client&>(client), refusalOf(verdict));
-  return false;
+// The same for the ESP8266, which hands over the plain connection.
+static bool checkStreamHeaders(Stream& client, const reqrules::Headers& headers) {
+  return checkHeaders(static_cast<Client&>(client), headers);
 }
 
 // A line of a request broke a rule of RequestRules.h (too long, too many
@@ -3099,7 +3151,7 @@ void webPortalBegin(Settings& settings) {
   // The lines of every request (request line, headers, form lines) are read
   // under the rules of RequestRules.h. The connection object stays the same
   // for every request.
-  lineread::watch(&server.client(), keptHeadByte, checkHeaders, refuseLine);
+  lineread::watch(&server.client(), keptHeadByte, checkStreamHeaders, refuseLine);
 #endif
 
   // Headers the guard and the receive limits read; the server drops all

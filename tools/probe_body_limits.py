@@ -21,7 +21,11 @@ plain connection and checks the answers:
     headers            a 2000-byte header line or 70 header lines: 431;
                        Content-Length twice or "5abc": 400; a multipart
                        form to /api/notify: 415; headers that pause for
-                       2.5 s: 408 (ESP8266 boards; issue #95)
+                       2.5 s: 408; a body that takes over 3 s: 408.
+                       The 70 lines are sent to ESP8266 boards only. An
+                       ESP32 board with firmware 0.7.0 or older fails
+                       the checks of Content-Length, of the form and of
+                       the slow body (issues #95 and #136)
     unknown address    one byte to /no-such-page: 413
     no login           with --user: the settings and a small firmware
                        upload (1 KB, not a firmware image) without the
@@ -95,7 +99,7 @@ QUICK_SECONDS = 3.0     # a refusal of a short body must come sooner
 SLOW_PAUSE = 2.5        # the pause inside the headers of the slow case;
                         # the panel allows 2 s for all headers
 BODY_STEP = 1.0         # one byte of the slow body every so many seconds;
-BODY_TOTAL = 3.0        # the panel (ESP8266) allows 3 s for a whole body
+BODY_TOTAL = 3.0        # the panel allows 3 s for a whole body
 SCREEN_LIMIT = 128      # receive limits of src/WebPortal.cpp (kRoutes)
 NOTIFY_LIMIT = 512
 CONFIG_LIMIT = 8192
@@ -452,15 +456,11 @@ def slow_body(panel, length=8):
 
 
 def esp8266_only_cases(panel):
-    """Rules that only ESP8266 panels have (issue #95).
+    """The size of all headers together, which only ESP8266 panels limit.
 
-    More than 64 header lines, or more than 4 KB of headers in all: 431;
-    Content-Length twice or not plain digits: 400; a multipart form to an
-    address other than the firmware upload: 415; a body slower than 3 s in
-    all: 408; and the cases of no_body_cases() and announced_only_cases().
+    More than 64 header lines, or more than 4 KB of headers in all: 431
+    (issue #95). The ESP32 panels limit each line and the time instead.
     """
-    plain = "Content-Type: text/plain"
-    form = "Content-Type: multipart/form-data; boundary=probe"
     many = [f"X-Probe-{n}: 1" for n in range(70)]
     large = [f"X-Probe-{n}: " + "a" * 900 for n in range(6)]
     return [
@@ -470,6 +470,19 @@ def esp8266_only_cases(panel):
         ("6 header lines of 900 bytes",
          lambda: request(panel, "GET", "/api/status", large),
          lambda s, _x, t: s == 431 and t < QUICK_SECONDS),
+    ]
+
+
+def body_rule_cases(panel):
+    """What the headers may say about the body, and its time (#95, #136).
+
+    Content-Length twice or not plain digits: 400; a multipart form to an
+    address other than the firmware upload: 415; a body slower than 3 s in
+    all: 408; and the cases of no_body_cases() and announced_only_cases().
+    """
+    plain = "Content-Type: text/plain"
+    form = "Content-Type: multipart/form-data; boundary=probe"
+    return [
         ("Content-Length twice",
          lambda: request(panel, "POST", "/api/notify",
                          ["Content-Length: 5", "Content-Length: 5", plain], b"hello"),
@@ -505,7 +518,7 @@ def announced_only_cases(panel):
 
 
 def no_body_cases(panel):
-    """A GET must not announce a body (ESP8266 panels, issue #95).
+    """A GET must not announce a body (issue #95).
 
     The panel reads no body after a GET, so bytes sent as one would be
     taken as the next request. Content-Length above 0: 413; twice or not
@@ -533,10 +546,8 @@ def header_cases(panel, variant):
     """Rules for the request line and the headers (issue #95).
 
     Every panel: a header line over 1 KB gets 431 and headers slower than
-    2 s get 408. ESP8266 panels (their `variant` starts with "esp8266")
-    also get the checks of esp8266_only_cases(). The web server of the
-    ESP32 panels has no such checks; there the size of a multipart form
-    is limited instead (docs/LOCAL_API.md).
+    2 s get 408, and the checks of body_rule_cases(). ESP8266 panels (their
+    `variant` starts with "esp8266") also get esp8266_only_cases().
     """
     cases = [
         ("header line of 2000 bytes",
@@ -545,10 +556,10 @@ def header_cases(panel, variant):
         ("headers paused for 2.5 s",
          lambda: slow_request(panel),
          lambda s, _x, t: s == 408 and t < SLOW_PAUSE + QUICK_SECONDS),
-    ]
+    ] + body_rule_cases(panel)
     if str(variant or "").startswith("esp8266"):
         return cases + esp8266_only_cases(panel)
-    logger.info(f"variant {variant!r}: the ESP8266-only header checks are skipped")
+    logger.info(f"variant {variant!r}: the check of the number of headers is skipped")
     return cases
 
 
