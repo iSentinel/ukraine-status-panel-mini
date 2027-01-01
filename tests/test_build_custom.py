@@ -60,7 +60,7 @@ class ChoiceTests(unittest.TestCase):
     def test_dependents_go_too(self):
         off = custom.chosen_off(set(), set(), custom.flags_of("power"))
         self.assertEqual(off, with_dependents({"USP_MINI_POWER"}))
-        self.assertIn("USP_MINI_POWER_STATS", off)
+        self.assertIn("USP_MINI_POWER_TOTALS", off)
 
     def test_adding(self):
         """NM-TV-154 has no Shelly build; the owner may ask for it."""

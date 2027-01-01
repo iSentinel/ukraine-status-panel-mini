@@ -66,7 +66,7 @@
   <img src="tests/screens/timer-round-uk.png" width="200" alt="Таймер">
 </p>
 <p align="center">
-  <img src="tests/screens/power-stats-uk.png" width="200" alt="Статистика света">
+  <img src="tests/screens/power-bands-uk.png" width="200" alt="График отключений (две полосы)">
   <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Батарея ИБП или зарядной станции">
   <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Крупные значения с домашнего сервера">
 </p>

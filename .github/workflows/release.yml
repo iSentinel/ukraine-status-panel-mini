@@ -140,6 +140,10 @@ jobs:
           # sees which of them were tested on a panel.
           files=("$dir"/*.bin "$dir/SHA256SUMS")
           if [ -f "$dir/TESTED.json" ]; then files+=("$dir/TESTED.json"); fi
+          # The function names of the ESP8266 builds (from 0.7.0 on), to
+          # find the place of a crash with tools/crash_where.py
+          elf="$dir/usp-mini-$version-elf.zip"
+          if [ -f "$elf" ]; then files+=("$elf"); fi
           gh release create "v$version" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --draft \
             --title "Ukraine Status Panel Mini $version" \

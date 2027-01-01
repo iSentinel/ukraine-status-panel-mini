@@ -44,8 +44,7 @@
   USP_IF(USP_MINI_THEMES, ",\"themes\"")                          \
   USP_IF(USP_MINI_TIMER, ",\"timer\"")                            \
   USP_IF(USP_MINI_SAVING, ",\"saving\"")                          \
-  USP_IF(USP_MINI_HISTORY, ",\"history\""                         \
-    USP_IF(USP_MINI_POWER, USP_IF(USP_MINI_POWER_STATS, ",\"powerStats\"")))
+  USP_IF(USP_MINI_HISTORY, ",\"history\"")
 
 namespace smalltv {
 // The texts are borrowed: they must live until writePortalInfo() returns.

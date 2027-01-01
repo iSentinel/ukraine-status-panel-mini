@@ -94,10 +94,6 @@ on:
         description: Event history
         type: boolean
         default: true
-      powerStats:
-        description: Power statistics by day, week and month
-        type: boolean
-        default: true
       also_without:
         description: >-
           Small parts to leave out too, with commas: powerTotals, homeDiag,

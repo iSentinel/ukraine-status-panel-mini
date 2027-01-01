@@ -85,73 +85,26 @@ void switchedOff(Settings& settings) {
 
 void slowFiles(Settings& settings) {
   fullHistory();
-  LittleFS.openMs = 90;   // as long as a step may take
+  LittleFS.openMs = 90;
   settings.clock.miniHistory = true;
-  settings.clock.miniPowerLayout = uint8_t(PowerLayout::Stats);
   alertLate = 0;
   run(settings, 60000);
-  expect("a slow file system: the totals of a full history are ready in a minute",
-         miniHistory.stats().period.off > 1700);
-  expect("and no alert check waited", alertLate <= 5);
+  expect("a slow file system: no alert check waited", alertLate <= 5);
   // The full file was put away, so the start is the first record of the new one.
   EventRecord first = {};
   readEvents(LittleFS, false, 0, reinterpret_cast<uint8_t*>(&first), sizeof first);
   expect("the history has the start and what it came after",
          first.kind == uint8_t(EventKind::Start) && first.detail == eventStart(RestartWhy::AfterCrash));
-}
-
-void layoutNotUsed(Settings& settings) {
-  settings.clock.miniPowerLayout = uint8_t(PowerLayout::List);
   LittleFS.opens = 0;
   run(settings, 20 * 60000);
-  expect("another layout: the history is not read", LittleFS.opens == 0);
-  settings.clock.miniPowerLayout = uint8_t(PowerLayout::Stats);
+  expect("nothing happens: no file is touched", LittleFS.opens == 0);
 }
 
 void cleared() {
-  alertDue = hostMillis;   // no step fits before the alert check
-  const uint8_t shown = miniHistory.statsRevision();
   LittleFS.removesLeft = 0;
-  expect("files that cannot be deleted: a failure, and the totals stay",
-         !miniHistory.clear() && miniHistory.stats().period.known());
+  expect("files that cannot be deleted: a failure", !miniHistory.clear());
   LittleFS.removesLeft = SIZE_MAX;
-  expect("deleted at the next try", miniHistory.clear());
-  expect("a deleted history: the shown totals are gone before the next count",
-         !miniHistory.stats().period.known() && miniHistory.statsRevision() != shown);
-}
-
-/** Runs until all records of two full files are in the totals. */
-bool countedAll(const Settings& settings) {
-  LittleFS.openMs = 0;
-  for (int i = 0; i < 700 && miniHistory.stats().period.off < 4095; ++i) run(settings, 1000);
-  return miniHistory.stats().period.off >= 4095;
-}
-
-/** The older file goes away, but nothing new is saved: the totals must follow. */
-void lostRecords(Settings& settings) {
-  run(settings, 20000);   // writes the first record after the deletion
-  fullHistory();
-  expect("two full files are counted", countedAll(settings));
-  LittleFS.removesLeft = 1;
-  expect("only one of two files is deleted: a failure", !miniHistory.clear() && LittleFS.files.size() == 1);
-  run(settings, 5000);
-  expect("and the totals have only the file that is left",
-         miniHistory.stats().period.off >= 2047 && miniHistory.stats().period.off < 2200);
-
-  fullHistory();
-  expect("two full files are counted again", countedAll(settings));
-  alertDue = hostMillis + kAlertEvery;
-  LittleFS.opensLeft = 2;   // the end of the file is read, the file is put away, then nothing opens
-  settings.clock.miniHistory = false;   // writes a stop
-  miniHistory.service(settings);
-  expect("a full file is put away and the new one does not open",
-         LittleFS.files.size() == 1 && LittleFS.opensLeft == 0);
-  LittleFS.opensLeft = SIZE_MAX;
-  run(settings, 5000);   // the next try to write comes after a minute
-  expect("the totals are counted again without the lost records",
-         LittleFS.files.size() == 1 && miniHistory.stats().period.off >= 2047 &&
-             miniHistory.stats().period.off < 2200);
-  settings.clock.miniHistory = true;
+  expect("deleted at the next try", miniHistory.clear() && LittleFS.files.empty());
 }
 
 void refusedWrites(const Settings& settings) {
@@ -165,7 +118,7 @@ void refusedWrites(const Settings& settings) {
   run(settings, 10 * 60000);
   const unsigned tries = miniHistory.failures() - before;
   expect("a flash that refuses writes is tried once a minute", tries >= 9 && tries <= 11);
-  expect("and starts no count after each try", LittleFS.opens < 40);
+  expect("and opens few files after each try", LittleFS.opens < 40);
   expect("and no alert check waited", alertLate <= 5);
   LittleFS.writeLimit = SIZE_MAX;
   run(settings, 2 * 60000);
@@ -174,7 +127,6 @@ void refusedWrites(const Settings& settings) {
 
 /** A loss of the Wi-Fi reaches the file, also after failed writes. */
 void lostWifi(Settings& settings) {
-  settings.clock.miniPowerLayout = uint8_t(PowerLayout::List);
   run(settings, 5000);
   const size_t before = LittleFS.files[USP_EVENT_FILE].size();
   wifiNow.down = true;
@@ -203,7 +155,6 @@ void lostWifi(Settings& settings) {
 
 /** Without memory nothing is written; the record is saved later. */
 void shortMemory(Settings& settings) {
-  settings.clock.miniPowerLayout = uint8_t(PowerLayout::List);
   run(settings, 5000);
   ESP.blockWalks = 0;
   run(settings, 60000);
@@ -226,9 +177,7 @@ int main() {
   static Settings settings;
   switchedOff(settings);
   slowFiles(settings);
-  layoutNotUsed(settings);
   cleared();
-  lostRecords(settings);
   refusedWrites(settings);
   lostWifi(settings);
   shortMemory(settings);

@@ -1375,7 +1375,7 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   const bool ok=fetchBody(rq,sink,out);
   out.diag.elapsedMs=millis()-start;
   if(!ok){if(rq.session)rq.session->clear();return false;}
-  const DeserializationError bad=deserializeJson(result,body.get(),sink.seen());
+  const DeserializationError bad=readJson(result,body.get(),sink.seen());
   if(bad){
     // fetchBody() counted no failure: the whole body came.
     const bool noMemory=bad==DeserializationError::NoMemory;
