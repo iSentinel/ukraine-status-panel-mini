@@ -99,6 +99,8 @@ screens, first to last:
   firmware can be loaded. A screen named twice, a wrong number, an empty
   name or a text without any known screen is refused.
 - With every screen off, the clock stays on.
+  One own screen is enough, if it is built: `miniScreens` is then 0, and
+  firmware 0.7.0 and older shows the clock beside it.
 
 There is room for 32 screens; 18 exist now.
 

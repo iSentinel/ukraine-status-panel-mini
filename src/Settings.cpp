@@ -611,13 +611,13 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   readValid(o[USP_KEY("miniWeatherLines")], miniWeatherLines, uspmini::validWeatherLines);
   readBool(o[USP_KEY("miniWeatherMotion")], miniWeatherMotion);
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
-  // dropped; with none left the clock stays on. A screen this build leaves
+  // dropped. A screen this build leaves
   // out stays chosen here and is skipped only while the panel runs.
   if (o[USP_KEY("miniScreens")].is<int>()) {
     const int mask=o[USP_KEY("miniScreens")].as<int>();
     // The own screens have no bit here: "miniOwn" switches them.
     if (mask>=0 && mask<=0xFFFF)
-      miniScreens=uspmini::savedScreens(mask)|(miniScreens&uspmini::kOwnPageMask);
+      miniScreens=(mask&uspmini::kPageMask)|(miniScreens&uspmini::kOwnPageMask);
   }
   if(!o[USP_KEY("miniScreenOrder")].isUnbound())
     uspmini::readScreenOrder(o[USP_KEY("miniScreenOrder")],miniScreenOrder);
@@ -637,6 +637,8 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
     miniScreens=list.on;
     memcpy(miniScreenPlan.seconds,list.seconds,sizeof(list.seconds));
   }
+  // Checked when all screens are known: an own screen alone is enough.
+  if(!builtScreens())miniScreens|=uspmini::kTimePageMask;
   readRange(o[USP_KEY("miniDotsOff")], miniDotsOff, 0, uspmini::kAllDots);
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK

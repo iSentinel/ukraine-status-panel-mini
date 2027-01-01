@@ -1226,6 +1226,40 @@ void screenList() {
   expect("a wrong list changes nothing", s.clock.miniScreenOrder == again.clock.miniScreenOrder);
 }
 
+// Only own screens are on. The older "miniScreens" is 0 then, and a save of
+// something else by the settings page, which sends it back, adds no clock.
+void onlyOwnScreens() {
+#if USP_MINI_OWN_SCREENS
+  const struct { const char* list; uspmini::ScreenMask on; } cases[] = {
+      {"own1", uspmini::kOwn1PageMask}, {"own2:30", uspmini::kOwn2PageMask}};
+  for (const auto& one : cases) {
+    Settings s = fresh();
+    apply(s, R"({"clock":{"miniOwn":[{"on":false,"at":0,"layout":"A|c30"},
+                                     {"on":false,"at":1,"layout":"B|c30"}]}})");
+    apply(s, (std::string(R"({"clock":{"miniScreenList":")") + one.list + "\"}}").c_str());
+    expect("only an own screen is on", s.clock.miniScreens == one.on);
+    JsonDocument page;   // the older settings as the panel gives them
+    deserializeJson(page, text(s, false));
+    page["clock"].remove("miniScreenList");
+    page["brightness"] = 41;
+    std::string older;
+    serializeJson(page, older);
+    expect("the older settings say 0", page["clock"]["miniScreens"] == 0);
+    expect("sent back, they add no screen", apply(s, older.c_str()) && s.brightness == 41 &&
+                                                s.clock.miniScreens == one.on);
+    apply(s, R"({"clock":{"miniScreens":0}})");
+    expect("nor does the number alone", s.clock.miniScreens == one.on);
+    apply(s, R"({"clock":{"miniScreens":0,"miniOwn":[{"on":false,"at":0,"layout":"A|c30"},
+                                                     {"on":false,"at":1,"layout":"B|c30"}]}})");
+    expect("the last screen off: the clock", s.clock.miniScreens == uspmini::kTimePageMask);
+  }
+  Settings s = fresh();
+  apply(s, R"({"clock":{"miniScreenList":"own1"}})");
+  expect("an own screen not built yet: the clock too",
+         s.clock.builtScreens() == uspmini::kTimePageMask);
+#endif
+}
+
 // One step of the file handed between two builds (tools/run_host_tests.py
 // runs: full build "write", reduced build "resave", full build "check").
 // write: take kChosen, check it, save it to `path`; resave: load it, save
@@ -1341,6 +1375,7 @@ int main(int argc, char** argv) {
   optionalScreensOnly();
   olderOrder();
   screenList();
+  onlyOwnScreens();
   retiredStatistics();
   sportsViews();
   ownEvents();
