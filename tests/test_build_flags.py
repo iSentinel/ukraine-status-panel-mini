@@ -67,6 +67,9 @@ KEEP_ALIVE_WRAPS = ("-Wl,--wrap=ieee80211_getmgtframe", "-Wl,--wrap=ppTxPkt")
 TX_ORDER_WRAPS = tuple(f"-Wl,--wrap=lmacProcess{name}" for name in (
     "RtsStart", "TXStartData", "TxSuccess", "TxRtsError", "CtsTimeout",
     "TxError", "AckTimeout"))
+# Without this one the Wi-Fi library gets no turn while the panel calculates
+# the keys of a secure connection (src/TlsPause.cpp, issue 431).
+TLS_PAUSE_WRAPS = ("-Wl,--wrap=br_ccopy",)
 # Only one connection to the web page waits in memory (issue 307).
 WAITING_LIMIT = "MAX_PENDING_CLIENTS_PER_PORT"
 # The board flag every build of a board must keep.
@@ -123,10 +126,10 @@ class BuildFlagTests(unittest.TestCase):
                          if d in MONO_IRAM or "MMU_CACHE16" in d]
                 self.assertEqual(found, [])
 
-    def test_keep_alive_guard_is_linked(self):
+    def test_wifi_guards_are_linked(self):
         for env in ULTRA_BUILDS:
             flags = build_flags(self.ini, env).split()
-            for wrap in KEEP_ALIVE_WRAPS + TX_ORDER_WRAPS:
+            for wrap in KEEP_ALIVE_WRAPS + TX_ORDER_WRAPS + TLS_PAUSE_WRAPS:
                 with self.subTest(env=env, wrap=wrap):
                     self.assertEqual(flags.count(wrap), 1)
 
