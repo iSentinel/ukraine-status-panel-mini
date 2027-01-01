@@ -106,8 +106,6 @@ static void defaultSources(ClockSettings& c) {
   c.miniScreenOrder = uspmini::kDefaultScreenOrder;
 #if USP_MINI_OWN_SCREENS
   for (uspmini::OwnScreen& own : c.miniOwn) own = uspmini::OwnScreen();
-  c.miniOwnAt[0] = uspmini::kOrderSize;       // after all the others
-  c.miniOwnAt[1] = uspmini::kOrderSize + 1;
 #endif
   c.miniScreenPlan = {};     // one time for all, nothing pinned, no events
   c.miniPowerOperator[0]=c.miniPowerGroup[0]=0;
@@ -155,9 +153,12 @@ static void defaultLooks(ClockSettings& c) {
   c.miniFootball = uint8_t(uspmini::Football::ChampionsLeague);
   c.miniSportsRemind = 0;
   c.miniEvents = "";
+  c.miniMeds = "";
+  c.miniMedsPrivate = false;
   c.miniForecastDays = 0;
   c.miniAirOn = false;     // one more request an hour: the owner switches it on
   c.miniWeatherLines = uspmini::kWeatherAllLines;
+  c.miniWeatherMotion = false;
   c.miniPowerLayout = 0;   // the original two-band screen
   c.miniPowerLargeCells = false;   // the grid as it was before 0.5.1
   c.miniPowerShowProgress = false;  // large cells: no progress bar,
@@ -219,7 +220,10 @@ static void placeToJson(const ClockSettings& c, JsonObject o) {
     o[USP_KEY("weather2Location")] = nullptr;
   }
   o[USP_KEY("miniWeatherLayout")] = c.miniWeatherLayout;
-  o[USP_KEY("miniScreens")]  = c.miniScreens;
+  const String list = uspmini::writeScreenList(c.miniScreenOrder, c.miniScreens, c.miniScreenPlan.seconds);
+  if (list.length()) o[USP_KEY("miniScreenList")] = list;
+  // For firmware 0.7.0 and older, which knows only these:
+  o[USP_KEY("miniScreens")]  = uint16_t(c.miniScreens);
   uspmini::writeScreenOrder(o[USP_KEY("miniScreenOrder")].to<JsonArray>(),c.miniScreenOrder);
 }
 // Rotation, alerts and the look of the clock screen.
@@ -229,7 +233,8 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   uspmini::writeScreenPlan(o[USP_KEY("miniRotation")].to<JsonObject>(), c.miniScreenPlan);
 #endif
 #if USP_MINI_OWN_SCREENS
-  uspmini::writeOwnScreens(o[USP_KEY("miniOwn")].to<JsonArray>(), c.miniOwn, c.miniOwnAt);
+  uspmini::writeOwnScreens(o[USP_KEY("miniOwn")].to<JsonArray>(), c.miniOwn,
+                          c.miniScreenOrder, c.miniScreens);
 #endif
   o[USP_KEY("miniAlertPriority")] = c.miniAlertPriority;
   o[USP_KEY("miniAlertInRotation")] = c.miniAlertInRotation;
@@ -274,9 +279,14 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
 #if USP_MINI_EVENTS
   o[USP_KEY("miniEvents")] = c.miniEvents;
 #endif
+#if USP_MINI_MEDS
+  o[USP_KEY("miniMeds")] = c.miniMeds;
+  o[USP_KEY("miniMedsPrivate")] = c.miniMedsPrivate;
+#endif
   o[USP_KEY("miniForecastDays")] = c.miniForecastDays;
   o[USP_KEY("miniAirOn")] = c.miniAirOn;
   o[USP_KEY("miniWeatherLines")] = c.miniWeatherLines;
+  o[USP_KEY("miniWeatherMotion")] = c.miniWeatherMotion;
   o[USP_KEY("miniPowerLayout")] = c.miniPowerLayout;
   o[USP_KEY("miniPowerLargeCells")] = c.miniPowerLargeCells;
   o[USP_KEY("miniPowerShowProgress")] = c.miniPowerShowProgress;
@@ -513,15 +523,13 @@ bool ClockSettings::textFromJson(JsonObjectConst o) {
 }
 
 // Night mode, clock look, colours and which screens rotate.
-uspmini::OwnSlots ClockSettings::ownSlots() const {
-  uspmini::OwnSlots slots;
+uspmini::ScreenMask ClockSettings::builtScreens() const {
+  uspmini::ScreenMask screens = miniScreens;
 #if USP_MINI_OWN_SCREENS
-  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i) {
-    slots.at[i] = miniOwnAt[i];
-    if (miniOwn[i].on && miniOwn[i].layout.length()) slots.on |= uint8_t(1u << i);
-  }
+  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i)
+    if (!miniOwn[i].layout.length()) screens &= ~uspmini::ownBit(i);
 #endif
-  return slots;
+  return screens;
 }
 
 bool ClockSettings::sameTexts(const ClockSettings& other) const {
@@ -530,6 +538,7 @@ bool ClockSettings::sameTexts(const ClockSettings& other) const {
     if (!uspmini::sameNetworkText(miniOwn[i].layout, other.miniOwn[i].layout)) return false;
 #endif
   return uspmini::sameNetworkText(miniEvents, other.miniEvents) &&
+         uspmini::sameNetworkText(miniMeds, other.miniMeds) &&
          uspmini::sameNetworkText(tz, other.tz) &&
          uspmini::sameNetworkText(tzPosix, other.tzPosix) &&
          uspmini::sameNetworkText(lang, other.lang);
@@ -537,8 +546,9 @@ bool ClockSettings::sameTexts(const ClockSettings& other) const {
 
 bool ClockSettings::ownNeeds(char first, char last) const {
 #if USP_MINI_OWN_SCREENS
-  for (const uspmini::OwnScreen& own : miniOwn)
-    if (own.on && uspmini::ownHasKind(own.layout.c_str(), first, last)) return true;
+  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i)
+    if ((miniScreens & uspmini::ownBit(i)) &&
+        uspmini::ownHasKind(miniOwn[i].layout.c_str(), first, last)) return true;
 #else
   (void)first; (void)last;
 #endif
@@ -587,15 +597,27 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   if(uspmini::validEventList(events)&&
      !uspmini::checkedText(miniEvents,events,strlen(events)))return false;
 #endif
+#if USP_MINI_MEDS
+  const char* meds=o[USP_KEY("miniMeds")].as<const char*>();
+  if(uspmini::validMedList(meds)&&strcmp(miniMeds.c_str(),meds)!=0) {
+    static uint16_t lists=0;
+    if(!uspmini::checkedText(miniMeds,meds,strlen(meds)))return false;
+    miniMedsList=++lists;
+  }
+  readBool(o[USP_KEY("miniMedsPrivate")], miniMedsPrivate);
+#endif
   readValid(o[USP_KEY("miniForecastDays")], miniForecastDays, uspmini::validForecastDays);
   readBool(o[USP_KEY("miniAirOn")], miniAirOn);
   readValid(o[USP_KEY("miniWeatherLines")], miniWeatherLines, uspmini::validWeatherLines);
+  readBool(o[USP_KEY("miniWeatherMotion")], miniWeatherMotion);
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
-  // dropped; with none left the clock stays on. A screen this build leaves
+  // dropped. A screen this build leaves
   // out stays chosen here and is skipped only while the panel runs.
   if (o[USP_KEY("miniScreens")].is<int>()) {
     const int mask=o[USP_KEY("miniScreens")].as<int>();
-    if (mask>=0 && mask<=0xFFFF) miniScreens=uspmini::savedScreens(uint16_t(mask));
+    // The own screens have no bit here: "miniOwn" switches them.
+    if (mask>=0 && mask<=0xFFFF)
+      miniScreens=(mask&uspmini::kPageMask)|(miniScreens&uspmini::kOwnPageMask);
   }
   if(!o[USP_KEY("miniScreenOrder")].isUnbound())
     uspmini::readScreenOrder(o[USP_KEY("miniScreenOrder")],miniScreenOrder);
@@ -606,8 +628,17 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
 #endif
 #if USP_MINI_OWN_SCREENS
   if(uspmini::validOwnScreens(o[USP_KEY("miniOwn")])&&
-     !uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniOwnAt))return false;
+     !uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniScreenOrder,miniScreens))return false;
 #endif
+  // Last: the list of names counts more than the older settings above.
+  uspmini::ScreenList list;
+  if(uspmini::readScreenList(o[USP_KEY("miniScreenList")].as<const char*>(),list)) {
+    miniScreenOrder=list.order;
+    miniScreens=list.on;
+    memcpy(miniScreenPlan.seconds,list.seconds,sizeof(list.seconds));
+  }
+  // Checked when all screens are known: an own screen alone is enough.
+  if(!builtScreens())miniScreens|=uspmini::kTimePageMask;
   readRange(o[USP_KEY("miniDotsOff")], miniDotsOff, 0, uspmini::kAllDots);
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
@@ -999,7 +1030,7 @@ static void writeMarker() {
   f.close();
 }
 
-static bool saveSettingsImpl(const Settings& s);
+static bool saveSettingsImpl(const Settings& s, bool keep);
 
 // First install: save the factory defaults (open setup hotspot) so the next
 // boot finds a normal settings file. The home Wi-Fi is taken over when a
@@ -1008,7 +1039,7 @@ static bool saveSettingsImpl(const Settings& s);
 static bool saveFirstInstallDefaults(Settings& s) {
   g_firstInstall=false;
   if(chipwifi::read(s.wifi[0]))s.wifiCount=1;
-  if(saveSettingsImpl(s)){
+  if(saveSettingsImpl(s,/*keep=*/false)){
     uspmini::saveNews(LittleFS,FW_VERSION,uspmini::News::None);   // new, not updated
     chipwifi::forget();
     return true;
@@ -1084,11 +1115,91 @@ bool loadSettings(Settings& s) {
   return true;
 }
 
-static bool saveSettingsImpl(const Settings& s) {
+#if defined(USP_CUSTOM_BUILD)
+// An own build (docs/CUSTOM_BUILD.md) may lack any feature. Its settings
+// stay in the file, so a later build with that feature finds them again.
+// The ready-made builds have none of this code.
+
+// Copies one setting, if there is one.
+template <class Key>
+static void copyKey(JsonObjectConst from, JsonObject to, Key key) {
+  if (!from[key].isUnbound()) to[key] = from[key];
+}
+
+// The group of settings `key`, made when there is none yet.
+template <class Key>
+static JsonObject groupOf(JsonObject root, Key key) {
+  return root[key].template is<JsonObject>() ? root[key].template as<JsonObject>()
+                                            : root[key].template to<JsonObject>();
+}
+
+// Copies the settings that only a left out feature writes. A new setting
+// inside "#if USP_MINI_..." belongs here too: tests/test_settings_kept.py.
+static void copyLeftOut(JsonObjectConst from, JsonObject to) {
+  if (!USP_MINI_AIDA64) copyKey(from, to, USP_KEY("aida64"));
+  if (!USP_MINI_ALERT_RELAY) copyKey(from, to, USP_KEY("alertRelay"));
+  if (!USP_MINI_MQTT) {
+    copyKey(from, to, USP_KEY("mqtt"));
+  } else if (!USP_MINI_MQTT_WIDGETS) {
+    JsonObjectConst stored = from[USP_KEY("mqtt")];
+    JsonObject mqtt = groupOf(to, USP_KEY("mqtt"));
+    copyKey(stored, mqtt, USP_KEY("widgetTopic"));
+    copyKey(stored, mqtt, USP_KEY("commands"));
+  }
+  JsonObjectConst stored = from[USP_KEY("clock")];
+  JsonObject clock = groupOf(to, USP_KEY("clock"));
+  if (!USP_MINI_POWER) copyKey(stored, clock, USP_KEY("miniSvitlobot"));
+  if (!USP_MINI_WORLD_CLOCK) copyKey(stored, clock, USP_KEY("worldClocks"));
+  if (!USP_MINI_SMART_ROTATION) copyKey(stored, clock, USP_KEY("miniRotation"));
+  if (!USP_MINI_OWN_SCREENS) copyKey(stored, clock, USP_KEY("miniOwn"));
+  if (!USP_MINI_THEMES) copyKey(stored, clock, USP_KEY("miniTheme"));
+  if (!USP_MINI_EVENTS) copyKey(stored, clock, USP_KEY("miniEvents"));
+  if (!USP_MINI_MEDS) {
+    copyKey(stored, clock, USP_KEY("miniMeds"));
+    copyKey(stored, clock, USP_KEY("miniMedsPrivate"));
+  }
+  if (!USP_MINI_SAVING) {
+    copyKey(stored, clock, USP_KEY("miniSaveNight"));
+    copyKey(stored, clock, USP_KEY("miniSaveBattery"));
+    copyKey(stored, clock, USP_KEY("miniSaveLevel"));
+  }
+}
+
+// Reads the settings of left out features from the file into `kept`. The
+// rest of the file is gone from memory before the new one is put together.
+// False when the file cannot be read to its end, or the memory is too short:
+// then nothing may be saved, or the settings in the file would be lost. The
+// panel started with this file, so it is there and whole: a damaged one
+// blocks every save but the factory reset (settingsUsable()).
+static bool readLeftOut(JsonDocument& kept) {
+  File file = LittleFS.open(CONFIG_PATH, "r");
+  if (!file) return false;
+  JsonDocument stored;
+  const DeserializationError error = deserializeJson(stored, file);
+  file.close();
+  if (error || !stored.is<JsonObject>()) return false;
+  copyLeftOut(stored.as<JsonObjectConst>(), kept.to<JsonObject>());
+  return !kept.overflowed();
+}
+#endif
+
+// Writes the settings file. `keep`: an own build also keeps the settings of
+// features it does not have. Not at the first start, when there is no file,
+// and not at a factory reset, which erases them.
+static bool saveSettingsImpl(const Settings& s, bool keep) {
   if(!uspmini::settingsUsable(s))return false;
+#if defined(USP_CUSTOM_BUILD)
+  JsonDocument kept;
+  if(keep&&!readLeftOut(kept))return false;
+#else
+  (void)keep;
+#endif
   JsonDocument doc;
   JsonObject root = doc.to<JsonObject>();
   settingsToJson(s, root, /*includeSecrets=*/true);
+#if defined(USP_CUSTOM_BUILD)
+  copyLeftOut(kept.as<JsonObjectConst>(), root);
+#endif
 
   // Never truncate the working settings when a full disk or interrupted
   // save prevents writing the replacement.
@@ -1100,11 +1211,12 @@ static bool saveSettingsImpl(const Settings& s) {
 }
 
 bool saveSettings(const Settings& s){
-  return saveSettingsImpl(s);
+  return saveSettingsImpl(s,/*keep=*/true);
 }
 static bool factoryResetImpl(Settings& s) {
   if(!settingsMounted())return false;
-  return uspmini::factoryResetAtomically(s,saveSettingsImpl);
+  return uspmini::factoryResetAtomically(
+      s,[](const Settings& empty){return saveSettingsImpl(empty,/*keep=*/false);});
 }
 
 bool factoryReset(Settings& s){
@@ -1256,11 +1368,10 @@ bool settingsValidApPassword(JsonVariantConst value) {
 // 0.6.1 and 0.6.2 had no check box for their dots.
 static uint32_t dotsScreens(const Settings& s) {
   const ClockSettings& c = s.clock;
-  uint16_t rotation = c.miniScreens;
-  if (!USP_MINI_SHELLY) rotation &= ~uspmini::kVoltagePageMask;
-  if (!USP_MINI_POWER) rotation &= ~uspmini::kPowerPageMask;
-  rotation = uspmini::weatherRotationMask(uspmini::visibleScreens(rotation), c.miniWeatherLayout);
-  uint32_t screens = rotation | uint32_t(c.ownSlots().on) << 16;
+  uspmini::ScreenMask screens = c.builtScreens();
+  if (!USP_MINI_SHELLY) screens &= ~uspmini::kVoltagePageMask;
+  if (!USP_MINI_POWER) screens &= ~uspmini::kPowerPageMask;
+  screens = uspmini::weatherRotationMask(uspmini::visibleScreens(screens), c.miniWeatherLayout);
 #if USP_MINI_AIDA64
   if (s.aida64.enabled && (s.aida64.inRotation || s.aida64.priority)) screens |= 1u << 2;
 #endif

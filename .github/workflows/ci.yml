@@ -112,8 +112,8 @@ jobs:
   # languages. The Playwright version is fixed in package-lock.json.
   web-tests:
     runs-on: ubuntu-latest
-    # The tests run once on the page of every set of build flags; with
-    # ten such pages the run takes about a quarter of an hour.
+    # The tests run once on the page of every set of build flags, several
+    # tests at a time (JOBS in tools/run_web_tests.py).
     timeout-minutes: 30
     steps:
       - *get-code
@@ -219,6 +219,16 @@ jobs:
           pip install --quiet loguru
           python3 tools/check_image_size.py --log build.log \
             --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
+
+      # Only the diagnostic firmware sends reports (docs/DIAG_FIRMWARE.md).
+      # The address of their server must not be in any other program.
+      - name: Check that only the diagnostic firmware can send reports
+        run: |
+          found=$(grep -ac 'usp-reports' ".pio/build/${{ matrix.variant }}/firmware.bin" || true)
+          case "${{ matrix.variant }}" in
+            usp_mini_ultra_diag) [ "$found" != 0 ] ;;
+            *) [ "$found" = 0 ] ;;
+          esac
 
       # ESP8266 only: static RAM must stay within the budget kept in
       # tools/ram_budget.json (issue 120): every byte of it is taken from

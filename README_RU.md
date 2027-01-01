@@ -23,6 +23,22 @@
 
 <sub>Фото устройств: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
+### 🔜 Планируется
+
+Поддержка этих устройств планируется. Скачать прошивку для них пока нельзя: она появится после проверки на настоящем устройстве.
+
+<table>
+<tr><th>Устройство</th><th>Часы</th><th>Тревога</th><th>Отключения света</th></tr>
+<tr><td align="center"><img src="https://ae-pic-a1.aliexpress-media.com/kf/S1d05b93b162d4b4eab4056951fb66413o.png" width="170" alt="GeekMagic Radar 360"><br><b>GeekMagic Radar 360</b> (ESP32-S3)<br>круглый 2,1", 360×360<br>магазин: <a href="https://www.aliexpress.com/item/1005013407945060.html">AliExpress</a></td><td align="center"><img src="assets/screens/planned/radar360-clock.png" width="200" alt="GeekMagic Radar 360: Часы"></td><td align="center"><img src="assets/screens/planned/radar360-alert.png" width="200" alt="GeekMagic Radar 360: Тревога"></td><td align="center"><img src="assets/screens/planned/radar360-power.png" width="200" alt="GeekMagic Radar 360: Отключения света"></td></tr>
+<tr><td align="center"><img src="https://www.waveshare.com/media/catalog/product/cache/1/image/560x560/9df78eab33525d08d6e5fb8d27136e95/e/s/esp32-s3-touch-amoled-2.16-1.jpg" width="170" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16"><br><b>Waveshare ESP32-S3-Touch-AMOLED-2.16</b> (ESP32-S3)<br>AMOLED 2,16", 480×480, сенсорный<br>магазин: <a href="https://www.waveshare.com/esp32-s3-touch-amoled-2.16.htm">Waveshare</a> · <a href="https://www.aliexpress.com/item/1005011930415731.html">AliExpress</a></td><td align="center"><img src="assets/screens/planned/amoled216-clock.png" width="200" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16: Часы"></td><td align="center"><img src="assets/screens/planned/amoled216-alert.png" width="200" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16: Тревога"></td><td align="center"><img src="assets/screens/planned/amoled216-power.png" width="200" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16: Отключения света"></td></tr>
+<tr><td align="center"><img src="https://www.waveshare.com/media/catalog/product/cache/1/image/560x560/9df78eab33525d08d6e5fb8d27136e95/e/s/esp32-s3-touch-lcd-3.49-5.jpg" width="170" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49"><br><b>Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49</b> (ESP32-S3)<br>длинная полоса 3,49", 640×172, сенсорный<br>магазин: <a href="https://www.waveshare.com/esp32-s3-touch-lcd-3.49.htm">Waveshare</a> · <a href="https://www.aliexpress.com/item/1005009982360416.html">AliExpress</a> · <a href="https://www.aliexpress.com/item/1005009894437640.html">AliExpress (SpotPear)</a></td><td align="center"><img src="assets/screens/planned/strip349-clock.png" width="200" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49: Часы"></td><td align="center"><img src="assets/screens/planned/strip349-alert.png" width="200" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49: Тревога"></td><td align="center"><img src="assets/screens/planned/strip349-power.png" width="200" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49: Отключения света"></td></tr>
+<tr><td align="center"><img src="https://cdn-static.spotpear.com/uploads/picture/product/esp32/ESP32-S3-AI-1.54-MUMA/0%E9%A6%96%E5%9B%BE1-ESP32-S3-AI-1.54-MUMA-04-1.jpg" width="170" alt="SpotPear ESP32-S3 1.54&quot; MUMA"><br><b>SpotPear ESP32-S3 1.54" MUMA</b> (ESP32-S3)<br>1,54", 240×240<br>магазин: <a href="https://spotpear.com/shop/ESP32-S3-AI-1.54-inch-LCD-Display-TouchScreen-N16R8-muma-DeepSeek.html">SpotPear</a> · <a href="https://www.aliexpress.com/item/1005008884232596.html">AliExpress</a></td><td align="center"><img src="tests/screens/clock-uk.png" width="200" alt="SpotPear ESP32-S3 1.54&quot; MUMA: Часы"></td><td align="center"><img src="tests/screens/alert-kyiv-ballistic-uk.png" width="200" alt="SpotPear ESP32-S3 1.54&quot; MUMA: Тревога"></td><td align="center"><img src="tests/screens/theme-forest-power-uk.png" width="200" alt="SpotPear ESP32-S3 1.54&quot; MUMA: Отключения света"></td></tr>
+</table>
+
+Так экраны должны выглядеть: картинки нарисованы на компьютере кодом самой прошивки, данные в них выдуманные. Это не фото работающего устройства, и детали ещё могут измениться.
+
+<sub>Фото устройств: магазины из таблицы (Waveshare, SpotPear, AliExpress).</sub>
+
 ## 📺 Экраны
 
 <p align="center">
@@ -83,6 +99,7 @@
 | ⛽ Топливо (по умолчанию выключено) | цены на бензин А-95, дизель и газ в сетях на ваш выбор, до четырёх: WOG, OKKO, KLO, BVS, Marshal, Autotrans, а также средняя по Украине; веб-страница также считает стоимость работы генератора |
 | 🗺️ Карта тревог (по умолчанию выключено) | вся Украина, каждая область в цвете своей тревоги, полосы, если тревога только в части районов, и время, когда получен список ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)) |
 | 🏎️ Спорт и события (по умолчанию выключено) | Формула 1: ближайший этап с обратным отсчётом, последний результат, гонщики и команды. Футбол: матчи и таблица ([docs/SPORTS.md](docs/SPORTS.md)). Свои события и события из календаря, с напоминаниями ([docs/EVENTS.md](docs/EVENTS.md)). |
+| 💊 Напоминания о лекарствах (по умолчанию выключено) | Что принимать, сколько и когда; ответы на странице настроек, история и файл CSV ([docs/MEDICINES.md](docs/MEDICINES.md)). Панель только напоминает, звука у неё нет. |
 | 🪙 Криптовалюты (по умолчанию выключено) | до трёх монет из 24, цены в долларах с Kraken |
 | 🏠 Домашний сервер (по умолчанию выключено) | заголовок и до четырёх значений, которые присылает ваш умный дом ([локальный API](docs/LOCAL_API.md)), например заряд ИБП; показывается, только пока они свежие |
 | 🖥️ Датчики ПК (по умолчанию выключено) | процессор, видеокарта, память, диск, сеть и FPS компьютера с Windows и AIDA64, крупно показана загрузка или температура, по готовому профилю для импорта ([docs/AIDA64.md](docs/AIDA64.md)), или с LibreHardwareMonitor или HWiNFO ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)) |
@@ -244,7 +261,7 @@
 | 📶 Wi-Fi | до 4 сетей (только 2,4 ГГц), имя устройства, точка доступа для настройки |
 | 📍 Место | поиск города: задаёт погоду, восход и закат, а также может выставить часовой пояс, область тревог и оператора света; второе место погоды со своим экраном (например, Киев, если вы живёте в Варшаве) |
 | 🖥️ Экраны | какие экраны показывать и сколько секунд, формат времени и даты, вид часов (обычные цифры или перекидные карточки), вторые часы, четыре города мирового времени; любую из точек состояния в углу можно отключить |
-| 🌦️ Погода | прогноз на 2, 3 или 5 дней; какие строки показывает экран погоды (ощущается, влажность, ветер, предупреждение о гололедице); качество воздуха |
+| 🌦️ Погода | прогноз на 2, 3 или 5 дней; какие строки показывает экран погоды (ощущается, влажность, ветер, предупреждение о гололедице); качество воздуха; движущийся рисунок погоды |
 | 💡 Яркость | яркость, датчик света, ночной режим, рассвет и сумерки |
 | 🚨 Тревоги | тревоги вкл./выкл., область, таймер, приоритетный экран, цвет тревоги рамкой |
 | ⚡ Электричество | оператор и группа графика отключений; вид экрана (две полосы по 12 часов, список ближайших отключений или сетка из 24 часов); адрес и модель Shelly |

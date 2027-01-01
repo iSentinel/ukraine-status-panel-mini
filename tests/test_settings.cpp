@@ -26,6 +26,7 @@
 
 #include "Settings.cpp"
 #include "MiniWidget.h"   // USP_MINI_WIDGETS: is the home server screen built
+#include "MiniMeds.h"
 #include "MiniSports.h"   // USP_MINI_SPORTS: is the Formula 1 screen built
 
 // The objects the Arduino core gives to the firmware.
@@ -114,7 +115,7 @@ const char* const kFull = R"({
     "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
     "miniSports": {"views": 114, "football": 1, "remind": 30},
     "miniEvents": "2027-01-05 18:30 n 30 Стоматолог\n2027-03-08 --:-- y 0 Birthday",
-    "miniWeatherLines": 5, "miniPowerLayout": 2, "miniPowerLargeCells": true,
+    "miniWeatherLines": 5, "miniWeatherMotion": true, "miniPowerLayout": 2, "miniPowerLargeCells": true,
     "miniPower": {"operator": "dtek-kyiv", "group": "3.1"},
     "miniShelly": {"host": "192.168.1.50", "type": 1, "phase": 2},
     "miniSvitlobot": {"mode": 1, "offSec": 180, "key": "channel-key-1", "host": "192.168.1.7"},
@@ -143,6 +144,7 @@ void defaults() {
   expect("default zone is Kyiv", c.tz == "Europe/Kyiv" && c.tzPosix == DEFAULT_TZ_POSIX);
   expect("default language", c.lang == "uk");
   expect("default clock has plain digits", c.miniClockFace == 0);
+  expect("default weather picture stands still", !c.miniWeatherMotion);
   expect("default alerts: Kyiv, on, first", c.miniAlertRegion == 31 && c.miniAlertsOn &&
                                               c.miniAlertPriority && !c.miniDistrictKey[0]);
   expect("default weather is the first city", c.weatherCity == 0 && c.lat != 0 && c.lon != 0);
@@ -161,6 +163,9 @@ void roundTrip() {
                                        !strcmp(a.clock.weatherName, "New York") &&
                                        std::fabs(a.clock.lon + 74.01f) < 0.001f);
   expect("the look of the clock is kept", a.clock.miniClockFace == 1);
+  expect("the moving weather picture is kept", a.clock.miniWeatherMotion);
+  expect("a wrong value does not stop the weather picture",
+         apply(a, R"({"clock":{"miniWeatherMotion":"no"}})") && a.clock.miniWeatherMotion);
   expect("an unknown look of the clock is not taken",
          apply(a, R"({"clock":{"miniClockFace":9}})") && a.clock.miniClockFace == 1);
   expect("the second place is kept", !strcmp(a.clock.weather2Name, "Tokyo"));
@@ -210,7 +215,7 @@ void sportsViews() {
   expect("settings without them change nothing", apply(s, R"({"clock":{"miniRotateSec":20}})") &&
          s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4);
   apply(s, R"({"clock":{"miniSports":{"views":0,"football":6}}})");
-  apply(s, R"({"clock":{"miniSports":{"views":128,"football":-1,"remind":5}}})");
+  apply(s, R"({"clock":{"miniSports":{"views":256,"football":-1,"remind":5}}})");
   apply(s, R"({"clock":{"miniSports":"on"}})");
   expect("wrong values are left out", s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4 &&
                                       s.clock.miniSportsRemind == 0);
@@ -243,6 +248,29 @@ void ownEvents() {
   expect("an empty list removes the events", s.clock.miniEvents.length() == 0);
 }
 
+// The owner's medicines (src/MiniMeds.h): like the events, whole or not at all.
+void ownMeds() {
+  Settings s = fresh();
+  expect("a new panel has no medicines", s.clock.miniMeds.length() == 0 && !s.clock.miniMedsPrivate);
+  apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 08:00,20:00 A|1 tablet","miniMedsPrivate":true}})");
+  expect("medicines are taken", bool(s.clock.miniMeds.length()) == bool(USP_MINI_MEDS) &&
+                                s.clock.miniMedsPrivate == bool(USP_MINI_MEDS));
+  expect("and saved", has(text(s, false), "08:00,20:00 A|1 tablet") == bool(USP_MINI_MEDS));
+  const String kept = s.clock.miniMeds;
+  apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 25:00 A|1 tablet"}})");
+  expect("a list with a mistake changes nothing", s.clock.miniMeds == kept);
+  // The answers are read again when the list has a new number.
+  const uint16_t number = s.clock.miniMedsList;
+  apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 08:00,20:00 A|1 tablet","miniMedsPrivate":true}})");
+  expect("the same list keeps its number", s.clock.miniMedsList == number);
+  apply(s, R"({"clock":{"miniMeds":"1111100 2027-01-05 15:20 ---------- 08:00,20:00 B|1 tablet"}})");
+  expect("another list has another number", (s.clock.miniMedsList != number) == bool(USP_MINI_MEDS));
+  s.clock.miniMeds = kept;
+  Settings copy = s;
+  copy.clock.miniMeds = "";
+  expect("a lost list is noticed", uspmini::sameSettingsStrings(s, copy) == !bool(USP_MINI_MEDS));
+}
+
 // Own times, the pinned screen and the events ("miniRotation"). A build
 // without them (-D USP_MINI_SMART_ROTATION=0) leaves them at "none".
 void rotationWishes() {
@@ -261,14 +289,17 @@ void rotationWishes() {
 
 // The screens the owner builds ("miniOwn"). A build without them
 // (-D USP_MINI_OWN_SCREENS=0) never has one in the rotation.
+uspmini::ScreenMask ownOn(const Settings& s) {
+  return s.clock.builtScreens() & uspmini::kOwnPageMask;
+}
 void ownScreens() {
   Settings s = fresh();
-  expect("a new panel: no own screens", !s.clock.ownSlots().on && !s.clock.wantsHomeValues());
+  expect("a new panel: no own screens", !ownOn(s) && !s.clock.wantsHomeValues());
   expect("own screens are taken", apply(s, R"({"clock":{"miniOwn":[
       {"on":true,"at":3,"layout":"A|c30|w20"},{"on":true,"at":0,"layout":""}]}})"));
   const bool built = USP_MINI_OWN_SCREENS;
-  expect("in the rotation: on and built", s.clock.ownSlots().on == built &&
-                                              s.clock.ownSlots().at[0] == (built ? 3 : 16));
+  expect("in the rotation: on and built", ownOn(s) == (built ? uspmini::kOwn1PageMask : 0) &&
+                                              s.clock.miniScreenOrder.ids[built ? 3 : 16] == 16);
   expect("what they need", s.clock.ownNeeds('w', 'w') == built && !s.clock.wantsHomeValues());
   apply(s, R"({"clock":{"miniOwn":[{"on":true,"at":5,"layout":"B|c90"},{"on":false,"at":0,"layout":""}]}})");
   expect("a wrong list keeps the old one", s.clock.ownNeeds('w', 'w') == built);
@@ -277,17 +308,17 @@ void ownScreens() {
   Settings older;
   boot(older, R"({"brightness":37,"clock":{"miniOwn":[
       {"on":true,"at":5,"layout":"B|Z20"},{"on":true,"at":0,"layout":"A|c30"}]}})");
-  expect("an unknown row: no own screens", !older.clock.ownSlots().on && older.brightness == 37);
+  expect("an unknown row: no own screens", !ownOn(older) && older.brightness == 37);
   expect("the file is not changed", has(LittleFS.files["/config.json"], "B|Z20"));
   boot(older, R"({"clock":{"miniOwn":[
       {"on":true,"at":5,"layout":"B|r20|A20"},{"on":false,"at":0,"layout":""}]}})");
-  expect("the rows of the panel's own state", older.clock.ownSlots().on == built &&
+  expect("the rows of the panel's own state", ownOn(older) == (built ? uspmini::kOwn1PageMask : 0) &&
                                                   !older.clock.wantsHomeValues() &&
                                                   !older.clock.ownNeeds('w', 'w'));
   apply(s, R"({"clock":{"miniOwn":[{"on":true,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");
   expect("values of the home server are wanted", s.clock.wantsHomeValues() == built);
   apply(s, R"({"clock":{"miniOwn":[{"on":false,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");
-  expect("not for a screen that is off", !s.clock.wantsHomeValues() && !s.clock.ownSlots().on);
+  expect("not for a screen that is off", !s.clock.wantsHomeValues() && !ownOn(s));
 #if USP_MINI_OWN_SCREENS
   // A copy of the settings that lost a text for lack of memory is noticed.
   Settings copy = s;
@@ -1096,8 +1127,8 @@ const char* const kChosen = R"({"brightness":70,"clock":{"miniScreens":37129,
 
 // True when `s` has the screens and the whole order of kChosen.
 bool hasChosen(const Settings& s) {
-  // The order of kChosen packed four bits per screen, first screen lowest.
-  constexpr uspmini::ScreenOrder kChosenOrder = 0xE2D947653A1B08FCull;
+  // The order of kChosen, then the screens it does not name.
+  constexpr uspmini::ScreenOrder kChosenOrder = {{12,15,8,0,11,1,10,3,5,6,7,4,9,13,2,14,16,17}};
   return s.clock.miniScreens == 37129 && s.clock.miniScreenOrder == kChosenOrder;
 }
 
@@ -1157,12 +1188,76 @@ void olderOrder() {
          boot(old, R"({"clock":{"miniScreens":3,
                         "miniScreenOrder":[1,0,11,10,3,5,6,7,4,8,9]}})"));
   expect("an older order gets the added screens at its end",
-         (old.clock.miniScreenOrder & 0xF) == 1 &&
-             ((old.clock.miniScreenOrder >> 44) & 0xF) == 13 &&
-             ((old.clock.miniScreenOrder >> 48) & 0xF) == 12 &&
-             ((old.clock.miniScreenOrder >> 52) & 0xF) == 15 &&
-             (old.clock.miniScreenOrder >> 56) == 0xE2);
+         old.clock.miniScreenOrder ==
+             uspmini::ScreenOrder{{1,0,11,10,3,5,6,7,4,8,9,13,12,15,2,14,16,17}});
   expect("an older choice of screens is kept", old.clock.miniScreens == 3);
+}
+
+// "miniScreenList" names every screen and counts more than the older
+// settings, which the panel still writes for older firmware.
+void screenList() {
+  Settings s = fresh();
+  apply(s, R"({"clock":{"miniScreens":3,"miniScreenList":"power:30,own1,-time,weather",
+      "miniOwn":[{"on":false,"at":2,"layout":"A|c30"},{"on":false,"at":17,"layout":""}]}})");
+  const uspmini::ScreenMask chosen =
+      uspmini::kPowerPageMask | uspmini::kWeatherPageMask | uspmini::kOwn1PageMask;
+  expect("the list counts", s.clock.miniScreens == chosen && s.clock.miniScreenOrder.ids[0] == 3 &&
+                                s.clock.miniScreenOrder.ids[1] == 16 && s.clock.miniScreenPlan.seconds[3] == 30);
+  JsonDocument file;
+  deserializeJson(file, text(s, true));
+  Settings again;
+  expect("it is saved and read", boot(again, text(s, true).c_str()) && again.clock.miniScreens == chosen &&
+                                     again.clock.miniScreenOrder == s.clock.miniScreenOrder);
+  // Older firmware reads the file without the list and saves it that way.
+  file["clock"].remove("miniScreenList");
+  std::string older;
+  serializeJson(file, older);
+  Settings back;
+  expect("back from older firmware", boot(back, older.c_str()) &&
+         (back.clock.miniScreens & ~uspmini::kOwnPageMask) == (chosen & ~uspmini::kOwnPageMask) &&
+         (!USP_MINI_OWN_SCREENS || (back.clock.miniScreens == chosen &&
+                                    back.clock.miniScreenOrder == s.clock.miniScreenOrder)));
+  expect("with its own time", back.clock.miniScreenPlan.seconds[3] == (USP_MINI_SMART_ROTATION ? 30 : 0));
+  // A program that changes one older setting changes only that.
+  apply(s, R"({"clock":{"miniScreens":1}})");
+  expect("the older setting alone works", s.clock.miniScreens == (uspmini::kTimePageMask | uspmini::kOwn1PageMask) &&
+                                              s.clock.miniScreenOrder == again.clock.miniScreenOrder);
+  apply(s, R"({"clock":{"miniScreenList":"weather,weather"}})");
+  expect("a wrong list changes nothing", s.clock.miniScreenOrder == again.clock.miniScreenOrder);
+}
+
+// Only own screens are on. The older "miniScreens" is 0 then, and a save of
+// something else by the settings page, which sends it back, adds no clock.
+void onlyOwnScreens() {
+#if USP_MINI_OWN_SCREENS
+  const struct { const char* list; uspmini::ScreenMask on; } cases[] = {
+      {"own1", uspmini::kOwn1PageMask}, {"own2:30", uspmini::kOwn2PageMask}};
+  for (const auto& one : cases) {
+    Settings s = fresh();
+    apply(s, R"({"clock":{"miniOwn":[{"on":false,"at":0,"layout":"A|c30"},
+                                     {"on":false,"at":1,"layout":"B|c30"}]}})");
+    apply(s, (std::string(R"({"clock":{"miniScreenList":")") + one.list + "\"}}").c_str());
+    expect("only an own screen is on", s.clock.miniScreens == one.on);
+    JsonDocument page;   // the older settings as the panel gives them
+    deserializeJson(page, text(s, false));
+    page["clock"].remove("miniScreenList");
+    page["brightness"] = 41;
+    std::string older;
+    serializeJson(page, older);
+    expect("the older settings say 0", page["clock"]["miniScreens"] == 0);
+    expect("sent back, they add no screen", apply(s, older.c_str()) && s.brightness == 41 &&
+                                                s.clock.miniScreens == one.on);
+    apply(s, R"({"clock":{"miniScreens":0}})");
+    expect("nor does the number alone", s.clock.miniScreens == one.on);
+    apply(s, R"({"clock":{"miniScreens":0,"miniOwn":[{"on":false,"at":0,"layout":"A|c30"},
+                                                     {"on":false,"at":1,"layout":"B|c30"}]}})");
+    expect("the last screen off: the clock", s.clock.miniScreens == uspmini::kTimePageMask);
+  }
+  Settings s = fresh();
+  apply(s, R"({"clock":{"miniScreenList":"own1"}})");
+  expect("an own screen not built yet: the clock too",
+         s.clock.builtScreens() == uspmini::kTimePageMask);
+#endif
 }
 
 // One step of the file handed between two builds (tools/run_host_tests.py
@@ -1279,9 +1374,12 @@ int main(int argc, char** argv) {
   optionalScreensKept();
   optionalScreensOnly();
   olderOrder();
+  screenList();
+  onlyOwnScreens();
   retiredStatistics();
   sportsViews();
   ownEvents();
+  ownMeds();
   dotsTakenAway();
   dotsOfOlderVersions();
   dotsOfOlderVersionsOtherScreens();

@@ -139,7 +139,7 @@ class RealPage(unittest.TestCase):
     FLAGS = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_ALERT_RELAY",
              "USP_MINI_CURRENCY", "USP_MINI_CRYPTO",
              "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HISTORY",
-             "USP_MINI_HOME_DIAG", "USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_SPORTS",
+             "USP_MINI_HOME_DIAG", "USP_MINI_MEDS", "USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_SPORTS",
              "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
              "USP_MINI_POWER_TOTALS", "USP_MINI_POWER", "USP_MINI_SAVING",
              "USP_MINI_SMART_ROTATION", "USP_MINI_OWN_SCREENS",
@@ -279,6 +279,7 @@ class Variants(unittest.TestCase):
         # has no settings page). The build for test
         # runs gets the page with every part, as the main Ultra build does.
         self.assertEqual(off.pop("usp_mini_ultra_soak"), set())
+        self.assertEqual(off.pop("usp_mini_ultra_diag"), set())
         for name, flags in off.items():
             without = name.endswith("_loader")
             for flag in RealPage.ONLY_WHEN_SET:

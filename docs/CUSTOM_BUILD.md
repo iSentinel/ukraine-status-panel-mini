@@ -11,8 +11,13 @@ every build.
 
 - The panel must already run Ukraine Status Panel Mini. The first
   installation is done with a ready-made file ([README](../README_EN.md)).
-- Save a copy of the settings: System tab, "Settings backup". A build
-  without a feature may drop the settings of that feature at the next save.
+  The boards with an ESP32 (`sdc2`, `c2`, `nmtv`, `pro`) take a file of your
+  own from version 0.7.0 on: an older version refuses it.
+- Save a copy of the settings: System tab, "Settings backup". A build of
+  your own keeps the settings of the features it does not have, and a later
+  build with them finds them again. They are not on its page and not in its
+  backup copy; "Factory reset" erases them. The ready-made builds keep only
+  the settings of their own features.
 - Only the ready-made builds are tested on real panels. A set of your own is
   built and its size is checked, nothing more.
 
@@ -45,6 +50,15 @@ The result is in `dist/ultra-custom/`: the file, its checksum and
 building, `--with voltage` adds a feature that the ready-made build of a
 board does not have, `--help` explains the rest.
 
+Upload `firmware.bin` on the page of the panel, or for `ultra` and `sdc2`
+with
+
+```
+python3 tools/ota_upload.py --host PANEL --image dist/ultra-custom/firmware.bin --sha256 SHA256
+```
+
+(`SHA256` from `build.json`; needs `pip install requests`).
+
 A feature that cannot work without a left out one is left out too: without
 the outage schedule (`power`) there is no Shelly voltage screen.
 
@@ -57,6 +71,8 @@ back, the System tab offers the ready-made builds of your board as "Another
 build".
 
 ## What a feature costs
+
+The table for the Ultra and the SDC2: [FEATURE_SIZES.md](FEATURE_SIZES.md).
 
 ```
 python3 tools/feature_sizes.py --board ultra --output sizes.md

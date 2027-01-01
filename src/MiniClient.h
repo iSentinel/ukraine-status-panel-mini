@@ -31,6 +31,7 @@
 #include "MiniPollPolicy.h"
 #include "MiniCryptoRates.h"
 #include "MiniTlsAdmission.h"
+#include "MiniDiag.h"   // USP_MINI_DIAG_REPORTS
 #include "TrustRef.h"
 
 namespace uspmini {
@@ -155,6 +156,10 @@ class MiniClient {
   /** The last valid alert answer: when it came and how many came since
    *  boot (MiniAlertSuccess.h, review A02). */
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
+#if USP_MINI_DIAG_REPORTS
+  /** Alert checks not sent for lack of memory since the start. */
+  uint32_t alertMemorySkips() const { return alertMemorySkips_; }
+#endif
   /** The last alert check that was not sent for lack of memory. */
   const AlertSkip& alertSkip() const { return alertSkip_; }
   /** How often each other source failed since boot, and the pauses of the
@@ -347,8 +352,12 @@ class MiniClient {
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
   const PowerHistory& meterHistory() const { return meterHistory_; }
   void compareHost(bool selected) {
-    if(selected!=compareHost_){compareHost_=selected;meterHistory_.clear();++statusRevision_;}
+    if(selected!=compareHost_){compareHost_=selected;forgetPowerDay();++statusRevision_;}
   }
+  /** Save today's measurements when it is time; called from the main loop. */
+  void servicePowerDay(bool shown);
+  /** Save them at once: the panel restarts in a moment. */
+  void savePowerDayNow();
 #endif
   uint32_t statusRevision() const { return statusRevision_; }
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
@@ -404,6 +413,10 @@ class MiniClient {
 #endif
  private:
   bool lowPriorityReady(uint32_t minBlock=8192) const;
+  bool spareResources(uint32_t minBlock) const;
+#if USP_MINI_DIAG_REPORTS
+  bool serviceDiag(uint32_t now);
+#endif
   uint32_t alertSilentMs() const;
   enum : uint8_t { RunCity2=1,RunUpdate=2,RunCurrency=4,RunCrypto=8,
                    RunAir=16,RunFuel=32,RunSports=64 };
@@ -549,6 +562,11 @@ class MiniClient {
   uint8_t weatherErrors_ = 0;      // main weather requests in a row that failed
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot
+#if USP_MINI_DIAG_REPORTS
+  uint32_t alertMemorySkips_ = 0;
+  uint16_t diagRx_ = 4096;         // TLS receive buffer of the reports
+  bool diagOtherRoots_ = false;    // the certificates to load (serviceDiag())
+#endif
   AlertSuccess alertSuccess_;      // the last valid alert answer
   AlertSkip alertSkip_;            // the last check not sent for lack of memory
   SourceFails sourceFails_;        // failed requests of the other sources
@@ -677,7 +695,13 @@ class MiniClient {
   const char* shellyError_ = "disabled";
 #endif
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
+  /** Another device: what the old one measured no longer applies. */
+  void forgetPowerDay() { meterHistory_.clear(); dayLoaded_=false; }
+  uint32_t dayNumber() const;
+  void recordPower(MeterSample sample);
   PowerHistory meterHistory_;
+  uint32_t daySavedAt_=0;     // the next save counts from here (MiniPowerDayFile.h)
+  bool dayLoaded_=false;      // the file was read, so it may be written
   bool compareHost_=false;
 #endif
   uint32_t statusRevision_=0;

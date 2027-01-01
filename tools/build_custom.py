@@ -30,6 +30,7 @@ page, zopfli (pip install loguru platformio zopfli).
 import argparse
 import hashlib
 import json
+import os
 import shlex
 import shutil
 import subprocess
@@ -38,6 +39,7 @@ from pathlib import Path
 
 from loguru import logger
 
+from check_app import identify
 from check_image_size import MIN_FREE_BYTES, slot_size
 from compare_build_size import used_bytes
 from feature_list import FEATURES, with_dependents
@@ -58,7 +60,6 @@ BUILD_DIR = ROOT / ".pio" / "build_custom" / ENV
 PROJECT = """\
 ; Made by tools/build_custom.py. Do not edit: it is written on every run.
 [platformio]
-extra_configs = platformio.ini
 ; A folder of its own: PlatformIO empties it when the project file changes.
 build_dir = .pio/build_custom
 
@@ -129,9 +130,9 @@ def custom_flags(flags_text, off):
 
 
 def write_project(board, off, folder):
-    """Write the PlatformIO project file of this build; returns its path."""
+    """Write the file that adds this build to platformio.ini; returns its path."""
     flags = custom_flags(build_flags(read_ini(), BOARDS[board]), off)
-    path = folder / "platformio.ini"
+    path = folder / "custom.ini"
     folder.mkdir(parents=True, exist_ok=True)
     path.write_text(PROJECT.format(env=ENV, base=BOARDS[board],
                                    flags="\n".join(f"\t{flag}" for flag in flags)),
@@ -140,10 +141,16 @@ def write_project(board, off, folder):
 
 
 def run_build(project):
-    """Build with PlatformIO, show its output and return it as text."""
-    command = [sys.executable, "-m", "platformio", "run", "-c", str(project), "-e", ENV]
+    """Build with PlatformIO, show its output and return it as text.
+
+    platformio.ini finds `project` through a variable of the environment.
+    The ESP32 builds start PlatformIO a second time by themselves, without
+    our command line, and that second run has to find the file as well.
+    """
+    command = [sys.executable, "-m", "platformio", "run", "-e", ENV]
     lines = []
     with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE,
+                          env={**os.environ, "USP_CUSTOM_INI": str(project)},
                           stderr=subprocess.STDOUT, text=True) as build:
         for line in build.stdout:
             print(line, end="", flush=True)
@@ -191,7 +198,18 @@ def make(board, off):
     """Build the firmware without `off`; returns its report and the file."""
     log = run_build(write_project(board, off, ROOT / ".pio" / "custom"))
     image = (BUILD_DIR / "firmware.bin").read_bytes()
-    return report(board, off, image, log), image
+    info = report(board, off, image, log)
+    check_image(image, info)
+    return info, image
+
+
+def check_image(image, info):
+    """Raise ValueError for a file that a panel of this board would refuse."""
+    name = identify(image, info["sha256"]).variant
+    # In the firmware the Ultra has the name of its chip
+    board = "esp8266" if info["board"] == "ultra" else info["board"]
+    if name != f"{board}-custom":
+        raise ValueError(f"the file calls itself {name}")
 
 
 def build(board, off):

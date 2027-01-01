@@ -208,3 +208,13 @@ uint8_t platformResetCode();
 // platformCrashRecordBegin().
 void platformNoteRestart(RestartWhy why);
 RestartWhy platformRestartWhy(bool crashed);
+
+// ---- small files on the flash chip ----------------------------------------
+// The longest time one write may take: the flash chip needs up to 0.4 s to
+// erase a block, and a write can need two. A write starts only when it
+// surely ends before the next alert check (MiniClient::lanStepFits()).
+constexpr uint32_t kFileWriteWorstMs = 1000;
+// Opening a file needs a little memory; alert checks need it more. Ask this
+// last, only when a file is about to be opened: finding the largest free
+// piece takes the ESP8266 a walk through its whole memory.
+inline bool fileMemoryFits() { return platformMaxFreeBlock() >= 4096; }

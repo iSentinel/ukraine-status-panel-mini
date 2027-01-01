@@ -12,6 +12,56 @@ the screen names with the firmware.
 If a web password is set, every request needs it (HTTP Digest, user name
 `admin`). With curl add `--digest -u admin:PASSWORD`.
 
+## What the panel can do
+
+```
+curl http://PANEL/api/info
+```
+
+```json
+{"api":1,"id":"usp-ultra-4d5e6f","board":"esp8266","variant":"esp8266",
+ "version":"0.7.1","build":"1a2b3c4d5e6f","display":{"w":240,"h":240,"shape":"square"},
+ "features":["weather","weather2","air","power","fuel"],
+ "screens":["time","weather","power","fuel","weather2"],
+ "limits":{"message":512,"values":512,"events":512}}
+```
+
+One request after connecting is enough: the answer changes only with a
+restart. `id` names this very panel and stays when the panel is renamed.
+`features` are the functions of this build, `screens` the names that
+`/api/screen` takes, `limits` the largest request bodies in bytes (0: this
+build cannot do it). Pass over names you do not know. `api` grows only when
+a program written for the number before would no longer work.
+
+The names of the features: `python3 tools/build_custom.py --list`.
+`weather`, `weather2` and `air` are in every build. Firmware up to 0.7.0
+does not have this address.
+
+## When a request is refused
+
+The answer has an HTTP code from 400 on and a JSON text:
+
+```json
+{"ok":false,"code":"invalid","error":"unknown page"}
+```
+
+`error` is the reason for people, its words may change. `code` is for
+programs:
+
+| `code` | HTTP | Meaning |
+|---|---|---|
+| `invalid` | 400, 404, 409, 415, 501 | something in the request is wrong; the same request will not work. 404 and 409 only from `/api/meds`: there is no such dose, or it is not due and cannot be put off |
+| `off` | 409 | the screen it needs is switched off in the settings |
+| `repeat` | 409 | the same message came less than 5 minutes ago |
+| `full` | 409 | too many messages wait already |
+| `large` | 413, 431 | the request is too long |
+| `save` | 500, 503 | the panel could not save or delete the data |
+| `memory` | 503 | not enough free memory now; try again a little later |
+| `time` | 408, 503 | it took too long, or the panel does not know the time yet (`/api/meds`); try again |
+
+The missing web password (401), a request from a foreign web page (403) and
+an unknown address (404) are answered with plain text, without `code`.
+
 ## Read the state
 
 ```
@@ -292,6 +342,11 @@ panel shows them on the screen "Sport and events" and reminds of them. The
 format, a script for calendars and a Home Assistant example:
 [EVENTS.md](EVENTS.md).
 
+## Medicines
+
+`GET /api/meds` lists the doses of today with their answers, `POST /api/meds`
+keeps an answer: [MEDICINES.md](MEDICINES.md#for-programs).
+
 ## Show values from a home server
 
 The screen "Home server values" shows a title and up to four values that
@@ -458,7 +513,7 @@ on the screen stay as they were. Answers:
 | Code | When |
 |---|---|
 | 200 | `{"ok":true}`: the values are on the panel |
-| 400 | `{"ok":false,"error":"..."}`: the reason names the wrong field, for example `ttl: whole seconds, 10 to 3600` |
+| 400 | `{"ok":false,"code":"invalid","error":"..."}`: the reason names the wrong field, for example `ttl: whole seconds, 10 to 3600` |
 | 409 | the "Home server values" screen is switched off |
 | 413 | the text is longer than 512 bytes |
 | 503 | the panel has no memory for the values just now; try again |
@@ -525,11 +580,12 @@ the memory the panel needs for its alerts:
 |---|---|
 | `/api/config`, `/api/import` | 8192 bytes |
 | `/api/notify`, `/api/widgets`, `/api/events` | 512 bytes |
+| `/api/meds` | 256 bytes |
 | `/api/screen` | 128 bytes |
 | `/api/reboot`, `/api/factory`, `/api/crash/clear`, `/api/news/seen` | 64 bytes |
 | any other address | no body |
 
-The answers to a refused request (JSON `{"ok":false,"error":"request body refused"}`,
+The answers to a refused request (JSON `{"ok":false,"code":"...","error":"request body refused"}`,
 then the panel closes the connection):
 
 - `413` the body is longer than the limit of the address;
@@ -703,3 +759,67 @@ Requests to `/api/screen` and `/api/notify` are only written to the log.
 Add `--alert` to see the page during an alert, `--help` for all options.
 With `--screen` the panel's screen is drawn too, and these requests change
 it: see [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).
+
+## Diagnostic firmware
+
+Only the diagnostic firmware ([DIAG_FIRMWARE.md](DIAG_FIRMWARE.md)) answers
+these. Its status has `"miniDiag": true`.
+
+```
+curl http://PANEL/api/diag
+curl http://PANEL/api/diag/report
+curl -X POST http://PANEL/api/diag/forget -d ""
+```
+
+The first tells the number of the panel and the state of its reports:
+`waiting` (a report is not sent yet), `forget` (the data is to be deleted),
+`status` (HTTP code of the last request, negative without an answer) and
+`takenAgo` (seconds since the server took a report, -1: none since the
+start). The second gives the last report in full, code 404 when there is
+none. The third asks the server to delete all reports of this panel.
+
+## Rules for a new function
+
+For those who write the firmware. A new function uses **one name**
+everywhere, the short one of `tools/feature_list.py`
+(`python3 tools/build_custom.py --list`). `tides` stands for it here:
+
+| Where | How |
+|---|---|
+| list of functions | a line in `tools/feature_list.py` and a box in `.github/workflows/custom.yml`; `/api/info` and the constructor of builds take it from there |
+| settings | one object, `"tides":{"on":true}`, next to `clock` and `mqtt` |
+| `/api/status` | one object, `"tides":{...}`, see below |
+| address, only when it needs one | `/api/tides`: GET reads, POST changes; what does not fit there goes below it, like `/api/history/clear` |
+| MQTT state | one key `tides` with its main value; further values as `tides_age` and so on |
+| screen | `tides` in `/api/screen` and in the list of screens |
+
+The object in the status:
+
+```json
+"tides":{"error":"","ageSec":120,"http":200,"level":14}
+```
+
+- `error` is always there. `disabled`: switched off in the settings. Empty:
+  all is well. Anything else: a short reason in English, with the words the
+  other functions use (`HTTP status`, `memory`, `no data`).
+- `ageSec` is the age of the shown data in seconds. A value that is not
+  known is left out, never sent as 0 or -1.
+- `http` is the code of the last answer, for a function with a source.
+- Its own values follow. The name carries the unit when it is not clear:
+  `Sec`, `Ms`, `Km`. Times are Unix time in seconds.
+- A build without the function sends no object.
+
+For every address:
+
+- it is a row of `kRoutes` in `src/WebPortal.cpp` with its method and the
+  largest size of its request, and it is described in `openapi.yaml`;
+- every refusal goes through `refuse()` with a `code` from
+  [the table above](#when-a-request-is-refused);
+- a request never waits for another server: it takes the data and answers,
+  the work is done later. The alert check always goes first.
+
+Older functions have names like `miniFuelError` and `miniFuelHttp`, and
+settings like `clock.miniFuel`. They stay as they are: programs and saved
+copies use them, and sending everything twice would cost memory. New fields
+of an older function keep its older form. A field is removed or gets another
+meaning only together with a new `api` number.

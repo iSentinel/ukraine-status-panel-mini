@@ -37,8 +37,9 @@ weather, the schedule or the Shelly.
 
 The other screens (rates, fuel, map, PC and so on) are the usual 240 x 240
 ones, in the middle of the glass. So are the clock on New Year's Eve, two
-towns on one weather screen, and the power screen as a list, a comparison or
-statistics. Tomorrow's cuts are not on the round dial.
+towns on one weather screen, and the power screen as a list or a comparison.
+Tomorrow's cuts are not on the round dial, and the weather picture there does
+not move.
 
 ## How it works
 

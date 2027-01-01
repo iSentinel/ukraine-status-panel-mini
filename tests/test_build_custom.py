@@ -95,6 +95,23 @@ class ChoiceTests(unittest.TestCase):
         self.assertNotIn("-custom", KINDS)
 
 
+class ProjectTests(unittest.TestCase):
+    def test_second_run_finds_the_build(self):
+        """The platform of the ESP32 starts PlatformIO again without our
+        command line: platformio.ini itself has to know the build."""
+        self.assertEqual(read_ini()["platformio"]["extra_configs"],
+                         "${sysenv.USP_CUSTOM_INI}")
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(custom.subprocess, "Popen") as popen:
+            popen.return_value.__enter__.return_value = mock.Mock(
+                stdout=["one\n"], returncode=0)
+            project = custom.write_project("sdc2", set(), Path(temporary))
+            self.assertEqual(custom.run_build(project), "one\n")
+            named = Path(popen.call_args.kwargs["env"]["USP_CUSTOM_INI"])
+            self.assertEqual(read_ini(named)[f"env:{custom.ENV}"]["extends"],
+                             "env:usp_mini_sdc2")
+
+
 class ResultTests(unittest.TestCase):
     def test_report_and_files(self):
         image = b"firmware"
@@ -117,6 +134,20 @@ class ResultTests(unittest.TestCase):
     def test_log_without_sizes(self):
         with self.assertRaises(RuntimeError):
             custom.report("ultra", set(), b"", "nothing here")
+
+    def test_file_a_panel_would_refuse(self):
+        """The result has the name of its board and of a chosen set."""
+        for board, name, good in (
+                ("ultra", "esp8266-custom", True), ("sdc2", "sdc2-custom", True),
+                ("sdc2", "sdc2", False), ("sdc2", "c2-custom", False)):
+            info = {"board": board, "sha256": "0"}
+            with self.subTest(name), mock.patch.object(
+                    custom, "identify", return_value=mock.Mock(variant=name)):
+                if good:
+                    custom.check_image(b"", info)
+                else:
+                    with self.assertRaisesRegex(ValueError, name):
+                        custom.check_image(b"", info)
 
     def test_too_large(self):
         """A firmware that leaves too little room is not saved."""

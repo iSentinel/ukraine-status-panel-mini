@@ -97,6 +97,10 @@ calendar file is not downloaded, and the web page hides its row. A fork
 that collects its own calendar names its address with
 `-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). No published build uses the flag.
 
+The medicine reminders (`docs/MEDICINES.md`) can be left out on their own
+with `-D USP_MINI_MEDS=0`. A build without the events has none of them.
+Every published build has them.
+
 The row "Average" of the fuel screen (the average price of Ukraine, a
 second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
 the fuel screen stays, the second file is never asked, the screen and the
@@ -126,6 +130,7 @@ then hides their editor, and a save on such a build drops the stored ones.
 Every published build has them.
 
 The look of the clock with flip cards: [FLIP_CLOCK.md](FLIP_CLOCK.md).
+The moving weather picture: [WEATHER_MOTION.md](WEATHER_MOTION.md).
 
 The round screens and the GeekMagic Radar 360, which so far is only
 compiled: [RADAR360.md](RADAR360.md).
@@ -839,7 +844,7 @@ they have no data lines on the USB socket.
 | `src/MiniShelly.h` | Shelly voltage: request address, fields, voltage levels |
 | `src/MiniHostPing.cpp` | Background ping of one home device (SDK ping on the ESP8266, ESP-IDF ping on the ESP32) |
 | `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
-| `tools/gzip_webui.py` | Makes the settings page of every build; run it only after editing `src/loader/loader.html` |
+| `tools/gzip_webui.py` | Makes the settings page of every build; run it only after editing `src/loader/loader.html` or `src/web/diag.html` |
 | `tools/page_builds.py` | Which settings page each variant gets; checks the page inside a built image |
 | `tools/build_names.py` | The one list of builds: build names, file names, slot sizes. Writes it for the panel (`src/UpdateBuilds.h`) and the page (`src/web/update_builds.js`) |
 | `tools/check_ram_budget.py`, `tools/ram_budget.json` | CI check of the static RAM of the ESP8266 builds against their budget |
@@ -876,7 +881,7 @@ they have no data lines on the USB socket.
 | `assets/screens/` | Screen pictures for the README, drawn from the firmware code on a PC |
 
 After editing `src/webui.html` just build the firmware: every build makes
-its page from this file. After editing `src/loader/loader.html` run
+its page from this file. After editing `src/loader/loader.html` or `src/web/diag.html` run
 `python tools/gzip_webui.py`. A build that sets a feature flag to 0 gets a smaller page without that feature's
 parts ([WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md)).
 Install Zopfli first (`pip install zopfli`): it packs the page about 3 KB

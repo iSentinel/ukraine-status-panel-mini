@@ -81,6 +81,11 @@
   second clock and your own colours ([docs/FLIP_CLOCK.md](docs/FLIP_CLOCK.md)).
   Seen on the SmallTV Ultra with compact seconds and a second clock; the other
   layouts were checked on a computer only.
+- **A moving weather picture.** A check box on the Weather tab lets the picture
+  of the weather screen move: rain and snow fall, clouds drift, fog slides,
+  lightning flashes. It stands still during an alert and while the panel saves
+  energy ([docs/WEATHER_MOTION.md](docs/WEATHER_MOTION.md)). Off until you
+  switch it on. Checked on a computer only.
 - **The backup outage schedule helps in more cases.** Chernivtsi region has a
   schedule now: enter your group as one number, 1 to 12 (a group such as 1.1
   saved for this region before is cleared). When SvitloPulse
@@ -121,6 +126,11 @@
   gone, from the screen and from the Power tab. A panel that showed them now
   shows today by itself: the plan and the hours with and without power. The
   event history stays.
+- **A restart does not clear today's hours of power any more.** The panel
+  keeps the measurements of today in a small file. It writes the file every 10
+  minutes and before a restart that it does itself. When the power of the
+  panel goes off suddenly, up to 10 minutes before that are missing. They, and
+  the time without the panel, count as unknown, not as an outage.
 
 **Fixed**
 

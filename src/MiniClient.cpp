@@ -23,6 +23,8 @@
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
 #include "MiniPowerBackup.h"
+#include "MiniPowerDayFile.h"
+#include <LittleFS.h>
 #include "MiniFilePart.h"
 #include "MiniHostPing.h"
 #include "MiniFlashText.h"   // USP_FLASH, textEmpty(): addresses and reasons in flash
@@ -33,6 +35,7 @@
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
 #include <StackThunk.h>   // the second stack of the TLS library
+#include "TlsPause.h"     // the Wi-Fi library works during a handshake
 #if USP_MINI_MONO_IRAM
 #include <umm_malloc/umm_malloc.h>
 #include <umm_malloc/umm_heap_select.h>
@@ -54,6 +57,9 @@
 #include <lwip/dns.h>
 #include <lwip/sockets.h>
 #include "MiniNameLookup.h"
+#endif
+#if USP_MINI_DIAG_REPORTS
+#include <LittleFS.h>
 #endif
 #include <memory>
 #include <utility>
@@ -159,6 +165,7 @@ extern "C" int thunk___real_br_ssl_client_reset(br_ssl_client_context*, const ch
 extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
                                           const char* name, int resume) {
   using namespace uspmini;
+  tlspause::chooseCurves(ctx->eng);
   const int ok = thunk___real_br_ssl_client_reset(ctx, name, resume);
   const HandshakeLimit* limit = handshakeLimit;
   if (!ok || !limit) return ok;
@@ -180,6 +187,11 @@ constexpr uint32_t kHttpMs = 6000;
 constexpr char kAlertUrl[] USP_FLASH = "https://kyiv.digital/open-api/air-alert/state";
 constexpr char kRegionalUrl[] USP_FLASH = "https://neptun.in.ua/api/v1/alerts";
 constexpr char kPowerSummaryUrl[] USP_FLASH = "https://svitlopulse.andrewboyko.name/api/v1/summary";
+#if USP_MINI_DIAG_REPORTS
+// The server of the project's owner that takes the reports (MiniDiag.h).
+constexpr char kDiagReportUrl[] USP_FLASH = "https://usp-collector.usp-reports.workers.dev/v1/report";
+constexpr char kDiagForgetUrl[] USP_FLASH = "https://usp-collector.usp-reports.workers.dev/v1/forget";
+#endif
 constexpr uint32_t kPowerStackGate=1800;
 constexpr uint32_t kPowerHeapGate=24576;
 // After a watchdog or crash restart the first schedule request waits this
@@ -1223,6 +1235,53 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   return ok;
 }
 
+#if USP_MINI_DIAG_REPORTS
+/** The body of a request: the report from its file, or the number of the
+ *  panel whose data the server deletes. */
+int postDiag(HTTPClient& http,MiniDiag::Job job) {
+  if(job==MiniDiag::Job::Forget){
+    char id[33];
+    diagHex(miniDiag.state().id,id);
+    return http.sendRequest("POST",reinterpret_cast<const uint8_t*>(id),sizeof(id)-1);
+  }
+  File file=LittleFS.open(USP_DIAG_REPORT_FILE,"r");
+  return file?http.sendRequest("POST",&file,file.size()):0;
+}
+
+/**
+ * Send one request of the diagnostic firmware. It follows the same rules as
+ * a download (fetchBody()): the checks of the clock and of the memory, the
+ * certificate of the server and the time limits. Its result is not counted
+ * among the failed downloads or in the watch of the connection, so the
+ * reports do not change what they measure.
+ */
+__attribute__((noinline)) void sendDiag(const FetchRequest& rq,MiniDiag::Job job,const FetchReport& out) {
+  if(!netConnected()||!clockSynced())return;
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_AIDA64
+  aida64MakeWay(tlsFreeNeed(rq.rx)+kAida64Room);   // as in fetchBody()
+#endif
+  TlsRoots roots;
+  if(!admitTls(rq,roots,out.error))return;
+  DeadlineState deadline;
+  deadline.budget=rq.handshakeMs;
+  deadline.httpBudget=rq.httpMs;
+  DeadlineClient client(deadline);
+  setupClient(client,rq,roots);
+  HTTPClient http;
+  http.setTimeout(rq.httpMs);
+  http.setReuse(false);
+  http.setUserAgent("USP-Mini/" FW_VERSION);
+  if(!http.begin(client,String(FPSTR(rq.url))))return;
+  char key[33];
+  diagHex(miniDiag.state().key,key);
+  http.addHeader(F("Authorization"),String(F("Bearer "))+key);
+  out.diag.status=postDiag(http,job);
+  out.diag.tls=client.lastTlsError();
+  out.tooLarge=out.diag.status<0&&out.diag.tls==kTlsTooLarge;
+  http.end();
+}
+#endif  // USP_MINI_DIAG_REPORTS
+
 #if USP_MINI_SHELLY
 // HTTP/1.0 requests do not guarantee an identity-encoded response.
 class ShellyHTTPClient : public HTTPClient {
@@ -1641,7 +1700,7 @@ void MiniClient::setShelly(bool enabled,const char* host,uint8_t type,uint8_t ph
   shellyType_=t;shellyPhase_=phase;
   shelly_=ShellyStatus{};
 #if USP_MINI_POWER
-  if(!compareHost_)meterHistory_.clear();
+  if(!compareHost_)forgetPowerDay();
 #endif
 #if USP_MINI_POWER
   if(svitloMode_!=SvitlobotMode::Host)mains_.reset();
@@ -1668,7 +1727,7 @@ void MiniClient::serviceShelly() {
   else ok=fetchShelly(url,shellyType_,reading,shellyError_);
   const float volts=ok?reading.volts[shellyType_==ShellyType::ThreePhase?shellyPhase_:0]:0;
 #if USP_MINI_POWER
-  if(!compareHost_&&clockTrusted())meterHistory_.record(time(nullptr),measuredPower(ok,volts));
+  if(!compareHost_)recordPower(measuredPower(ok,volts));
 #endif
   if(ok){
     reading.goodAt=millis();
@@ -1952,6 +2011,32 @@ bool MiniClient::servicePower(uint32_t now) {
 bool MiniClient::updateDue(uint32_t now) const {
   return uint32_t(now-updateAt_)>=updateDelay_;
 }
+#if USP_MINI_DIAG_REPORTS
+// Send the report that waits, or ask the server to delete what it has.
+// The last thing in a free window: every other request goes first. Unlike
+// them it does not wait 15 minutes after a crash restart, because such a
+// panel may not run that long and its report matters most. When the panel
+// crashes in here, it waits an hour before the next try (DiagTimer).
+bool MiniClient::serviceDiag(uint32_t now) {
+  const MiniDiag::Job job=miniDiag.job(now);
+  if(job==MiniDiag::Job::None||!spareResources(8192))return false;
+  FetchDiag diag;
+  const char* error="";
+  bool tooLarge=false;
+  // Cloudflare can take the certificate of the server from Let's Encrypt or
+  // from Google: after a chain that one list cannot check, the other is next.
+  FetchRequest rq{job==MiniDiag::Job::Forget?kDiagForgetUrl:kDiagReportUrl,
+                  diagOtherRoots_?kAlertGoogleRoots:kWeatherRoots,diagRx_,nullptr};
+  useShortDeadline(rq);
+  sendDiag(rq,job,FetchReport{diag,error,tooLarge});
+  if(diag.status<0&&diag.tls&&!tooLarge)diagOtherRoots_=!diagOtherRoots_;
+  diagRx_=nextRx(diagRx_,tooLarge);
+  networkDone_=millis();
+  networkTried_=true;
+  miniDiag.finished(job,diag.status,networkDone_);
+  return true;
+}
+#endif
 // The time without a valid alert answer, in milliseconds: since the last
 // one, or since the start of the panel when none came yet.
 uint32_t MiniClient::alertSilentMs() const {
@@ -1963,9 +2048,13 @@ uint32_t MiniClient::alertSilentMs() const {
 // crash restart, and with as much free memory and stack as a power
 // schedule request.
 bool MiniClient::lowPriorityReady(uint32_t minBlock) const {
+  if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
+  return spareResources(minBlock);
+}
+// The same without the wait after a crash restart.
+bool MiniClient::spareResources(uint32_t minBlock) const {
   if(!clockTrusted())return false;
   if(!backgroundAllowed(ownAlert(),alertSilentMs()))return false;
-  if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=minBlock;   // checked last: slow
 }
@@ -2478,6 +2567,35 @@ bool MiniClient::lanStepFits(uint32_t worstMs) const {
 }
 
 #if USP_MINI_POWER
+/** The number of the device whose measurements the Power screen shows. */
+uint32_t MiniClient::dayNumber() const {
+#if USP_MINI_SHELLY
+  if(!compareHost_)return powerDaySource(shellyHost_,shellyPhase_);
+#endif
+  return powerDaySource(svitloHost_,255);
+}
+
+/** Add one measurement; the first one takes up the day where the file ends. */
+void MiniClient::recordPower(MeterSample sample) {
+  if(!clockTrusted())return;
+  if(!dayLoaded_){
+    if(!fileMemoryFits())return;   // the next measurement tries again
+    loadPowerDay(LittleFS,dayNumber(),meterHistory_);
+    dayLoaded_=true;daySavedAt_=millis();
+  }
+  meterHistory_.record(time(nullptr),sample);
+}
+
+void MiniClient::savePowerDayNow() {
+  if(!dayLoaded_||!fileMemoryFits())return;
+  const bool saved=savePowerDay(LittleFS,dayNumber(),meterHistory_);
+  daySavedAt_=millis()-(saved?0:kPowerDaySaveMs-kPowerDayRetryMs);
+}
+
+void MiniClient::servicePowerDay(bool shown) {
+  if(shown&&millis()-daySavedAt_>=kPowerDaySaveMs&&lanStepFits(kPowerDayWorstMs))savePowerDayNow();
+}
+
 void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host) {
   SvitlobotMode m=validSvitlobotMode(mode)?SvitlobotMode(mode):SvitlobotMode::Off;
   if(!USP_MINI_SHELLY&&m==SvitlobotMode::Shelly)m=SvitlobotMode::Off;
@@ -2498,7 +2616,7 @@ void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const
   }
   strlcpy(svitloHost_,host,sizeof(svitloHost_));
 #if USP_MINI_POWER
-  if(compareHost_)meterHistory_.clear();
+  if(compareHost_)forgetPowerDay();
 #endif
   hostChecked_=hostReply_=hostStartError_=false;
   ++statusRevision_;
@@ -2537,10 +2655,8 @@ void MiniClient::serviceHostWatch(uint32_t now) {
     ++statusRevision_;
     mains_.note(hostReply_,now);
 #if USP_MINI_POWER
-    if(compareHost_&&clockTrusted()){
-      const auto state=mains_.state(now,svitloOffMs_);
-      meterHistory_.record(time(nullptr),hostEstimate(hostReply_,state,netConnected()));
-    }
+    if(compareHost_)
+      recordPower(hostEstimate(hostReply_,mains_.state(now,svitloOffMs_),netConnected()));
 #endif
     hostAt_=now;
     hostDelay_=mains_.state(now,svitloOffMs_)==Mains::Off?kHostOffPollMs:kHostPollMs;
@@ -2859,6 +2975,9 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   if(textEmpty(alertError_))sourceFails_.internetWorks();
   const TlsGateStats& seen=tlsGateStats();   // of this check: nothing ran in between
   alertSkip_.finish(alertAt_,alertError_,seen.free,seen.block);
+#if USP_MINI_DIAG_REPORTS
+  if(skippedForMemory(alertError_))++alertMemorySkips_;
+#endif
   networkTried_=true;
   alertDelay_=alertRetryDelay(status,alertError_,alertRetry_);
 #if USP_MINI_SPORTS
@@ -3157,7 +3276,9 @@ USP_STEP void MiniClient::serviceWeather2() {
 USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
   uint8_t due=0;
   if(weather2Due(now))due|=RunCity2;
+#if !USP_MINI_DIAG_REPORTS   // the diagnostic firmware is updated only by hand
   if(updateDue(now))due|=RunUpdate;
+#endif
 #if USP_MINI_CURRENCY
   if(currencyDue(now))due|=RunCurrency;
 #endif
@@ -3191,9 +3312,14 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
   // expires inside servicePower, even when the other feeds are also due.
   if(servicePower(now))return true;
   const uint8_t turn=backgroundTurn(now);
+#if USP_MINI_DIAG_REPORTS
+  if(!turn)return serviceDiag(now);
+#endif
   switch(turn){
     case RunCity2: serviceWeather2();break;
+#if !USP_MINI_DIAG_REPORTS
     case RunUpdate: serviceUpdate();break;
+#endif
 #if USP_MINI_CURRENCY
     case RunCurrency: serviceCurrency();break;
 #endif

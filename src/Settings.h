@@ -73,20 +73,21 @@ struct ClockSettings {
   char weather2Name[65];
   static bool validWeather2Location(JsonVariantConst location);
   uint8_t miniWeatherLayout; // 0 separate, 1 compact pair, 2 main + summary
-  uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power, 32768 home server)
+  // Screens in the rotation: bits of uspmini::Page (1 clock, 2 weather,
+  // 8 power, 65536 the first own screen). JSON: "miniScreenList" and the
+  // older settings (MiniScreenOrder.h).
+  uspmini::ScreenMask miniScreens;
   uint16_t miniRotateSec;
-  uspmini::ScreenOrder miniScreenOrder;  // sixteen packed slot IDs, including disabled screens
+  uspmini::ScreenOrder miniScreenOrder;  // places of all screens, also of the ones that are off
   // Own time of each screen, the pinned screen and the events that show a
   // screen. JSON: "miniRotation" (MiniScreenPlan.h).
   uspmini::ScreenPlan miniScreenPlan;
 #if USP_MINI_OWN_SCREENS
-  // Screens the owner builds and their places in the list of all screens.
-  // JSON: "miniOwn" (MiniOwnScreen.h).
+  // Screens the owner builds. JSON: "miniOwn" (MiniOwnScreen.h).
   uspmini::OwnScreen miniOwn[uspmini::kOwnScreens];
-  uint8_t miniOwnAt[uspmini::kOwnScreens];
 #endif
-  /** The owner's screens for the rotation: the ones that are on and built. */
-  uspmini::OwnSlots ownSlots() const;
+  /** The screens that are on, without own screens that are not built yet. */
+  uspmini::ScreenMask builtScreens() const;
   /** True when a screen in the rotation has rows of a kind `first`..`last`. */
   bool ownNeeds(char first,char last) const;
   /** True when some screen shows the values from the home server. */
@@ -155,12 +156,18 @@ struct ClockSettings {
   // The owner's events and reminders (MiniEvents.h). JSON: "miniEvents",
   // the list as text. Takes no memory while it is empty.
   String miniEvents;
+  // The owner's medicines (MiniMeds.h). JSON: "miniMeds", the list as text.
+  // Takes no memory while it is empty.
+  String miniMeds;
+  uint16_t miniMedsList = 0;   // not saved: another number with every changed list
+  bool miniMedsPrivate;   // the screen shows no names and doses of them
   uint8_t miniForecastDays;
   bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)
   // Lines shown on the weather screen: bits uspmini::kWeatherFeels,
   // kWeatherHumidity, kWeatherWind, kWeatherIce (MiniCities.h). JSON:
   // "miniWeatherLines", 0..15; all on by default.
   uint8_t miniWeatherLines;
+  bool miniWeatherMotion; // the weather picture moves (MiniWeatherMotion.h)
   bool miniBetaUpdates;   // look for test versions too (MiniUpdateCheck.h)
   bool miniHistory;       // keep the history of events in flash (MiniEventLog.h)
   char miniPowerOperator[41],miniPowerGroup[13];

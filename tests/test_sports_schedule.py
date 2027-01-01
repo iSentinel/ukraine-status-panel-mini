@@ -40,6 +40,7 @@ MEMBERS = (
     "RegionalDisplay MiniClient::ownDisplay(",
     "uint32_t MiniClient::alertSilentMs(",
     "bool MiniClient::lowPriorityReady(",
+    "bool MiniClient::spareResources(",
     "bool MiniClient::fitsBeforeAlert(",
     "TrustRef MiniClient::alertRoots(",
     "void MiniClient::finishAlert(",
