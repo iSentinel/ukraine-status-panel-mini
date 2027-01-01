@@ -95,6 +95,23 @@ class ChoiceTests(unittest.TestCase):
         self.assertNotIn("-custom", KINDS)
 
 
+class ProjectTests(unittest.TestCase):
+    def test_second_run_finds_the_build(self):
+        """The platform of the ESP32 starts PlatformIO again without our
+        command line: platformio.ini itself has to know the build."""
+        self.assertEqual(read_ini()["platformio"]["extra_configs"],
+                         "${sysenv.USP_CUSTOM_INI}")
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(custom.subprocess, "Popen") as popen:
+            popen.return_value.__enter__.return_value = mock.Mock(
+                stdout=["one\n"], returncode=0)
+            project = custom.write_project("sdc2", set(), Path(temporary))
+            self.assertEqual(custom.run_build(project), "one\n")
+            named = Path(popen.call_args.kwargs["env"]["USP_CUSTOM_INI"])
+            self.assertEqual(read_ini(named)[f"env:{custom.ENV}"]["extends"],
+                             "env:usp_mini_sdc2")
+
+
 class ResultTests(unittest.TestCase):
     def test_report_and_files(self):
         image = b"firmware"
