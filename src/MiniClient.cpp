@@ -1255,6 +1255,9 @@ int postDiag(HTTPClient& http,MiniDiag::Job job) {
  */
 __attribute__((noinline)) void sendDiag(const FetchRequest& rq,MiniDiag::Job job,const FetchReport& out) {
   if(!netConnected()||!clockSynced())return;
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_AIDA64
+  aida64MakeWay(tlsFreeNeed(rq.rx)+kAida64Room);   // as in fetchBody()
+#endif
   TlsRoots roots;
   if(!admitTls(rq,roots,out.error))return;
   DeadlineState deadline;

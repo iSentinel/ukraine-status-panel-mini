@@ -195,6 +195,27 @@ void crashWhileSending() {
   run(2 * kMin);
 }
 
+void noMemoryToSend() {
+  run(16 * kMin);
+  answer(-1);
+  run(16 * kMin);
+  answer(204);
+  run(16 * kMin);
+  expect("a request that was not sent", answer(0) == MiniDiag::Job::Report);
+  run(4 * kMin);
+  expect("not at once again", miniDiag.job(hostMillis) == MiniDiag::Job::None);
+  run(2 * kMin);
+  expect("but after 5 minutes", answer(0) == MiniDiag::Job::Report);
+  run(6 * kMin);
+  expect("and the pause does not grow", miniDiag.job(hostMillis) == MiniDiag::Job::Report);
+  start(true);
+  run(59 * kMin);
+  expect("the first real request is still to come: an hour after a crash",
+         miniDiag.job(hostMillis) == MiniDiag::Job::None);
+  run(2 * kMin);
+  expect("then it is sent", answer(204) == MiniDiag::Job::Report);
+}
+
 void offline() {
   answer(204);
   run(16 * kMin);
@@ -464,6 +485,7 @@ int main() {
   sameUntilTaken();
   crash();
   crashWhileSending();
+  noMemoryToSend();
   offline();
   refused();
   forget();
