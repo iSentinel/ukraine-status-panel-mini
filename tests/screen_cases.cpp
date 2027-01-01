@@ -1960,10 +1960,34 @@ bool movingCloudLooksStill() {
   return false;
 }
 
+/** A full repaint just before an alert check draws only the still picture;
+ *  the movement goes on after the check. */
+bool repaintLeavesTimeForAlertCheck() {
+  Settings s;
+  MiniMode still, moving;
+  startWeather(still, s, 71, [](Settings& o) { o.clock.miniWeatherMotion = false; });
+  const std::vector<uint16_t> usual = picture();   // one large snowflake
+  startWeather(moving, s, 71);
+  const bool moved = picture() != usual;
+  hostMillis += 5 * kWeatherStepMs;
+  world.alertCheckSoon = true;
+  moving.invalidate(s);
+  moving.service(s);
+  const bool stood = picture() == usual;
+  world.alertCheckSoon = false;
+  hostMillis += kWeatherStepMs;
+  moving.service(s);
+  return moved && stood && picture() != usual;
+}
+
 /** The moving weather picture: what moves, and when it stands still. */
 bool checkWeatherMotion() {
   bool passed = movingCloudLooksStill();
   if (!passed) std::printf("FAIL moving weather: the cloud has another shape\n");
+  if (!repaintLeavesTimeForAlertCheck()) {
+    std::printf("FAIL moving weather: a repaint just before an alert check\n");
+    passed = false;
+  }
   for (uint8_t code : {0, 1, 3, 45, 51, 61, 71, 95}) {
     const bool ok = weatherMovesInPlace(code);
     if (!ok) std::printf("FAIL moving weather: code %d\n", code);

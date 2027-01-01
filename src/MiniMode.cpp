@@ -4943,7 +4943,7 @@ void MiniMode::drawWeatherMotion(const View& v,bool repaint) {
   if(saving_.on())return;
 #endif
   const uint8_t step=uspmini::weatherStep(millis());
-  if(!repaint&&(step==lastWeatherStep_||!miniClient.lanStepFits(uspmini::kWeatherStepMs)))return;
+  if((!repaint&&step==lastWeatherStep_)||!miniClient.lanStepFits(uspmini::kWeatherStepMs))return;
   lastWeatherStep_=step;
   for(int i=0;i<s_movingCount;++i)weatherMotion(s_moving[i],step,v.bg);
 }
