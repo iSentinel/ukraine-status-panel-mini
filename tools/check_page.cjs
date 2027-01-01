@@ -78,7 +78,7 @@ function tabProblems() {
   for (const e of document.querySelectorAll('button,input,select,textarea,a[href]')) {
     if (!shown(e)) continue;
     const name = [e.textContent, e.title, e.placeholder, e.getAttribute('aria-label'),
-      e.getAttribute('aria-labelledby'), ...[...e.labels || []].map(l => l.textContent)]
+      namedBy(e), ...[...e.labels || []].map(l => l.textContent)]
       .find(text => text && text.trim());
     const where = `<${e.tagName.toLowerCase()} id="${e.id}" class="${e.className}">`;
     if (!name || (e.tagName === 'SELECT' && !hasOwnName(e))) found.push(`no name: ${where}`);
@@ -86,10 +86,17 @@ function tabProblems() {
   }
   return found;
 
+  // The text of the elements that aria-labelledby points at; an id that is
+  // not on the page gives no name.
+  function namedBy(e) {
+    return (e.getAttribute('aria-labelledby') || '').split(/\s+/)
+      .map(id => id && document.getElementById(id)?.textContent.trim()).filter(Boolean).join(' ');
+  }
+
   // The text of a list is its choices, which do not say what it is for.
   function hasOwnName(list) {
     return list.labels.length || list.title || list.hasAttribute('aria-label') ||
-      list.hasAttribute('aria-labelledby');
+      namedBy(list);
   }
 }
 
