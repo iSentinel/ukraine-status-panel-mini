@@ -78,7 +78,50 @@ The rules are in `src/MiniRotation.h` and `src/MiniScreenEvents.h`, their
 tests in `tests/test_screen_plan.cpp`, `tests/screen_cases.cpp`
 (`checkEvents()`) and `tests/screen_plan.cjs`.
 
-## Persistence
+## How it is saved
+
+The setting `clock.miniScreenList` is one text with the names of all
+screens, first to last:
+
+```json
+"miniScreenList": "time:20,world,weather,-weather2,power:60,alert,-fuel"
+```
+
+- `-` before a name: the screen is off. It keeps its place.
+- `:20` after a name: its own time in seconds, 5 to 300. Without it the
+  screen has the common time.
+- The names are the ones of "show now" (`POST /api/screen`), and `alert`
+  for the alert screen of the rotation. `alert` and `aida64` only have a
+  place here: other settings switch them on.
+- A screen that is not named is off and goes to the end; `world` goes right
+  after `time`, and `weather2` right after `weather`.
+- A name the firmware does not know is left out, so settings of a newer
+  firmware can be loaded. A screen named twice, a wrong number, an empty
+  name or a text without any known screen is refused.
+- With every screen off, the clock stays on.
+  One own screen is enough, if it is built: `miniScreens` is then 0, and
+  firmware 0.7.0 and older shows the clock beside it.
+
+There is room for 32 screens; 18 exist now.
+
+## The older settings
+
+The panel also writes the settings of firmware 0.7.0 and older, so a panel
+that goes back to an older version keeps its screens:
+
+| Setting | What it holds |
+| --- | --- |
+| `clock.miniScreens` | The screens 0 to 15 that are on, one bit for each |
+| `clock.miniScreenOrder` | The order of the screens 0 to 15, as numbers |
+| `clock.miniRotation.sec` | Own seconds of the screens by number |
+| `clock.miniOwn[].on`, `.at` | The two own screens: on, and the place among the 18 |
+
+They can still be changed one at a time without the list; the settings page
+does this. When a request or a settings copy has `miniScreenList` too, the
+list counts. So whoever edits a settings copy by hand must change the list,
+or remove it and change the older settings. Firmware that does not know the
+list drops it with its next save; after an update the panel reads the older
+settings again.
 
 The optional clock.miniScreenOrder array is a permutation of
 [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 12, 15, 2, 14]. IDs are bit positions, including 7
@@ -98,13 +141,10 @@ then the diagnostics, Formula 1, home server, PC sensors and alert map
 screens go to the end. A firmware from before one of these screens does
 not know its number: it refuses such an order and uses its default one.
 A partial edit without the field preserves the current order.
-Malformed orders are rejected on Web save and import. Each slot takes
-four bits in memory. All sixteen slots of the 64-bit number are used now,
-and older firmware refuses a longer list. The two screens the owner builds
-([OWN_SCREENS.md](OWN_SCREENS.md)) are therefore not in this list: their
-IDs are 16 and 17, and `clock.miniOwn` keeps for each its place among all
-18 screens (`OwnSlots` in `src/MiniRotation.h`). `clock.miniRotation`
-takes their own time and the pin by the same IDs. Changing the order restarts at the first enabled
+Malformed orders are rejected on Web save and import. The two screens the
+owner builds ([OWN_SCREENS.md](OWN_SCREENS.md)) have the numbers 16 and 17,
+which older firmware refuses in this list; `clock.miniOwn` keeps their
+places. Changing the order restarts at the first enabled
 screen. The touch actions Next and First use this same sequence.
 
 ## Verification

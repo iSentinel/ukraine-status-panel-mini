@@ -25,7 +25,12 @@ together with the boot loader and the memory layout, for the first install
 over a cable (INSTALL_ESP32_EN.md):
     usp-mini-<version>-<board>-factory.bin
 
-Each file is checked with the check of its board, the same one the
+And usp-mini-<version>-elf.zip: firmware.elf of each ESP8266 build, with
+the names of its functions. A panel does not need it; tools/crash_where.py
+tells with it where a panel crashed. The other boards keep no addresses of
+a crash, so their much larger files are left out.
+
+Each image is checked with the check of its board, the same one the
 release job runs (tools/verify_release_images.py). The folder also gets
 a SHA256SUMS file and the update lists: the version and, for each build,
 its file name, size and SHA-256. latest.json lists the ESP8266 and SDC2
@@ -39,6 +44,9 @@ The lists of boards not tested on hardware are written too, but they are
 not copied to firmware/: there such a board keeps its older list, and the
 new release reaches it only through its test list (docs/BUILD.md,
 "Publishing a release"). Nothing is uploaded or flashed.
+
+Every panel image gets the smaller settings page (docs/BUILD.md, "Smaller
+settings page"). This needs Node.js and, once, "npm ci" in the project folder.
 
 Examples:
     python tools/build_release_set.py
@@ -55,19 +63,23 @@ import shutil
 import struct
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 from loguru import logger
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import elf_sizes  # noqa: E402
 import page_builds  # noqa: E402
+import webui_minify  # noqa: E402
 from build_names import FORMER_BUILDS, board_builds  # noqa: E402
 from check_release_dir import (  # noqa: E402
     BUILD_VERSION,
     LIST_LIMIT,
     NEW_BOARDS,
     RETIRED_BUILDS,
+    elf_file,
     held_lists,
     lists_for,
 )
@@ -304,9 +316,32 @@ def sha256_of(path):
 def build(env):
     """Build one PlatformIO environment; stop the script if it fails."""
     logger.info("Building {}", env)
-    result = subprocess.run(["pio", "run", "-e", env], cwd=ROOT)
+    result = subprocess.run(["pio", "run", "-e", env], cwd=ROOT,
+                            env=dict(os.environ, USP_WEBUI_MINIFY="1"))
     if result.returncode != 0:
         sys.exit(f"build failed: {env}")
+
+
+def check_minify_tools():
+    """Stop before the first build when terser or clean-css-cli is missing."""
+    try:
+        for name in webui_minify.PACKAGES:
+            webui_minify.tool_path(name)
+    except RuntimeError as exc:
+        sys.exit(str(exc))
+
+
+def check_page(env):
+    """Stop when a built image does not hold its smaller settings page.
+
+    An image left in .pio/build by an ordinary build must not be taken
+    into a release by --skip-build.
+    """
+    folder = ROOT / ".pio" / "build" / env
+    problems = page_builds.check_image(env, folder / "firmware.bin", folder,
+                                       minify=True)
+    if problems:
+        sys.exit(f"{env}: " + "; ".join(problems))
 
 
 def board_images(board):
@@ -410,6 +445,47 @@ def collect_spare_loader(loader, out):
     return target
 
 
+def check_elf(env, folder):
+    """Stop unless firmware.elf and firmware.bin in `folder` are one build.
+
+    The function names of another build would point to the wrong places.
+    Each part of the program must be in the image byte for byte. Only
+    .irom0.text is not compared: the build writes the size and the checksum
+    of the image into it afterwards.
+    """
+    image = (folder / "firmware.bin").read_bytes()
+    data = (folder / "firmware.elf").read_bytes()
+    parts = [
+        part for part in elf_sizes.section_headers(data)
+        if part["type"] == elf_sizes.SHT_PROGBITS
+        and part["flags"] & elf_sizes.SHF_ALLOC
+        and part["name"] != ".irom0.text"
+    ]
+    if not parts or any(
+        elf_sizes.section_bytes(data, part["offset"], part["size"])
+        not in image for part in parts
+    ):
+        sys.exit(f"{env}: firmware.elf and firmware.bin are not one build")
+
+
+def collect_elf(version, out):
+    """Pack firmware.elf of the ESP8266 builds, each named after its build.
+
+    Each file must belong to the image next to it (check_elf).
+
+    Returns:
+        Path: the new file, for example usp-mini-0.7.0-elf.zip.
+    """
+    target = out / elf_file(version)
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as pack:
+        for env, (_, variant) in IMAGES.items():
+            folder = ROOT / ".pio" / "build" / env
+            check_elf(env, folder)
+            pack.write(folder / "firmware.elf", f"{variant}.elf")
+    logger.info("{}: {} bytes", target.name, target.stat().st_size)
+    return target
+
+
 def write_sums(files, out):
     """Write SHA256SUMS for the release files (sha256sum -c can read it)."""
     lines = [f"{sha256_of(path)}  {path.name}\n" for path in files]
@@ -469,6 +545,7 @@ def collect_set(envs, version, args):
     for env, (suffix, variant) in envs.items():
         if not args.skip_build:
             build(env)
+        check_page(env)
         images[variant] = collect_image(
             env,
             f"usp-mini-{version}{suffix}.bin",
@@ -484,6 +561,7 @@ def main():
     refuse_test_settings(os.environ)
     refuse_version_flags(os.environ, release_envs(), page_builds.read_ini())
     version = firmware_version()
+    check_minify_tools()
     args.out.mkdir(parents=True, exist_ok=True)
     images = collect_set(IMAGES, version, args)
     for board in ESP32_BOARDS:
@@ -495,6 +573,7 @@ def main():
         collect_factory(board, version, args.out) for board in NEW_BOARDS
     ]
     files.append(collect_loader(version, args.out))
+    files.append(collect_elf(version, args.out))
     if args.loader:
         files.append(collect_spare_loader(args.loader, args.out))
     else:

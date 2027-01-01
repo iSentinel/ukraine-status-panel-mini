@@ -43,17 +43,11 @@ template <size_t N>
 void menuText(char (&out)[N],const char* text) { strlcpy(out,text,N); }
 
 /** Screens in the order of the rotation. @return how many */
-uint8_t menuPages(const ClockSettings& c,uint16_t screens,Page (&out)[uspmini::kScreenIds]) {
+uint8_t menuPages(const ClockSettings& c,uspmini::ScreenMask screens,Page (&out)[uspmini::kScreenIds]) {
   using namespace uspmini;
-  const OwnSlots own=c.ownSlots();
-  uint8_t count=0,usual=0;
+  uint8_t count=0;
   for(uint8_t place=0;place<kScreenIds;++place) {
-    if(place==own.at[0]||place==own.at[1]) {
-      const uint8_t which=place==own.at[1];
-      if(own.on>>which&1)out[count++]=which?Page::Own2:Page::Own1;
-      continue;
-    }
-    const Page page=orderedPage(c.miniScreenOrder,usual++);
+    const Page page=orderedPage(c.miniScreenOrder,place);
     if(page!=Page::Alert&&(screens&pageBit(page)))out[count++]=page;
   }
   return count;

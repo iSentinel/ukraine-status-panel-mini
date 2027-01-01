@@ -10,8 +10,7 @@ variant that takes a macro away with build_unflags is refused) and:
 - lists the feature flags each variant turns off (--list);
 - after a build, checks that the image holds the right page (--check):
   the page file the build used has exactly the expected parts, and its
-  compressed bytes are inside firmware.bin. A variant that turns nothing
-  off must use src/webui.h and must have no page file of its own.
+  compressed bytes are inside firmware.bin.
 
 tools/run_web_tests.py --each-build uses the same list to test the page
 of every distinct set of flags. The CI job "Build" runs --check.
@@ -154,10 +153,7 @@ def header_blob(path):
 def check_image(variant, image, build_dir, *, minify=False):
     """Problems with the page inside one built image ([] when it is right)."""
     off = variants_off()[variant]
-    cut = Path(build_dir) / "webui" / gzip_webui.CUT_HEADER
-    if not off and not minify and cut.exists():
-        return [f"{cut} exists, but {variant} turns no page flag off"]
-    header = cut if off or minify else ROOT / "src" / "webui.h"
+    header = Path(build_dir) / "webui" / gzip_webui.CUT_HEADER
     if not header.exists():
         return [f"{header} is missing: the build did not make the page"]
     blob = header_blob(header)
@@ -181,7 +177,7 @@ def parse_args(argv):
     parser.add_argument("--check", metavar="VARIANT",
                         help="check the page inside the image of VARIANT")
     parser.add_argument("--minify", action="store_true",
-                        help="verify an opt-in minified firmware page")
+                        help="the image was built with USP_WEBUI_MINIFY=1")
     parser.add_argument("--image", type=Path,
                         help="firmware.bin of VARIANT (default: .pio/build/VARIANT/firmware.bin)")
     return parser.parse_args(argv)

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>USP Mini: diagnostics</title>
+<style>
+:root{color-scheme:light dark}
+body{max-width:760px;margin:0 auto;padding:16px;font:16px/1.5 system-ui,sans-serif}
+button{font:inherit;padding:8px 14px;margin:4px 8px 4px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid #8888;border-radius:8px;font-size:13px}
+code{overflow-wrap:anywhere}
+</style></head><body>
+<p><button type="button" onclick="say('uk')">Українська</button><button type="button" onclick="say('ru')">Русский</button><button type="button" onclick="say('en')">English</button></p>
+<h1 data-t="title"></h1>
+<p data-t="about"></p>
+<h2 data-t="sentHead"></h2><p data-t="sent"></p>
+<h2 data-t="neverHead"></h2><p data-t="never"></p>
+<h2 data-t="stateHead"></h2>
+<p><span data-t="number"></span> <code id="id">…</code></p>
+<p id="state" role="status"></p>
+<h2 data-t="lastHead"></h2><p data-t="last"></p><pre id="report">…</pre>
+<h2 data-t="stopHead"></h2><p data-t="stop"></p>
+<p><a href="/" data-t="open"></a></p>
+<h2 data-t="deleteHead"></h2><p data-t="delete"></p>
+<p><button type="button" id="forget" onclick="forget()" data-t="deleteButton"></button></p>
+<script>
+// Texts of the page: Ukrainian, Russian, English.
+var TEXTS={
+title:['Діагностична прошивка','Диагностическая прошивка','Diagnostic firmware'],
+about:['Ця панель кожні 15 хвилин надсилає автору прошивки звіт про свою роботу. Окремого вимикача немає: щоб припинити, встановіть звичайну прошивку.','Эта панель каждые 15 минут отправляет автору прошивки отчёт о своей работе. Отдельного выключателя нет: чтобы прекратить, установите обычную прошивку.','This panel sends the author of the firmware a report about how it works, every 15 minutes. There is no separate switch: to stop, install the regular firmware.'],
+sentHead:['Що надсилається','Что отправляется','What is sent'],
+sent:['Випадковий номер панелі, модель і версія, причина запуску, адреси місця збою в програмі, вільна пам’ять, рівень сигналу, канал і обриви Wi-Fi, кількість вдалих і невдалих запитів та назви увімкнених функцій.','Случайный номер панели, модель и версия, причина запуска, адреса места сбоя в программе, свободная память, уровень сигнала, канал и обрывы Wi-Fi, число удачных и неудачных запросов и названия включённых функций.','A random number of the panel, the model and version, the cause of the start, addresses in the program where it failed, free memory, the signal, channel and losses of the Wi-Fi, how many requests worked and failed, and the names of the features in use.'],
+neverHead:['Що не надсилається ніколи','Что не отправляется никогда','What is never sent'],
+never:['Паролі, ключі, назви мереж, адреси у вашій мережі, ваше місто, регіон тривог, черга відключень і тексти подій. Сервер, як і будь-який сайт, бачить вашу зовнішню IP-адресу, але не зберігає її.','Пароли, ключи, названия сетей, адреса в вашей сети, ваш город, регион тревог, очередь отключений и тексты событий. Сервер, как любой сайт, видит ваш внешний IP-адрес, но не сохраняет его.','Passwords, keys, names of networks, addresses in your network, your city, alert region, outage group and the texts of events. Like any site, the server sees your public IP address, but it does not store it.'],
+stateHead:['Стан','Состояние','State'],
+number:['Номер цієї панелі:','Номер этой панели:','Number of this panel:'],
+lastHead:['Останній звіт','Последний отчёт','The last report'],
+last:['Повністю, як його надіслано або буде надіслано.','Полностью, как он отправлен или будет отправлен.','In full, as it was or will be sent.'],
+stopHead:['Перейти на звичайну прошивку','Перейти на обычную прошивку','Go to the regular firmware'],
+stop:['Відкрийте налаштування, вкладку «Система», і натисніть «Перевірити оновлення». Налаштування збережуться. Назад на діагностичну можна перейти тільки файлом.','Откройте настройки, вкладку «Система», и нажмите «Проверить обновления». Настройки сохранятся. Обратно на диагностическую можно перейти только файлом.','Open the settings, tab "System", and press "Check for updates". The settings stay. The way back to the diagnostic firmware is only with a file.'],
+open:['Відкрити налаштування','Открыть настройки','Open the settings'],
+deleteHead:['Видалити надіслані дані','Удалить отправленные данные','Delete the data that was sent'],
+delete:['Сервер видалить усі звіти цієї панелі. Наступні звіти матимуть новий номер. Якщо звіти більше не потрібні, спочатку видаліть дані, а потім встановіть звичайну прошивку.','Сервер удалит все отчёты этой панели. Следующие отчёты получат новый номер. Если отчёты больше не нужны, сначала удалите данные, а потом установите обычную прошивку.','The server deletes all reports of this panel. The next reports get a new number. When you want no more reports, delete the data first and then install the regular firmware.'],
+deleteButton:['Видалити мої дані','Удалить мои данные','Delete my data'],
+none:['Звітів ще не було.','Отчётов ещё не было.','No report yet.'],
+wait:['Звіт чекає на надсилання.','Отчёт ждёт отправки.','A report waits to be sent.'],
+taken:['Сервер прийняв останній звіт, хвилин тому: ','Сервер принял последний отчёт, минут назад: ','The server took the last report, minutes ago: '],
+failed:['Остання спроба не вдалася, код: ','Последняя попытка не удалась, код: ','The last try failed, code: '],
+deleting:['Видалення: панель чекає на відповідь сервера.','Удаление: панель ждёт ответа сервера.','Deleting: the panel waits for the server.'],
+off:['Панель не відповідає.','Панель не отвечает.','The panel does not answer.'],
+sure:['Видалити всі звіти цієї панелі на сервері?','Удалить все отчёты этой панели на сервере?','Delete all reports of this panel on the server?']};
+var lang=0,shown=null;
+function el(id){return document.getElementById(id)}
+function t(name){return TEXTS[name][lang]}
+function say(code){
+ lang=Math.max(0,['uk','ru','en'].indexOf(code));
+ document.documentElement.lang=['uk','ru','en'][lang];
+ document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=t(e.dataset.t)});
+ state()}
+// The state of the reports in words. `shown` is the answer of /api/diag.
+function state(){
+ if(!shown)return;
+ var s=shown,parts=[];
+ if(s.forget)parts.push(t('deleting'));
+ else if(s.waiting)parts.push(t('wait'));
+ if(s.takenAgo>=0)parts.push(t('taken')+Math.floor(s.takenAgo/60)+'.');
+ if(s.status&&s.status!==204)parts.push(t('failed')+s.status+'.');
+ el('id').textContent=s.id;
+ el('state').textContent=parts.join(' ')||t('none');
+ el('forget').disabled=s.forget}
+function load(){
+ fetch('/api/diag',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(s){
+  shown=s;state();
+  return fetch('/api/diag/report',{cache:'no-store'})
+ }).then(function(r){return r.ok?r.text():''}).then(function(text){
+  el('report').textContent=text?JSON.stringify(JSON.parse(text),null,1):t('none')
+ }).catch(function(){el('state').textContent=t('off')})}
+function forget(){
+ if(!confirm(t('sure')))return;
+ fetch('/api/diag/forget',{method:'POST'}).then(function(r){if(!r.ok)throw 0;load()})
+  .catch(function(){el('state').textContent=t('off')})}
+say((navigator.language||'uk').slice(0,2));
+load();setInterval(load,30000);
+</script>
+</body></html>

@@ -93,7 +93,8 @@ struct HostEsp {
   int restarts = 0;           // how often restart() was called
   void restart() { ++restarts; }
   uint32_t getChipId() { return chipId; }
-  uint32_t random() { return 4; }
+  uint32_t randomNext = 4, randomStep = 0;   // a test may ask for different numbers
+  uint32_t random() { return randomNext += randomStep; }
   uint32_t freeHeap = 40000;  // a test sets the free memory
   uint32_t getFreeHeap() { return freeHeap; }
   uint32_t maxFreeBlock = 30000;   // a test may take the memory away

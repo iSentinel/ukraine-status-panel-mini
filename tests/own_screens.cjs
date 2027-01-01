@@ -12,10 +12,10 @@ const HOME_VALUES = html.includes('ownHomeShown(s.miniWidgets');
 
 // Open the Screens tab of a panel with these own screens (undefined: a
 // firmware without them). `writes` collects what the page saves.
-async function openPage(browser, miniOwn, writes, miniWidgets = true) {
+async function openPage(browser, miniOwn, writes, miniWidgets = true, miniScreens = 3) {
   const page = await browser.newPage({viewport: {width: 360, height: 880}});
   const state = {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0, apPassSet: true,
-    clock: {lang: 'en', miniScreens: 3, miniOwn}};
+    clock: {lang: 'en', miniScreens, miniOwn}};
   page.on('pageerror', e => { throw e; });
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
@@ -113,6 +113,55 @@ async function refused(browser) {
   await page.close();
 }
 
+// The rows about the panel itself. The age of the Shelly data is offered only
+// where the page has the settings of the Shelly; a saved one always stays.
+async function panelRows(browser) {
+  const saved = [{on: true, at: 1, layout: 'Panel|r20|A20Alerts'}, SAVED[1]];
+  const writes = [], page = await openPage(browser, saved, writes);
+  const offered = i => row(page, i).locator('.ownWhat option').evaluateAll(all => all.map(o => o.value));
+  const shelly = await page.locator('#miniShellyHost').count() > 0;
+  for (const kind of ['r', 'A', 'W']) assert((await offered(0)).includes(kind), kind);
+  assert.equal((await offered(0)).includes('S'), shelly);
+  await save(page);
+  assert.deepEqual(writes[0].miniOwn, saved);
+  await choose(page, 1, 0, 'W');
+  assert.equal(await problem(page), '');
+  await save(page);
+  assert.equal(writes[1].miniOwn[0].layout, 'Panel|r20|W20Alerts');
+  await page.evaluate(() => { ownNow().rows[1].kind = 'S'; ownShow(); });
+  assert((await offered(1)).includes('S'));
+  await page.close();
+}
+
+// Only an own screen is on: a save of something else, or of the rates, must
+// not switch on the clock. With no screen left the panel itself keeps it.
+async function onlyOwn(browser) {
+  for (const i of [0, 1]) {
+    const own = [0, 1].map(n => ({on: n === i, at: n, layout: 'Home|c30'}));
+    const writes = [], page = await openPage(browser, own, writes, true, 0);
+    await page.evaluate(() => sv('brightness', 41));
+    await save(page);
+    assert.equal(writes[0].miniScreens, 0);
+    assert.deepEqual(writes[0].miniOwn, own);
+    if (await page.locator('#saveRates').count()) {
+      await page.evaluate(() => saveRatesOnly());
+      await page.waitForFunction(() => !document.getElementById('saveRates').disabled);
+      assert.equal(writes.pop().miniScreens, 0);
+    }
+    if (await page.locator('#saveFuel').count()) {
+      await page.evaluate(() => saveRatesOnly(true));
+      await page.waitForFunction(() => !document.getElementById('saveFuel').disabled);
+      assert.equal(writes.pop().miniScreens, 0);
+    }
+    await page.locator('#scrOwn' + (i + 1)).uncheck();
+    await save(page);
+    const last = writes[writes.length - 1];
+    assert.equal(last.miniScreens, 0);
+    assert.equal(last.miniOwn[i].on, false);
+    await page.close();
+  }
+}
+
 // The preview draws something for every kind of row.
 async function preview(browser) {
   const page = await openPage(browser, [{on: false, at: 16, layout: ''}, SAVED[1]], []);
@@ -124,7 +173,7 @@ async function preview(browser) {
   });
   assert.equal(await ink(), 0);
   await page.locator('#ownAdd').click();
-  for (const kind of ['c', 'd', 'w', ...(HOME_VALUES ? ['1', '4'] : [])]) {
+  for (const kind of ['c', 'd', 'w', 'r', 'A', 'W', ...(HOME_VALUES ? ['1', '4'] : [])]) {
     await choose(page, 0, 0, kind);
     assert(await ink() > 50, `nothing drawn for ${kind}`);
   }
@@ -137,6 +186,8 @@ async function preview(browser) {
     await unchanged(browser);
     await build(browser);
     await refused(browser);
+    await panelRows(browser);
+    await onlyOwn(browser);
     await preview(browser);
     // A panel without the home server screen does not offer its values.
     const plain = await openPage(browser, SAVED, [], false);

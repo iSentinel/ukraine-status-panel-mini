@@ -80,6 +80,13 @@ async function save(page) {
  await page.locator('#miniWeatherLayout').selectOption('2');
  assert.equal(await page.evaluate(()=>collect().clock.miniWeatherLayout),2);
  await page.locator('#miniWeatherLayout').selectOption('0');
+ // The longest forecast: the panel keeps and shows five days.
+ await page.locator('#miniForecastDays').selectOption('5');
+ assert.equal(await page.evaluate(()=>collect().clock.miniForecastDays),5);
+ // The moving weather picture: off until the owner switches it on.
+ assert.equal(await page.evaluate(()=>collect().clock.miniWeatherMotion),false);
+ await page.locator('#miniWeatherMotion').check();
+ assert.equal(await page.evaluate(()=>collect().clock.miniWeatherMotion),true);
  // The rotation list has a check box for city 2 that is the same switch
  // as "Show its weather screen" on the Weather tab, both ways.
  await page.locator('nav [data-t="screenSettings"]').click();

@@ -9,8 +9,9 @@ This list says which features exist. Which build has which feature is
 set by the flags in platformio.ini, and the default of a flag stays in
 the source header that uses it.
 
-Used by tools/gzip_webui.py (the settings page of a build) and
-tools/firmware_matrix.py (the table in docs/FIRMWARE_MATRIX.md).
+Used by tools/gzip_webui.py (the settings page of a build),
+tools/firmware_matrix.py (the table in docs/FIRMWARE_MATRIX.md) and
+tools/build_custom.py (a build with a chosen set of features).
 tests/test_feature_list.py compares the list with the flags in src/, so
 a new flag cannot be forgotten.
 
@@ -22,12 +23,29 @@ Needs: Python 3.8+, nothing to install.
 from typing import NamedTuple, Tuple
 
 
+# The short name of a feature is made from its flag: USP_MINI_FUEL_AVERAGE
+# is "fuelAverage". These have a name already, from /api/screen.
+KNOWN_NAMES = {
+    "USP_MINI_SHELLY": "voltage",
+    "USP_MINI_ALERT_MAP": "map",
+    "USP_MINI_WORLD_CLOCK": "world",
+    "USP_MINI_DIAG_SCREEN": "diag",
+}
+
+
 class Feature(NamedTuple):
     """One feature that a build can have or leave out."""
 
     flag: str                    # build flag: 1 = in the build, 0 = left out
     title: str                   # name for people
     needs: Tuple[str, ...] = ()  # flags of the features it cannot work without
+
+    @property
+    def name(self) -> str:
+        """The short name for programs and commands, such as "fuel"."""
+        first, *rest = self.flag.replace("USP_MINI_", "").lower().split("_")
+        usual = first + "".join(word.capitalize() for word in rest)
+        return KNOWN_NAMES.get(self.flag, usual)
 
 
 FEATURES = (
@@ -48,6 +66,7 @@ FEATURES = (
             ("USP_MINI_FUEL",)),
     Feature("USP_MINI_SPORTS", "Sports screen"),
     Feature("USP_MINI_EVENTS", "Events and reminders", ("USP_MINI_SPORTS",)),
+    Feature("USP_MINI_MEDS", "Medicine reminders", ("USP_MINI_EVENTS",)),
     Feature("USP_MINI_AIDA64", "PC sensors screen (AIDA64)"),
     Feature("USP_MINI_ALERT_MAP", "Alert map of Ukraine"),
     Feature("USP_MINI_ALERT_RELAY", "Own alert server at home"),
@@ -64,8 +83,6 @@ FEATURES = (
     Feature("USP_MINI_SAVING", "Energy saving"),
     Feature("USP_MINI_HISTORY", "Event history"),
     # Counted from the event history.
-    Feature("USP_MINI_POWER_STATS", "Power statistics by day, week and month",
-            ("USP_MINI_POWER", "USP_MINI_HISTORY")),
 )
 
 # Flags in src/ that are not features a user would choose.
@@ -74,6 +91,7 @@ OTHER_FLAGS = {
     "USP_MINI_MONO_IRAM": "second memory area for monobank on the ESP8266",
     "USP_MINI_BODY_LIMIT": "size limits of web requests",
     "USP_MINI_PORTAL_DIAG": "test counters of the web page",
+    "USP_MINI_DIAG_REPORTS": "the diagnostic firmware, which sends reports",
 }
 
 

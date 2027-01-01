@@ -18,6 +18,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -96,6 +97,19 @@ class RunWebTests(unittest.TestCase):
         self.assertEqual(mixed, runner.Counts(ran=1, failed=1, skipped=1))
         full = runner.run_all([needs, other], self.page, 30, set())
         self.assertEqual(full, runner.Counts(ran=2, failed=2, skipped=0))
+
+    def test_tests_run_side_by_side(self):
+        """Each of the two tests waits for the file of the other one, so
+        they pass only when both run at the same time."""
+        scripts = [self.script(name + ".cjs", f"""
+            const fs = require('node:fs');
+            fs.writeFileSync(__dirname + '/{name}.txt', '');
+            setInterval(() => {{
+              if (fs.existsSync(__dirname + '/{other}.txt')) process.exit(0);
+            }}, 20);""") for name, other in (("one", "two"), ("two", "one"))]
+        with mock.patch.object(runner, "JOBS", 2):
+            counts = runner.run_all(scripts, self.page, 20, set())
+        self.assertEqual(counts, runner.Counts(ran=2, failed=0, skipped=0))
 
     def test_page_results(self):
         """Every test skipped is an empty run and fails, like a failed

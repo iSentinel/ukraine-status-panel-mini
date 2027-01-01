@@ -1,5 +1,6 @@
 #pragma once
 // Draws the alert map (MiniAlertMap.h) on the panel's screen.
+#include <stddef.h>
 #include <stdint.h>
 #include "MiniAlertMap.h"
 
@@ -25,4 +26,9 @@ struct MapInks {
  */
 void drawAlertMap(const AlertMap& map,const MapInks& inks,uint8_t homeArea,bool occupied,
                   int left,int top);
+
+/** The table of the shapes in flash, as MiniAlertMapShapes.h describes it.
+ *  The settings page draws the same map from it. */
+struct MapShapes { const uint8_t* bytes; size_t size; };
+MapShapes mapShapes();
 }  // namespace uspmini

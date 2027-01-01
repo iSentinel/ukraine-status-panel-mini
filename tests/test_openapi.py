@@ -10,7 +10,9 @@ This test fails when:
    nothing;
 4. docs/LOCAL_API.md, the guide for people, does not name a screen;
 5. the description refuses a value that the Home server screen takes (a
-   number, a text or null) or takes one that the panel refuses.
+   number, a text or null) or takes one that the panel refuses;
+6. the description of /api/view refuses the longest forecast (5 days) or
+   takes a longer one.
 
 Run: python3 tests/test_openapi.py (needs the packages of
 tests/requirements.txt; no device, no network, no build).
@@ -107,6 +109,15 @@ class OpenApiTests(unittest.TestCase):
         for value in (True, [1], {"a": 1}):
             self.assertFalse(item.is_valid({"name": "UPS", "v": value}), value)
         self.assertFalse(item.is_valid({"name": "UPS"}), "v is left out")
+
+    def test_view_takes_the_longest_forecast(self):
+        """/api/view may have five forecast days, and not six."""
+        view = self.api["components"]["schemas"]["View"]
+        weather = OAS30Validator(view["properties"]["weather"])
+        days = [[f"{day:02}.01", 25, -14] for day in range(1, 7)]
+        for count in (0, 2, 3, 5):
+            self.assertTrue(weather.is_valid({"days": days[:count]}), count)
+        self.assertFalse(weather.is_valid({"days": days}), "six days")
 
     def test_guide_names_every_screen(self):
         """The guide for people does not lag behind the firmware."""

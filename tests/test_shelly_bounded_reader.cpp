@@ -4,6 +4,8 @@
 #include <cassert>
 #include <string>
 
+static const char* const kFields[]={"a_voltage","b_voltage","c_voltage"};
+
 struct Clock {
   uint32_t now=0;
   uint32_t operator()() const { return now; }
@@ -25,11 +27,11 @@ static bool parse(Source& source, int length, uint32_t budget=1500) {
   if(!reader.valid())return false;
   JsonDocument filter,doc;
   for(unsigned i=0;i<3;++i)
-    filter[uspmini::shellyField(uspmini::ShellyType::ThreePhase,i)]=true;
+    filter[kFields[i]]=true;
   if(deserializeJson(doc,reader,DeserializationOption::Filter(filter)))return false;
   if(!reader.finish())return false;
   for(unsigned i=0;i<3;++i){
-    auto v=doc[uspmini::shellyField(uspmini::ShellyType::ThreePhase,i)];
+    auto v=doc[kFields[i]];
     if(!v.is<float>()||!uspmini::plausibleVoltage(v.as<float>()))return false;
   }
   return true;

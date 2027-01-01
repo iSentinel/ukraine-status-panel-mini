@@ -97,6 +97,10 @@ calendar file is not downloaded, and the web page hides its row. A fork
 that collects its own calendar names its address with
 `-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). No published build uses the flag.
 
+The medicine reminders (`docs/MEDICINES.md`) can be left out on their own
+with `-D USP_MINI_MEDS=0`. A build without the events has none of them.
+Every published build has them.
+
 The row "Average" of the fuel screen (the average price of Ukraine, a
 second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
 the fuel screen stays, the second file is never asked, the screen and the
@@ -107,10 +111,7 @@ default chains are shown. Every build with the fuel screen has the row.
 The history of events (`docs/EVENT_HISTORY.md`) can be left out of any
 build with the flag `-D USP_MINI_HISTORY=0`: nothing is written,
 `/api/history` is not there, and the settings page has no card for it.
-Every build has it now; the owner of the panel switches it on. The power
-statistics on the Power tab are counted from it by the browser;
-`-D USP_MINI_POWER_STATS=0` leaves out that card and the layout
-"Statistics" of the Power screen.
+Every build has it now; the owner of the panel switches it on.
 
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
@@ -129,6 +130,7 @@ then hides their editor, and a save on such a build drops the stored ones.
 Every published build has them.
 
 The look of the clock with flip cards: [FLIP_CLOCK.md](FLIP_CLOCK.md).
+The moving weather picture: [WEATHER_MOTION.md](WEATHER_MOTION.md).
 
 The round screens and the GeekMagic Radar 360, which so far is only
 compiled: [RADAR360.md](RADAR360.md).
@@ -253,6 +255,25 @@ pio run -e usp_mini_release
 ```
 
 The local image is `.pio/build/usp_mini_release/firmware.bin`.
+
+#### Smaller settings page
+
+The published images hold a settings page whose JavaScript and CSS are made
+smaller by `terser` and `clean-css-cli` (`tools/webui_minify.py`). It works
+the same and takes about 2 KB less flash. An ordinary `pio run` does not do
+this and does not need Node.js. To build an image with the same page as a
+published one, install Node.js 22 and then, in the project folder:
+
+```
+npm ci
+USP_WEBUI_MINIFY=1 pio run -e usp_mini_release
+```
+
+The versions of both tools are fixed in `package.json` and
+`package-lock.json`; the build stops when another version is installed.
+`tools/build_release_set.py` and CI always switch this on. The script stops
+when an image does not hold this page.
+
 #### Build commit
 
 The build prints `Build commit: …`, the git commit the source came from
@@ -304,6 +325,7 @@ Storage that USP Mini already used is never formatted automatically.
 
 ## Release files
 
+Install Node.js 22 and run `npm ci` once (see "Smaller settings page").
 `python tools/build_release_set.py` builds every release image, checks each
 one with the check of its board (`tools/verify_release_images.py`, the same
 check the release job runs) and puts them into `dist/` with a `SHA256SUMS`
@@ -385,6 +407,9 @@ name fit the panel's fields), the brightness schedules, the Shelly meter
 and the colours. A new field of one of these tabs gets its check there.
 `tests/overview.cjs` covers the menu and the cards at the top of the Status
 tab, and that every tab fits the width of a phone and of a computer.
+`tests/overview_pictures.cjs` covers the map, the outage schedule and the
+weather drawn on these cards; `tests/test_view_json.cpp` the reply they are
+drawn from.
 `tests/page_language.cjs` finds sentences without a Ukrainian or Russian
 text: a new text needs its row in the `I18N` table of the page.
 `tests/bad_link.cjs` opens the page on a bad connection.
@@ -394,8 +419,9 @@ panel, and to explain connection trouble:
 [LINK_AND_PAGE_TOOLS.md](LINK_AND_PAGE_TOOLS.md).
 
 The same tests on the page of every build, also the ones that leave out
-parts of a turned-off feature (CI runs this too):
-`python3 tools/run_web_tests.py --each-build`. How a part of the
+parts of a turned-off feature:
+`python3 tools/run_web_tests.py --each-build`. CI runs this with `--minify`,
+on the smaller pages of the published images. How a part of the
 page is marked for a feature flag: [WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md).
 
 ### Tests with places all over the world
@@ -550,8 +576,8 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    `""` (a test suffix such as `-dev14` goes into the file names and the
    release job refuses it), and add the changes to `RELEASE_NOTES.md`.
    Write the four to six most important ones, in the three page languages,
-   in the card `newsCard` of `src/webui.html` and run
-   `python tools/gzip_webui.py`: panels show it after the update.
+   in the card `newsCard` of `src/webui.html`: panels show it after the
+   update.
    `tests/news_card.cjs` fails while the card names another version.
 2. `python tools/build_release_set.py --loader <loader file>`; test the
    images on a panel. The script stops when a build flag sets
@@ -567,9 +593,19 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    changes in Ukrainian, Russian and English). Panels see the new version
    under **Check for updates** as soon as the lists in `firmware/` are on the
    main branch (GitHub may serve the old list for up to 5 minutes).
+   Copy `usp-mini-<version>-elf.zip` too: it is needed to find the place of a
+   crash later (`tools/crash_where.py`), and the check refuses a release
+   without it.
    Then run `python tools/make_beta_lists.py dist/latest*.json`: the
    test lists (see below) must name the release too, and the host tests
    fail while a board's test list is missing or older than its release.
+   Then choose the releases that panels may go back to: usually add the
+   previous one to `EARLIER` in `tools/make_history_lists.py`, after a
+   check on a panel that it keeps the settings, and run
+   `python tools/make_history_lists.py`. It writes
+   `firmware/history-<board>.json` for **Show earlier versions**
+   ([EARLIER_VERSIONS.md](EARLIER_VERSIONS.md)). The new release is in
+   these lists too, so the host tests fail until this is done.
    Then run `python3 tools/firmware_matrix.py`: the tables of
    `docs/FIRMWARE_MATRIX.md` must show the new lists, and the host tests
    fail while they do not. Do the same after a change of the version in
@@ -618,9 +654,10 @@ stays a draft: delete it on the **Releases** page, find the cause and run
 the workflow again.
 
 Only the newest release stays in `firmware/`, together with every older
-folder that a release list still names (see below). After the GitHub
-release is published, delete the folder of the previous version when no
-list names it: its files stay in that version's GitHub release. Before
+folder that a release list (see below) or a list of earlier versions
+(`history-<board>.json`) still names. After the GitHub release is
+published, delete the folders that no list names: their files stay in the
+GitHub releases of those versions. Before
 that run `python tools/keep_known_apps.py VERSION`, for example with
 `0.6.2`: it keeps the checksums of these files, so that the upload tool
 still accepts them. Commit `tools/known_apps.json` together with the
@@ -724,7 +761,8 @@ is newer than `dev3`.
    The script takes only `-dev` and a number as the suffix: with any
    other text (`-rc1`, `-dev`, `-dev3-x`) it stops before it builds.
 2. Copy the images of the boards you want to offer from `dist/` to
-   `firmware/<version>/` (for example `firmware/0.6.1-dev3/`).
+   `firmware/<version>/` (for example `firmware/0.6.1-dev3/`), and
+   `usp-mini-<version>-elf.zip` with them when the Ultra is offered.
 3. `python tools/make_beta_lists.py dist/latest*.json --board sdc2` writes
    `firmware/beta-sdc2.json`; without `--board` it writes the list of every
    board in the set. `python tools/make_beta_lists.py --check` compares
@@ -749,6 +787,16 @@ size of the update file, of the compressed settings page inside it, of
 each section of `firmware.elf` that changed and of the 10 symbols that
 changed most. The ELF file is read by `tools/elf_sizes.py`, without a
 compiler tool.
+
+To find where a panel crashed, save its `/api/status` and run
+`python3 tools/crash_where.py status.json`. The status holds only addresses.
+The names of the functions are in `firmware.elf`. From 0.7.0 on this file of
+each ESP8266 build is kept in `usp-mini-<version>-elf.zip` next to the images;
+for an older version the tool builds the commit of the panel again and checks
+that the result is the published file. A crash names only its version, not its
+build, so give the commit and the variant that ran at that moment with
+`--crash-build`; without them the answer is marked `NOT VERIFIED`. The status holds the name of the Wi-Fi
+network: publish the answer of the tool, not the status.
 
 The static RAM of each ESP8266 build (`usp_mini_release`,
 `usp_mini_release_noshelly`, `usp_mini_release_nopower`,
@@ -796,10 +844,11 @@ they have no data lines on the USB socket.
 | `src/MiniShelly.h` | Shelly voltage: request address, fields, voltage levels |
 | `src/MiniHostPing.cpp` | Background ping of one home device (SDK ping on the ESP8266, ESP-IDF ping on the ESP32) |
 | `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
-| `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
+| `tools/gzip_webui.py` | Makes the settings page of every build; run it only after editing `src/loader/loader.html` or `src/web/diag.html` |
 | `tools/page_builds.py` | Which settings page each variant gets; checks the page inside a built image |
 | `tools/build_names.py` | The one list of builds: build names, file names, slot sizes. Writes it for the panel (`src/UpdateBuilds.h`) and the page (`src/web/update_builds.js`) |
 | `tools/check_ram_budget.py`, `tools/ram_budget.json` | CI check of the static RAM of the ESP8266 builds against their budget |
+| `src/MiniDecimal.h` | Writes numbers with a fraction. Use it instead of `%f`, which the ESP8266 builds leave out to save 16 KB (`tools/no_float_printf.py`) |
 | `src/MiniSmoothText.cpp` | Draws smooth (anti-aliased) text |
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
 | `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |
@@ -809,8 +858,10 @@ they have no data lines on the USB socket.
 | `tools/check_page.cjs` | Looks through every tab of the settings page, of a made-up or a real panel |
 | `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
 | `factory_test/` | Test on a real Ultra: factory firmware, loader, USP Mini on the same Wi-Fi, and back ([README](../factory_test/README.md)) |
-| `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
+| `tools/leave_out_unused.py` | Build step that leaves out library functions nothing calls: pictures and video on the screen, certificates as text. It saves 24 KB on the Ultra |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
+| `tools/build_custom.py` | Builds the firmware with the features you choose ([CUSTOM_BUILD.md](CUSTOM_BUILD.md)) |
+| `tools/feature_sizes.py` | Builds the firmware once without each feature and writes what each one costs |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |
 | `tools/verify_release_images.py` | Checks every file of a release folder with the check of its board |
 | `tools/record_tested.py` | Records a release file tested on a panel in `firmware/<version>/TESTED.json` |
@@ -819,6 +870,7 @@ they have no data lines on the USB socket.
 | `src/TrustRef.h` | Names a list of trusted certificates: by its number on the ESP8266, by its text on the other boards |
 | `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
+| `tools/crash_where.py` | Tells in which functions a panel crashed, from its saved `/api/status` |
 | `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |
 | `tools/panel_stress.py` | Keeps a panel busy (settings page, status, screen switching, test alert, message) and checks that it does not restart; changes no setting |
 | `tools/weather2_rate_check.py` | Watches the request counter of the second weather place in the status and tells whether the log proves that requests were at least 60 seconds apart (PASS, FAIL or NOT PROVEN). Only reads the status. See `docs/SECOND_WEATHER_QUALIFICATION.md`, check 4b |
@@ -828,15 +880,15 @@ they have no data lines on the USB socket.
 | `THIRD_PARTY_NOTICES.md` | Third-party code and its licenses |
 | `assets/screens/` | Screen pictures for the README, drawn from the firmware code on a PC |
 
-After editing `src/webui.html` run `python tools/gzip_webui.py`. A build
-that sets a feature flag to 0 gets a smaller page without that feature's
+After editing `src/webui.html` just build the firmware: every build makes
+its page from this file. After editing `src/loader/loader.html` or `src/web/diag.html` run
+`python tools/gzip_webui.py`. A build that sets a feature flag to 0 gets a smaller page without that feature's
 parts ([WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md)).
 Install Zopfli first (`pip install zopfli`): it packs the page about 3 KB
 smaller than zlib, and CI uses it too. Without it the script and the build
 use zlib, say so in their output, and the page takes that much more flash.
 After changing the list in `tools/build_names.py` run
-`python tools/build_names.py` and then `python tools/gzip_webui.py` (a host
-test fails until you do).
+`python tools/build_names.py` (a host test fails until you do).
 After changing a certificate in `src/MiniTrust.h` run
 `python tools/make_trust_der.py` (a host test fails until you do).
 The ESP8266 panel program has only the binary form. A build in CI fails when

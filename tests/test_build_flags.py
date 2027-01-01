@@ -48,6 +48,9 @@ EXPECTED = {
     # Test runs on the Ultra: the Ultra build with every feature and the
     # memory counters. Not a release.
     "usp_mini_ultra_soak": set(),
+    # The diagnostic firmware (docs/DIAG_FIRMWARE.md): the full Ultra build
+    # that also sends reports. Not a release either.
+    "usp_mini_ultra_diag": set(),
 }
 # monobank on the ESP8266 (docs/ULTRA_MONOBANK_IRAM.md): the flag of the
 # panel and the three flags of the core that give it a second memory area.
@@ -58,10 +61,19 @@ MONO_IRAM = {"USP_MINI_MONO_IRAM=1",
              "UMM_STATS_FULL", "UMM_INFO"}
 # The ESP8266 panel builds.
 ULTRA_BUILDS = {"usp_mini_release", "usp_mini_release_noshelly",
-                "usp_mini_release_nopower", "usp_mini_ultra_soak"}
+                "usp_mini_release_nopower", "usp_mini_ultra_soak",
+                "usp_mini_ultra_diag"}
 # Without these two linker flags src/KeepAliveGuard.cpp does nothing, and the
 # Wi-Fi library can stop an Ultra panel again (issue 333).
 KEEP_ALIVE_WRAPS = ("-Wl,--wrap=ieee80211_getmgtframe", "-Wl,--wrap=ppTxPkt")
+# The same for src/TxOrderGuard.cpp. It needs all of them: without one it
+# would lose the end of a message.
+TX_ORDER_WRAPS = tuple(f"-Wl,--wrap=lmacProcess{name}" for name in (
+    "RtsStart", "TXStartData", "TxSuccess", "TxRtsError", "CtsTimeout",
+    "TxError", "AckTimeout"))
+# Without this one the Wi-Fi library gets no turn while the panel calculates
+# the keys of a secure connection (src/TlsPause.cpp, issue 431).
+TLS_PAUSE_WRAPS = ("-Wl,--wrap=br_ccopy",)
 # Only one connection to the web page waits in memory (issue 307).
 WAITING_LIMIT = "MAX_PENDING_CLIENTS_PER_PORT"
 # The board flag every build of a board must keep.
@@ -119,10 +131,10 @@ class BuildFlagTests(unittest.TestCase):
                          if d in MONO_IRAM or "MMU_CACHE16" in d]
                 self.assertEqual(found, [])
 
-    def test_keep_alive_guard_is_linked(self):
+    def test_wifi_guards_are_linked(self):
         for env in ULTRA_BUILDS:
             flags = build_flags(self.ini, env).split()
-            for wrap in KEEP_ALIVE_WRAPS:
+            for wrap in KEEP_ALIVE_WRAPS + TX_ORDER_WRAPS + TLS_PAUSE_WRAPS:
                 with self.subTest(env=env, wrap=wrap):
                     self.assertEqual(flags.count(wrap), 1)
 
