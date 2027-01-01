@@ -34,9 +34,9 @@ void layouts() {
         !std::strcmp(row.text, "New Year"));
   check("no more rows", !nextOwnRow(at, row) && !*at);
   for (const char* good : {"", "|c30", "Home|t10x", "|110|220|330", "|c30|c30Now|t20a",
-                           "|t10a|t10b|t10c|t10d|t10e|t10f", "|n1020280229Leap day"})
+                           "|t10a|t10b|t10c|t10d|t10e|t10f", "|n1020280229Leap day", "|r20", "Panel|r23Net|A20|W10Weather|S30"})
     check(good, validOwnLayout(good));
-  for (const char* bad : {"Home", "Home|", "|c3", "|x10", "|c00", "|c40", "|c36", "|c3a", "|t10",
+  for (const char* bad : {"Home", "Home|", "|c3", "|x10", "|c00", "|c40", "|c36", "|c3a", "|t10", "|a10", "|w1", "|R10", "|r00", "|A16", "|S4",
                           "|510", "|c10|", "||c10", "|n10", "|n102027010", "|n1020270230",
                           "|n1020271301", "|n1020230101", "|n1021000101", "|n10|c10",
                           "|t10a|t10b|t10c|t10d|t10e|t10f|t10g", "|c30|c30|c30", "|t30a|t30b|t30c|t20d"})
@@ -45,6 +45,12 @@ void layouts() {
   check("longest row", validOwnLayout(longest.c_str()));
   check("longer row", !validOwnLayout((longest + "a").c_str()));
   check("long name", !validOwnLayout((std::string(49, 'a') + "|c10").c_str()));
+  const char* ages = "|r20|A10|W31Sky";
+  check("Wi-Fi row", nextOwnRow(ages, row) && row.kind == 'r' && !ownAgeKind(row.kind));
+  check("age rows", nextOwnRow(ages, row) && row.kind == 'A' && ownAgeKind(row.kind) &&
+        nextOwnRow(ages, row) && row.kind == 'W' && !std::strcmp(row.text, "Sky"));
+  check("the age of the weather asks for no weather", !ownHasKind("|W10", 'w', 'w'));
+  check("nor for a home server", !ownHasKind("|r10|A10|W10|S10", '1', '4'));
   check("kinds", ownHasKind("|c10|320", '1', '4') && !ownHasKind("|c10|t203", '1', '4'));
 }
 

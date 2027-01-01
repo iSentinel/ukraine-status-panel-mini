@@ -8,6 +8,10 @@
 // it has its own counts (miniAlertChecks and miniAlertGoodChecks) and its
 // own pauses (MiniPollPolicy.h), which nothing here changes.
 //
+// A request that the panel did not send, for example for lack of memory, is
+// no failure of the source: the server was never asked. Such requests have
+// one count for all sources together, because static RAM is short.
+//
 // A request to a server that does not answer can stop the screen for up to
 // 10 seconds, so a source that stays silent is asked less and less often:
 // each pause is twice as long as the one before, up to a longest one. The
@@ -44,22 +48,29 @@ constexpr uint32_t kLongestPowerPauseMs = 10 * kPauseMinuteMs;
 
 class SourceFails {
  public:
-  /** Called when a request to `source` ended; `ok`: it brought a valid answer. */
-  void note(Source source, bool ok) {
-    uint16_t& count = counts_[uint8_t(source)];
+  /**
+   * Called when a request to `source` ended.
+   *
+   * @param ok    it brought a valid answer.
+   * @param sent  false when the panel did not send it.
+   */
+  void note(Source source, bool ok, bool sent = true) {
+    uint16_t& count = sent ? counts_[uint8_t(source)] : unsent_;
     if (!ok && count < UINT16_MAX) ++count;   // stops there, never starts again from 0
     // The Shelly is in the home network: its answer says nothing about the Internet.
     if (ok && source != Source::Shelly) internetWorks();
   }
   uint16_t of(Source source) const { return counts_[uint8_t(source)]; }
+  /** Requests to all sources together that the panel did not send. */
+  uint16_t unsent() const { return unsent_; }
 
   /** Called after a valid answer from the Internet, the alert checks included. */
   void internetWorks() { othersWork_ = UINT16_MAX; }
 
   /**
-   * note() for a source whose pause grows. A request that was not sent, for
-   * example for lack of memory, is counted as failed but leaves the pause
-   * of the source as it is: it says nothing about the server.
+   * note() for a source whose pause grows. A request that was not sent
+   * leaves the pause of the source as it is: it says nothing about the
+   * server.
    *
    * @param ok      the request brought a valid answer.
    * @param status  its HTTP code; negative without an answer, 0: not sent.
@@ -69,7 +80,7 @@ class SourceFails {
    */
   uint32_t pauseAfter(Source source, bool ok, int status, uint32_t usual,
                       uint32_t longest = kLongestPauseMs) {
-    note(source, ok);
+    note(source, ok, status != 0);
     uint8_t& minutes = pauses_[uint8_t(source)];
     if (ok) minutes = 0;
     uint32_t pause = minutes * kPauseMinuteMs;
@@ -94,6 +105,7 @@ class SourceFails {
  private:
   static_assert(kSourceCount <= 16, "othersWork_ has one bit for each source");
   uint16_t counts_[kSourceCount] = {};
+  uint16_t unsent_ = 0;   // see unsent()
   // For each source: another request worked since this source last failed.
   uint16_t othersWork_ = 0;
   uint8_t pauses_[kSourceCount] = {};   // see pauseMinutes()

@@ -1,0 +1,867 @@
+# The local API of the panel in the OpenAPI format, for programs: generators
+# of client code, Postman, the home server, Home Assistant and others.
+# People read docs/LOCAL_API.md: it explains the same requests with examples.
+#
+# tests/test_openapi.py compares this file with the firmware: every address
+# with its method and size limit (kRoutes in src/WebPortal.cpp), the names of
+# the screens and the build flags. Fields that start with "x-" are our own:
+#   x-max-body  the largest request body in bytes; a longer one gets 413
+#   x-feature   the build flag without which the panel has no such address
+openapi: 3.0.3
+info:
+  title: Local API of USP Mini panels
+  version: "1"
+  description: >-
+    Plain HTTP in the home network. The API is the same on every board; a
+    build without a function does not have its addresses and fields. New
+    fields may appear at any time, so a program must ignore the ones it does
+    not know.
+servers:
+  - url: http://{panel}
+    description: Address of the panel in the home network
+    variables:
+      panel:
+        default: 192.168.1.50
+# Without a web password no login is needed.
+security:
+  - {}
+  - webPassword: []
+tags:
+  - name: state
+    description: What the panel knows and shows
+  - name: screen
+    description: Show something on the panel
+  - name: settings
+    description: Read and change the settings
+  - name: service
+    description: Restart, update and other buttons of the settings page
+
+paths:
+  /:
+    get:
+      tags: [settings]
+      summary: The settings page
+      responses:
+        "200":
+          description: The page, packed with gzip
+          content:
+            text/html: {}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/status:
+    get:
+      tags: [state]
+      summary: The state of the panel
+      description: >-
+        Only the main fields are listed here, more of them are in
+        docs/LOCAL_API.md. The answer is sent in pieces, without a
+        Content-Length.
+      responses:
+        "200":
+          description: The state
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Status"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/info:
+    get:
+      tags: [state]
+      summary: What the panel is and what its firmware can do
+      description: >-
+        Stays the same until the next restart, so one request after
+        connecting is enough. The answer is sent in pieces, without a
+        Content-Length.
+      responses:
+        "200":
+          description: The panel and its firmware
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Info"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/view:
+    get:
+      tags: [state]
+      summary: The numbers behind the pictures of the settings page
+      description: >-
+        The alert map, the outage schedule and the weather, as far as the
+        panel has them now. The request never starts a download. The answer
+        is sent in pieces, without a Content-Length.
+      responses:
+        "200":
+          description: The numbers
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/View"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/map:
+    get:
+      tags: [state]
+      summary: The shapes of the areas of the alert map
+      description: >-
+        The table kMapRuns of src/MiniAlertMapShapes.h. It changes only with
+        the firmware, so the answer may be kept for a week.
+      x-feature: USP_MINI_ALERT_MAP
+      responses:
+        "200":
+          description: 2658 bytes, the runs of points row by row
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/screen:
+    post:
+      tags: [screen]
+      summary: Show a screen, start the timer or test the alert screen
+      description: >-
+        One of `page`, `timer` or `test`. A real alert wins over all of them.
+        A screen that is switched off in the settings is not shown, and the
+        answer is still 200.
+      x-max-body: 128
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema: {$ref: "#/components/schemas/ScreenRequest"}
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "400": {$ref: "#/components/responses/WrongRequest"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/notify:
+    post:
+      tags: [screen]
+      summary: Show a message on the whole screen
+      description: >-
+        Shown at once. With `priority`, `ttl` or `id` the message waits for
+        its turn instead. An alert removes the message.
+      x-max-body: 512
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema: {$ref: "#/components/schemas/Message"}
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "400": {$ref: "#/components/responses/WrongRequest"}
+        "409":
+          description: Too many messages wait already, or this one is a repeat
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/widgets:
+    get:
+      tags: [state]
+      summary: The values on the Home server screen
+      x-feature: USP_MINI_WIDGETS
+      responses:
+        "200":
+          description: The values as the screen shows them
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ShownValues"}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+    post:
+      tags: [screen]
+      summary: Send up to four values to the Home server screen
+      x-feature: USP_MINI_WIDGETS
+      x-max-body: 512
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Values"}
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "400": {$ref: "#/components/responses/WrongRequest"}
+        "409":
+          description: The Home server screen is switched off
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/events:
+    post:
+      tags: [screen]
+      summary: Replace the list of events of the home server
+      description: >-
+        Up to 8 lines such as `2027-01-05 18:30 n 30 Text`; the format is in
+        docs/EVENTS.md. A single line break drops the list. A list with a
+        mistake is refused and the last one stays.
+      x-feature: USP_MINI_EVENTS
+      x-max-body: 512
+      requestBody:
+        content:
+          text/plain:
+            schema: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "400": {$ref: "#/components/responses/WrongRequest"}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/meds:
+    get:
+      tags: [state]
+      summary: The doses of the medicines, or a part of the history of answers
+      description: >-
+        Without `file`: the doses of today and of the last 24 hours, one in a
+        line, such as `D 29985600 Vitamin D|1 tablet`: state, planned time,
+        name and dose. States: `A` to come, `D` due, `L` put off, `N` not
+        confirmed, `T` taken, `S` skipped. With `file`: a part of the file of
+        answers, with lines such as
+        `T 29985600 1799129520 Vitamin D|1 tablet|`, where the second number
+        is the time of the answer in Unix seconds; leave out lines of another
+        form. The planned time is in minutes since 1970 by the panel's own
+        calendar and is no Unix time. Ask again with a larger `from` until the
+        answer is empty. Explained in docs/MEDICINES.md.
+      x-feature: USP_MINI_MEDS
+      parameters:
+        - name: file
+          in: query
+          description: >-
+            The older or the newer file of answers; when left out, the doses
+          schema: {type: string, enum: [old, new]}
+        - name: from
+          in: query
+          description: >-
+            Where to begin, from 0: the number of a dose, or with `file` the
+            number of a byte. A part of a file may end inside a letter.
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        "200":
+          description: Up to 1024 bytes of text; empty when there is no more
+          content:
+            text/plain:
+              schema: {type: string}
+        "503":
+          description: Not enough free memory, or the time is not known yet
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        default: {$ref: "#/components/responses/Refused"}
+    post:
+      tags: [state]
+      summary: Answer about one dose, or delete all answers
+      x-feature: USP_MINI_MEDS
+      x-max-body: 256
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema: {$ref: "#/components/schemas/DoseAnswer"}
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "400": {$ref: "#/components/responses/WrongRequest"}
+        "404":
+          description: There is no such dose
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: This dose cannot be put off, it is not due
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503": {$ref: "#/components/responses/NotSaved"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/history:
+    get:
+      tags: [state]
+      summary: A part of the event history
+      description: >-
+        Records of 8 bytes, described in docs/LOCAL_API.md. An empty answer
+        means that there are no more.
+      x-feature: USP_MINI_HISTORY
+      parameters:
+        - name: file
+          in: query
+          description: The older or the newer file; `new` when left out
+          schema: {type: string, enum: [old, new]}
+        - name: from
+          in: query
+          description: Number of the first record, from 0
+          schema: {type: integer, minimum: 0}
+      responses:
+        "200":
+          description: Up to 2048 bytes of records
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/history/clear:
+    post:
+      tags: [service]
+      summary: Delete the event history
+      x-feature: USP_MINI_HISTORY
+      x-max-body: 64
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "500": {$ref: "#/components/responses/NotSaved"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /diag:
+    get:
+      tags: [service]
+      summary: Page of the diagnostic firmware (docs/DIAG_FIRMWARE.md)
+      x-feature: USP_MINI_DIAG_REPORTS
+      responses:
+        "200":
+          description: The page, compressed with gzip
+          content:
+            text/html:
+              schema: {type: string}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/diag:
+    get:
+      tags: [state]
+      summary: State of the reports of the diagnostic firmware
+      x-feature: USP_MINI_DIAG_REPORTS
+      responses:
+        "200":
+          description: Number of the panel and what happened to its reports
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string, description: Random number of the panel}
+                  waiting: {type: boolean, description: A report waits to be sent}
+                  forget: {type: boolean, description: The data on the server is to be deleted}
+                  status: {type: integer, description: "HTTP code of the last request, 0: none yet"}
+                  takenAgo: {type: integer, description: "Seconds since the server took a report, -1: none since the start"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/diag/report:
+    get:
+      tags: [state]
+      summary: The last report in full, as it was or will be sent
+      x-feature: USP_MINI_DIAG_REPORTS
+      responses:
+        "200":
+          description: The report
+          content:
+            application/json:
+              schema: {type: object}
+        "404": {description: No report yet}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/diag/forget:
+    post:
+      tags: [service]
+      summary: Ask the server to delete the reports of this panel
+      x-feature: USP_MINI_DIAG_REPORTS
+      x-max-body: 64
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "503": {$ref: "#/components/responses/NotSaved"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/config:
+    get:
+      tags: [settings]
+      summary: The settings, without passwords and keys
+      description: Also has the board, the chip and the name in the network.
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Settings"}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+    post:
+      tags: [settings]
+      summary: Change settings
+      description: >-
+        Send only what changes; the rest stays as it is. The panel restarts
+        when the network settings change (`reboot` in the answer).
+      x-max-body: 8192
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Settings"}
+      responses:
+        "200": {$ref: "#/components/responses/Saved"}
+        "400": {$ref: "#/components/responses/WrongRequest"}
+        "500": {$ref: "#/components/responses/NotSaved"}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/export:
+    get:
+      tags: [settings]
+      summary: A copy of the settings as a file
+      parameters:
+        - name: secrets
+          in: query
+          description: >-
+            `1` adds all passwords and keys as plain text. Refused with 403
+            while no web password is set.
+          schema: {type: string, enum: ["1"]}
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Settings"}
+        "404":
+          description: No settings were saved yet (only with `secrets`)
+          content:
+            text/plain: {}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/import:
+    post:
+      tags: [settings]
+      summary: Restore a copy of the settings and restart
+      x-max-body: 8192
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Settings"}
+      responses:
+        "200": {$ref: "#/components/responses/Saved"}
+        "400": {$ref: "#/components/responses/WrongRequest"}
+        "500": {$ref: "#/components/responses/NotSaved"}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/scan:
+    get:
+      tags: [service]
+      summary: Search for Wi-Fi networks
+      description: Takes some seconds; the panel does nothing else meanwhile.
+      responses:
+        "200":
+          description: The networks that were found
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/Network"}
+        "503":
+          description: The search failed or there is not enough memory
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/reboot:
+    post:
+      tags: [service]
+      summary: Restart the panel
+      x-max-body: 64
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/factory:
+    post:
+      tags: [service]
+      summary: Delete all settings and the event history, then restart
+      x-max-body: 64
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "503": {$ref: "#/components/responses/NotSaved"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/crash/clear:
+    post:
+      tags: [service]
+      summary: Forget the record of the last crash
+      x-max-body: 64
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/news/seen:
+    post:
+      tags: [service]
+      summary: Close the card "What is new" on the settings page
+      x-max-body: 64
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "503": {$ref: "#/components/responses/NotSaved"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /update:
+    post:
+      tags: [service]
+      summary: Install a firmware file and restart
+      description: >-
+        The panel checks the file (board, layout, integrity) before it
+        starts the new program. All answers are plain text.
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                firmware: {type: string, format: binary}
+      responses:
+        "200":
+          description: "`OK`: the file was accepted, the panel restarts"
+          content:
+            text/plain: {}
+        "400":
+          description: The request had no file
+          content:
+            text/plain: {}
+        "422":
+          description: The file does not fit this panel or is damaged
+          content:
+            text/plain: {}
+        "500":
+          description: Not enough free memory to start the update
+          content:
+            text/plain: {}
+        default: {$ref: "#/components/responses/Refused"}
+
+components:
+  securitySchemes:
+    webPassword:
+      type: http
+      scheme: digest
+      description: User name `admin`, the web password of the System tab
+
+  responses:
+    Done:
+      description: Done
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Ok"}
+    Saved:
+      description: Saved
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/SaveResult"}
+    WrongRequest:
+      description: >-
+        Something in the request is wrong, nothing was changed; the reason is
+        in `error`. Some addresses answer with plain text.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+        text/plain: {}
+    NotSaved:
+      description: The panel could not save or delete the data
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    NoMemory:
+      description: Not enough free memory now; try again a little later
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    Refused:
+      description: >-
+        Refused before the request was carried out: 401 the web password is
+        needed, 403 a foreign page or a restart that is under way (plain
+        text), 408, 413, 414, 415, 431 and 501 the limits of a request, 503
+        no memory for its body. All of them are explained in
+        docs/LOCAL_API.md under "Receive limits".
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+        text/plain: {}
+
+  schemas:
+    Ok:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean, enum: [true]}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        ok:
+          type: boolean
+          enum: [false]
+          description: Some addresses leave it out
+        code:
+          type: string
+          enum: [invalid, "off", repeat, full, large, save, memory, time]
+          description: >-
+            The kind of the refusal, for programs. invalid: something in the
+            request is wrong; off: the screen it needs is switched off;
+            repeat: the same message came a moment ago; full: too many
+            messages wait; large: the request is too long; save: the panel
+            could not save or delete; memory: not enough free memory now;
+            time: it took too long, or the clock is not set yet. Firmware up to 0.7.0 leaves it out
+        error: {type: string, description: The reason in English}
+    Info:
+      type: object
+      required: [api, id, board, variant, version, build, display, features, screens, limits]
+      properties:
+        api:
+          type: integer
+          description: >-
+            Grows only when a program written for the number before would no
+            longer work. New fields and names do not change it
+        id: {type: string, description: "Name of this very panel, for example usp-ultra-4d5e6f. Renaming the panel does not change it"}
+        board: {type: string, description: "esp8266 (SmallTV Ultra), sdc2, c2, nmtv or pro"}
+        variant: {type: string, description: "The build, as in /api/status"}
+        version: {type: string}
+        build: {type: string, description: The source commit}
+        display:
+          type: object
+          required: [w, h, shape]
+          properties:
+            w: {type: integer, description: Width in dots}
+            h: {type: integer, description: Height in dots}
+            shape: {type: string, enum: [square, round]}
+        features:
+          type: array
+          description: >-
+            Short names of what this build can do (docs/LOCAL_API.md). A
+            program must pass over names it does not know
+          items: {type: string}
+        screens:
+          type: array
+          description: The screens of this build, for /api/screen
+          items: {$ref: "#/components/schemas/ScreenName"}
+        limits:
+          type: object
+          description: Largest request bodies in bytes; 0 when the build cannot do it
+          required: [message, values, events]
+          properties:
+            message: {type: integer, description: /api/notify}
+            values: {type: integer, description: /api/widgets}
+            events: {type: integer, description: /api/events}
+    SaveResult:
+      type: object
+      required: [ok, reboot]
+      properties:
+        ok: {type: boolean}
+        reboot: {type: boolean, description: The panel restarts now}
+        deferred:
+          type: boolean
+          description: Saved, but takes effect only after the next restart
+    Network:
+      type: object
+      properties:
+        ssid: {type: string}
+        rssi: {type: integer, description: Signal in dBm}
+        enc: {type: boolean, description: The network has a password}
+    Settings:
+      type: object
+      description: >-
+        The settings as the panel keeps them. Their names are the same in the
+        copy of the settings (docs/SEVERAL_PANELS.md).
+      additionalProperties: true
+    Schedule:
+      type: array
+      description: >-
+        Outages of one day, each `[start, end, kind]`: minutes of the day and
+        1 no outage planned, 2 outage, 3 possible outage. A gap means that
+        nothing is known about that time.
+      maxItems: 8
+      items:
+        type: array
+        minItems: 3
+        maxItems: 3
+        items: {type: integer, minimum: 0, maximum: 1440}
+    View:
+      type: object
+      description: Parts the panel has no data for are left out.
+      required: [minute]
+      properties:
+        minute:
+          type: integer
+          minimum: -1
+          maximum: 1439
+          description: Minute of the day in Kyiv, -1 while the time is not known
+        map:
+          type: string
+          pattern: "^[0-8]{26}$"
+          description: >-
+            One digit for each area: the level of the whole area (0 none,
+            1 yellow, 2 red) plus 3 times the higher level of its districts
+        mapFresh: {type: boolean}
+        mapAgeSec: {type: integer, minimum: 0}
+        group: {type: string, description: The outage group}
+        today: {$ref: "#/components/schemas/Schedule"}
+        tomorrow: {$ref: "#/components/schemas/Schedule"}
+        weather:
+          type: object
+          properties:
+            place: {type: string}
+            fresh: {type: boolean}
+            temp: {type: integer, description: Degrees Celsius}
+            feels: {type: integer, description: Degrees Celsius}
+            humidity: {type: integer, description: Percent}
+            wind: {type: integer, description: Metres per second}
+            code: {type: integer, description: The WMO weather code}
+            days:
+              type: array
+              description: "Up to 5 days: `[date, highest, lowest]`"
+              maxItems: 5
+              items:
+                type: array
+                items: {}
+    ScreenName:
+      type: string
+      description: Only the screens that the build has
+      enum: [time, weather, power, voltage, currency, crypto, svitlobot,
+             fuel, weather2, world, sports, diag, widgets, map, aida64,
+             own1, own2]
+    ScreenRequest:
+      type: object
+      properties:
+        page: {$ref: "#/components/schemas/ScreenName"}
+        test: {type: string, enum: [alert]}
+        sec:
+          type: integer
+          minimum: 3
+          maximum: 60
+          default: 10
+          description: How long the test alert stays, in seconds
+        timer:
+          type: integer
+          minimum: 0
+          maximum: 180
+          description: Minutes; 0 stops the timer
+        rounds: {type: integer, minimum: 1, maximum: 8, default: 1}
+        rest:
+          type: integer
+          minimum: 1
+          maximum: 60
+          default: 5
+          description: Minutes of a break between two rounds
+    DoseAnswer:
+      type: object
+      required: [do]
+      description: "`at` and `name` are needed for every answer except `clear`."
+      properties:
+        do:
+          type: string
+          enum: [T, S, L, clear]
+          description: >-
+            `T` taken, `S` skipped, `L` remind again in 30 minutes, `clear`
+            delete all answers
+        at:
+          type: integer
+          minimum: 0
+          description: >-
+            The planned time of the dose as GET gives it, minutes since 1970
+            by the panel's own calendar
+        name:
+          type: string
+          description: The whole name of the medicine, 1 to 48 bytes
+    Message:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: 1 to 96 bytes (about 48 Cyrillic letters), no line breaks
+        sec: {type: integer, minimum: 3, maximum: 60, default: 10}
+        priority: {type: string, enum: [low, normal, high]}
+        ttl:
+          type: integer
+          minimum: 10
+          maximum: 3600
+          default: 300
+          description: How many seconds the message may wait
+        id:
+          type: string
+          description: Up to 16 bytes; replaces a waiting message of this name
+    Values:
+      type: object
+      required: [title, items]
+      properties:
+        schema: {type: integer, enum: [1]}
+        title: {type: string, description: 1 to 32 bytes}
+        ttl: {type: integer, minimum: 10, maximum: 3600, default: 300}
+        keep: {type: integer, minimum: 0, maximum: 3600, default: 0}
+        sec: {type: integer, minimum: 5, maximum: 300}
+        layout:
+          type: string
+          description: Another name is shown as `rows`
+          enum: [rows, single, status, battery, cards]
+        status: {type: string, description: Up to 32 bytes}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 4
+          items: {$ref: "#/components/schemas/Value"}
+    Value:
+      type: object
+      required: [name, v]
+      properties:
+        name: {type: string, description: 1 to 24 bytes}
+        v:
+          description: A number, a text of 1 to 16 bytes, or null (not known)
+          # In OpenAPI 3.0 "nullable" works only beside a "type".
+          oneOf:
+            - {type: number, nullable: true}
+            - {type: string}
+        u: {type: string, description: "Unit, up to 12 bytes"}
+        d: {type: integer, minimum: 0, maximum: 2}
+        lo: {type: number}
+        hi: {type: number}
+        st: {type: string, enum: [ok, warn, bad]}
+    ShownValues:
+      type: object
+      required: [fresh]
+      properties:
+        fresh: {type: boolean, description: False when there are no values}
+        old: {type: boolean, description: Old values are still shown}
+        ageSec: {type: integer}
+        ttl: {type: integer}
+        title: {type: string}
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              v: {type: string, nullable: true}
+              u: {type: string}
+              st: {type: string, enum: [ok, warn, bad]}
+    Status:
+      type: object
+      additionalProperties: true
+      required: [fw, version, build, variant, connected, uptime, heap]
+      properties:
+        fw: {type: string, description: Name of the firmware}
+        version: {type: string}
+        build: {type: string, description: Commit of the source}
+        variant:
+          type: string
+          description: Name of the build, for example `sdc2-noshelly`
+        connected: {type: boolean, description: Connected to the home Wi-Fi}
+        ssid: {type: string}
+        ip: {type: string}
+        hostname: {type: string}
+        rssi: {type: integer, description: Signal in dBm}
+        heap: {type: integer, description: Free memory in bytes}
+        uptime: {type: integer, description: Seconds since the start}
+        reset: {type: string, description: Reason of the last start}
+        synced: {type: boolean, description: The clock is set}
+        bl: {type: integer, minimum: 0, maximum: 255, description: Brightness}
+        miniScreen: {type: string, description: The screen shown now}
+        miniAlert:
+          type: string
+          description: >-
+            Alert of the chosen region. `stale-active`: it was on, and the
+            panel has no fresh answer since
+          enum: [clear, active, stale-active, unknown]
+        miniAlertsToday: {type: integer}
+        miniAlertsTodaySec: {type: integer}
+        miniPowerState: {type: integer}
+        miniTimer: {type: string, enum: ["off", work, rest, done]}
+        miniTimerLeft: {type: integer, description: Seconds}

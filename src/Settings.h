@@ -155,16 +155,22 @@ struct ClockSettings {
   // The owner's events and reminders (MiniEvents.h). JSON: "miniEvents",
   // the list as text. Takes no memory while it is empty.
   String miniEvents;
+  // The owner's medicines (MiniMeds.h). JSON: "miniMeds", the list as text.
+  // Takes no memory while it is empty.
+  String miniMeds;
+  uint16_t miniMedsList = 0;   // not saved: another number with every changed list
+  bool miniMedsPrivate;   // the screen shows no names and doses of them
   uint8_t miniForecastDays;
   bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)
   // Lines shown on the weather screen: bits uspmini::kWeatherFeels,
   // kWeatherHumidity, kWeatherWind, kWeatherIce (MiniCities.h). JSON:
   // "miniWeatherLines", 0..15; all on by default.
   uint8_t miniWeatherLines;
+  bool miniWeatherMotion; // the weather picture moves (MiniWeatherMotion.h)
   bool miniBetaUpdates;   // look for test versions too (MiniUpdateCheck.h)
   bool miniHistory;       // keep the history of events in flash (MiniEventLog.h)
   char miniPowerOperator[41],miniPowerGroup[13];
-  uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..5)
+  uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..4)
   bool miniPowerLargeCells;  // Grid layout: larger hour cells, no progress bar
   bool miniPowerShowProgress; // large cells: keep the progress bar in the card
   bool miniPowerShowNote;     // large cells: keep the note "plan, not live"

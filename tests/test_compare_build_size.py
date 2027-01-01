@@ -75,18 +75,21 @@ class CompareTests(unittest.TestCase):
 def tiny_elf(text_size, symbols):
     """A 32-bit little-endian ELF file with a ".text" section of
     `text_size` bytes (takes room), a ".debug_info" section (takes none)
-    and the symbols {name: (size, section index)}; .text is section 1."""
+    and the symbols {name: (size, section index)}; .text is section 1.
+    A symbol can have two more values: its address and its kind."""
     names = b"\0.text\0.debug_info\0.symtab\0.strtab\0.shstrtab\0"
     strtab, table = b"\0", elf_sizes.SYMBOL.pack(0, 0, 0, 0, 0, 0)
-    for name, (size, index) in symbols.items():
-        table += elf_sizes.SYMBOL.pack(len(strtab), 0, size, 0, 0, index)
+    for name, (size, index, *place) in symbols.items():
+        address, kind = place or (0, 0)
+        table += elf_sizes.SYMBOL.pack(len(strtab), address, size, kind, 0,
+                                       index)
         strtab += name.encode() + b"\0"
     body = bytes(text_size) + bytes(40) + table + strtab + names
     start = 52   # the sections follow the file header
     offsets = [start, start + text_size, start + text_size + 40]
     offsets += [offsets[2] + len(table), offsets[2] + len(table) + len(strtab)]
     # name, type, flags, offset, size, link of sections 1 to 5
-    rows = [(1, 1, elf_sizes.SHF_ALLOC, offsets[0], text_size, 0),
+    rows = [(1, 1, elf_sizes.SHF_ALLOC | 4, offsets[0], text_size, 0),
             (7, 1, 0, offsets[1], 40, 0),
             (19, elf_sizes.SHT_SYMTAB, 0, offsets[2], len(table), 4),
             (27, 3, 0, offsets[3], len(strtab), 0),
@@ -108,9 +111,10 @@ def fake_build(root, variant, text_size, symbols, page):
     blob = gzip.compress(page, mtime=0)
     (build / "firmware.bin").write_bytes(b"\xe9" + blob + bytes(100))
     (build / "firmware.elf").write_bytes(tiny_elf(text_size, symbols))
-    Path(root, "src").mkdir()
+    header = build / cbs.PAGE_HEADER
+    header.parent.mkdir()
     body = ", ".join(f"0x{b:02x}" for b in blob)
-    Path(root, "src", "webui.h").write_text(
+    header.write_text(
         f"static const uint8_t WEBUI_HTML_GZ[] PROGMEM = {{\n{body}\n}};\n")
 
 

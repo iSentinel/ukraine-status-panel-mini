@@ -3,9 +3,9 @@
 #include <Arduino.h>
 #include "Settings.h"
 #include "config.h"   // USP_WIFI_LOG
-#if defined(ARDUINO_ARCH_ESP32)
+#include "MiniEventLog.h"   // USP_MINI_HISTORY
 #include "WifiDrops.h"
-#endif
+#include "MiniDiag.h"   // USP_MINI_DIAG_REPORTS
 
 enum NetMode { NET_STA, NET_AP };
 
@@ -27,6 +27,13 @@ Rejoin netRejoin();
 // Losses of the network since the start (WifiDrops.h), for /api/status: a
 // copy, because the Wi-Fi events may add to them at any time.
 uspmini::WifiDrops netDrops();
+#endif
+#if USP_MINI_HISTORY
+// The last loss that is over and the one that goes on, for the event history.
+uspmini::WifiLosses netWifiLosses();
+#endif
+#if USP_MINI_DIAG_REPORTS
+uint32_t netLongestLossMs();   // the longest loss since the start, for the reports
 #endif
 
 NetMode  netMode();

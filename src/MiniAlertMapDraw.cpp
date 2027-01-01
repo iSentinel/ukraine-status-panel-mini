@@ -62,5 +62,7 @@ void drawAlertMap(const AlertMap& map,const MapInks& inks,uint8_t homeArea,bool 
   }
   gfxWindowEnd();
 }
+
+MapShapes mapShapes() { return {kMapRuns,sizeof(kMapRuns)}; }
 }  // namespace uspmini
 #endif  // USP_MINI_ALERT_MAP

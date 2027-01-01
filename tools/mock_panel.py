@@ -14,10 +14,18 @@ code of the firmware, built for this computer (tools/screen_sim.py). Then
 saved settings, "Show now", the test alert and messages change that
 screen (docs/SCREEN_SIMULATOR.md).
 
+With --link the panel answers badly on purpose: late, in half or not at
+all (tools/link_faults.py). The page is told nothing about it. The fault
+can be changed while the page is open:
+
+    curl -d "cut 3" http://localhost:8080/mock/link     one answer in 3
+    curl -d good http://localhost:8080/mock/link        all is well again
+
 Examples:
     python3 tools/mock_panel.py
     python3 tools/mock_panel.py --screen
     python3 tools/mock_panel.py --port 8090 --alert
+    python3 tools/mock_panel.py --link silent
     python3 tools/mock_panel.py --help
 
 Then open http://localhost:8080/ in a browser.
@@ -27,6 +35,7 @@ ArduinoJson.h 7.4.3.
 """
 
 import argparse
+import calendar
 import copy
 import json
 import struct
@@ -39,9 +48,11 @@ from loguru import logger
 
 import screen_sim
 from gzip_webui import source
+from link_faults import MODES, LinkFaults
 
 PAGE = "webui.html"
 SIM_PAGE = Path(__file__).with_name("screen_sim.html")
+SHAPES = Path(__file__).parents[1] / "src" / "MiniAlertMapShapes.h"
 OK = {"ok": True}
 
 # Settings as a new panel sends them (GET /api/config), shortened to what
@@ -83,8 +94,11 @@ DEFAULT_CONFIG = {
         "miniForecastDays": 3,
         "miniAirOn": True,
         "miniWeatherLines": 15,
+        "miniWeatherMotion": False,
         "miniBetaUpdates": False,
         "miniHistory": True,
+        "miniMeds": "1111111 2026-01-01 00:00 ---------- 08:00,20:00 Vitamin D|1 tablet",
+        "miniMedsPrivate": False,
         "miniPowerLayout": 0,
         "miniPower": {"operator": "dtek-kem", "group": "1.1"},
         "miniShelly": {"host": "", "type": 0, "phase": 0},
@@ -109,8 +123,40 @@ DEFAULT_CONFIG = {
     },
     "display": {},
     "auth": {"passSet": False},
+    "mqtt": {"enabled": False, "host": "", "port": 1883, "topic": "", "passSet": False},
+    "aida64": {"enabled": False, "host": "", "port": 8080},
     "alertRelay": {"enabled": False, "host": "", "port": 8642, "keySet": False},
 }
+
+
+def make_view(minute):
+    """Answer of GET /api/view: made-up levels, schedule and weather."""
+    return {
+        "minute": minute,
+        "map": "00100000020000300000600000",
+        "mapFresh": True,
+        "mapAgeSec": 40,
+        "group": "3.1",
+        "today": [[0, 480, 1], [480, 720, 2], [720, 1200, 1], [1200, 1440, 2]],
+        "tomorrow": [[0, 120, 3], [120, 1440, 1]],
+        "weather": {
+            "place": "Kyiv",
+            "fresh": True,
+            "temp": -2,
+            "feels": -7,
+            "humidity": 84,
+            "wind": 5,
+            "code": 73,
+            "days": [["01.01", 0, -6], ["02.01", 3, -1], ["03.01", 2, 0]],
+        },
+    }
+
+
+def map_shapes():
+    """Answer of GET /api/map: the table of the firmware, as bytes."""
+    table = SHAPES.read_text(encoding="utf-8").split("USP_FLASH = {")[1]
+    numbers = table.split("};")[0].split(",")
+    return bytes(int(number) for number in numbers if number.strip())
 
 
 def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
@@ -157,10 +203,10 @@ def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
         "miniAirPm25": 10.9,
         "miniAirAgeSec": 600,
         "miniPowerEnabled": True,
-        "miniPowerStats": True,
         "miniPowerState": 1,
         "miniPowerEmergency": False,
         "miniPowerError": "",
+        "miniPowerWaiting": False,
         "miniPowerBackup": False,
         "miniPowerBackupError": "",
         **svitlobot_status(svitlobot_mode),
@@ -221,16 +267,28 @@ def history_record(at, kind, state, detail=0):
 
 
 def history_sample(now):
-    """A made-up history: two days with power cuts and alerts."""
-    start, change, check = 1, 2, 3
+    """A made-up history: two days with power cuts, alerts and lost Wi-Fi."""
+    start, change, check, wifi_lost, wifi_back = 1, 2, 3, 5, 6
     calm, dark, alert = 0x15, 0x16, 0x19   # Shelly: on, off, on with an alert
     begin = int(now) - 48 * 3600
-    records = [history_record(begin, start, 0, 1)]
+    # 17: the power came on (16 and the number in src/RestartWhy.h).
+    records = [history_record(begin, start, 0, 17)]
     for hour in range(48):
         state = {4: alert, 9: dark, 10: dark, 11: dark, 18: alert}.get(hour % 24, calm)
         kind = check if state == calm else change
-        records.append(history_record(begin + 60 + hour * 3600, kind, state))
+        at = begin + 60 + hour * 3600
+        records.append(history_record(at, kind, state))
+        if hour % 24 == 20:   # reason 200: the router is not heard any more
+            records.append(history_record(at + 600, wifi_lost, state, 200))
+            records.append(history_record(at + 684, wifi_back, state))
     return b"".join(records)
+
+
+def dose_lines(now):
+    """The doses of today as GET /api/meds sends them (docs/MEDICINES.md)."""
+    today = calendar.timegm(time.localtime(now)[:3] + (0, 0, 0)) // 60
+    return [f"{state} {today + hour * 60} Vitamin D|1 tablet\n"
+            for state, hour in (("T", 8), ("D", 20))]
 
 
 def merge(target, update):
@@ -296,6 +354,7 @@ class Panel(BaseHTTPRequestHandler):
     started = time.time()
     alert = False
     history = history_sample(time.time())
+    faults = LinkFaults()   # which answers of /api/ are spoiled
     sim = None   # the running screen (screen_sim.ScreenSim) with --screen
 
     def log_message(self, fmt, *args):
@@ -303,7 +362,15 @@ class Panel(BaseHTTPRequestHandler):
         logger.debug(fmt % args)
 
     def reply(self, body, kind="application/json", code=200):
-        """Send one answer; a dict or list is sent as JSON."""
+        """Send one answer; a dict or list is sent as JSON.
+
+        An answer of /api/ may be spoiled on purpose (--link).
+        """
+        fault = Panel.faults.next() if self.path.startswith("/api/") else "good"
+        if fault in ("silent", "close"):
+            return   # the server closes the connection
+        if fault == "error":
+            body, kind, code = {"ok": False, "error": "busy"}, "application/json", 503
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(code)
@@ -311,7 +378,7 @@ class Panel(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        self.wfile.write(body[:len(body) // 2] if fault == "cut" else body)
 
     def body(self):
         """The request body as text; None when it is refused by its length."""
@@ -339,11 +406,22 @@ class Panel(BaseHTTPRequestHandler):
             self.reply(Panel.sim.command("config") if Panel.sim else Panel.config)
         elif path == "/api/status":
             self.reply(self.status())
+        elif path == "/api/view":
+            now = time.localtime()
+            self.reply(make_view(now.tm_hour * 60 + now.tm_min))
+        elif path == "/api/map":
+            self.reply(map_shapes(), "application/octet-stream")
         elif path == "/api/history":
             query = parse_qs(address.query)
             at = int(query["from"][0]) * 8
             data = Panel.history if query["file"] == ["new"] else b""
             self.reply(data[at:at + 2048], "application/octet-stream")
+        elif path == "/api/meds":
+            query = parse_qs(address.query)
+            # No answer is kept: the files of the history are empty.
+            lines = [] if "file" in query else dose_lines(time.time())
+            text = "".join(lines[int(query.get("from", ["0"])[0]):])
+            self.reply(text.encode(), "text/plain; charset=utf-8")
         elif path == "/api/scan":
             # A list, as the panel sends it.
             self.reply([{"ssid": "HomeWiFi", "rssi": -58, "enc": True}])
@@ -379,6 +457,8 @@ class Panel(BaseHTTPRequestHandler):
             self.reply({"ok": False, "error": "request too large"}, code=413)
         elif path == "/sim/command" and Panel.sim:
             self.simulate(text)
+        elif path == "/mock/link":
+            self.set_link(text)
         elif path in ("/api/config", "/api/import"):
             self.save(text)
         elif Panel.sim and path in SIM_REQUESTS:
@@ -394,11 +474,22 @@ class Panel(BaseHTTPRequestHandler):
             "/api/factory",
             "/api/crash/clear",
             "/api/news/seen",
+            "/api/meds",
         ):
             logger.info("{} (nothing happens in the mock)", path)
             self.reply(OK)
         else:
             self.reply({"error": "not found"}, code=404)
+
+    def set_link(self, text):
+        """Change the fault of the connection (POST /mock/link)."""
+        try:
+            Panel.faults.set(text)
+        except ValueError as error:
+            self.reply({"error": str(error)}, code=400)
+            return
+        logger.info("connection: {}", text.strip())
+        self.reply(OK)
 
     def save(self, text):
         """Merge saved settings into the settings kept in memory."""
@@ -420,7 +511,7 @@ def parse_args():
     """The command line options (see --help)."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
-        "--port", type=int, default=8080, help="port to listen on (8080)"
+        "--port", type=int, default=8080, help="port to listen on (8080; 0: any free one)"
     )
     parser.add_argument(
         "--host",
@@ -429,6 +520,13 @@ def parse_args():
     )
     parser.add_argument(
         "--alert", action="store_true", help="the status says an alert is on"
+    )
+    parser.add_argument(
+        "--link",
+        default="good",
+        metavar="FAULT",
+        help='spoil the answers of /api/: "' + '", "'.join(MODES[1:])
+             + '"; "cut 3" spoils one answer in 3',
     )
     parser.add_argument(
         "--screen",
@@ -447,13 +545,18 @@ def main():
     """Read the options and serve until Ctrl+C."""
     args = parse_args()
     Panel.alert = args.alert
+    try:
+        Panel.faults.set(args.link)
+    except ValueError as error:
+        raise SystemExit(f"--link: {error}") from None
     if args.screen:
         Panel.sim = screen_sim.start(args.arduinojson)
         if Panel.sim is None:
             raise SystemExit(1)
     server = ThreadingHTTPServer((args.host, args.port), Panel)
     page = "sim" if args.screen else ""
-    logger.info("open http://{}:{}/{} (Ctrl+C stops)", args.host, args.port, page)
+    # With --port 0 the computer picks a free port
+    logger.info("open http://{}:{}/{} (Ctrl+C stops)", args.host, server.server_port, page)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

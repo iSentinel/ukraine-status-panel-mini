@@ -124,11 +124,14 @@ async function checkLost(page, panel, save) {
   assert((await toastText(page)).includes('may or may not be saved'));
   assert((await buttonsOff(page)).every(off => !off));
   const before = panel.statuses;
-  for (let i = 0; i < 12; i++) {   // one more minute
+  await page.clock.runFor(5000);
+  // Wait in real time: running the clock on would make the page give up on
+  // a request that has not reached the panel yet (its limit is 8 seconds).
+  await until(() => panel.statuses > before, `${save}: the status is asked for again`);
+  for (let i = 0; i < 11; i++) {   // the rest of one more minute
     await page.clock.runFor(5000);
     await realPause(20);
   }
-  assert(panel.statuses > before, `${save}: the status is asked for again`);
   assert.equal(panel.saves, 1, `${save}: not sent again`);
   assert.equal(await page.inputValue('#wifiTable .ws'), TYPED);
 }

@@ -9,7 +9,7 @@ Every panel build has it.
 
 ## What the panel does with it
 
-The panel keeps asking its usual sources (Kyiv Digital in Kyiv; in the
+The panel keeps asking its usual sources (in Kyiv Kyiv Digital, and siren.pp.ua when it does not answer; in the
 regions siren.pp.ua, and NEPTUN when siren.pp.ua does not answer or does not
 know the place) exactly as before, and joins the two answers. A server at home that is slow or switched
 off does not delay these checks and does not count as a lost connection:
@@ -116,8 +116,9 @@ from its own clock, and one that is not newer than the last.
 - Settings: `alertRelay` with `enabled`, `host` (IPv4 address), `port` and
   `key` (32 letters and digits). The page and the usual settings copy only
   get `keySet`; the full copy holds the key. As with the passwords, an empty
-  `key` keeps the stored one. A new key replaces it, a factory reset erases
-  it.
+  `key` keeps the stored one and a new key replaces it. `"removeKey": true`
+  (a check box on the page) deletes it and switches the server off; when a
+  key comes in the same request, that key is stored instead.
 - `/api/status`: see [LOCAL_API.md](LOCAL_API.md).
 - Build flag: `-D USP_MINI_ALERT_RELAY=1` ([BUILD.md](BUILD.md)).
 - Tests: `tests/test_alert_relay.py` (server), `tests/test_alert_relay.cpp`

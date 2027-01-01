@@ -23,6 +23,17 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 
 <sub>Device photos: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
+### 🔜 Planned
+
+These devices are planned for support. There is no firmware to download for them yet: it will appear after a check on the real device.
+
+| Device | Chip | Screen |
+|---|---|---|
+| GeekMagic Radar 360 | ESP32-S3 | round, 2.1", 360×360 |
+| Waveshare ESP32-S3-Touch-AMOLED-2.16 | ESP32-S3 | AMOLED, 2.16", 480×480, touch |
+| Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49 | ESP32-S3 | long bar, 3.49", 640×172, touch |
+| SpotPear ESP32-S3 1.54" MUMA | ESP32-S3 | 1.54", 240×240 |
+
 ## 📺 Screens
 
 <p align="center">
@@ -66,7 +77,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
   <img src="tests/screens/timer-round-uk.png" width="200" alt="Timer">
 </p>
 <p align="center">
-  <img src="tests/screens/power-stats-uk.png" width="200" alt="Power statistics">
+  <img src="tests/screens/power-bands-uk.png" width="200" alt="Power outage schedule (two bands)">
   <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Battery of a UPS or a power station">
   <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Large values from the home server">
 </p>
@@ -76,13 +87,14 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 |---|---|
 | 🕐 Clock | time, date, a small weather picture and the temperature in your city, panel IP address, an optional second clock (another city) |
 | 🌍 World clock (off by default) | the time of up to four cities of your choice; a small +1 or -1 when a city already has another date |
-| 🌦️ Weather | temperature, "feels like", humidity, wind, an ice warning, a forecast for 2–3 days and, if switched on, the air quality |
+| 🌦️ Weather | temperature, "feels like", humidity, wind, an ice warning, a forecast for 2, 3 or 5 days and, if switched on, the air quality |
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank or the National Bank |
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine; the web page also counts the cost of running a generator |
 | 🗺️ Alert map (off by default) | all of Ukraine with every region in the colour of its alert, stripes when only some districts have one, and when the list came ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)) |
 | 🏎️ Sport and events (off by default) | Formula 1: the next race weekend with a countdown, the last result, drivers and teams. Football: matches and a table ([docs/SPORTS.md](docs/SPORTS.md)). Your own events and those of a calendar, with reminders ([docs/EVENTS.md](docs/EVENTS.md)). |
+| 💊 Medicine reminders (off by default) | What to take, how much and when; answers on the settings page, a history and a CSV file ([docs/MEDICINES.md](docs/MEDICINES.md)). The panel only reminds and has no sound. |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh |
 | 🖥️ PC sensors (off by default) | processor, graphics, memory, drive, network and FPS of a Windows PC with AIDA64, with the load or the temperature in large digits, from a ready profile to import ([docs/AIDA64.md](docs/AIDA64.md)), or with LibreHardwareMonitor or HWiNFO ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)) |
@@ -93,7 +105,8 @@ The bottom line of every screen shows the alert state for your city or region.
 ## 🚨 Alerts
 
 - **Kyiv city**: Kyiv Digital, with the threat type (missiles, ballistic
-  missiles, drones and others). Ballistic missiles also from the public report
+  missiles, drones and others), and siren.pp.ua when it does not answer,
+  without the threat type. Ballistic missiles also from the public report
   of alerts.in.ua ([more](docs/ALERT_SOURCES.md)).
 - **Other regions**: siren.pp.ua, and NEPTUN when it does not answer
   ([more](docs/ALERT_SOURCES.md)). The builds without Shelly also show what is
@@ -223,6 +236,8 @@ Every update file of the current source and the version of each update list: [do
   of the web page. Never during an alert: an alert removes the message.
   For testers the same card has **Get test versions**: the panel and the
   button then also offer test builds made before a release.
+  To go back, tick **Show earlier versions** there
+  ([docs/EARLIER_VERSIONS.md](docs/EARLIER_VERSIONS.md)).
 
 ## ⚙️ Settings
 
@@ -236,7 +251,7 @@ Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a
 | 📶 Wi-Fi | up to 4 networks (2.4 GHz only), device name, setup hotspot |
 | 📍 Place | find your city: it sets the weather, sunrise and sunset, and can also set the time zone, the alert region and the power operator; a second weather place with a weather screen of its own (for example Kyiv while you live in Warsaw) |
 | 🖥️ Screens | which screens to show and for how long, time and date format, look of the clock (plain digits or flip cards), second clock, the four cities of the world clock; any of the status dots in the corner can be switched off |
-| 🌦️ Weather | forecast for 2–3 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality |
+| 🌦️ Weather | forecast for 2, 3 or 5 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality; a moving weather picture |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |
 | ⚡ Power | operator and group of the outage schedule; screen layout (two 12-hour bands, list of the next outages, or a grid of 24 hours); Shelly address and model |
@@ -271,6 +286,7 @@ your browser.
 
 ## 🔗 More
 
+- 🧩 [A firmware with your own set of features](docs/CUSTOM_BUILD.md)
 - 🛠️ [Build and developer notes](docs/BUILD.md)
 - 🏠 [Panel requests for a smart home](docs/LOCAL_API.md)
 - 📝 [Release notes](RELEASE_NOTES.md)

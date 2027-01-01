@@ -59,10 +59,7 @@ constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVolt
 // Screens switched on in a new panel (as before the currency screen).
 // A temperature as the screens show it, in whole degrees. Values from
 // -0.4 to 0 become 0, so the screen never says "-0".
-inline float shownDegrees(float t) {
-  const float whole=roundf(t);
-  return whole==0?0.0f:whole;
-}
+inline int shownDegrees(float t) { return int(roundf(t)); }
 // Combined weather only applies when both locations are enabled and valid.
 constexpr bool combinedWeather(uint16_t mask,uint8_t layout) {
   return layout!=0 && layout<=2 &&
@@ -225,7 +222,13 @@ inline const char* pageName(Page page) {
  * @return false past the last one.
  */
 inline bool namedPage(uint8_t index,Page& out) {
-  static constexpr Page kPages[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,
+  static constexpr Page kPages[]={Page::Time,Page::Weather,
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
+                                  Page::Power,
+#if !defined(USP_MINI_SHELLY) || USP_MINI_SHELLY
+                                  Page::Voltage,
+#endif
+#endif
 #if !defined(USP_MINI_CURRENCY) || USP_MINI_CURRENCY
                                   Page::Currency,
 #endif
@@ -235,7 +238,13 @@ inline bool namedPage(uint8_t index,Page& out) {
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
                                   Page::Svitlobot,
 #endif
-                                  Page::Fuel,Page::Weather2,Page::World,
+#if !defined(USP_MINI_FUEL) || USP_MINI_FUEL
+                                  Page::Fuel,
+#endif
+                                  Page::Weather2,
+#if !defined(USP_MINI_WORLD_CLOCK) || USP_MINI_WORLD_CLOCK
+                                  Page::World,
+#endif
 #if !defined(USP_MINI_SPORTS) || USP_MINI_SPORTS
                                   Page::Sports,
 #endif

@@ -60,7 +60,7 @@
   <img src="tests/screens/timer-round-uk.png" width="200" alt="Timer">
 </p>
 <p align="center">
-  <img src="tests/screens/power-stats-uk.png" width="200" alt="Power statistics">
+  <img src="tests/screens/power-bands-uk.png" width="200" alt="Power outage schedule (two bands)">
   <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Battery of a UPS or a power station">
   <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Large values from the home server">
 </p>
@@ -81,10 +81,21 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 
 <sub>Device photos: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
+### 🔜 Planned
+
+These devices are planned for support. There is no firmware to download for them yet: it will appear after a check on the real device.
+
+| Device | Chip | Screen |
+|---|---|---|
+| GeekMagic Radar 360 | ESP32-S3 | round, 2.1", 360×360 |
+| Waveshare ESP32-S3-Touch-AMOLED-2.16 | ESP32-S3 | AMOLED, 2.16", 480×480, touch |
+| Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49 | ESP32-S3 | long bar, 3.49", 640×172, touch |
+| SpotPear ESP32-S3 1.54" MUMA | ESP32-S3 | 1.54", 240×240 |
+
 ## What it does
 
 <table>
-<tr><td>🚨 <b>Air raid alerts</b>: Kyiv (Kyiv Digital) or any region (NEPTUN, siren.pp.ua), with the threat type</td><td>⏱️ Alert timer and a full-screen alert page</td></tr>
+<tr><td>🚨 <b>Air raid alerts</b>: Kyiv (Kyiv Digital, backup siren.pp.ua) or any region (siren.pp.ua, backup NEPTUN), with the threat type</td><td>⏱️ Alert timer and a full-screen alert page</td></tr>
 <tr><td>🌦️ <b>Weather</b> now and for up to 3 days (Open-Meteo)</td><td>🕐 <b>Clock</b> with the date and a second time zone</td></tr>
 <tr><td>⚡ <b>Power outage schedule</b> for your group (SvitloPulse)</td><td>🔌 <b>Mains voltage</b> from a Shelly meter (optional)</td></tr>
 <tr><td>🌐 <b>Web settings</b> in Ukrainian, Russian and English</td><td>🌙 Night mode and sunrise / sunset brightness</td></tr>
@@ -127,9 +138,12 @@ Already running USP Mini? In the web page open **System → Firmware update** an
 ## For developers
 
 - [Event history: power cuts, alerts and restarts kept on the panel](docs/EVENT_HISTORY.md)
+- [Diagnostic firmware: sends reports about its work, installed only by hand](docs/DIAG_FIRMWARE.md)
 - [Optimization plan and measured flash and RAM use by build](docs/OPTIMIZATION_PLAN.md)
 - 🛠️ [Build and developer notes](docs/BUILD.md): PlatformIO environments, `tools/build_release_set.py`, source tree
+- 🧩 [A firmware with your own set of features](docs/CUSTOM_BUILD.md): `tools/build_custom.py` or a form in GitHub Actions
 - 🧮 [Several panels](docs/SEVERAL_PANELS.md): one list with versions, and what differs in their settings (`tools/panels.py`)
+- 📦 [Move the settings](docs/MOVE_SETTINGS.md) to another panel: what moves, what stays, what to correct
 - 📝 [Release notes](RELEASE_NOTES.md)
 - 📜 [Third-party code and licenses](THIRD_PARTY_NOTICES.md)
 

@@ -21,6 +21,7 @@ import struct
 ELF_MAGIC = b"\x7fELF"
 ELF_CLASS_32 = 1        # e_ident[4]: 32-bit file
 ELF_LITTLE_ENDIAN = 1   # e_ident[5]: little-endian
+SHT_PROGBITS = 1        # section type: code or data of the program
 SHT_SYMTAB = 2          # section type: the symbol table
 SHF_ALLOC = 2           # section flag: takes room on the device
 # Layouts: the file header after its 16 first bytes, one section header,

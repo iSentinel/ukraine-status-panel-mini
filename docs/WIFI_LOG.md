@@ -38,12 +38,13 @@ panel's `uptime` from the same `/api/status` answer: the event happened
 | `join` | network number; 128 and more = setup-mode retry | a join attempt starts; without a `disc` before it: the router confirmed nothing for about 30 seconds, so the panel joins again |
 | `assoc` | channel | the panel joined the router, still without an IP address |
 | `disc` | reason code | the connection failed or dropped. Within one attempt only a change of the reason is written |
-| `fail` | number of disconnects in the attempt | the attempt ran out of time (30 s, 8 s for an unseen network) |
+| `fail` | number of disconnects in the attempt | the attempt ran out of time (30 s, 8 s for an unseen network; when the boot scan failed, 30 s for the first saved network and 8 s for the others) |
 | `ip` | channel | the panel got its IP address: the panel is on the network |
 | `ap` | channel | the setup hotspot started |
 | `chan` | channel | the radio channel right before a setup-mode retry |
 | `apclient` | 1 joined, 0 left | a phone or computer on the setup hotspot. Retries wait while a person uses the settings page there, and at most 5 minutes after the last use; a device that only sits on the hotspot does not stop them |
 | `found` | number of networks, 255 = the scan failed | how many networks the boot scan heard in all. A normal number without our router points to the router being missing or hidden at that moment. 0 is only a hint that the radio heard nothing: it can also mean a quiet place or a scan cut short, so compare it with the other boots |
+| `radio` | number of the saved network | the panel was off the network for 10 minutes, so it switched its radio off and on and joins again; repeated every 10 minutes |
 
 Common reason codes: 2 authentication timed out, 4 association timed out
 (no answer from the router), 15 key exchange timed out (often a wrong

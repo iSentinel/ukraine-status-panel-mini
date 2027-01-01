@@ -29,8 +29,8 @@
   the occupied part of Ukraine darker on the map. The colour of the alert stays
   visible there, and nothing changes in the alerts themselves. Off until you
   switch it on. The data is of 2026-12-28 and comes from VIINA
-  ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)). Checked by tests on a computer
-  only, not yet on a real panel.
+  ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)). Checked on the SmallTV Ultra with
+  a practice alert, not yet during a real one.
 - **Ballistic missiles in Kyiv.** Kyiv Digital often names only "missile"
   when the Air Force warns of ballistic missiles. During an alert in Kyiv the
   panel now also reads the public report of alerts.in.ua about every 30
@@ -81,6 +81,11 @@
   second clock and your own colours ([docs/FLIP_CLOCK.md](docs/FLIP_CLOCK.md)).
   Seen on the SmallTV Ultra with compact seconds and a second clock; the other
   layouts were checked on a computer only.
+- **A moving weather picture.** A check box on the Weather tab lets the picture
+  of the weather screen move: rain and snow fall, clouds drift, fog slides,
+  lightning flashes. It stands still during an alert and while the panel saves
+  energy ([docs/WEATHER_MOTION.md](docs/WEATHER_MOTION.md)). Off until you
+  switch it on. Checked on a computer only.
 - **The backup outage schedule helps in more cases.** Chernivtsi region has a
   schedule now: enter your group as one number, 1 to 12 (a group such as 1.1
   saved for this region before is cleared). When SvitloPulse
@@ -92,6 +97,40 @@
 - **SmallTV Ultra: more room for new functions** (issue 481). The program no
   longer carries a second, unused copy of the certificates it trusts. The
   certificates and the checks of a connection are the same.
+- **Weather for five days.** The Weather tab has a new choice, "5 days
+  (including today)". The weather screen then shows five narrow cards, and the
+  layout "main city and summary" shows five days in its line. Nothing changes
+  until you choose it. Checked by tests, not yet on a real panel.
+- **More rows for your own screens.** A screen of your own can show the Wi-Fi
+  signal and how long ago the alerts, the weather or the Shelly last answered
+  ([docs/OWN_SCREENS.md](docs/OWN_SCREENS.md)). Checked by tests, not yet on a
+  real panel.
+- **Back to an earlier version from the page.** In the card "Firmware update"
+  tick "Show earlier versions": the SmallTV Ultra and the SDC2 offer 0.6.2
+  ([docs/EARLIER_VERSIONS.md](docs/EARLIER_VERSIONS.md)). Checked by tests, not
+  yet on a real panel.
+- **The panel says when the outage schedule is not published yet.** When the
+  operator has no schedule for today, the screen shows "ЧЕКАЄМО ГРАФІК" ("NO
+  PLAN YET") instead of "НЕМАЄ ДАНИХ", and the page explains it. The schedule
+  comes by itself after the operator publishes it. This is what happens in
+  Rivne region now. The page also says that the town of Varash has a schedule
+  of its own, which the panel cannot read
+  ([docs/POWER_BACKUP.md](docs/POWER_BACKUP.md)). Checked by tests with the
+  real file of 31 December, not yet on a real panel.
+- **The settings page for screen readers.** Every field has a name that is read
+  aloud, and a tap on the text of a field reaches it.
+
+**What has changed**
+
+- **The Power screen shows today only.** The statistics for 7 and 30 days are
+  gone, from the screen and from the Power tab. A panel that showed them now
+  shows today by itself: the plan and the hours with and without power. The
+  event history stays.
+- **A restart does not clear today's hours of power any more.** The panel
+  keeps the measurements of today in a small file. It writes the file every 10
+  minutes and before a restart that it does itself. When the power of the
+  panel goes off suddenly, up to 10 minutes before that are missing. They, and
+  the time without the panel, count as unknown, not as an outage.
 
 **Fixed**
 
@@ -109,6 +148,10 @@
 - **A failed Wi-Fi search says so** (issue 476). It looked like a search that
   found no networks. On the ESP32 boards a search now ends after 15 seconds at
   most.
+- **Changing numbers no longer blink** (issue 505). The alert timer, the PC
+  screen, the voltage and the seconds on the flip cards were cleared before
+  each new value was drawn. Now the new value covers the old one. Checked by
+  tests on a computer.
 - **A long region or district name** at the bottom of the screen no longer runs
   into the green dot.
 - **SmallTV Ultra: an answer that stops in the middle** (issue 488) no longer
@@ -128,6 +171,9 @@
   the address now has a time limit too. Not yet tried on a real board.
 - **ESP32 boards: the record of a lost Wi-Fi connection keeps the real reason**
   (issue 436). Disconnections made by the panel itself no longer replace it.
+- A request that the panel could not send, for example for lack of memory, is no
+  longer counted as a failure of the service. `/api/status` has a count of its
+  own for these, `miniUnsent`.
 
 # 0.6.2
 
