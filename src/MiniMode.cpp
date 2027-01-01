@@ -4289,6 +4289,7 @@ uint16_t activeScreens(const ClockSettings& clock) {
 bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear||testAlert_; }
 
 static void configureFeeds(const Settings& settings) {
+  uspmini::hubState().use(settings.hub);
   miniClient.setAlertRegion(settings.clock.miniAlertRegion);
   miniClient.setAlertDistrict(settings.clock.miniDistrictKey,
                               settings.clock.miniDistrictName);

@@ -205,6 +205,15 @@ switched on in the settings:
 | `miniRelayMessages` | good messages since it was switched on |
 | `miniRelayError` | why the server is not used: `setup`, `connect`, `closed`, `silent`, `key`, `clock`, `no data` or `memory`; empty while all is well |
 
+### USP Hub
+
+Only while the address of a Hub ([HUB.md](HUB.md)) is set:
+
+| Field | Meaning |
+|---|---|
+| `miniHubAnswers` | good answers of the Hub since the start |
+| `miniHubPaused` | the Hub did not work, so the panel asks the sources itself for 5 minutes |
+
 ### Average fuel file
 
 The boolean `miniFuelAverage` advertises support, not a successful

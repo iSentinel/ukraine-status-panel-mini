@@ -22,6 +22,7 @@
 #include "MiniFlipClock.h"          // look of the large clock
 #include "MiniWorldClock.h"         // clocks of other cities
 #include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
+#include "MiniHub.h"
 #include "MiniRelaySettings.h"      // the owner's own alert server
 #include "MiniSaving.h"             // energy saving choices
 #include "MiniAida64Limits.h"       // colour limits of the PC screen
@@ -303,6 +304,7 @@ struct Settings {
 #if USP_MINI_AIDA64
   Aida64Settings aida64;
 #endif
+  char hub[uspmini::kHubSize] = {};   // the USP Hub at home, "192.168.1.10:8080"; "" = none
 #if USP_MINI_ALERT_RELAY
   RelaySettingsBox alertRelay;   // optional alert server at home
 #endif

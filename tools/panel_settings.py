@@ -89,6 +89,7 @@ NAMES = {
     "mqtt": "MQTT",
     "aida64": "AIDA64 (computer readings)",
     "aida64.limits": "AIDA64: yellow and red level",
+    "hub": "USP Hub",
     "alertRelay": "Own alert server",
     "aida64.largeTemperature": "AIDA64: temperature in large digits",
 }

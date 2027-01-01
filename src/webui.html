@@ -278,6 +278,12 @@ THEME_MEDIA.onchange=applyTheme;
    <label for="hostname">Hostname</label><input id="hostname" type="text" maxlength="31">
    <small class="hint">Reachable as <code>http://&lt;hostname&gt;.local</code> via mDNS. Leave empty for an automatic name: usp-, the model and the last 6 characters of the Wi-Fi MAC. Custom names are kept. Saving a new name reboots the device.</small>
   </div>
+  <div class="card" id="hubCard" hidden><h2>USP Hub</h2>
+   <label for="hub">Address and port of the Hub / Адреса й порт хаба / Адрес и порт хаба</label>
+   <input id="hub" type="text" maxlength="21" autocomplete="off" placeholder="192.168.1.10:8080">
+   <small class="hint">Optional. The Hub, a program on a computer at home, loads weather, rates and the outage schedule once for all panels. Without it, or when it does not answer, the panel loads them itself. Alerts never come this way. Empty: no Hub. / Не обов'язково. Хаб, програма на домашньому комп'ютері, один раз завантажує погоду, курси й графік світла для всіх панелей. Без нього, або коли він не відповідає, панель завантажує їх сама. Тривоги так не передаються. Порожнє поле: без хаба. / Не обязательно. Хаб, программа на домашнем компьютере, один раз загружает погоду, курсы и график света для всех панелей. Без него, или когда он не отвечает, панель загружает их сама. Тревоги так не передаются. Пустое поле: без хаба.</small>
+   <div class="muted" id="hubError"></div>
+  </div>
   <div class="card"><h2>Setup hotspot (AP)</h2>
    <label for="apSsid">AP name</label><input id="apSsid" type="text">
    <label for="apPass">AP password <span class="muted">(min 8 chars)</span></label>
@@ -2474,6 +2480,7 @@ function loadConfig(){
  if(!c.aida64&&$('aidaSettings').classList.contains('active'))openTab('status');
  if(c.aida64){sc('aidaOn',c.aida64.enabled);sc('aidaFirst',c.aida64.priority===true);sc('aidaLargeTemp',c.aida64.largeTemperature===true);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port);aidaLimitsShow(c.aida64.limits||{})}
  //@endif
+ featureShown(['hubCard'],c.hub!==undefined);sv('hub',c.hub||'');
  //@if USP_MINI_ALERT_RELAY
  featureShown(['relayCard'],!!c.alertRelay);relayLoad(c.alertRelay||{});
  //@endif
@@ -2602,6 +2609,7 @@ function collect(){
  //@if USP_MINI_AIDA64
  if(C.aida64)o.aida64=aidaSettings();
  //@endif
+ if(C.hub!==undefined)o.hub=hubAddress();
  //@if USP_MINI_ALERT_RELAY
  if(C.alertRelay)o.alertRelay=relaySettings();
  //@endif
@@ -3070,6 +3078,16 @@ function aidaProfileSave(){
  a.click();
  URL.revokeObjectURL(a.href)}
 //@endif
+// The address of the Hub (docs/HUB.md). Throws for one the panel would refuse.
+function hubAddress(){
+ var text=gv('hub').trim(),part=text.split(':'),port=Number(part[1]);
+ fieldClear('hubError');
+ if(text&&!(part.length===2&&ipv4(part[0])&&/^[0-9]{1,5}$/.test(part[1])&&port>=1&&port<=65535)){
+  var msg='Enter the address and port of the Hub, such as 192.168.1.10:8080 / Введіть адресу й порт хаба, наприклад 192.168.1.10:8080 / Введите адрес и порт хаба, например 192.168.1.10:8080';
+  fieldError('hubError',msg);throw Error(msg)}
+ return text}
+function hubStatus(s){
+ return s.miniHubPaused?'does not answer, the panel loads by itself / не відповідає, панель завантажує сама / не отвечает, панель загружает сама':'answers: / відповідей: / ответов:'}
 //@if USP_MINI_ALERT_RELAY
 // Own alert server (docs/ALERT_RELAY.md), a card of the Alerts tab.
 var relayKeySet=false;
@@ -3194,6 +3212,7 @@ if(hasSvitlobot())svitlobotSettings();
 //@if USP_MINI_MQTT
 if(hasMqtt())mqttSettings();
 //@endif
+if(C.hub!==undefined)hubAddress();
 //@if USP_MINI_ALERT_RELAY
 if(C.alertRelay)relaySettings();
 //@endif
@@ -3636,6 +3655,7 @@ function showStatus(s){
   //@if USP_MINI_AIDA64
   (aidaStatus(s)?kv('AIDA64',aidaStatus(s)):'')+
   //@endif
+  (s.miniHubAnswers==null?'':kv('USP Hub',T(hubStatus(s))+(s.miniHubPaused?'':' '+s.miniHubAnswers)))+
   //@if USP_MINI_ALERT_RELAY
   (s.miniRelayMessages==null?'':kv('Own alert server / Власний сервер тривог / Свой сервер тревог',relayStatus(s)))+
   //@endif

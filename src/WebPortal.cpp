@@ -39,6 +39,7 @@
 #include "BoardImageIdentity.h"
 #include "MiniClient.h"
 #include "MiniAlertMapDraw.h"  // mapShapes()
+#include "MiniHub.h"          // "miniHub..." in the status reply
 #include "MiniFuelStatus.h"   // fuel prices in the status reply
 #include "MiniCurrentStack.h"
 #include "MiniCities.h"
@@ -891,6 +892,14 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   smalltv::writeFailSteps(out, c.failSteps());
 }
 
+// The USP Hub at home (MiniHub.h), only while an address is set.
+__attribute__((noinline)) static void statusHub(StatusOut& out) {
+  const uspmini::HubState& hub = uspmini::hubState();
+  if (!hub.used()) return;
+  member(out, PSTR(",\"miniHubAnswers\":"), hub.answers());
+  member(out, PSTR(",\"miniHubPaused\":"), hub.paused());
+}
+
 #if USP_MINI_ALERT_RELAY
 // Why the alert relay is not used ("" while all is well), for
 // "miniRelayError". The texts stay in flash.
@@ -1341,6 +1350,7 @@ __attribute__((noinline)) static bool streamStatus() {
   if (out.sent()) statusScreen(out);
   if (out.sent()) statusPower(out);
   if (out.sent()) statusAlert(out);
+  if (out.sent()) statusHub(out);
 #if USP_MINI_ALERT_RELAY
   if (out.sent()) statusRelay(out);
 #endif
@@ -1652,6 +1662,9 @@ static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
   if (!endpoint.apply(doc[USP_KEY("aida64")]))
     return rejectSettings(PSTR("Invalid AIDA64 settings"));
 #endif
+  if (const auto hub = doc[USP_KEY("hub")];
+      !hub.isUnbound() && !uspmini::fitsChecked(S->hub, hub, uspmini::validHub))
+    return rejectSettings(PSTR("Invalid address of the Hub"));
 #if USP_MINI_ALERT_RELAY
   if (!S->alertRelay.check(doc[USP_KEY("alertRelay")]))
     return rejectSettings(PSTR("Invalid alert server settings"));

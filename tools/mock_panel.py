@@ -121,6 +121,7 @@ DEFAULT_CONFIG = {
     "auth": {"passSet": False},
     "mqtt": {"enabled": False, "host": "", "port": 1883, "topic": "", "passSet": False},
     "aida64": {"enabled": False, "host": "", "port": 8080},
+    "hub": "",
     "alertRelay": {"enabled": False, "host": "", "port": 8642, "keySet": False},
 }
 
