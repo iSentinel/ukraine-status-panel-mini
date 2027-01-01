@@ -6,6 +6,7 @@
 // The build flags USP_MINI_... must be known where this file is included:
 // one that is missing stops the build, so a feature cannot silently
 // disappear from the list.
+#include "MiniEventLog.h"   // USP_MINI_HISTORY
 #include "StatusJson.h"     // member()
 #include "MiniRotation.h"   // namedPage(), pageName()
 
