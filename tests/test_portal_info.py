@@ -57,7 +57,7 @@ int main() {
                                  240, 240, 512, 512, 512});
   out.flush();
   puts(text.body.c_str());
-  for (int status : {400, 408, 409, 413, 415, 431, 500, 501, 503}) refusal(status, "why");
+  for (int status : {400, 403, 404, 408, 409, 413, 415, 431, 500, 501, 503}) refusal(status, "why");
   refusal(400, std::string(500, 'x').c_str());
 }
 """
@@ -131,8 +131,8 @@ class PortalInfoTests(unittest.TestCase):
             self.assertEqual((answer["ok"], answer["error"]), (False, "why"))
             codes[int(status)] = answer["code"]
         self.assertEqual(codes, {
-            400: "invalid", 408: "time", 409: "off", 413: "large", 415: "invalid",
-            431: "large", 500: "save", 501: "invalid", 503: "memory"})
+            400: "invalid", 403: "invalid", 404: "invalid", 408: "time", 409: "off",
+            413: "large", 415: "invalid", 431: "large", 500: "save", 501: "invalid", 503: "memory"})
         cut = json.loads(self.refusals[-1].split(" ", 1)[1])
         self.assertRegex(cut["error"], "^x{50,}$")
 
@@ -140,6 +140,10 @@ class PortalInfoTests(unittest.TestCase):
         """Every refusal goes through refuse(), with described codes only."""
         portal = (SRC / "WebPortal.cpp").read_text(encoding="utf-8")
         self.assertNotRegex(portal, r'error\\?":')
+        # Only the firmware upload answers with plain text: no file (400), no
+        # memory (500), a wrong file (422)
+        plain = re.findall(r'send(?:_P)?\(([45]\d\d), "text/plain"', portal)
+        self.assertEqual(plain, ["400", "500", "422"])
         named = set(re.findall(r'PSTR\("(repeat|full|save|time)"\)', portal))
         usual = set(re.findall(r'return PSTR\("(\w+)"\)',
                                (SRC / "PortalRefusal.h").read_text(encoding="utf-8")))

@@ -50,7 +50,7 @@ programs:
 
 | `code` | HTTP | Meaning |
 |---|---|---|
-| `invalid` | 400, 404, 409, 415, 501 | something in the request is wrong; the same request will not work. 404 and 409 only from `/api/meds`: there is no such dose, or it is not due and cannot be put off |
+| `invalid` | 400, 403, 404, 409, 415, 501 | something in the request is wrong; the same request will not work. 403: a request from a foreign web page, or a copy with passwords while no web password is set. 404: there is no such address, dose, report or saved file. 409 only from `/api/meds`: the dose is not due and cannot be put off |
 | `off` | 409 | the screen it needs is switched off in the settings |
 | `repeat` | 409 | the same message came less than 5 minutes ago |
 | `full` | 409 | too many messages wait already |
@@ -59,8 +59,9 @@ programs:
 | `memory` | 503 | not enough free memory now; try again a little later |
 | `time` | 408, 503 | it took too long, or the panel does not know the time yet (`/api/meds`); try again |
 
-The missing web password (401), a request from a foreign web page (403) and
-an unknown address (404) are answered with plain text, without `code`.
+Only the missing web password (401) and the firmware upload (`/update`) are
+answered with plain text, without `code`. Firmware up to 0.7.0 also sends
+plain text with 403 and 404, and with 400 when a request has no text.
 
 ## Read the state
 
