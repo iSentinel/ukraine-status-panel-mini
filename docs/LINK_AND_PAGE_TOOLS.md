@@ -50,6 +50,11 @@ bad interval with a likely reason:
 | the panel answered with an error code | the connection is fine, the request was refused |
 | the request failed, and the pings do not say why | ping does not work on this computer |
 
+When the uptime does not fit the clock, for example 30 s and a minute later
+40 s, the panel restarted in between or the clock of this computer was changed.
+The report lists such a moment as "not clear" with the numbers before and
+after, and adds nothing to the counts.
+
 The report also says what to check next. A reason is a hint, not a proof:
 short trouble between two measurements is not seen. With `--json` the same
 facts are written for another program. The exit code is 1 when there was a
