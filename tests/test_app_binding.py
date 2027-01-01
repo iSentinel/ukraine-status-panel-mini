@@ -151,6 +151,50 @@ class GuardTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guard.identify(loader, hashlib.sha256(loader).hexdigest())
 
+    def test_back_from_a_chosen_set(self):
+        """A panel with "<board>-custom" takes the usual builds of its board."""
+        path = ROOT / "firmware/0.6.2/usp-mini-0.6.2.bin"
+        app = guard.identify(path.read_bytes())
+        target = guard.expected("esp8266")
+        own = dict(STATUS, version="0.7.0", variant="esp8266-custom", imageTarget=target)
+        usual = dict(own, version="0.6.2", variant=app.variant,
+                     imageTarget=guard.expected(app.variant))
+        self.assertEqual(self.simulate([own, own, usual], image=path), 0)
+        # After the upload it still has the old name: the new file did not start
+        self.assertEqual(self.simulate([own, own, own], image=path), 1)
+        for bad in (dict(own, variant="sdc2-custom"), dict(own, variant="other-custom"),
+                    dict(own, imageTarget=guard.expected("sdc2"))):
+            with self.assertRaises(ValueError):
+                guard.panel_check(app, bad)
+
+    def test_upload_of_a_chosen_set(self):
+        """The file is known by its SHA-256, and the panel must take its name."""
+        path = ROOT / "firmware/0.6.2/usp-mini-0.6.2-nopower.bin"
+        raw = path.read_bytes().replace(b"esp8266-nopower\0", b"esp8266-custom\0\0")
+        digest = hashlib.sha256(raw).hexdigest()
+        with self.assertRaises(ValueError):
+            guard.identify(raw)
+        # The checksum inside the file does not fit the changed name
+        with patch.object(guard, "esp8266"):
+            app = guard.identify(raw, digest)
+        self.assertEqual((app.variant, app.board), ("esp8266-custom", "esp8266"))
+        booted = dict(STATUS, version="0.7.0", variant="esp8266-custom",
+                      imageTarget=guard.expected("esp8266-nopower"))
+        guard.panel_check(app, STATUS)
+        guard.panel_check(app, booted, after=True)
+        with self.assertRaises(ValueError):
+            guard.panel_check(app, dict(booted, variant="esp8266-nopower"), after=True)
+        # From one chosen set to another: the name is the same, only the
+        # target shows which of them runs
+        for other in ("esp8266", "esp8266-noshelly"):
+            old = dict(booted, imageTarget=guard.expected(other))
+            guard.panel_check(app, old)
+            with self.assertRaises(ValueError):
+                guard.panel_check(app, old, after=True)
+        silent = {key: booted[key] for key in booted if key != "imageTarget"}
+        with self.assertRaises(ValueError):
+            guard.panel_check(app, silent, after=True)
+
     def test_panel_record(self):
         app = guard.identify(IMAGE.read_bytes())
         status = dict(STATUS, version="0.6.0-rc2")

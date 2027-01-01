@@ -39,6 +39,7 @@ from pathlib import Path
 
 from loguru import logger
 
+from check_app import identify
 from check_image_size import MIN_FREE_BYTES, slot_size
 from compare_build_size import used_bytes
 from feature_list import FEATURES, with_dependents
@@ -197,7 +198,18 @@ def make(board, off):
     """Build the firmware without `off`; returns its report and the file."""
     log = run_build(write_project(board, off, ROOT / ".pio" / "custom"))
     image = (BUILD_DIR / "firmware.bin").read_bytes()
-    return report(board, off, image, log), image
+    info = report(board, off, image, log)
+    check_image(image, info)
+    return info, image
+
+
+def check_image(image, info):
+    """Raise ValueError for a file that a panel of this board would refuse."""
+    name = identify(image, info["sha256"]).variant
+    # In the firmware the Ultra has the name of its chip
+    board = "esp8266" if info["board"] == "ultra" else info["board"]
+    if name != f"{board}-custom":
+        raise ValueError(f"the file calls itself {name}")
 
 
 def build(board, off):

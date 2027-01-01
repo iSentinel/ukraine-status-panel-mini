@@ -52,11 +52,14 @@ def parse_identity(
     require(board == expected_board, "wrong physical board profile")
     require((flash, slot) == LAYOUTS[board], "wrong board flash layout")
     standard = variant in (board, board + "-noshelly", board + "-nopower")
+    # A set of features somebody chose (build_custom.py): only when asked for
+    own = variant == expected_variant == board + "-custom"
     experimental = (
         board in ("pro", "nmtv") and variant == board + "-noshelly-touch"
     ) or (board == "nmtv" and variant == "nmtv-nopower-touch")
     require(
         standard
+        or own
         or (
             allow_experimental and experimental and expected_variant == variant
         ),
