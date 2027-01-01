@@ -4481,6 +4481,10 @@ uint8_t MiniMode::alertSteps(uint8_t bright,uint8_t usual) {
   // Without a connection nobody knows: that is no reason for a bright night.
   return alert?alertLight_.steps(now,bright,usual):uspmini::AlertLight::readable(usual);
 }
+
+uint8_t MiniMode::idleSteps(uint8_t usual) const {
+  return idle_.steps(millis(),usual,uspmini::idleLight(usual));
+}
 #endif
 
 static void configureFeeds(const Settings& settings) {
@@ -4612,6 +4616,7 @@ struct MiniMode::View {
   uint8_t threats=0;
 #if USP_SQUARE_SCREEN
   bool alertRests=false;               // a long alert, see MiniAlertLight.h
+  bool quiet=false;                    // no alert for minutes, and nobody touched the glass
 #endif
   uint8_t alertsToday=0;               // alerts seen today
   bool valid=false;
@@ -4876,6 +4881,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.threats=miniClient.threats();
 #if USP_SQUARE_SCREEN
   v.alertRests=alertLight_.rests();
+  v.quiet=quietLine_.rests();
 #endif
 #if USP_MINI_NEAREST
   if(const auto* target=miniClient.nearestTarget())v.nearest=uspmini::nearestKey(*target);

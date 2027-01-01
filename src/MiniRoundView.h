@@ -94,6 +94,9 @@ uspmini::RoundLook roundLook(const MiniMode::View& v,uint32_t alertSeconds) {
   }
   look.ring=look.state=v.alert==Alert::Clear?roundGreen():C_YELLOW;
   roundQuietState(look,v);
+#if USP_SQUARE_SCREEN
+  look.quiet=v.quiet;
+#endif
   return look;
 }
 

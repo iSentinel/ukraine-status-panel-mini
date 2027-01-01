@@ -177,6 +177,34 @@ bool checkLongAlert(const char* folder) {
   return expectThat(light(1) == kNight, "no connection is no reason for a bright night") && good;
 }
 
+/** The same screen without a touch gets dimmer, and the line "no alert" too.
+ *  A touch or another screen brings the light back. The night clock moves. */
+bool checkRest(const char* folder) {
+  constexpr uint8_t kUsual = 150, kLess = 100;
+  Touched t("uk");
+  show(t.s, kTimePageMask);
+  t.m.invalidate(t.s);
+  const auto light = [&](int seconds) {
+    wait(seconds);
+    t.m.service(t.s);
+    return t.m.idleSteps(kUsual);
+  };
+  light(1);
+  bool good = expectThat(light(1700) == kUsual && light(160) == kLess, "a screen nobody touches gets dim");
+  good = save(picture(), folder, "window-quiet-uk", "") && good;
+  t.finger(Gesture::Tap);
+  good = expectThat(t.m.idleSteps(kUsual) == kUsual && light(1900) == kLess, "a touch brings the light") && good;
+  show(t.s, kCurrencyPageMask);
+  good = expectThat(light(1) == kUsual, "another screen brings the light") && good;
+  show(t.s, kTimePageMask);
+  world.night = true;
+  light(1);
+  const auto night = picture();
+  light(60);
+  return save(picture(), folder, "window-night-moved-uk", "") &
+         expectThat(picture() != night, "the night clock moves") && good;
+}
+
 /** The cards of the full-screen flip clock in the middle of their turn. */
 bool checkFlipFace(const char* folder) {
   Touched t;
@@ -334,7 +362,8 @@ bool checkDosesFromPage() {
 /** All the checks of the square glass. */
 bool checkWindows(const char* folder) {
   const bool good = checkNoMemory() && checkCurtain(folder) & checkTiles(folder) & checkScreenList(folder) &
-                    checkBattery(folder) & checkAlertCloses() & checkLongAlert(folder) & checkFlipFace(folder) &
+                    checkBattery(folder) & checkAlertCloses() & checkLongAlert(folder) & checkRest(folder) &
+                    checkFlipFace(folder) &
                     checkDoseTicks(folder) & checkManyDoses(folder) & checkDosesAlert(folder) &
                     checkDosesFromPage();
   input = FakeInput();

@@ -92,6 +92,9 @@ static uint8_t appEffectiveBrightness() {
     return g_miniMode.alertSteps(resolveBrightness(in), usual);
 #endif
   }
+#if USP_SQUARE_SCREEN
+  if (!g_safeMode) return g_miniMode.idleSteps(resolveBrightness(in));
+#endif
   return resolveBrightness(in);
 }
 

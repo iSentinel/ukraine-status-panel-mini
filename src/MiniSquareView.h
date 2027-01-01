@@ -193,7 +193,7 @@ bool showSquareFlip(const MiniMode::View& v,const uspmini::RoundLook& look) {
  *  the bottom, so it brings the main screen. */
 void showSquareClock(const MiniMode::View& v,const uspmini::RoundLook& look) {
   const bool flip=uspmini::ClockFace(v.clock->miniClockFace)==uspmini::ClockFace::Flip;
-  if(!v.alarm&&clockNightActive())return uspmini::drawSquareNight(s_canvas,look,roundClock(v));
+  if(!v.alarm&&clockNightActive())return uspmini::drawSquareNight(s_canvas,look,roundClock(v),uspmini::nightPlace(millis()/60000));
   if(!v.alarm&&flip&&showSquareFlip(v,look))return;
   showSquareHome(v,look);
 }

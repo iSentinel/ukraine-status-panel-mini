@@ -113,6 +113,9 @@ class MiniMode {
   /** The light of the AMOLED while alertAttention() holds (MiniAlertLight.h).
    *  Both values are in steps; `usual` is the light without an alert. */
   uint8_t alertSteps(uint8_t bright,uint8_t usual);
+  /** The light without an alert: less when nobody touches the glass and the
+   *  same screen stays for long (MiniRestTimer.h). */
+  uint8_t idleSteps(uint8_t usual) const;
 #endif
 #if USP_MINI_SAVING
   /** Whether the panel saves energy now, and why (MiniSaving.h). */
@@ -168,7 +171,10 @@ class MiniMode {
   uint16_t dosesTouchList_=0;   // miniMedsList of the doses in doseTouch_
   bool dosesDrawn_=false;       // this reminder is on the glass
 #endif
+  void noteGlass(const View&,bool touched);
   uspmini::AlertLight alertLight_;
+  uspmini::RestTimer idle_{30UL*60*1000};       // the same screen without a touch
+  uspmini::RestTimer quietLine_{5UL*60*1000};   // "no alert" without news
   uspmini::GlassMenu menu_;
   uint32_t lastMenuKey_=0;      // what the open window showed last
   uspmini::ScreenMask menuScreens_=0;   // screens in rotation at the last update

@@ -14,6 +14,7 @@ struct RoundLook {
   // The air alert: the ring at the edge and two lines at the bottom.
   uint16_t ring = 0, state = 0;   // colours of the ring and of `word`
   bool wide = false;              // a wider ring: an alert is on
+  bool quiet = false;             // square glass: no news for minutes, the line gets dim
   char word[72] = "";             // "Тривоги немає"
   char more[80] = "";             // above it: the place, the curfew
   uint16_t dots[5] = {};          // colours of the status dots shown
