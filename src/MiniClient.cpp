@@ -1296,7 +1296,7 @@ __attribute__((noinline)) void sendDiag(const FetchRequest& rq,MiniDiag::Job job
   deadline.budget=rq.handshakeMs;
   deadline.httpBudget=rq.httpMs;
   DeadlineClient client(deadline);
-  setupClient(client,rq,roots);
+  if(!setupClient(client,rq,roots)){out.error=PSTR("TLS heap for ciphers");return;}
   HTTPClient http;
   http.setTimeout(rq.httpMs);
   http.setReuse(false);
