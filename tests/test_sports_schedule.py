@@ -44,6 +44,7 @@ MEMBERS = (
     "TrustRef MiniClient::alertRoots(",
     "void MiniClient::finishAlert(",
     "void MiniClient::noteAlertServer(",
+    "void MiniClient::alertServerChanged(",
     "waitingclients::Room MiniClient::alertRoom(",
     "USP_STEP void MiniClient::serviceKyivAlert(",
     "void MiniClient::serviceAlertCheck(",

@@ -126,6 +126,14 @@ The 26 areas are 24 regions, the city of Kyiv, and Crimea together with
 Sevastopol (the list has one number for these two). The city of Kyiv is
 drawn in its true size, so it is very small.
 
+## On the settings page
+
+While the map screen is on, the card "Alerts" of the Status tab shows the map
+of Ukraine too, from the same levels and shapes
+([LOCAL_API.md](LOCAL_API.md), `/api/view`). It is grey when the levels are
+old. The signs of the threats, the enlarged region and the dots of the
+occupied territory are only on the panel.
+
 ## Where the levels come from
 
 The levels come from a list with the alerts of all regions.

@@ -2,7 +2,7 @@
 // JSON answer (MiniFailSteps.h), with the real reader of the body and the
 // real JSON parser. test_fetch_small.py cuts the code out of the source; the
 // connection is a stand-in.
-#include <ArduinoJson.h>
+#include "JsonText.h"
 
 #include <algorithm>
 #include <cassert>

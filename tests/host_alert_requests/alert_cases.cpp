@@ -1,5 +1,6 @@
 // Host test of the requests to the alert servers: the check of Kyiv
-// (Kyiv Digital), the check of a region (siren.pp.ua and NEPTUN), the target list and the request of the alert map (both NEPTUN).
+// (Kyiv Digital and siren.pp.ua), the check of a region (siren.pp.ua and
+// NEPTUN), the target list and the request of the alert map (both NEPTUN).
 // tests/test_alert_requests.py cuts the real functions out of
 // src/MiniClient.cpp into alert_code.inc and builds them together with the
 // stand-ins below. They note the certificate list of each request and give
@@ -55,7 +56,7 @@ constexpr int HTTP_CODE_NOT_MODIFIED = 304;
 constexpr uint16_t kTargetsRx = 4096;
 constexpr uint32_t kTargetsPollMs = 90000, kUnplacedWaitMs = 60000;
 constexpr uint32_t kTargetsRetryMs = 180000, kTargetsConnectMs = 3000;
-constexpr uint32_t kTargetsHttpMs = 4000;
+constexpr uint32_t kTargetsHttpMs = 4000, kTargetsFreshMs = 300000;
 constexpr uint32_t kTargetsWorstMs = 7500, kTargetsMinBlock = 12288;
 uint32_t platformMaxFreeBlock() { return 20000; }
 
@@ -122,6 +123,7 @@ enum class Rejoin : uint8_t { NotNow, Refused, Accepted };   // as in Net.h
 Rejoin rejoin = Rejoin::Accepted;
 unsigned rejoins = 0;    // how often the panel was asked to join again
 Rejoin netRejoin() { ++rejoins; return rejoin; }
+bool kyivAlert = false;  // Kyiv Digital reports an alert with drones
 uint16_t redRegion = 0;  // the list has this region in red (0: none)
 uint16_t droneRegion = 0;   // the target list has a drone there (0: none)
 
@@ -145,7 +147,9 @@ template<class Sink> bool fetchBody(const FetchRequest& rq, Sink&, const FetchRe
   return !*answer.error;
 }
 bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
-  deserializeJson(doc, "{\"current\":{\"state\":0,\"created_at\":\"\",\"causes\":[]}}");
+  deserializeJson(doc, kyivAlert
+      ? "{\"current\":{\"state\":1,\"created_at\":\"2026-12-30 21:23:47\",\"causes\":[\"drone\"]}}"
+      : "{\"current\":{\"state\":0,\"created_at\":\"\",\"causes\":[]}}");
   return fetchBody(rq, doc, out);
 }
 }  // namespace
@@ -176,10 +180,11 @@ std::string targets(MiniClient& client, const Answer& next) {
   return usedTrust;
 }
 
-// Choose a place that only NEPTUN is asked about.
-void chooseNeptun(MiniClient& client, uint16_t place) {
+// Choose a place and ask only one server about it: Kyiv Digital or NEPTUN.
+void chooseOneServer(MiniClient& client, uint16_t place) {
   client.setAlertRegion(place);
-  client.source_.reset(false);
+  const AlertServer only = place == kKyiv ? AlertServer::Kyiv : AlertServer::Neptun;
+  client.source_.reset(only, only);
 }
 
 // Choose a place that siren.pp.ua knows: it is asked first.
@@ -191,7 +196,7 @@ void chooseSiren(MiniClient& client, uint16_t place) {
 // One failed check at most, then the full list for good.
 void testFullListStays(uint16_t place) {
   MiniClient client;
-  chooseNeptun(client, place);
+  chooseOneServer(client, place);
   for (const Answer& next : {kGood, kNoMemory, kLost, kUntrusted})
     assert(check(client, next) == kShort);
   for (const Answer& next : {kNoMemory, kNoMemory, kGood, kLost, kGood})
@@ -201,6 +206,7 @@ void testFullListStays(uint16_t place) {
 // Neither list can check the chain: they take turns.
 void testNothingTrusted() {
   MiniClient client;
+  chooseOneServer(client, kKyiv);
   for (int round = 0; round < 3; ++round) {
     assert(check(client, kUntrusted) == kShort);
     assert(check(client, kUntrusted) == kFull);
@@ -212,7 +218,7 @@ void testNothingTrusted() {
 void testOnlyTheCheckGoesFirst() {
   MiniClient client;
   assert(check(client, kGood) == kShort && usedPoll);
-  chooseNeptun(client, kRegion);
+  chooseOneServer(client, kRegion);
   assert(check(client, kGood) == kShort && usedPoll);
   assert(targets(client, kGood) == kShort && !usedPoll);
   client.serviceAlertMap();
@@ -222,14 +228,15 @@ void testOnlyTheCheckGoesFirst() {
 // Each server keeps its own choice through changes of the region.
 void testServersAreIndependent() {
   MiniClient client;
+  chooseOneServer(client, kKyiv);
   assert(check(client, kUntrusted) == kShort);
-  chooseNeptun(client, kRegion);
+  chooseOneServer(client, kRegion);
   assert(check(client, kUntrusted) == kShort);
   assert(check(client, kGood) == kFull);
-  client.setAlertRegion(kKyiv);
+  chooseOneServer(client, kKyiv);
   assert(check(client, kUntrusted) == kFull);
   assert(check(client, kGood) == kShort);
-  chooseNeptun(client, kRegion);
+  chooseOneServer(client, kRegion);
   assert(check(client, kGood) == kFull);
 }
 
@@ -237,7 +244,7 @@ void testServersAreIndependent() {
 // full list, without a failed alert check.
 void testTargetsRecoverAlone() {
   MiniClient client;
-  chooseNeptun(client, kRegion);
+  chooseOneServer(client, kRegion);
   assert(check(client, kGood) == kShort);
   assert(targets(client, kUntrusted) == kShort);
   assert(check(client, kNoMemory) == kFull);
@@ -251,7 +258,7 @@ void testTargetsRecoverAlone() {
 constexpr uint32_t kShortNeed = 27092, kFullNeed = 29012;
 void testAsksForItsRoom(uint16_t place) {
   MiniClient client;
-  chooseNeptun(client, place);   // for Kyiv nothing changes by that
+  chooseOneServer(client, place);
   const auto asksFor = [&client](const Answer& next, uint32_t free) {
     answer = next;
     client.serviceAlertCheck(millis());
@@ -262,18 +269,24 @@ void testAsksForItsRoom(uint16_t place) {
   assert(asksFor(kGood, kFullNeed) && asksFor(kGood, kFullNeed));
 }
 
-// After two unanswered checks in a row the panel joins the network
-// again, not at every next one, and not while the web page needs the
+// After 10 minutes without an answer the panel joins the network again,
+// not at every next check, and not while the web page needs the
 // connection. When it was not the time for a join, the next check asks again (#436).
 void testJoinsAgainOnce() {
   MiniClient client;
+  chooseOneServer(client, kKyiv);
   g_linkWatch = LinkWatch();
   rejoins = 0;
   const auto lost = [&client] {
     check(client, kLost);
     return rejoins;
   };
+  assert(lost() == 0 && lost() == 0);
+  hostMillis += 299000;
   assert(lost() == 0);
+  hostMillis += 299000;
+  assert(lost() == 0);   // two seconds too early
+  hostMillis += 2000;
   pageBusy = true;
   assert(lost() == 0);
   pageBusy = false;
@@ -284,7 +297,13 @@ void testJoinsAgainOnce() {
   rejoin = Rejoin::Accepted;
   assert(lost() == 2);   // a check has to be answered first
   check(client, kGood);
-  assert(lost() == 2 && lost() == 3 && g_linkWatch.joins() == 1);
+  assert(lost() == 2);
+  hostMillis += 299000;
+  assert(lost() == 2);
+  hostMillis += 299000;
+  assert(lost() == 2);
+  hostMillis += 2000;
+  assert(lost() == 3 && g_linkWatch.joins() == 1);
 }
 
 // A region with two servers: both have to stay silent. siren.pp.ua alone is not
@@ -302,11 +321,15 @@ void testBothServersSilent() {
     check(client, kLost);
     assert(usedUrl == kSirenUrl && rejoins == 0);
     check(client, kGood);
-    client.source_.reset(true);
+    client.source_.reset(AlertServer::Siren, AlertServer::Neptun);
   }
+  for (int minute = 0; minute < 10; ++minute) {
+    check(client, kLost);
+    hostMillis += 60000;
+  }
+  assert(rejoins == 0);
   check(client, kLost);
-  check(client, kLost);
-  assert(usedUrl == kRegionalUrl && rejoins == 1);
+  assert(rejoins == 1);
 }
 
 // The memory is that of the server which the check goes to, also when this
@@ -407,7 +430,7 @@ void testMapKinds() {
 void testSavingKeepsAlertPauses(uint16_t place) {
   MiniClient usual, saving;
   saving.setSaving(true);
-  for (MiniClient* client : {&usual, &saving}) chooseNeptun(*client, place);
+  for (MiniClient* client : {&usual, &saving}) chooseOneServer(*client, place);
   const Answer kRefused{429, 0, "HTTP status"};
   for (const Answer& next : {kGood, kNoMemory, kLost, kLost, kGood, kRefused, kUntrusted, kGood}) {
     for (MiniClient* client : {&usual, &saving}) {
@@ -539,7 +562,7 @@ void testSilenceEndsNothing() {
   for (int i = 0; i < 6; ++i) check(client, i % 2 ? kLost : Answer{503, 0, "HTTP status"});
   assert(client.regional_.misses_ == 0);
   assert(client.regionalDisplay() == RegionalDisplay::ReportedActive);
-  client.source_.reset(true);
+  client.source_.reset(AlertServer::Siren, AlertServer::Neptun);
   check(client, kGood);
   assert(client.regional_.misses_ == 1 && client.regionalDisplay() == RegionalDisplay::StaleActive);
 }
@@ -628,6 +651,146 @@ void testDayOverReadsAgain() {
   assert(!sentTag.empty());
 }
 
+const std::string kKyivBackupUrl = "https://siren.pp.ua/uasiren/v1/regions/31/alerts?scope=all";
+
+// One check, ten seconds after the one before.
+Alert checkLater(MiniClient& client, const Answer& next) {
+  hostMillis += 10000;
+  check(client, next);
+  return client.alert();
+}
+
+// Kyiv Digital is silent: siren.pp.ua is asked about the whole city, also when a
+// district of an earlier region is still in the settings. Its first failure
+// is followed by a second try. A good answer of Kyiv Digital ends the backup.
+void testKyivThenSiren() {
+  MiniClient client;
+  client.setAlertDistrict("ізюмський", "Ізюмський");
+  assert(checkLater(client, kGood) == Alert::Clear && usedUrl == kAlertUrl);
+  check(client, kLost);
+  assert(client.alertServer() == AlertServer::Siren && client.alertDelay_ == kFirstAlertErrorMs);
+  check(client, Answer{503, 0, "HTTP status"});
+  assert(usedUrl == kKyivBackupUrl && client.alertServer() == AlertServer::Siren);
+  assert(client.alertDelay_ == AlertSource::kSoonMs && client.alert() == Alert::Clear);
+  assert(checkLater(client, kGood) == Alert::Clear && usedUrl == kKyivBackupUrl);
+  assert(checkLater(client, kGood) == Alert::Clear && sentTag == "\"mark\"");
+  client.source_.since_ -= AlertSource::kReturnMs;
+  assert(checkLater(client, kGood) == Alert::Clear && usedUrl == kAlertUrl);
+  assert(!client.sirenTag_[0]);
+}
+
+// The alert goes on although Kyiv Digital is silent, with the causes it named.
+// siren.pp.ua ends it only after a whole minute without an alert.
+void testKyivAlertOverTheBackup() {
+  MiniClient client;
+  kyivAlert = ownAlert = true;
+  assert(checkLater(client, kGood) == Alert::Active);
+  checkLater(client, kLost);
+  for (int i = 0; i < 3; ++i) assert(checkLater(client, kGood) == Alert::Active);
+  assert(usedUrl == kKyivBackupUrl && client.threats() == Drone);
+  ownAlert = false;
+  for (int i = 0; i < 6; ++i) {
+    const Alert shown = checkLater(client, kGood);
+    assert(shown == Alert::Active || shown == Alert::StaleActive);
+  }
+  assert(checkLater(client, kGood) == Alert::Clear && !client.threats());
+  kyivAlert = false;
+}
+
+// An alert that starts while Kyiv Digital is silent is shown at once. Its
+// kinds are not known.
+void testKyivAlertStartsOnTheBackup() {
+  MiniClient client;
+  checkLater(client, kGood);
+  checkLater(client, kLost);
+  assert(checkLater(client, kGood) == Alert::Clear);
+  ownAlert = true;
+  assert(checkLater(client, kGood) == Alert::Active && !client.threats());
+  ownAlert = false;
+}
+
+// Silence of both servers is never an all-clear, and "no alert" from
+// siren.pp.ua after a pause has to hold for a whole minute as well.
+void testKyivSilence() {
+  MiniClient client;
+  kyivAlert = true;
+  checkLater(client, kGood);
+  kyivAlert = false;
+  for (int i = 0; i < 12; ++i) {
+    const Alert shown = checkLater(client, kLost);
+    assert(shown == Alert::Active || shown == Alert::StaleActive);
+  }
+  MiniClient quiet;
+  checkLater(quiet, kGood);
+  for (int i = 0; i < 4; ++i) checkLater(quiet, kLost);
+  assert(quiet.alert() == Alert::Unknown);
+  quiet.source_.reset(AlertServer::Siren, AlertServer::Siren);
+  for (int i = 0; i < 6; ++i) assert(checkLater(quiet, kGood) == Alert::Unknown);
+  assert(checkLater(quiet, kGood) == Alert::Clear);
+}
+
+// siren.pp.ua is silent for `gap` ms after `lists` good lists without Kyiv. An all-clear
+// that is still fresh goes on; an older one is earned again from the start,
+// also when the next answers only say "not changed" (`next`).
+void testKyivBackupGap(uint32_t gap, int lists, const Answer& next) {
+  MiniClient client;
+  client.source_.reset(AlertServer::Siren, AlertServer::Siren);
+  client.alerts_.accept(lists > 6, millis());   // an alert before a whole minute of lists
+  for (int i = 0; i < lists; ++i) checkLater(client, kGood);
+  assert(client.alert() == Alert::Clear);
+  hostMillis += gap - 10000;
+  const Alert first = checkLater(client, next);
+  if (gap < AlertState::kFreshMs) {
+    assert(first == Alert::Clear);
+    return;
+  }
+  assert(first == Alert::Unknown);
+  for (int i = 0; i < 5; ++i) assert(checkLater(client, next) == Alert::Unknown);
+  assert(checkLater(client, next) == Alert::Clear);
+  hostMillis += gap;
+  ownAlert = true;   // an alert counts at once, whatever the gap
+  assert(checkLater(client, kGood) == Alert::Active);
+  ownAlert = false;
+}
+
+// The panel joins the network again only when both servers of Kyiv are silent.
+void testKyivJoin() {
+  MiniClient client;
+  g_linkWatch = LinkWatch();
+  rejoins = 0;
+  rejoin = Rejoin::Accepted;
+  checkLater(client, kGood);
+  for (int i = 0; i < 3; ++i) {   // only Kyiv Digital is silent
+    checkLater(client, kLost);
+    assert(usedUrl == kAlertUrl);
+    checkLater(client, kGood);
+    assert(usedUrl == kKyivBackupUrl && rejoins == 0);
+    client.source_.since_ -= AlertSource::kReturnMs;
+  }
+  // Both are silent: the join comes 10 minutes after the first silent check.
+  for (int i = 0; i < 60; ++i) checkLater(client, kLost);
+  assert(usedUrl == kKyivBackupUrl && rejoins == 0);
+  checkLater(client, kLost);
+  assert(rejoins == 1);
+}
+
+// Two silent times of Kyiv Digital: the all-clear of the first one does not
+// end the alert that began in between.
+void testKyivBackupStartsAfresh() {
+  MiniClient client;
+  checkLater(client, kGood);
+  checkLater(client, kLost);
+  for (int i = 0; i < 8; ++i) checkLater(client, kGood);   // siren.pp.ua: no alert
+  assert(client.regional_.clear_);
+  client.source_.since_ -= AlertSource::kReturnMs;
+  kyivAlert = true;
+  assert(checkLater(client, kGood) == Alert::Active && usedUrl == kAlertUrl);
+  checkLater(client, kLost);
+  assert(checkLater(client, kGood) == Alert::Active && usedUrl == kKyivBackupUrl);
+  assert(client.regional_.misses_ == 1);
+  kyivAlert = false;
+}
+
 // A new place, a district that siren.pp.ua does not know.
 void testPlaceDecides() {
   MiniClient client;
@@ -677,6 +840,15 @@ int main() {
   testBothServersRefuse();
   testDayOverReadsAgain();
   testPlaceDecides();
+  testKyivThenSiren();
+  testKyivAlertOverTheBackup();
+  testKyivAlertStartsOnTheBackup();
+  testKyivSilence();
+  testKyivBackupStartsAfresh();
+  testKyivJoin();
+  for (const Answer& next : {kGood, Answer{304, 0, ""}})
+    for (uint32_t gap : {29999u, 30000u, 40000u, 65000u, 65001u})
+      for (int lists : {2, 7}) testKyivBackupGap(gap, lists, next);
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
   testRelayLeavesTheChecks(kKyiv);
@@ -684,6 +856,7 @@ int main() {
   testRelayGivesWay();
   std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
              "map kinds, "
-            "energy saving keeps the pauses, siren.pp.ua and then NEPTUN, asks the web page "
+            "energy saving keeps the pauses, siren.pp.ua and then NEPTUN, "
+            "siren.pp.ua behind Kyiv Digital, asks the web page "
             "for its memory, a new join in a bad time, an own alert server changes none of it");
 }

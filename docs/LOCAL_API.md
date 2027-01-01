@@ -65,6 +65,8 @@ Returns JSON. Useful fields:
 | `noticesWaiting`, `noticesLost` | short messages that wait for their turn on the screen, and messages dropped since the start without being shown (`docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen`). Only in builds with the MQTT topic of the Home server screen |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 | `wifiKeepAliveSkips` | how many keep-alive messages to the router the panel left out since it started, because the Wi-Fi library had no free buffer for them (`src/KeepAliveGuard.h`); normally 0. ESP8266 builds only |
+| `wifiReordered` | how many times the panel put the reports of its radio back in order since it started: the next message had already begun before the end of the last one was handled (`src/TxOrder.h`). Each one could have stopped the panel before. Any number is fine. ESP8266 builds only |
+| `wifiLostEnds` | how many times the report about the end of a message was lost since the panel started, so the panel had the message sent again (`src/TxOrder.h`). Any number is fine. ESP8266 builds only |
 | `wifiLog` | the last 31 Wi-Fi events, oldest first, kept across restarts (not across a power cut): joins, disconnect reasons, setup mode and its channel, planned restarts; ESP8266 builds only. One short line each, for example `b3 +12s disc 4`. See [WIFI_LOG.md](WIFI_LOG.md) |
 | `miniWifiDrops` | ESP32 boards only: losses of the home Wi-Fi since the start. Absent when there was none. `count`, `longestMs`, and the last four in `last`, the oldest first: `at` the uptime in seconds when it began, `ms` how long the panel had no address, `addressMs` the part of it after the router accepted the panel, `reason` and `lastReason` the codes of the first and the last counted disconnect (the list is in [WIFI_LOG.md](WIFI_LOG.md); 0: none was counted, the loss began with the address), `fails` the failures in it (the disconnects of the panel itself between two joins, 8 and 36, do not count), `joins` the new joins that the panel itself started, `moves` how many of them went to another saved network. During a loss no alert check can start |
 
@@ -178,6 +180,27 @@ diagnostics. For issue #130, use the additive object
 
 No average prices are inserted into `miniFuelPrices`, and no extra
 request or configuration change is performed by this status receipt.
+
+## Read the numbers behind the pictures
+
+```
+curl http://PANEL/api/view
+```
+
+The settings page draws its map, schedule and weather from this short reply
+(about 300 to 550 bytes). It has only what the panel already keeps in memory:
+the request never starts a download. Asking every 30 seconds is enough.
+
+| Field | Meaning |
+|---|---|
+| `minute` | the minute of the day in Kyiv, 0 to 1439; `-1` while the panel does not know the time |
+| `map`, `mapFresh`, `mapAgeSec` | alert levels of the 26 areas of the alert map, one digit for each in the order of `src/MiniAlertMap.h` (`mapArea()`). The digit is the level of the whole area (0 none, 1 yellow, 2 red) plus 3 times the higher level of only some of its districts. `mapFresh` is `false` when the levels are older than 3 minutes. Only while the alert map screen is on, and only in the builds that have it. For information only |
+| `group`, `today`, `tomorrow` | the outage group and its schedule: a list of `[start, end, kind]` in minutes of the day; kind 1 no outage planned, 2 outage, 3 possible outage. A gap means that nothing is known about that time. A day is left out while the panel has no schedule made for that date. `miniPowerState` and `miniPowerEmergency` of `/api/status` say whether the schedule is old or not in force |
+| `weather` | `place`, `fresh`, `temp`, `feels`, `humidity` in percent, `wind` in m/s (absent when the service gave none), `code` (the WMO weather code) and `days`: a list of `[date, highest, lowest]`. Absent until the first forecast |
+
+`GET /api/map` returns the shapes of the areas as bytes, the table `kMapRuns`
+of `src/MiniAlertMapShapes.h` (2658 bytes). They change only with the
+firmware, so the browser may keep them.
 
 ## Show a screen now
 
@@ -654,15 +677,18 @@ start, only when there were any.
 | Byte of a record | Meaning |
 | --- | --- |
 | 0 to 3 | Unix time in seconds, low byte first |
-| 4 | 1: the panel started, 2: the state changed, 3: still the same, 4: the history stops here (restart or switched off) |
+| 4 | 1: the panel started, 2: the state changed, 3: still the same, 4: the history stops here (restart or switched off), 5: the Wi-Fi was lost, 6: the panel has an address again |
 | 5, bits 0 and 1 | mains power, 0: not known, 1: on, 2: off |
 | 5, bits 2 and 3 | alert, 0: not known, 1: clear, 2: active |
 | 5, bits 4 and 5 | what sees the mains, 0: nothing, 1: Shelly, 2: ping, 3: the panel itself |
-| 6 | for a start, 0: restart, 1: power came on, 2: restart after a fault |
+| 6, for a start | 16 and the number of the cause, in the order of `kRestartNames` in `src/RestartWhy.h` (16: restart, 17: power, 18: low-power and so on). Up to version 0.6.2: 0: restart, 1: power came on, 2: restart after a fault |
+| 6, for "still the same" | how many losses of the Wi-Fi since the last such record have no records of their own, at most 255 |
+| 6, for a lost Wi-Fi | reason code of the Wi-Fi library |
 | 7 | CRC-8 of bytes 0 to 6 (polynomial 0x07, start value 0xFF) |
 
-A state holds until the next record, but at most 3900 seconds. Between a
-record and a start after it nothing is known.
+Every record but a start has the whole state, also one of a kind that you
+do not know. A state holds until the next record, but at most 3900 seconds.
+Between a record and a start after it nothing is known.
 
 ## Try the web page without a panel
 

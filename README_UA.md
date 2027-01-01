@@ -66,7 +66,7 @@
   <img src="tests/screens/timer-round-uk.png" width="200" alt="Таймер">
 </p>
 <p align="center">
-  <img src="tests/screens/power-stats-uk.png" width="200" alt="Статистика світла">
+  <img src="tests/screens/power-bands-uk.png" width="200" alt="Графік відключень (дві смуги)">
   <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Батарея ДБЖ або зарядної станції">
   <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Великі значення з домашнього сервера">
 </p>
@@ -92,7 +92,8 @@
 
 ## 🚨 Тривоги
 
-- **Київ**: Київ Цифровий, з типом загрози (ракети, балістика, БПЛА та інші).
+- **Київ**: Київ Цифровий, з типом загрози (ракети, балістика, БПЛА та інші),
+  а якщо він не відповідає, siren.pp.ua, без типу загрози.
   Про балістику панель дізнається ще й з відкритого зведення alerts.in.ua
   ([докладніше, англійською](docs/ALERT_SOURCES.md)).
 - **Інші області**: siren.pp.ua, а якщо він не відповідає, NEPTUN

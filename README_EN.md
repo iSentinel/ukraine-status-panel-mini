@@ -66,7 +66,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
   <img src="tests/screens/timer-round-uk.png" width="200" alt="Timer">
 </p>
 <p align="center">
-  <img src="tests/screens/power-stats-uk.png" width="200" alt="Power statistics">
+  <img src="tests/screens/power-bands-uk.png" width="200" alt="Power outage schedule (two bands)">
   <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Battery of a UPS or a power station">
   <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Large values from the home server">
 </p>
@@ -93,7 +93,8 @@ The bottom line of every screen shows the alert state for your city or region.
 ## 🚨 Alerts
 
 - **Kyiv city**: Kyiv Digital, with the threat type (missiles, ballistic
-  missiles, drones and others). Ballistic missiles also from the public report
+  missiles, drones and others), and siren.pp.ua when it does not answer,
+  without the threat type. Ballistic missiles also from the public report
   of alerts.in.ua ([more](docs/ALERT_SOURCES.md)).
 - **Other regions**: siren.pp.ua, and NEPTUN when it does not answer
   ([more](docs/ALERT_SOURCES.md)). The builds without Shelly also show what is

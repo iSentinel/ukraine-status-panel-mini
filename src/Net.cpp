@@ -32,6 +32,10 @@ static uspmini::SteadyLinkRetry g_link;  // the same, with steady pauses
 // and the main loop reads them, so every use holds the lock.
 static uspmini::WifiDrops g_drops;
 static portMUX_TYPE g_dropsLock = portMUX_INITIALIZER_UNLOCKED;
+#elif USP_MINI_HISTORY
+// The last loss of the network, for the event history. The Wi-Fi events of
+// the ESP8266 never interrupt the main loop, so no lock is needed.
+static uspmini::WifiDropsOf<1> g_drops;
 #endif
 
 // Why the last join failed. The driver reports a disconnect reason code from
@@ -101,6 +105,9 @@ static void onStaDisconnected(uint16_t reason) {
   g_assoc = false;
 #if defined(ARDUINO_ARCH_ESP8266)
   keepalive::connectionLost();
+#if USP_MINI_HISTORY
+  g_drops.disconnected(millis(), reason);
+#endif
 #endif
   if (reason == 8 || reason == 36) return;   // our own disconnect, see above
   g_lastReason = reason;
@@ -116,6 +123,9 @@ static void onStaConnected(uint8_t channel) {
 static void onStaGotIp() {
 #if defined(ARDUINO_ARCH_ESP8266)
   g_deadLink.online(millis());
+#if USP_MINI_HISTORY
+  g_drops.gotAddress(millis());
+#endif
 #endif
   if (!USP_WIFI_LOG) return;
   logEvent(wifilog::kGotIp, logChannel());
@@ -502,6 +512,15 @@ void netLoop() {
       beginJoin(g_cfg->wifi[g_curNet]);
 #endif
       break;
+    case uspmini::LinkStep::Radio:
+#if defined(ARDUINO_ARCH_ESP8266)
+      logEvent(wifilog::kRadio, uint8_t(g_curNet));
+      WiFi.forceSleepBegin();
+      delay(100);
+      WiFi.forceSleepWake();
+      beginJoin(g_cfg->wifi[g_curNet]);
+#endif
+      break;
     case uspmini::LinkStep::None:
       break;
   }
@@ -513,6 +532,19 @@ uspmini::WifiDrops netDrops() {
   const uspmini::WifiDrops copy = g_drops;
   portEXIT_CRITICAL(&g_dropsLock);
   return copy;
+}
+#endif
+
+#if USP_MINI_HISTORY
+uspmini::WifiLosses netWifiLosses() {
+#if defined(ARDUINO_ARCH_ESP32)
+  portENTER_CRITICAL(&g_dropsLock);
+  const uspmini::WifiLosses losses = g_drops.losses();
+  portEXIT_CRITICAL(&g_dropsLock);
+  return losses;
+#else
+  return g_drops.losses();
+#endif
 }
 #endif
 

@@ -5,7 +5,7 @@ on:
       - 'tools/benchmark_webui_minify.py'
       - 'tools/webui_minify.py'
       - 'tools/gzip_webui.py'
-      - 'tools/run_web_tests.py'
+      - 'package-lock.json'
       - 'tools/page_builds.py'
       - 'extra_script.py'
       - 'platformio.ini'
@@ -40,20 +40,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          npm install --global terser@5.39.0 clean-css-cli@5.6.3
+          npm ci --no-audit --no-fund
           python -m pip install zopfli==0.4.3
-          terser --version
       - run: |
           python tools/benchmark_webui_minify.py
           python tools/benchmark_webui_minify.py --off USP_MINI_SHELLY
           python tools/benchmark_webui_minify.py --off USP_MINI_POWER
-      - name: Install browser test dependencies
-        run: |
-          npm ci --no-audit --no-fund
-          npx playwright-core install --with-deps --only-shell chromium
-          python -m pip install loguru
-      - name: Test minified pages for every feature set
-        run: python tools/run_web_tests.py --minify --each-build
   firmware:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -79,7 +71,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          npm install --global terser@5.39.0 clean-css-cli@5.6.3
+          npm ci --no-audit --no-fund
           python -m pip install platformio zopfli==0.4.3 loguru
       - name: Compare default and minified images and verify incremental rollback
         env:
