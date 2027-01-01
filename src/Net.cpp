@@ -548,6 +548,11 @@ uspmini::WifiLosses netWifiLosses() {
 }
 #endif
 
+#if USP_MINI_DIAG_REPORTS
+// The first diagnostic firmware is for the Ultra: no lock is needed there.
+uint32_t netLongestLossMs() { return g_drops.longestMs(); }
+#endif
+
 const char* netHostname() { return g_hostname; }
 NetMode netMode()      { return g_mode; }
 bool    netConnected() { return g_mode == NET_STA && stationReady(); }
