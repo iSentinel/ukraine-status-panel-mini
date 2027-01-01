@@ -37,32 +37,26 @@ jobs:
           git -C code fetch --quiet origin "$GITHUB_REF"
           git -C code checkout --quiet FETCH_HEAD
 
-      - name: Ask the servers
+      - name: The three open questions
         run: |
           pip install --quiet loguru
-          python3 code/tools/check_server_ciphers.py | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Curve and keys of each server
-        if: always()
-        run: |
           cd code/tools
           python3 - <<'PY'
-          import re, subprocess
+          import re, subprocess, time
           import check_server_ciphers as tool
-          rsa = tool.rsa_only_hosts()
-          for host in tool.panel_hosts():
-              names = tool.panel_ciphers("kRsaCiphers" if host in rsa else "kCiphers")
-              text = ""
-              for _ in range(3):
-                  run = subprocess.run(
-                      ["timeout", "15", "openssl", "s_client", "-connect", host + ":443", "-servername", host,
-                       "-tls1_2", "-groups", "P-256", "-cipher", ":".join(names) + ":@SECLEVEL=0"],
-                      stdin=subprocess.DEVNULL, capture_output=True, text=True)
-                  text = run.stdout
-                  if "Cipher is ECDHE" in text:
-                      break
-              key = re.findall(r"(?:Server|Peer) Temp Key: (.*)", text)
-              cipher = re.findall(r"Cipher is (.*)", text)
-              keys = re.findall(r"a:PKEY: (.*)", text)
-              print("RESULT", host, "|", key, "|", cipher[:1], "|", keys)
+          names = ":".join(tool.panel_ciphers()) + ":@SECLEVEL=0"
+          hosts = ["air-quality-api.open-meteo.com", "api.open-meteo.com", "usp-collector.usp-reports.workers.dev"]
+          for turn in range(6):
+              for host in hosts:
+                  for groups in ("P-256", "P-256:P-384", "X25519:P-256:P-384"):
+                      run = subprocess.run(
+                          ["timeout", "20", "openssl", "s_client", "-connect", host + ":443", "-servername", host,
+                           "-tls1_2", "-groups", groups, "-cipher", names],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                      cipher = re.findall(r"Cipher is (.*)", run.stdout)[:1]
+                      key = re.findall(r"Temp Key: (.*)", run.stdout)
+                      first = re.findall(r"a:PKEY: (.*)", run.stdout)[:1]
+                      why = [line for line in run.stderr.splitlines() if "error:" in line][:1]
+                      print("RESULT", host, groups, cipher, key, first, why, run.returncode, flush=True)
+              time.sleep(20)
           PY
