@@ -33,6 +33,7 @@ constexpr size_t kReplySize = 512;
 constexpr size_t kHeadSize = 12;
 // Limits for a broken or hostile question.
 constexpr uint8_t kMaxJumps = 8;
+constexpr size_t kLongestName = 255;   // of any name, with the length bytes (RFC 1035)
 constexpr uint16_t kMaxQuestions = 32;
 
 // What the panel can tell about itself, as bits.
@@ -74,13 +75,14 @@ int32_t readNumber(const Bytes& in, size_t at) {
 
 /**
  * Reads the name at `at` as a text with dots. A longer name than any own one
- * is cut, so it is not taken for an own one.
+ * is cut, so it is not taken for an own one. A dot or a zero byte inside a
+ * part of the name becomes "?", which no own name has.
  *
  * @return the place behind the name, 0 when the name is broken
  */
 template <class Bytes>
 size_t readName(const Bytes& in, size_t at, char (&name)[kNameSize]) {
-  size_t used = 0, behind = 0;
+  size_t used = 0, behind = 0, length = 1;   // 1: the zero at the end
   uint8_t jumps = 0;
   while (true) {
     const int size = in(at);
@@ -94,12 +96,13 @@ size_t readName(const Bytes& in, size_t at, char (&name)[kNameSize]) {
       continue;
     }
     if (size > 63) return 0;
-    if (behind && used == kNameSize - 1) break;   // too long anyway: read no further
+    length += size + 1;
+    if (length > kLongestName) return 0;
     if (used && used < kNameSize - 1) name[used++] = '.';
     for (int i = 1; i <= size; i++) {
       const int letter = in(at + i);
       if (letter < 0) return 0;
-      if (used < kNameSize - 1) name[used++] = char(letter);
+      if (used < kNameSize - 1) name[used++] = letter && letter != '.' ? char(letter) : '?';
     }
     at += size + 1;
   }

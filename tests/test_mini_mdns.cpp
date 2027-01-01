@@ -136,6 +136,46 @@ void testQuestions() {
   assert(asked(std::string(60, 'a') + "." + host, kTypeA) == 0);   // longer than the memory for it
 }
 
+// A name made of these parts as they are, whatever bytes they have.
+uint8_t askedParts(const std::vector<std::string>& parts) {
+  Packet packet = head(1);
+  for (const std::string& part : parts) {
+    packet.push_back(uint8_t(part.size()));
+    packet.insert(packet.end(), part.begin(), part.end());
+  }
+  packet.push_back(0);
+  number(packet, kTypeAny);
+  number(packet, 1);
+  return read(packet).records;
+}
+
+// Only the borders of the parts count, not a dot or a zero byte inside.
+void testPartsOfAName() {
+  const std::string host = kHost, zero(1, '\0');
+  assert(askedParts({host, "local"}) == kAddress);
+  assert(askedParts({"_http", "_tcp", "local"}) == kPointer);
+  for (const std::vector<std::string>& other : std::vector<std::vector<std::string>>{
+           {host + ".local"}, {host + "._http", "_tcp", "local"}, {"_http._tcp", "local"},
+           {host, "local" + zero + "junk"}, {host, "local" + zero}, {host + zero, "local"},
+           {host + zero + "x", "local"}, {"_http", "_tcp", "local" + zero + "x"}})
+    assert(askedParts(other) == 0);
+}
+
+// The longest name of DNS has 255 bytes. After a longer one reading stops.
+void testLengthLimit() {
+  const std::string part(63, 'a'), own = std::string(kHost) + ".local";
+  for (const size_t last : {61, 62}) {   // 3 * 64 + 1 + last + 1: 255 and 256
+    Packet packet = head(2);
+    name(packet, part + "." + part + "." + part + "." + std::string(last, 'a'));
+    number(packet, kTypeA);
+    number(packet, 1);
+    name(packet, own);
+    number(packet, kTypeA);
+    number(packet, 1);
+    assert(read(packet).records == (last == 61 ? kAddress : 0));
+  }
+}
+
 void testWhoGetsTheAnswer() {
   const std::string host = std::string(kHost) + ".local";
   assert(!read(ask(host, kTypeA)).direct);
@@ -231,7 +271,7 @@ void testBrokenPackets() {
   while (heavy.size() < 1400) heavy.push_back(heavy.size() % 2 ? 1 : 'a');
   const Bytes counted{heavy};
   assert(readQuery(counted, kHost, false).records == 0);
-  assert(counted.reads < 32 * 200);
+  assert(counted.reads < 32 * 400);
 
   std::mt19937 random(1);
   for (int round = 0; round < 20000; round++) {
@@ -258,6 +298,8 @@ void testPace() {
 
 int main() {
   testQuestions();
+  testPartsOfAName();
+  testLengthLimit();
   testWhoGetsTheAnswer();
   testShortenedName();
   testAnswers();
