@@ -155,9 +155,12 @@ static void defaultLooks(ClockSettings& c) {
   c.miniFootball = uint8_t(uspmini::Football::ChampionsLeague);
   c.miniSportsRemind = 0;
   c.miniEvents = "";
+  c.miniMeds = "";
+  c.miniMedsPrivate = false;
   c.miniForecastDays = 0;
   c.miniAirOn = false;     // one more request an hour: the owner switches it on
   c.miniWeatherLines = uspmini::kWeatherAllLines;
+  c.miniWeatherMotion = false;
   c.miniPowerLayout = 0;   // the original two-band screen
   c.miniPowerLargeCells = false;   // the grid as it was before 0.5.1
   c.miniPowerShowProgress = false;  // large cells: no progress bar,
@@ -274,9 +277,14 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
 #if USP_MINI_EVENTS
   o[USP_KEY("miniEvents")] = c.miniEvents;
 #endif
+#if USP_MINI_MEDS
+  o[USP_KEY("miniMeds")] = c.miniMeds;
+  o[USP_KEY("miniMedsPrivate")] = c.miniMedsPrivate;
+#endif
   o[USP_KEY("miniForecastDays")] = c.miniForecastDays;
   o[USP_KEY("miniAirOn")] = c.miniAirOn;
   o[USP_KEY("miniWeatherLines")] = c.miniWeatherLines;
+  o[USP_KEY("miniWeatherMotion")] = c.miniWeatherMotion;
   o[USP_KEY("miniPowerLayout")] = c.miniPowerLayout;
   o[USP_KEY("miniPowerLargeCells")] = c.miniPowerLargeCells;
   o[USP_KEY("miniPowerShowProgress")] = c.miniPowerShowProgress;
@@ -530,6 +538,7 @@ bool ClockSettings::sameTexts(const ClockSettings& other) const {
     if (!uspmini::sameNetworkText(miniOwn[i].layout, other.miniOwn[i].layout)) return false;
 #endif
   return uspmini::sameNetworkText(miniEvents, other.miniEvents) &&
+         uspmini::sameNetworkText(miniMeds, other.miniMeds) &&
          uspmini::sameNetworkText(tz, other.tz) &&
          uspmini::sameNetworkText(tzPosix, other.tzPosix) &&
          uspmini::sameNetworkText(lang, other.lang);
@@ -587,9 +596,19 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   if(uspmini::validEventList(events)&&
      !uspmini::checkedText(miniEvents,events,strlen(events)))return false;
 #endif
+#if USP_MINI_MEDS
+  const char* meds=o[USP_KEY("miniMeds")].as<const char*>();
+  if(uspmini::validMedList(meds)&&strcmp(miniMeds.c_str(),meds)!=0) {
+    static uint16_t lists=0;
+    if(!uspmini::checkedText(miniMeds,meds,strlen(meds)))return false;
+    miniMedsList=++lists;
+  }
+  readBool(o[USP_KEY("miniMedsPrivate")], miniMedsPrivate);
+#endif
   readValid(o[USP_KEY("miniForecastDays")], miniForecastDays, uspmini::validForecastDays);
   readBool(o[USP_KEY("miniAirOn")], miniAirOn);
   readValid(o[USP_KEY("miniWeatherLines")], miniWeatherLines, uspmini::validWeatherLines);
+  readBool(o[USP_KEY("miniWeatherMotion")], miniWeatherMotion);
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
   // dropped; with none left the clock stays on. A screen this build leaves
   // out stays chosen here and is skipped only while the panel runs.

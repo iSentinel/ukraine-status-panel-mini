@@ -31,7 +31,8 @@
   USP_IF(USP_MINI_FUEL, ",\"fuel\""                               \
     USP_IF(USP_MINI_FUEL_AVERAGE, ",\"fuelAverage\""))            \
   USP_IF(USP_MINI_SPORTS, ",\"sports\""                           \
-    USP_IF(USP_MINI_EVENTS, ",\"events\""))                       \
+    USP_IF(USP_MINI_EVENTS, ",\"events\""                         \
+      USP_IF(USP_MINI_MEDS, ",\"meds\"")))                        \
   USP_IF(USP_MINI_AIDA64, ",\"aida64\"")                          \
   USP_IF(USP_MINI_ALERT_MAP, ",\"map\"")                          \
   USP_IF(USP_MINI_ALERT_RELAY, ",\"alertRelay\"")                 \

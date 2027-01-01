@@ -35,6 +35,7 @@ NAMES = {
     "clock.lat": "Latitude of the weather place",
     "clock.lon": "Longitude of the weather place",
     "clock.miniWeatherLayout": "Look of the weather screen",
+    "clock.miniWeatherMotion": "Moving weather picture",
     "clock.miniWeatherLines": "Lines on the weather screen (sum of numbers)",
     "clock.miniForecastDays": "Days of forecast",
     "clock.miniAirOn": "Air quality",

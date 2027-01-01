@@ -12,6 +12,7 @@
 #include "Clock.h"
 #include "Gfx.h"
 #include "MiniWeatherCodes.h"
+#include "MiniWeatherMotion.h"
 #include "MiniFont.h"
 #include "MiniSetup.h"
 #include "MiniTheme.h"
@@ -252,9 +253,29 @@ void snowflakeIcon(int x,int y,uint16_t col) {
   }
   d->fillCircle(cx,cy,3,col);
 }
+// Pictures on the screen now that may move (MiniWeatherMotion.h): at most
+// two, one of each place. Only fresh weather moves.
+struct MovingPicture { uint8_t x,y,code; };
+MovingPicture s_moving[2];
+uint8_t s_movingCount=0;   // drawFull() starts again from 0
+// One step of the moving weather picture, over the still or the last one.
+void weatherMotion(const MovingPicture& at,uint8_t step,uint16_t bg) {
+  using namespace uspmini;
+  const WeatherInks inks={bg,gfxTint(0xBDDF),gfxTint(0xFE25),accent(),muted()};
+  uint16_t points[kWeatherPicture];
+  gfxWindowBegin(at.x,at.y,kWeatherPicture,kWeatherPicture);
+  for(int row=0;row<kWeatherPicture;++row) {
+    weatherMotionRow(points,row,at.code,step,inks);
+    gfxWindowRow(points,kWeatherPicture);
+  }
+  gfxWindowEnd();
+}
 // Original procedural RGB565 icons, 40x40 logical pixels, no image buffer.
-void weatherIcon(int x,int y,uint8_t code,uint16_t bg) {
+// A `fresh` one is noted in s_moving.
+void weatherIcon(int x,int y,uint8_t code,bool fresh,uint16_t bg) {
   auto* d=gfxDev();
+  if(fresh&&uspmini::weatherMoves(uspmini::condition(code))&&s_movingCount<2)
+    s_moving[s_movingCount++]={uint8_t(x),uint8_t(y),code};
   const auto c=uspmini::condition(code);
   const uint16_t sun=gfxTint(0xFE25), cloud=gfxTint(0xBDDF);
   if(c==Condition::Unknown){textAt("?",x+14,y+9,3,muted(),bg);return;}
@@ -1120,7 +1141,7 @@ void drawWeatherBody(Language lang,const uspmini::Weather& w,const uspmini::Air*
   weatherTexts(lang,w,lines,texts);
   const int count=weatherLineCount(texts,air!=nullptr);
   const WeatherRows rows=weatherRows(forecast,count);
-  weatherIcon(20,rows.top,w.code,bg);
+  weatherIcon(20,rows.top,w.code,!stale,bg);
   // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
   snprintf_P(line,sizeof(line),PSTR("%+d°C"),uspmini::shownDegrees(w.temp));
@@ -1159,7 +1180,7 @@ void drawWeather2(Language lang,const ClockSettings& place,bool fresh,uint16_t b
 void compactWeather(Language lang,const uspmini::Weather* w,bool fresh,bool seen,
                     int x,int y,int scale,uint16_t bg) {
   if(!seen||!w){unavailable(lang,y+12,false);return;}
-  weatherIcon(x,y,w->code,bg);
+  weatherIcon(x,y,w->code,fresh,bg);
   char value[24];
   snprintf_P(value,sizeof(value),PSTR("%+d°C"),uspmini::shownDegrees(w->temp));
   miniUaText(value,x+(scale==3?56:46),y+(scale==3?4:12),scale,fresh?ink():muted());
@@ -2613,7 +2634,9 @@ void sportsTitle(Language lang,uspmini::SportsView view,uint8_t football,uint16_
   const bool ball=uspmini::sportsViewBit(view)&uspmini::kSportsFootballViews;
   uspmini::copyFlashLabel(title,view==uspmini::SportsView::Events?
       pick(lang,MINI_LABEL_LITERAL("Події"),MINI_LABEL_LITERAL("События"),
-           MINI_LABEL_LITERAL("Events")):ball?footballName(lang,football):
+           MINI_LABEL_LITERAL("Events")):view==uspmini::SportsView::Meds?
+      pick(lang,MINI_LABEL_LITERAL("Ліки"),MINI_LABEL_LITERAL("Лекарства"),
+           MINI_LABEL_LITERAL("Medicines")):ball?footballName(lang,football):
       pick(lang,MINI_LABEL_LITERAL("Формула 1"),MINI_LABEL_LITERAL("Формула 1"),
            MINI_LABEL_LITERAL("Formula 1")));
   screenTitle(title,ink(),bg);
@@ -2869,12 +2892,93 @@ void drawEvents(Language lang,const ClockSettings& clock,bool valid,uint16_t bg)
 #else
 void drawEvents(Language,const ClockSettings&,bool,uint16_t) {}
 #endif
+#if USP_MINI_MEDS
+// `text` in the 13 px font up to `right`. One that is too long ends with
+// "...": a dose that is only partly on the screen must not look whole.
+template <size_t N>
+void wholeOrDots(const char* text,int x,int top,int right,uint16_t color,uint16_t bg,char (&room)[N]) {
+  using namespace uspmini;
+  char dots[4];
+  copyFlashLabel(dots,MINI_LABEL_LITERAL("..."));
+  if(x+smoothWidth(kSmoothSmall,text)<=right)strlcpy(room,text,N);
+  else {
+    fitText(kSmoothSmall,text,room,right-x-smoothWidth(kSmoothSmall,dots));
+    strlcat(room,dots,N);
+  }
+  smoothText(kSmoothSmall,room,x,top,color,bg);
+}
+// What stands beside the time of a dose in the list; nullptr: nothing.
+const char* doseStateLabel(Language lang,uspmini::DoseState state) {
+  using uspmini::DoseState;
+  if(state==DoseState::Due)return pick(lang,MINI_LABEL_LITERAL(" · час прийняти"),
+      MINI_LABEL_LITERAL(" · пора принять"),MINI_LABEL_LITERAL(" · take it now"));
+  if(state==DoseState::Later)return pick(lang,MINI_LABEL_LITERAL(" · відкладено"),
+      MINI_LABEL_LITERAL(" · отложено"),MINI_LABEL_LITERAL(" · put off"));
+  if(state==DoseState::Missed)return pick(lang,MINI_LABEL_LITERAL(" · не підтверджено"),
+      MINI_LABEL_LITERAL(" · не подтверждено"),MINI_LABEL_LITERAL(" · not confirmed"));
+  return nullptr;
+}
+// The name of a medicine; with "hide the names" only that it is one.
+void doseName(Language lang,const uspmini::DoseRow& row,bool hidden,char (&out)[100]) {
+  using namespace uspmini;
+  if(hidden)copyFlashLabel(out,pick(lang,MINI_LABEL_LITERAL("Ліки"),
+      MINI_LABEL_LITERAL("Лекарство"),MINI_LABEL_LITERAL("Medicine")));
+  else USP_SNPRINTF(out,sizeof(out),"%.*s",int(row.nameBytes),row.line);
+}
+// "08:00" at `x`; returns where the next text begins.
+int doseTime(const uspmini::DoseRow& row,int x,int top,uint16_t bg) {
+  const unsigned minute=unsigned(row.dose.plan%1440);
+  char line[8];
+  USP_SNPRINTF(line,sizeof(line),"%02u:%02u",minute/60,minute%60);
+  return uspmini::smoothText(kSmoothSmall,line,x,top,muted(),bg);
+}
+// One dose of the list in two lines, `top` is the upper one:
+//   "08:00 · відкладено"
+//   "Вітамін D, 1 таблетка"   without the dose when both do not fit
+void drawDose(Language lang,const uspmini::DoseRow& row,bool hidden,int top,uint16_t bg) {
+  using namespace uspmini;
+  const int x=doseTime(row,kSportsDayX,top,bg),right=240-kScreenEdge;
+  char line[100],room[100];
+  if(const char* state=doseStateLabel(lang,row.dose.state)) {
+    copyFlashLabel(line,state);
+    smoothText(kSmoothSmall,line,x,top,C_YELLOW,bg);
+  }
+  doseName(lang,row,hidden,line);
+  const int dose=row.textBytes-row.nameBytes-1;
+  if(dose&&!hidden) {
+    const size_t name=strlen(line);
+    USP_SNPRINTF(line+name,sizeof(line)-name,", %.*s",dose,row.line+row.nameBytes+1);
+    if(kSportsDayX+smoothWidth(kSmoothSmall,line)>right)line[name]=0;
+  }
+  wholeOrDots(line,kSportsDayX,top+kMatchLine,right,ink(),bg,room);
+}
+// The medicines of today on the sports screen, in the places of the events.
+// An answered dose leaves the list.
+void drawMeds(Language lang,const ClockSettings& clock,bool valid,uint16_t bg) {
+  using namespace uspmini;
+  DoseRow rows[kDoseRows];
+  const DoseNotes* notes=valid?g_miniMode.doseNotes(clock):nullptr;
+  const int count=notes?doseRows(clock.miniMeds.c_str(),*notes,time(nullptr),false,rows):0;
+  for(int i=0;i<count&&i<kDoseRows;i++)
+    drawDose(lang,rows[i],clock.miniMedsPrivate,kMatchTop+i*kMatchStep,bg);
+  if(count)return;
+  char line[48];
+  copyFlashLabel(line,valid?pick(lang,MINI_LABEL_LITERAL("на сьогодні все"),
+      MINI_LABEL_LITERAL("на сегодня всё"),MINI_LABEL_LITERAL("nothing left today")):
+      pick(lang,MINI_LABEL_LITERAL("час невідомий"),
+      MINI_LABEL_LITERAL("время неизвестно"),MINI_LABEL_LITERAL("time not synced")));
+  smoothCentered(kSmoothText,line,kSportsCountTop,muted(),bg);
+}
+#else
+void drawMeds(Language,const ClockSettings&,bool,uint16_t) {}
+#endif
 // Everything under the clock; redrawn once a minute and when
 // sportsDrawKey() changes.
 void drawSports(Language lang,const ClockSettings& clock,uspmini::SportsView view,bool valid,uint16_t bg) {
   using namespace uspmini;
   gfxDev()->fillRect(kScreenEdge,kSportsNameTop,240-2*kScreenEdge,kRateAgeTop-kSportsNameTop,bg);
   if(view==SportsView::Events){drawEvents(lang,clock,valid,bg);return;}
+  if(view==SportsView::Meds){drawMeds(lang,clock,valid,bg);return;}
   if(view==SportsView::Calendar)drawSportsCalendar(lang,valid,bg);
   else if(view==SportsView::Matches)drawFootballMatches(lang,valid,bg);
   else drawSportsStandings(lang,view,bg);
@@ -4527,6 +4631,9 @@ bool MiniMode::startNotice(const char* text,uint8_t seconds) {
   strlcpy(notice_.get(),text?text:"",kNoticeSize);
   noticeAt_=millis();noticeMs_=uint32_t(seconds)*1000u;noticeDrawn_=false;
   noticeNews_=false;   // tellNews() sets it for its own message
+#if USP_MINI_MEDS
+  noticeMeds_=false;   // and remindMeds() for its own
+#endif
   return true;
 }
 
@@ -4748,6 +4855,44 @@ void noticeScreen(const char* text) {
     uspmini::smoothCentered(kSmoothText,line,y,ink(),tile());
   }
 }
+#if USP_MINI_MEDS
+// One dose of the reminder: "08:00 · Вітамін D" and below "1 таблетка". The
+// dose has a line of its own, so that a long name never cuts it.
+constexpr int kMedCardX=16,kMedCardRight=226;
+void remindDose(Language lang,const uspmini::DoseRow& row,bool hidden,int top) {
+  using namespace uspmini;
+  int x=doseTime(row,kMedCardX,top,tile());
+  char line[100],room[100];
+  copyFlashLabel(line,MINI_LABEL_LITERAL(" · "));
+  x=smoothText(kSmoothSmall,line,x,top,muted(),tile());
+  doseName(lang,row,hidden,line);
+  wholeOrDots(line,x,top,kMedCardRight,ink(),tile(),room);
+  if(hidden)return;
+  USP_SNPRINTF(line,sizeof(line),"%.*s",row.textBytes-row.nameBytes-1,row.line+row.nameBytes+1);
+  wholeOrDots(line,kMedCardX,top+kMatchLine,kMedCardRight,C_YELLOW,tile(),room);
+}
+// The reminder of the medicines, on the same dark card as a message: what is
+// to be taken now, up to four doses, and where to answer.
+void medsScreen(Language lang,const ClockSettings& clock,const uspmini::DoseNotes& notes) {
+  using namespace uspmini;
+  DoseRow rows[kDoseRows];
+  const int count=doseRows(clock.miniMeds.c_str(),notes,time(nullptr),true,rows);
+  gfxDev()->fillScreen(base());
+  gfxDev()->fillRoundRect(8,8,224,224,10,tile());
+  char line[48];
+  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Час прийняти ліки"),
+      MINI_LABEL_LITERAL("Приём лекарств"),MINI_LABEL_LITERAL("Time for medicine")));
+  smoothCentered(kSmoothText,line,20,C_YELLOW,tile());
+  for(int i=0;i<count&&i<kDoseRows;i++)
+    remindDose(lang,rows[i],clock.miniMedsPrivate,54+i*36);
+  char more[8]="";
+  if(count>kDoseRows)USP_SNPRINTF(more,sizeof(more),"+%d · ",count-kDoseRows);
+  const uint32_t ip=netIPv4();
+  USP_SNPRINTF(line,sizeof(line),"%s%u.%u.%u.%u",more,unsigned(ip>>24),unsigned(ip>>16&255),
+               unsigned(ip>>8&255),unsigned(ip&255));
+  smoothCentered(kSmoothSmall,line,206,muted(),tile());
+}
+#endif
 // Alert frame: a band of the alert colour in the outer screen edge.
 void drawAlertFrame(uint16_t color) {
   auto* g=gfxDev();
@@ -4819,6 +4964,7 @@ bool MiniMode::needsRepaint(const View& v) const {
 void MiniMode::drawFull(const View& v) {
   const auto& c=*v.clock;
   gfxDev()->fillScreen(v.bg);
+  s_movingCount=0;
   if(v.page==Page::Alert){drawAlertParts(v);return;}
   if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg,v.newYear);
   else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg,v.power&&v.power->backup);
@@ -4910,6 +5056,21 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
     drawClockDate(v.lang,c,v.now,v.valid,weather,v.bg,v.newYear);
   lastClockWeather_=weather;
 #endif
+}
+
+// The next step of the moving weather pictures, when the owner wants them.
+// Nothing waits for a step: a busy panel leaves some out. The pictures stand
+// still during an alert, while the panel saves energy and just before an
+// alert check.
+void MiniMode::drawWeatherMotion(const View& v,bool repaint) {
+  if(!v.clock->miniWeatherMotion||v.alarm||v.test)return;
+#if USP_MINI_SAVING
+  if(saving_.on())return;
+#endif
+  const uint8_t step=uspmini::weatherStep(millis());
+  if((!repaint&&step==lastWeatherStep_)||!miniClient.lanStepFits(uspmini::kWeatherStepMs))return;
+  lastWeatherStep_=step;
+  for(int i=0;i<s_movingCount;++i)weatherMotion(s_moving[i],step,v.bg);
 }
 
 // Parts of the power page that change: card, Kyiv clock, bands, tomorrow.
@@ -5050,10 +5211,17 @@ bool MiniMode::drawNotice(const View& v) {
       news_=uspmini::News::Card;   // the message is not shown again
       uspmini::saveNews(LittleFS,FW_VERSION,news_);
     }
+#if USP_MINI_MEDS
+    if(noticeMeds_&&(v.alarm||v.test))dosesShownAt_=0;   // it comes again after the alert
+#endif
     notice_.reset();
     drawn_=false;   // draw the usual screen again
     return false;
   }
+#if USP_MINI_MEDS
+  if(!noticeDrawn_&&noticeMeds_&&doses_)medsScreen(v.lang,*v.clock,*doses_);
+  else
+#endif
   if(!noticeDrawn_)noticeScreen(notice_.get());
   noticeDrawn_=true;
   return true;
@@ -5186,11 +5354,90 @@ __attribute__((noinline)) void MiniMode::remindEvents(const View& v) {
 }
 #endif
 
+#if USP_MINI_MEDS
+const uspmini::DoseNotes* MiniMode::doseNotes(const ClockSettings& clock) {
+  if(!clock.miniMeds.length()){doses_.reset();return nullptr;}
+  if(dosesList_!=clock.miniMedsList)doses_.reset();   // another list
+  if(doses_||!clockSynced())return doses_.get();
+  dosesList_=clock.miniMedsList;
+  doses_.reset(new(std::nothrow) uspmini::DoseNotes);
+  if(doses_)uspmini::loadAnswers(LittleFS,clock.miniMeds.c_str(),time(nullptr),*doses_);
+  return doses_.get();
+}
+
+// An answer came: the reminder on the screen and the list lose that dose.
+void MiniMode::dosesChanged(const ClockSettings& clock) {
+  if(lastPage_==Page::Sports)drawn_=false;
+  if(!notice_||!noticeMeds_)return;
+  uspmini::DoseCheck check;
+  if(doses_)uspmini::checkDoses(clock.miniMeds.c_str(),*doses_,time(nullptr),dosesShownAt_,check);
+  if(check.due)noticeDrawn_=false;
+  else noticeMs_=0;   // nothing is left to remind of: the message ends
+}
+
+int MiniMode::answerDose(const ClockSettings& clock,uint32_t plan,const String& name,
+                         uspmini::DoseState state) {
+  using namespace uspmini;
+  if(!doseNotes(clock))return clock.miniMeds.length()?503:404;
+  const uint32_t now=uint32_t(time(nullptr));
+  DoseWalk walk(clock.miniMeds.c_str(),*doses_,now);
+  Dose dose;
+  do {
+    if(!walk.next(dose))return 404;
+  } while(dose.plan!=plan||!walk.medicine().named(name.c_str(),name.length()));
+  if(state==DoseState::Later) {
+    if(dose.state!=DoseState::Due&&dose.state!=DoseState::Later)return 409;
+    doses_->later(dose,now);
+  } else if(dose.state!=state) {   // the same answer again changes nothing
+    char text[2*kMedTextBytes+2];
+    const Medicine& medicine=walk.medicine();
+    memcpy(text,medicine.text,medicine.textBytes);
+    text[medicine.textBytes]=0;
+    if(!saveAnswer(LittleFS,state,plan,now,text))return 503;
+    doses_->answer(plan,dose.med,state);
+  }
+  dosesChanged(clock);
+  return 200;
+}
+
+bool MiniMode::clearDoses() {
+  doses_.reset();
+  return uspmini::deleteMedFiles(LittleFS);
+}
+
+// Every ten seconds: remind of the medicines that are due, and again every
+// ten minutes until the owner answers. A dose nobody answered for hours is
+// noted in the file as such. Like the events it waits for the end of an
+// alert and of another message. Kept out of render(): see remindEvents().
+__attribute__((noinline)) void MiniMode::remindMeds(const View& v) {
+  using namespace uspmini;
+  if(!v.valid||v.alarm||v.test||notice_)return;
+  if(uint32_t(millis()-dosesAt_)<10000)return;
+  dosesAt_=millis();
+  if(!doseNotes(*v.clock))return;
+  const uint32_t now=uint32_t(time(nullptr));
+  DoseCheck check;
+  checkDoses(v.clock->miniMeds.c_str(),*doses_,now,dosesShownAt_,check);
+  // The file is written only when that surely ends before the next alert
+  // check. After a failed write the same dose is found again.
+  if(check.missed.at&&miniClient.lanStepFits(kMedWriteMs)&&
+     saveAnswer(LittleFS,DoseState::Missed,check.missed.plan,now,check.text))
+    doses_->answer(check.missed.plan,check.missed.med,DoseState::Missed);
+  if(!check.due||(!check.fresh&&now-dosesShownAt_<uint32_t(kMedRepeatSec)))return;
+  if(!showNotice("",kMedShownSec))return;
+  noticeMeds_=true;
+  dosesShownAt_=now;
+}
+#endif
+
 void MiniMode::render(const Settings& settings,Language lang) {
   const View v=read(settings,lang);
 #if USP_MINI_EVENTS
   expireHomeEvents();
   remindEvents(v);
+#endif
+#if USP_MINI_MEDS
+  remindMeds(v);
 #endif
 #if USP_MINI_MQTT_WIDGETS
   nextNotice(v);
@@ -5202,6 +5449,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   if(repaint)drawFull(v);
   if(v.page==Page::Time)drawTimeParts(v,repaint);
   else if(v.page==Page::Power)drawPowerParts(v,repaint);
+  else if(uspmini::weatherPage(v.page))drawWeatherMotion(v,repaint);
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot){
     // Also when the mains state or its length in minutes changed.

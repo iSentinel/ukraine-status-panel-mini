@@ -50,14 +50,14 @@ programs:
 
 | `code` | HTTP | Meaning |
 |---|---|---|
-| `invalid` | 400, 415, 501 | something in the request is wrong; the same request will not work |
+| `invalid` | 400, 404, 409, 415, 501 | something in the request is wrong; the same request will not work. 404 and 409 only from `/api/meds`: there is no such dose, or it is not due and cannot be put off |
 | `off` | 409 | the screen it needs is switched off in the settings |
 | `repeat` | 409 | the same message came less than 5 minutes ago |
 | `full` | 409 | too many messages wait already |
 | `large` | 413, 431 | the request is too long |
 | `save` | 500, 503 | the panel could not save or delete the data |
 | `memory` | 503 | not enough free memory now; try again a little later |
-| `time` | 408, 503 | it took too long; try again |
+| `time` | 408, 503 | it took too long, or the panel does not know the time yet (`/api/meds`); try again |
 
 The missing web password (401), a request from a foreign web page (403) and
 an unknown address (404) are answered with plain text, without `code`.
@@ -351,6 +351,11 @@ panel shows them on the screen "Sport and events" and reminds of them. The
 format, a script for calendars and a Home Assistant example:
 [EVENTS.md](EVENTS.md).
 
+## Medicines
+
+`GET /api/meds` lists the doses of today with their answers, `POST /api/meds`
+keeps an answer: [MEDICINES.md](MEDICINES.md#for-programs).
+
 ## Show values from a home server
 
 The screen "Home server values" shows a title and up to four values that
@@ -584,6 +589,7 @@ the memory the panel needs for its alerts:
 |---|---|
 | `/api/config`, `/api/import` | 8192 bytes |
 | `/api/notify`, `/api/widgets`, `/api/events` | 512 bytes |
+| `/api/meds` | 256 bytes |
 | `/api/screen` | 128 bytes |
 | `/api/reboot`, `/api/factory`, `/api/crash/clear`, `/api/news/seen` | 64 bytes |
 | any other address | no body |
@@ -762,3 +768,21 @@ Requests to `/api/screen` and `/api/notify` are only written to the log.
 Add `--alert` to see the page during an alert, `--help` for all options.
 With `--screen` the panel's screen is drawn too, and these requests change
 it: see [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).
+
+## Diagnostic firmware
+
+Only the diagnostic firmware ([DIAG_FIRMWARE.md](DIAG_FIRMWARE.md)) answers
+these. Its status has `"miniDiag": true`.
+
+```
+curl http://PANEL/api/diag
+curl http://PANEL/api/diag/report
+curl -X POST http://PANEL/api/diag/forget -d ""
+```
+
+The first tells the number of the panel and the state of its reports:
+`waiting` (a report is not sent yet), `forget` (the data is to be deleted),
+`status` (HTTP code of the last request, negative without an answer) and
+`takenAgo` (seconds since the server took a report, -1: none since the
+start). The second gives the last report in full, code 404 when there is
+none. The third asks the server to delete all reports of this panel.
