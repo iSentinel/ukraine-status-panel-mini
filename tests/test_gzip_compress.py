@@ -66,15 +66,13 @@ class Compress(unittest.TestCase):
         self.assertGreaterEqual(saved, 2048)
 
     @unittest.skipUnless(HAVE_ZOPFLI, "zopfli is not installed")
-    def test_committed_headers_use_zopfli(self):
-        """src/webui.h and the loader page hold the smaller bytes: a header
-        regenerated without Zopfli by mistake fails here."""
-        for src, out, _, _ in generator.FILES:
-            with self.subTest(header=out):
-                blob = page_builds.header_blob(ROOT / "src" / out)
-                raw = generator.source(src)
-                self.assertEqual(gzip.decompress(blob), raw)
-                self.assertLess(len(blob), len(zlib_bytes(raw)))
+    def test_committed_header_uses_zopfli(self):
+        """The loader page holds the smaller bytes: a header regenerated
+        without Zopfli by mistake fails here."""
+        blob = page_builds.header_blob(ROOT / "src" / generator.LOADER_HEADER)
+        raw = generator.source(generator.LOADER_PAGE[0])
+        self.assertEqual(gzip.decompress(blob), raw)
+        self.assertLess(len(blob), len(zlib_bytes(raw)))
 
 
 if __name__ == "__main__":

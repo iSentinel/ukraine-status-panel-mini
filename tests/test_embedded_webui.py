@@ -23,16 +23,30 @@ class EmbeddedWebUiTests(unittest.TestCase):
             try:
                 generator.ROOT = Path(tmp)
                 shutil.copytree(ROOT / "src", generator.ROOT / "src")
-                html = generator.ROOT / "src/webui.html"
-                header = generator.ROOT / "src/webui.h"
+                html = generator.ROOT / "src" / generator.LOADER_PAGE[0]
+                header = generator.ROOT / "src" / generator.LOADER_HEADER
                 with contextlib.redirect_stdout(io.StringIO()):
                     html.write_bytes(html.read_bytes() + b"\n<!-- regression -->")
                     self.assertEqual(generator.check(), 1)
                     generator.main()
                     self.assertEqual(generator.check(), 0)
                     header.write_text(header.read_text().replace(
-                        'WEBUI_HTML_GZ_ETAG ', 'WRONG_ETAG ', 1))
+                        'LOADER_HTML_GZ_ETAG ', 'WRONG_ETAG ', 1))
                     self.assertEqual(generator.check(), 1)
+            finally:
+                generator.ROOT = original
+
+    def test_check_reads_the_settings_page(self):
+        """A wrong marker in the settings page is found without a build."""
+        original = generator.ROOT
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                generator.ROOT = Path(tmp)
+                shutil.copytree(ROOT / "src", generator.ROOT / "src")
+                html = generator.ROOT / "src" / generator.SETTINGS_PAGE[0]
+                html.write_bytes(html.read_bytes() + b"\n<!--@endif-->\n")
+                with self.assertRaisesRegex(ValueError, "@endif without @if"):
+                    generator.check()
             finally:
                 generator.ROOT = original
 
@@ -89,21 +103,22 @@ class EmbeddedWebUiTests(unittest.TestCase):
                     self.make_page(page, shared)
 
     def test_deterministic_output(self):
-        """Two runs write the same headers, with ETags of the served text."""
+        """Two runs write the same header, with the ETag of the served text."""
         original = generator.ROOT
         with tempfile.TemporaryDirectory() as tmp:
             try:
                 generator.ROOT = Path(tmp)
                 shutil.copytree(ROOT / "src", generator.ROOT / "src")
-                header = generator.ROOT / "src/webui.h"
+                header = generator.ROOT / "src" / generator.LOADER_HEADER
                 with contextlib.redirect_stdout(io.StringIO()):
                     generator.main()
                     first = header.read_bytes()
                     generator.main()
                     self.assertEqual(header.read_bytes(), first)
                     self.assertEqual(generator.check(), 0)
-                served = generator.source("webui.html")
-                self.assertIn(generator.etag_line("WEBUI_HTML_GZ", served).encode(), first)
+                src, name, _ = generator.LOADER_PAGE
+                served = generator.source(src)
+                self.assertIn(generator.etag_line(name, served).encode(), first)
             finally:
                 generator.ROOT = original
 

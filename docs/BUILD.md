@@ -568,8 +568,8 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    `""` (a test suffix such as `-dev14` goes into the file names and the
    release job refuses it), and add the changes to `RELEASE_NOTES.md`.
    Write the four to six most important ones, in the three page languages,
-   in the card `newsCard` of `src/webui.html` and run
-   `python tools/gzip_webui.py`: panels show it after the update.
+   in the card `newsCard` of `src/webui.html`: panels show it after the
+   update.
    `tests/news_card.cjs` fails while the card names another version.
 2. `python tools/build_release_set.py --loader <loader file>`; test the
    images on a panel. The script stops when a build flag sets
@@ -828,7 +828,7 @@ they have no data lines on the USB socket.
 | `src/MiniShelly.h` | Shelly voltage: request address, fields, voltage levels |
 | `src/MiniHostPing.cpp` | Background ping of one home device (SDK ping on the ESP8266, ESP-IDF ping on the ESP32) |
 | `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
-| `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
+| `tools/gzip_webui.py` | Makes the settings page of every build; run it only after editing `src/loader/loader.html` |
 | `tools/page_builds.py` | Which settings page each variant gets; checks the page inside a built image |
 | `tools/build_names.py` | The one list of builds: build names, file names, slot sizes. Writes it for the panel (`src/UpdateBuilds.h`) and the page (`src/web/update_builds.js`) |
 | `tools/check_ram_budget.py`, `tools/ram_budget.json` | CI check of the static RAM of the ESP8266 builds against their budget |
@@ -862,15 +862,15 @@ they have no data lines on the USB socket.
 | `THIRD_PARTY_NOTICES.md` | Third-party code and its licenses |
 | `assets/screens/` | Screen pictures for the README, drawn from the firmware code on a PC |
 
-After editing `src/webui.html` run `python tools/gzip_webui.py`. A build
-that sets a feature flag to 0 gets a smaller page without that feature's
+After editing `src/webui.html` just build the firmware: every build makes
+its page from this file. After editing `src/loader/loader.html` run
+`python tools/gzip_webui.py`. A build that sets a feature flag to 0 gets a smaller page without that feature's
 parts ([WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md)).
 Install Zopfli first (`pip install zopfli`): it packs the page about 3 KB
 smaller than zlib, and CI uses it too. Without it the script and the build
 use zlib, say so in their output, and the page takes that much more flash.
 After changing the list in `tools/build_names.py` run
-`python tools/build_names.py` and then `python tools/gzip_webui.py` (a host
-test fails until you do).
+`python tools/build_names.py` (a host test fails until you do).
 After changing a certificate in `src/MiniTrust.h` run
 `python tools/make_trust_der.py` (a host test fails until you do).
 The ESP8266 panel program has only the binary form. A build in CI fails when
