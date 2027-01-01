@@ -1142,6 +1142,10 @@ static void copyLeftOut(JsonObjectConst from, JsonObject to) {
   if (!USP_MINI_OWN_SCREENS) copyKey(stored, clock, USP_KEY("miniOwn"));
   if (!USP_MINI_THEMES) copyKey(stored, clock, USP_KEY("miniTheme"));
   if (!USP_MINI_EVENTS) copyKey(stored, clock, USP_KEY("miniEvents"));
+  if (!USP_MINI_MEDS) {
+    copyKey(stored, clock, USP_KEY("miniMeds"));
+    copyKey(stored, clock, USP_KEY("miniMedsPrivate"));
+  }
   if (!USP_MINI_SAVING) {
     copyKey(stored, clock, USP_KEY("miniSaveNight"));
     copyKey(stored, clock, USP_KEY("miniSaveBattery"));

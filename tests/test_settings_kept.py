@@ -4,7 +4,7 @@
 The real src/Settings.cpp is built on this computer: once with every
 feature and once without each one. For every such build:
 1. the settings file of the full build is the same after a save, but for
-   the one setting that was changed;
+   the one setting that was changed, and the full build takes it again;
 2. a factory reset erases the settings of the left out feature too;
 3. when the old file cannot be read, a save fails and the file stays as
    it was; the next save works and keeps everything;
@@ -41,6 +41,12 @@ MORE = {
              "topic": "home/panel", "widgetTopic": "home/values", "commands": True},
     "aida64": {"enabled": True, "host": "192.168.1.20", "port": 8080},
     "alertRelay": {"enabled": True, "host": "192.168.1.30", "key": "0123456789abcdef" * 2},
+}
+
+MORE_CLOCK = {
+    "miniScreens": 0xFFFF,   # every screen there is
+    "miniMeds": "1111100 2027-01-05 15:20 ---------- 08:00,20:00 Made up|1 tablet",
+    "miniMedsPrivate": True,
 }
 
 
@@ -85,7 +91,7 @@ class SettingsKeptTests(unittest.TestCase):
             built = pool.map(lambda job: build(cls.folder.name, *job), jobs.items())
             cls.programs = dict(zip(jobs, built))
         given = {**json.loads(FULL), **MORE}
-        given["clock"]["miniScreens"] = 0xFFFF   # every screen there is
+        given["clock"].update(MORE_CLOCK)
         cls.full = run(cls.programs["full"], given)
 
     def test_the_full_file_has_everything(self):
@@ -94,18 +100,23 @@ class SettingsKeptTests(unittest.TestCase):
             with self.subTest(group):
                 self.assertLessEqual(MORE[group].items(), self.full[group].items())
         self.assertLessEqual(json.loads(FULL)["clock"].keys(), self.full["clock"].keys())
+        for key in ("miniMeds", "miniMedsPrivate"):
+            self.assertEqual(self.full["clock"][key], MORE_CLOCK[key])
 
     def test_every_setting_survives_a_save(self):
         for name in self.off:
             with self.subTest(without=name):
-                self.assertEqual(run(self.programs[name], self.full), self.full)
+                saved = run(self.programs[name], self.full)
+                self.assertEqual(saved, self.full)
+                # Back to the full build: it takes every setting again
+                self.assertEqual(run(self.programs["full"], saved), self.full)
 
     def test_reset_erases_them(self):
         for name in self.off:
             with self.subTest(without=name):
                 text = json.dumps(run(self.programs[name], self.full, "reset"))
                 for secret in ("broker-secret", "channel-key-1", "192.168.1.", "home-pass-1",
-                               "0123456789abcdef"):
+                               "0123456789abcdef", "Made up"):
                     self.assertNotIn(secret, text)
 
     def test_old_file_cannot_be_read(self):
