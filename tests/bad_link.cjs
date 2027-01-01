@@ -67,7 +67,8 @@ const isLost = () => document.getElementById('statusBox').hidden &&
 async function testOpenPage(browser, mock, fault) {
   await link(mock, 'good');
   const t = await openPage(browser, mock), {page} = t;
-  await until(page, 5000, isWell, 'the page opens');
+  // No clock to move here: the first answers only need real time.
+  await page.waitForFunction(isWell, null, {timeout: 15000});
   await page.evaluate(name => { document.querySelector('#wifiTable .ws').value = name; }, TYPED);
   await link(mock, fault);
   await until(page, PAUSE_MS + STATUS_MS + 1000, isLost, `${fault}: the page says so`);
