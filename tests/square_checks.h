@@ -15,6 +15,7 @@ struct Touched {
     input = FakeInput();
     hostMillis = kStartMillis;   // the picture stands at the same place each time
     input.battery = {true, false, false, 74, 3920};
+    s.setDefaults();
     powerScreen(s, PowerLayout::Bands, lang);
     show(s, kTimePageMask | kWeatherPageMask | kPowerPageMask | kCurrencyPageMask, lang);
     s.clock.miniAlertsOn = true;
@@ -198,6 +199,14 @@ struct Reminded : Touched {
   }
 };
 
+/** The main screen `seconds` after the start, without a reminder. */
+std::vector<uint16_t> usualAfter(int seconds) {
+  Touched t("uk");
+  wait(seconds);
+  t.m.service(t.s);
+  return picture();
+}
+
 /** Ticks are saved some seconds after the last touch, the buttons are for
  *  the other doses, and then the usual screen is back. */
 bool checkDoseTicks(const char* folder) {
@@ -223,8 +232,7 @@ bool checkDoseTicks(const char* folder) {
   t.later(1);
   t.later(1);
   return expectThat(t.saved('T') == 1 && t.saved('S') == 2, "the button is for the other doses") &
-         expectThat(t.m.page() == Page::Time && picture() == [] { Touched u; return picture(); }(),
-                    "the usual screen is back") && good;
+         expectThat(t.m.page() == Page::Time && picture() == usualAfter(23), "the usual screen is back") && good;
 }
 
 /** Five doses: the fifth comes when the four before it are answered. */
