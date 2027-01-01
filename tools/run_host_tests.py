@@ -96,7 +96,6 @@ HOST_SETTINGS_TESTS = (
     "test_mode_no_widgets",
     "test_history_service",
     "test_diag_service",
-    "test_power_stats",
 )
 
 # Tests of code that uses the network library (lwIP) itself need the

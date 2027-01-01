@@ -60,7 +60,7 @@
   <img src="tests/screens/timer-round-uk.png" width="200" alt="Timer">
 </p>
 <p align="center">
-  <img src="tests/screens/power-stats-uk.png" width="200" alt="Power statistics">
+  <img src="tests/screens/power-bands-uk.png" width="200" alt="Power outage schedule (two bands)">
   <img src="tests/screens/widgets-battery-uk.png" width="200" alt="Battery of a UPS or a power station">
   <img src="tests/screens/widgets-cards-two-uk.png" width="200" alt="Large values from the home server">
 </p>
@@ -131,6 +131,7 @@ Already running USP Mini? In the web page open **System → Firmware update** an
 - [Optimization plan and measured flash and RAM use by build](docs/OPTIMIZATION_PLAN.md)
 - 🛠️ [Build and developer notes](docs/BUILD.md): PlatformIO environments, `tools/build_release_set.py`, source tree
 - 🧮 [Several panels](docs/SEVERAL_PANELS.md): one list with versions, and what differs in their settings (`tools/panels.py`)
+- 📦 [Move the settings](docs/MOVE_SETTINGS.md) to another panel: what moves, what stays, what to correct
 - 📝 [Release notes](RELEASE_NOTES.md)
 - 📜 [Third-party code and licenses](THIRD_PARTY_NOTICES.md)
 

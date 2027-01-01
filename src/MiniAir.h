@@ -13,6 +13,7 @@
 #include <ArduinoJson.h>
 #include <stdint.h>
 #include "MiniData.h"   // number()
+#include "MiniDecimal.h"     // formatDecimal()
 #include "MiniFlashText.h"   // USP_SNPRINTF()
 
 namespace uspmini {
@@ -42,10 +43,12 @@ inline AirLevel airLevel(unsigned index) {
 // is not on the globe or the address does not fit.
 inline bool airUrl(float lat, float lon, char* out, unsigned capacity) {
   if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return false;
-  // The two "%.5f" stand for the latitude and longitude.
+  char north[kCoordinateSize], east[kCoordinateSize];
+  formatDecimal(north, sizeof(north), lat, 5);
+  formatDecimal(east, sizeof(east), lon, 5);
   const int n = USP_SNPRINTF(out, capacity,
-      "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.5f"
-      "&longitude=%.5f&current=european_aqi,pm2_5", double(lat), double(lon));
+      "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%s"
+      "&longitude=%s&current=european_aqi,pm2_5", north, east);
   return n > 0 && unsigned(n) < capacity;
 }
 
