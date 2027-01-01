@@ -62,9 +62,9 @@ struct Crypto {
     toHex(sum, sizeof sum, out);
     out[32] = 0;
   }
-  void hmac16(const uint8_t key[kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) const {
+  bool hmac16(const uint8_t key[kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) const {
     refcrypto::Sha256 sha;
-    hmac16Sha256(sha, key, msg, len, out);
+    return hmac16Sha256(sha, key, msg, len, out);
   }
 };
 const Crypto kCrypto;
@@ -97,8 +97,7 @@ std::string headerOf(const Request& r) {
 // A nonce the panel made at `madeMs` with its current key.
 std::string nonceAt(uint32_t madeMs) {
   char nonce[kNonceLen + 1];
-  makeNonce(kCrypto, g_key, madeMs, nonce);
-  return nonce;
+  return makeNonce(kCrypto, g_key, madeMs, nonce) ? nonce : "";
 }
 
 // The panel's verdict on `header` at `nowMs`, for a GET of /api/status.
@@ -195,6 +194,11 @@ void nonces() {
   // The clock wrapped between the nonce and the request: the age is still right.
   r.nonce = nonceAt(0xFFFFFF00u);
   expect("a nonce made just before the clock wraps is still good", verdict(headerOf(r), 0x100) == Ok);
+  // The hash fails (an ESP32 without free memory): nobody is let in.
+  refcrypto::hashFails = true;
+  expect("no login when the hash fails", verdict(headerOf(r), 0x100) == Stale);
+  expect("no nonce when the hash fails", nonceAt(1000).empty());
+  refcrypto::hashFails = false;
 }
 
 // 4. Several browsers at once: a new nonce for one changes nothing for

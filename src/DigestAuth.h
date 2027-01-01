@@ -81,8 +81,8 @@ static inline Piece piece(const char* s) { return Piece{s, strlen(s)}; }
 // device's is in WebPortal.cpp, the host tests' in tests/auth/ref_crypto.h).
 //   // MD5 of the pieces joined together, as 32 lower-case hex characters + NUL.
 //   void md5Hex(const Piece* parts, size_t count, char out[33]) const;
-//   // HMAC-SHA256 of msg with the key, cut to 16 bytes.
-//   void hmac16(const uint8_t key[kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) const;
+//   // HMAC-SHA256 of msg with the key, cut to 16 bytes. False when the hash failed.
+//   bool hmac16(const uint8_t key[kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) const;
 //
 // hmac16Sha256() below builds the second one from a streaming SHA-256.
 
@@ -179,13 +179,14 @@ static inline bool parseHex32(const char* s, size_t n, uint32_t* out) {
 
 // HMAC-SHA256 of msg with a kKeyLen-byte key (shorter than the 64-byte block,
 // so the key is used as it is, zero-filled), cut to 16 bytes. Built by hand on a
-// streaming SHA-256 policy `Sha`: begin(), add(const void*, size_t), finish(uint8_t[32]).
+// streaming SHA-256 policy `Sha`: begin(), add(const void*, size_t), bool finish(uint8_t[32]).
+// False when a hash failed (ESP32 without free memory): `out` is then not set.
 // The caller owns the hash state (on the ESP8266 a br_sha256_context), so
 // nothing is allocated here and the whole thing needs only two 32-byte buffers.
 //   HMAC(K, m) = H((K ^ opad) || H((K ^ ipad) || m)),  ipad = 0x36.., opad = 0x5c..
 // Each pad block goes in as two halves: the key half, and 32 bytes of the pad byte.
 template <class Sha>
-static inline void hmac16Sha256(Sha& sha, const uint8_t key[kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) {
+[[nodiscard]] static inline bool hmac16Sha256(Sha& sha, const uint8_t key[kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) {
   uint8_t half[32], inner[32];
   for (int round = 0; round < 2; round++) {
     const uint8_t pad = round == 0 ? 0x36 : 0x5c;
@@ -199,20 +200,22 @@ static inline void hmac16Sha256(Sha& sha, const uint8_t key[kKeyLen], const uint
     } else {
       sha.add(inner, 32);
     }
-    sha.finish(inner);
+    if (!sha.finish(inner)) return false;
   }
   memcpy(out, inner, 16);
+  return true;
 }
 
-// out holds kNonceLen characters + NUL.
+// out holds kNonceLen characters + NUL. False when the hash failed: no nonce.
 template <class C>
-static inline void makeNonce(const C& crypto, const uint8_t* key, uint32_t nowMs, char* out) {
+[[nodiscard]] static inline bool makeNonce(const C& crypto, const uint8_t* key, uint32_t nowMs, char* out) {
   uint8_t stamp[4] = {(uint8_t)(nowMs >> 24), (uint8_t)(nowMs >> 16), (uint8_t)(nowMs >> 8), (uint8_t)nowMs};
   uint8_t tag[16];
-  crypto.hmac16(key, stamp, sizeof stamp, tag);
+  if (!crypto.hmac16(key, stamp, sizeof stamp, tag)) return false;
   toHex(stamp, sizeof stamp, out);
   toHex(tag, sizeof tag, out + 8);
   out[kNonceLen] = 0;
+  return true;
 }
 
 // Tells when millis() has wrapped (it counts 2^32 ms, 49.7 days, and starts again
@@ -240,7 +243,7 @@ DIGESTAUTH_NOINLINE static bool nonceValid(const C& crypto, const uint8_t* key, 
   uint32_t stamp;
   if (!parseHex32(nonce, 8, &stamp)) return false;
   char expect[kNonceLen + 1];
-  makeNonce(crypto, key, stamp, expect);
+  if (!makeNonce(crypto, key, stamp, expect)) return false;
   bool tagOk = ctEqual(expect, nonce, kNonceLen);
   uint32_t age = nowMs - stamp;
   return tagOk && age < kNonceLifeMs;

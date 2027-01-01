@@ -57,17 +57,22 @@ inline void md5(const std::string& message, uint8_t out[16]) {
   memcpy(out, h, 16);
 }
 
+/** Set by a test: every hash fails, as on an ESP32 without free memory. */
+inline bool hashFails = false;
+
 /** Streaming SHA-256 with the three calls DigestAuth.h asks for. */
 class Sha256 {
  public:
   void begin() { text_.clear(); }
   void add(const void* data, size_t n) { text_.append(static_cast<const char*>(data), n); }
-  void finish(uint8_t out[32]) {
+  bool finish(uint8_t out[32]) {
+    if (hashFails) return false;
     uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
     const std::string data = padded(text_, false);
     for (size_t at = 0; at < data.size(); at += 64) block(h, data.data() + at);
     for (int i = 0; i < 32; ++i) out[i] = uint8_t(h[i / 4] >> (24 - 8 * (i % 4)));
+    return true;
   }
 
  private:

@@ -84,8 +84,9 @@ class RelayPort {
   virtual size_t read(uint8_t* out, size_t capacity) = 0;
   virtual bool connected() = 0;
   virtual void close() = 0;
-  /** The first 16 bytes of HMAC-SHA256 of `data` with the owner's key. */
-  virtual void sign(const uint8_t* data, size_t size, uint8_t out[kRelayTagLen]) = 0;
+  /** The first 16 bytes of HMAC-SHA256 of `data` with the owner's key.
+   *  False when the hash failed: no message can be checked then. */
+  virtual bool sign(const uint8_t* data, size_t size, uint8_t out[kRelayTagLen]) = 0;
 
  protected:
   ~RelayPort() = default;
@@ -177,7 +178,7 @@ class RelaySession {
     uint8_t text[kRelayRequestMax + kRelayBodyLen], tag[kRelayTagLen];
     memcpy(text, request_.bytes, request_.size);
     memcpy(text + request_.size, frame_, kRelayBodyLen);
-    port.sign(text, request_.size + kRelayBodyLen, tag);
+    if (!port.sign(text, request_.size + kRelayBodyLen, tag)) return RelayProblem::Signature;
     const bool head = frame_[0] == 'U' && frame_[1] == 'S' && frame_[2] == 'P' &&
                       frame_[3] == 'A' && frame_[4] == kRelayVersion;
     if (!head || memcmp(tag, frame_ + kRelayBodyLen, kRelayTagLen))

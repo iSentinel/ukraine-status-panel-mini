@@ -42,10 +42,10 @@ constexpr char kKey[] = "0123456789abcdefghijklmnopqrstuv";
 constexpr uint64_t kTimeMs = 1798200000123ULL;
 constexpr uint32_t kEpoch = uint32_t(kTimeMs / 1000);
 
-void signRef(const std::string& text, uint8_t out[16]) {
+bool signRef(const std::string& text, uint8_t out[16]) {
   refcrypto::Sha256 sha;
-  digestauth::hmac16Sha256(sha, reinterpret_cast<const uint8_t*>(kKey),
-                           reinterpret_cast<const uint8_t*>(text.data()), text.size(), out);
+  return digestauth::hmac16Sha256(sha, reinterpret_cast<const uint8_t*>(kKey),
+                                  reinterpret_cast<const uint8_t*>(text.data()), text.size(), out);
 }
 
 std::string hex(const std::string& bytes) {
@@ -89,8 +89,8 @@ struct FakePort final : RelayPort {
   }
   bool connected() override { return line; }
   void close() override { line = false; in.clear(); }
-  void sign(const uint8_t* data, size_t size, uint8_t out[16]) override {
-    signRef(std::string(reinterpret_cast<const char*>(data), size), out);
+  bool sign(const uint8_t* data, size_t size, uint8_t out[16]) override {
+    return signRef(std::string(reinterpret_cast<const char*>(data), size), out);
   }
 };
 
@@ -201,6 +201,11 @@ void badFrames() {
     passed += p.step(1) || p.session.problem() != RelayProblem::Signature;
   }
   expect("one changed bit anywhere is found", passed == 0);
+  // The hash fails (an ESP32 without free memory): a good frame is refused.
+  const std::string whole = frame(place, 0, kTimeMs + 1);
+  refcrypto::hashFails = true;
+  refused("a frame that cannot be checked", whole, RelayProblem::Signature);
+  refcrypto::hashFails = false;
   refused("an all-clear for another place", frame(other, 0, kTimeMs + 1), RelayProblem::Signature);
   refused("the same frame again", frame(place, 2, kTimeMs), RelayProblem::Clock);
   refused("an older all-clear sent again", frame(place, 0, kTimeMs - 1), RelayProblem::Clock);
