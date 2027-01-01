@@ -64,7 +64,8 @@ async function save(page) {
  await page.locator('#scrSports').check();
  await save(page);
  assert.equal(writes[1].clock.miniScreens&SPORTS,SPORTS);
- await page.locator('#scrSportsBox .peek').click();
+ // The click ends before the request is sent, so wait for its answer
+ await Promise.all([page.waitForResponse('**/api/screen'), page.locator('#scrSportsBox .peek').click()]);
  assert.deepEqual(asked,['page=sports']);
  // 3. Moved up by one place, it stays there after the save. The rows of
  //    this panel that are hidden (alert, Shelly, SvitloBot, fuel,
