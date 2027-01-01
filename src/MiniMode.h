@@ -18,6 +18,7 @@
 #include "AmoledInput.h"
 #include "MiniBattery.h"
 #include "MiniGlassMenu.h"
+#include "MiniDoseTouch.h"
 #endif
 #include "MiniMqttPacket.h"   // USP_MINI_MQTT_WIDGETS
 #if USP_MINI_MQTT_WIDGETS
@@ -149,6 +150,17 @@ class MiniMode {
   uspmini::MenuAction readMenu(const View&,uint8_t screens);
   bool doMenu(const View&,const uspmini::MenuAction&,const uspmini::Page* pages,uint8_t count);
   bool showMenu(const View&,const uspmini::Page* pages,uint8_t count);
+#if USP_MINI_MEDS
+  // The reminder of medicines with boxes to tick (MiniDoseTouchView.h).
+  bool dosesOnGlass(const View&) const;
+  void tapDoses(int x,int y);
+  void saveTouchedDose(const ClockSettings&);
+  void fillDoses(const View&);
+  bool drawDoses(const View&);
+  uspmini::DoseTouch doseTouch_;
+  uint16_t dosesTouchList_=0;   // miniMedsList of the doses in doseTouch_
+  bool dosesDrawn_=false;       // this reminder is on the glass
+#endif
   uspmini::GlassMenu menu_;
   uint32_t lastMenuKey_=0;      // what the open window showed last
   uspmini::ScreenMask menuScreens_=0;   // screens in rotation at the last update
