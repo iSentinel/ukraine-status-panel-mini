@@ -470,6 +470,10 @@ const Case kCases[] = {
        show(s, kWeatherPageMask);
        s.clock.miniForecastDays = 3;
      }},
+    {"weather-uk-five-days", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       s.clock.miniForecastDays = 5;
+     }},
     {"weather-en-now-air", [](Settings& s) {
        show(s, kWeatherPageMask, "en");
        s.clock.miniAirOn = true;
@@ -515,6 +519,17 @@ const Case kCases[] = {
        s.clock.miniAirOn = true;
        world.airKnown = true;
        secondPlace(s, "Warsaw", 52.23f, 21.01f);
+     }},
+    {"weather-place-and-summary-five-days-uk", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 2;
+       s.clock.miniForecastDays = 5;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+     }},
+    {"weather2-ru-five-days", [](Settings& s) {
+       show(s, kWeather2PageMask, "ru");
+       s.clock.miniForecastDays = 5;
+       secondPlace(s, "Одесса", 46.48f, 30.73f);
      }},
     {"weather2-ru", [](Settings& s) {
        show(s, kWeather2PageMask, "ru");
