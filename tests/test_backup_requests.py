@@ -14,7 +14,8 @@ src/MiniClient.cpp and builds them with a stand-in for the server
 4. an answer without a version mark is refused;
 5. a refused answer leaves the schedule on the screen as it was;
 6. a good answer of the main source without a plan for today is no failure:
-   the backup source gives the plan, and the next such answer keeps it.
+   the backup source gives the plan, and the next such answer keeps it;
+7. "the operator has not published today's plan" is a good answer too.
 
 Run: ARDUINOJSON=<folder> python3 tests/test_backup_requests.py
 """

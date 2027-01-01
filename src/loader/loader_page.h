@@ -1,6 +1,6 @@
 // GENERATED FILE -- do not edit by hand.
 // Produced by tools/gzip_webui.py from src/loader/loader.html (the source of truth).
-// Regenerate after editing it:  python tools/gzip_webui.py
+// How to make it again: see the top of tools/gzip_webui.py.
 //
 // Gzip-compressed upload page of the loader, served from PROGMEM with
 // `Content-Encoding: gzip` by src/loader/LoaderMain.cpp.

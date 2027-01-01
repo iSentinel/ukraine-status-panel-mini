@@ -299,14 +299,15 @@ void writeNumbers(Out& out, const char* key, const char (&names)[kCount][kSize],
 }
 
 // The sources that failed since the start and how often, then the ones that
-// do not answer now and the pause before their next request, in minutes
-// (MiniSourceFails.h).
+// do not answer now and the pause before their next request, in minutes,
+// then how many requests the panel did not send (MiniSourceFails.h).
 template <class Out> void writeSourceFails(Out& out, const uspmini::SourceFails& fails) {
   using uspmini::Source;
   writeNumbers(out, PSTR(",\"miniFails\":{"), uspmini::kSourceNames,
                [&fails](uint8_t i) { return fails.of(Source(i)); });
   writeNumbers(out, PSTR(",\"miniPauses\":{"), uspmini::kSourceNames,
                [&fails](uint8_t i) { return fails.pauseMinutes(Source(i)); });
+  statusout::member(out, PSTR(",\"miniUnsent\":"), fails.unsent());
 }
 
 // The steps at which HTTPS requests failed since the start (MiniFailSteps.h).

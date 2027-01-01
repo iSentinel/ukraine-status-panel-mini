@@ -90,13 +90,14 @@ static void testLimits() {
          10 * kMinute);
 }
 
-// A request that was not sent counts as failed, but its pause stays: it is
-// neither made longer nor cut short, and the status tells the real one.
+// A request that was not sent is no failure of the source, and its pause
+// stays: it is neither made longer nor cut short, and the status tells the
+// real one.
 static void testUnsentRequest() {
   SourceFails fails;
   fails.internetWorks();
   assert(failFuel(fails, 0) == 10);
-  assert(fails.of(Source::Fuel) == 1 && fails.pauseMinutes(Source::Fuel) == 0);
+  assert(!fails.of(Source::Fuel) && fails.unsent() == 1 && !fails.pauseMinutes(Source::Fuel));
   for (uint32_t minutes : {10, 20, 40}) {
     fails.internetWorks();
     assert(failFuel(fails) == minutes);
@@ -112,6 +113,20 @@ static void testUnsentRequest() {
   }
   assert(fails.pauseAfter(Source::Weather, false, 0, kMinute, uspmini::kLongestWeatherPauseMs) ==
          15 * kMinute);
+  assert(fails.of(Source::Fuel) == 3 && fails.of(Source::Weather) == 5 && fails.unsent() == 11);
+}
+
+// All sources share one count of the requests that were not sent.
+static void testUnsentCount() {
+  SourceFails fails;
+  fails.note(Source::Map, false, false);
+  fails.note(Source::Backup, false, false);
+  assert(!fails.of(Source::Map) && !fails.of(Source::Backup) && fails.unsent() == 2);
+  assert(statusOf(fails) == "{\"x\":0,\"miniFails\":{},\"miniPauses\":{},\"miniUnsent\":2}");
+  for (int i = 0; i < 70000; ++i) fails.note(Source::Map, false, false);
+  assert(fails.unsent() == 65535 && !fails.of(Source::Map));
+  // The other sources add one shared count, not a second one of their own.
+  static_assert(sizeof(SourceFails) <= 3 * uspmini::kSourceCount + 4, "static RAM is short");
 }
 
 // The summary of the schedule is good every time, the group never. The pause
@@ -151,10 +166,11 @@ int main() {
   testInternetGone();
   testLimits();
   testUnsentRequest();
+  testUnsentCount();
   testPowerGroupFails();
 
   SourceFails fails;
-  assert(statusOf(fails) == "{\"x\":0,\"miniFails\":{},\"miniPauses\":{}}");
+  assert(statusOf(fails) == "{\"x\":0,\"miniFails\":{},\"miniPauses\":{},\"miniUnsent\":0}");
 
   // A good answer does not count and does not clear the count.
   fails.note(Source::Weather, true);
@@ -163,10 +179,10 @@ int main() {
   fails.note(Source::Weather, true);
   fails.note(Source::Weather, false);
   assert(fails.of(Source::Weather) == 2 && fails.of(Source::Fuel) == 1);
-  assert(statusOf(fails) == "{\"x\":0,\"miniFails\":{\"weather\":2,\"fuel\":1},\"miniPauses\":{}}");
+  assert(statusOf(fails) == "{\"x\":0,\"miniFails\":{\"weather\":2,\"fuel\":1},\"miniPauses\":{},\"miniUnsent\":0}");
   failFuel(fails);
   assert(statusOf(fails) ==
-         "{\"x\":0,\"miniFails\":{\"weather\":2,\"fuel\":2},\"miniPauses\":{\"fuel\":10}}");
+         "{\"x\":0,\"miniFails\":{\"weather\":2,\"fuel\":2},\"miniPauses\":{\"fuel\":10},\"miniUnsent\":0}");
 
   // The count stops at its largest value.
   for (int i = 0; i < 70000; ++i) fails.note(Source::Shelly, false);
@@ -178,6 +194,6 @@ int main() {
   assert(statusOf(all) ==
          "{\"x\":0,\"miniFails\":{\"weather\":1,\"weather2\":1,\"air\":1,\"power\":1,\"targets\":1,"
          "\"map\":1,\"currency\":1,\"crypto\":1,\"fuel\":1,\"sports\":1,\"update\":1,\"shelly\":1,\"svitlobot\":1,"
-         "\"backup\":1},\"miniPauses\":{}}");
+         "\"backup\":1},\"miniPauses\":{},\"miniUnsent\":0}");
   std::puts("source fails: ok");
 }

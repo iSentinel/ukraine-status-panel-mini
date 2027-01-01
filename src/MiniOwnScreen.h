@@ -2,8 +2,8 @@
 //
 // A panel has up to two of them. One is a name and up to six rows, from the
 // top to the bottom. A row shows one thing: a text, the time, the date, the
-// temperature outside, a value from the home server or the days left to a
-// date. The web page writes a screen as one short text, and the panel only
+// temperature outside, a value from the home server, the days left to a
+// date, the Wi-Fi signal or the age of some data. The web page writes a screen as one short text, and the panel only
 // checks and draws it: no scripts and no addresses. The text takes memory
 // only on a panel whose owner has built the screen.
 //
@@ -16,7 +16,10 @@
 //   "n" only     the date as YYYYMMDD,
 //   a text       shown before the value; it may be empty (not in a text row).
 // The letters: t text, c clock, d date, w temperature of the weather place,
-// 1 to 4 a value from the home server, n days to a date.
+// 1 to 4 a value from the home server, n days to a date, r the Wi-Fi signal
+// ("radio"), and how long ago good data last came: A alerts, W weather,
+// S Shelly. These four show only what the panel knows already: they start no
+// request. Firmware 0.7.0 and older refuses a list with one of them.
 //
 // Rows stand one under another in the middle of the screen, between the
 // title and the alert footer, so nothing can cover the footer. A screen
@@ -93,8 +96,12 @@ inline bool readOwnDigit(char c, char min, char max, uint8_t& out) {
   return c >= min && c <= max;
 }
 
+/** True for a row with the age of the data of one source. */
+inline bool ownAgeKind(char c) { return c == 'A' || c == 'W' || c == 'S'; }
+
 inline bool ownKind(char c) {
-  return c == 't' || c == 'c' || c == 'd' || c == 'w' || c == 'n' || (c >= '1' && c <= '4');
+  return c == 't' || c == 'c' || c == 'd' || c == 'w' || c == 'n' || c == 'r' ||
+         (c >= '1' && c <= '4') || ownAgeKind(c);
 }
 
 /**

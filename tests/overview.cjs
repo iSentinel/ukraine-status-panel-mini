@@ -94,6 +94,12 @@ async function checkPowerCard(browser) {
   assert.deepEqual((await power({miniPowerState: 2})).slice(0, 3), ['old', 'Power', 'The schedule is old']);
   assert.deepEqual((await power({miniPowerState: 0})).slice(0, 3), ['old', 'Power', 'No schedule']);
   assert.equal((await power({miniPowerEmergency: true}))[2], 'Emergency outages');
+  assert.equal((await power({miniPowerState: 0, miniPowerWaiting: true}))[2], 'Not published yet');
+  // The main source fails, but the backup source says why there is no plan.
+  const problems = more => t.page.evaluate(s => healthProblems(s).filter(p => /^Power/.test(p)).length,
+    {synced: true, miniPowerEnabled: true, miniPowerError: 'HTTP 404', ...more});
+  assert.equal(await problems({}), 1);
+  assert.equal(await problems({miniPowerWaiting: true}), 0);
   const mains = {miniSvitlobot: 'power off', miniMainsMinutes: 47, miniMainsExact: false};
   assert.deepEqual(await power(mains), ['', 'Power', 'No power', 'for >0:47 · Schedule received']);
   // without an answer neither state of the mains is shown as the one of now

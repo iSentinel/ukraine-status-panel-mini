@@ -14,8 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TEXT = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 FLOAT = re.compile(r"(?<!%)(?:%%)*%[-+ #0]*(?:\d+|\*)?(?:\.(?:\d+|\*)?)?[lL]?[aAeEfFgG]")
-# Made by tools/gzip_webui.py: the settings page, no text of the firmware.
-GENERATED = {"webui.h"}
 
 
 def float_formats(code):
@@ -31,7 +29,7 @@ class FloatFormatTests(unittest.TestCase):
     def test_firmware_has_none(self):
         """If this fails, use formatDecimal() or wholeNumber() instead."""
         files = [path for folder in ("src", "lib") for path in (ROOT / folder).rglob("*")
-                 if path.suffix in (".h", ".c", ".cpp") and path.name not in GENERATED]
+                 if path.suffix in (".h", ".c", ".cpp")]
         self.assertGreater(len(files), 100)
         found = {str(path.relative_to(ROOT)): texts for path in files
                  if (texts := float_formats(path.read_text(encoding="utf-8")))}
