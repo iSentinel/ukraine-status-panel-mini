@@ -138,7 +138,7 @@ td{padding:6px 4px}
 small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .chip{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;letter-spacing:.03em;background:var(--acc2);color:#fff;vertical-align:middle}
 /*@if USP_MINI_AIDA64*/
-#aidaLimits input{width:min(90px,21vw);margin:2px 0}#aidaLimits th{font-size:12px;font-weight:400;color:var(--mut);text-align:left}
+#aidaLimits input{width:min(90px,21vw);margin:2px 0}#aidaLimits label{margin:0;font-size:inherit;color:inherit}#aidaLimits th{font-size:12px;font-weight:400;color:var(--mut);text-align:left}
 /*@endif*/
 #statusDots{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
 #screenOrder{padding:0;margin:10px 0 14px;counter-reset:pos}
@@ -146,7 +146,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 #screenOrder li:before{content:counter(pos);width:17px;color:var(--mut);font:12px monospace}
 #screenOrder label,.orderLink{flex:1;display:flex;gap:9px;min-width:0;align-items:center;font:14px/1.28 system-ui;color:var(--fg);cursor:pointer;min-height:40px;margin:0}
 #screenOrder input,.orderLink:before{flex:0 0 17px;width:17px;height:17px;margin:0;accent-color:var(--acc2)}
-.orderLink{background:none;border:none;padding:0;text-align:left;color:var(--link);text-decoration:underline;text-underline-offset:3px}
+.orderLink{background:none;border:none;padding:0;text-align:left;overflow-wrap:anywhere;color:var(--link);text-decoration:underline;text-underline-offset:3px}
 .orderLink:before{content:"";background:var(--bd);border-radius:50%;border:4px solid var(--card);box-sizing:border-box;outline:1px solid var(--mut)}
 .orderLink.selected:before{background:var(--acc2)}
 #weatherLayoutPics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
@@ -275,14 +275,14 @@ THEME_MEDIA.onchange=applyTheme;
    <small class="hint">2.4&nbsp;GHz only. Up to 4 networks; at boot the device joins the strongest one it can see. Tap a scan result to fill a row. Leave a password blank to keep the stored one.</small>
   </div>
   <div class="card"><h2>Device name</h2>
-   <label>Hostname</label><input id="hostname" type="text" maxlength="31">
+   <label for="hostname">Hostname</label><input id="hostname" type="text" maxlength="31">
    <small class="hint">Reachable as <code>http://&lt;hostname&gt;.local</code> via mDNS. Leave empty for an automatic name: usp-, the model and the last 6 characters of the Wi-Fi MAC. Custom names are kept. Saving a new name reboots the device.</small>
   </div>
   <div class="card"><h2>Setup hotspot (AP)</h2>
-   <label>AP name</label><input id="apSsid" type="text">
-   <label>AP password <span class="muted">(min 8 chars)</span></label>
+   <label for="apSsid">AP name</label><input id="apSsid" type="text">
+   <label for="apPass">AP password <span class="muted">(min 8 chars)</span></label>
    <input id="apPass" type="password" maxlength="63" placeholder="(unchanged)">
-   <div class="chk"><input id="apOpen" type="checkbox" onchange="apOpenChanged()"><label>No password (open hotspot)</label></div>
+   <div class="chk"><input id="apOpen" type="checkbox" onchange="apOpenChanged()"><label for="apOpen">No password (open hotspot)</label></div>
    <small class="hint">The AP appears when no WiFi is configured or the connection fails. Like the WiFi passwords above, leaving the field blank keeps the stored one; tick the box to clear it and leave the hotspot open.</small>
   </div>
 
@@ -310,11 +310,11 @@ THEME_MEDIA.onchange=applyTheme;
   <div class="card"><h2>Colours on the PC screen / Кольори на екрані ПК / Цвета на экране ПК</h2>
    <small class="hint">From the first value a reading turns yellow, from the second red. / Від першого значення показання стає жовтим, від другого червоним. / С первого значения показание становится жёлтым, со второго красным.</small>
    <table id="aidaLimits">
-    <tr><th></th><th>Yellow from / Жовтий від / Жёлтый с</th><th>Red from / Червоний від / Красный с</th></tr>
-    <tr><td>Load, % / Навантаження, % / Загрузка, %</td><td><input id="aidaWarn_load" type="number" min="1" max="99"></td><td><input id="aidaHigh_load" type="number" min="2" max="100"></td></tr>
-    <tr><td>CPU temperature, °C / Температура CPU, °C / Температура CPU, °C</td><td><input id="aidaWarn_cpu" type="number" min="1" max="149"></td><td><input id="aidaHigh_cpu" type="number" min="2" max="150"></td></tr>
-    <tr><td>GPU temperature, °C / Температура GPU, °C / Температура GPU, °C</td><td><input id="aidaWarn_gpu" type="number" min="1" max="149"></td><td><input id="aidaHigh_gpu" type="number" min="2" max="150"></td></tr>
-    <tr><td>Drive temperature, °C / Температура диска, °C / Температура диска, °C</td><td><input id="aidaWarn_drive" type="number" min="1" max="149"></td><td><input id="aidaHigh_drive" type="number" min="2" max="150"></td></tr>
+    <tr><th></th><th id="aidaWarn">Yellow from / Жовтий від / Жёлтый с</th><th id="aidaHigh">Red from / Червоний від / Красный с</th></tr>
+    <tr><td><label id="aidaName_load" for="aidaWarn_load">Load, % / Навантаження, % / Загрузка, %</label></td><td><input id="aidaWarn_load" aria-labelledby="aidaName_load aidaWarn" type="number" min="1" max="99"></td><td><input id="aidaHigh_load" aria-labelledby="aidaName_load aidaHigh" type="number" min="2" max="100"></td></tr>
+    <tr><td><label id="aidaName_cpu" for="aidaWarn_cpu">CPU temperature, °C / Температура CPU, °C / Температура CPU, °C</label></td><td><input id="aidaWarn_cpu" aria-labelledby="aidaName_cpu aidaWarn" type="number" min="1" max="149"></td><td><input id="aidaHigh_cpu" aria-labelledby="aidaName_cpu aidaHigh" type="number" min="2" max="150"></td></tr>
+    <tr><td><label id="aidaName_gpu" for="aidaWarn_gpu">GPU temperature, °C / Температура GPU, °C / Температура GPU, °C</label></td><td><input id="aidaWarn_gpu" aria-labelledby="aidaName_gpu aidaWarn" type="number" min="1" max="149"></td><td><input id="aidaHigh_gpu" aria-labelledby="aidaName_gpu aidaHigh" type="number" min="2" max="150"></td></tr>
+    <tr><td><label id="aidaName_drive" for="aidaWarn_drive">Drive temperature, °C / Температура диска, °C / Температура диска, °C</label></td><td><input id="aidaWarn_drive" aria-labelledby="aidaName_drive aidaWarn" type="number" min="1" max="149"></td><td><input id="aidaHigh_drive" aria-labelledby="aidaName_drive aidaHigh" type="number" min="2" max="150"></td></tr>
    </table>
   </div>
   <div class="card"><h2>Set up AIDA64 on the PC / Налаштування AIDA64 на ПК / Настройка AIDA64 на ПК</h2>
@@ -500,8 +500,8 @@ THEME_MEDIA.onchange=applyTheme;
   </div>
   <!--@endif-->
   <div class="card"><h2>Background / Фон / Фон</h2>
-    <div class="chk"><input id="miniBackgroundOn" type="checkbox"><label for="miniBackgroundOn">Own background colour / Свій колір фону / Свой цвет фона</label>
-     <input id="miniBackground" type="color" value="#101840" style="width:48px;height:28px;margin-left:8px;padding:0"></div>
+    <div class="chk"><input id="miniBackgroundOn" type="checkbox"><label id="miniBackgroundName" for="miniBackgroundOn">Own background colour / Свій колір фону / Свой цвет фона</label>
+     <input id="miniBackground" aria-labelledby="miniBackgroundName" type="color" value="#101840" style="width:48px;height:28px;margin-left:8px;padding:0"></div>
     <small class="hint">Background of all screens. A bright colour is darkened. A full-screen alert uses its own colour. / Фон усіх екранів. Яскравий колір затемнюється. Тривога на весь екран має свій колір. / Фон всех экранов. Яркий цвет затемняется. Тревога на весь экран имеет свой цвет.</small>
   </div>
  </section>
@@ -509,7 +509,7 @@ THEME_MEDIA.onchange=applyTheme;
  <section id="clockSettings" class="tab">
   <div class="card"><h2>Time zone / Часовий пояс / Часовой пояс</h2>
    <div id="miniWeatherOptions">
-   <label>Timezone</label>
+   <label for="tz">Timezone</label>
    <select id="tz"></select>
    <div class="muted" id="clockNow" style="margin:8px 0">Clock: -</div>
   </div>
@@ -738,27 +738,27 @@ THEME_MEDIA.onchange=applyTheme;
  <!-- BRIGHTNESS: normal, automatic, night and sun schedule -->
  <section id="brightnessSettings" class="tab">
   <div class="card"><h2>Brightness</h2>
-   <label>Brightness: <span id="brVal"></span>%</label>
+   <label for="brightness">Brightness: <span id="brVal"></span>%</label>
    <input id="brightness" type="range" min="0" max="100" oninput="brVal.textContent=this.value">
-   <div class="chk"><input id="autoBrightness" type="checkbox" onchange="autoToggled()"><label>Auto-brightness (light sensor on A0)</label></div>
+   <div class="chk"><input id="autoBrightness" type="checkbox" onchange="autoToggled()"><label for="autoBrightness">Auto-brightness (light sensor on A0)</label></div>
   </div>
   <div class="card"><h2>Night &amp; sunrise brightness</h2>
-   <div class="chk"><input id="nightEnabled" type="checkbox"><label>Dim or blank the screen on a nightly schedule</label></div>
+   <div class="chk"><input id="nightEnabled" type="checkbox"><label for="nightEnabled">Dim or blank the screen on a nightly schedule</label></div>
    <div class="row">
-    <div><label>From</label><input id="nightStart" type="time"></div>
-    <div><label>To</label><input id="nightEnd" type="time"></div>
+    <div><label for="nightStart">From</label><input id="nightStart" type="time"></div>
+    <div><label for="nightEnd">To</label><input id="nightEnd" type="time"></div>
    </div>
-   <label>Night brightness: <span id="nlVal"></span>% <span class="muted">(0 = screen off)</span></label>
+   <label for="nightLevel">Night brightness: <span id="nlVal"></span>% <span class="muted">(0 = screen off)</span></label>
    <input id="nightLevel" type="range" min="0" max="100" oninput="nlVal.textContent=this.value">
    <small class="hint">Needs internet once to set the clock over NTP. While the window is active it overrides the brightness and auto-brightness above, except when the sun schedule below is on: then its "When night mode is also on" choice decides. Times are local to the selected timezone; DST is handled automatically. After a reboot the schedule resumes once the clock re-syncs, so the screen may show normal brightness for a few seconds.</small>
-   <div class="chk"><input id="sunEnabled" type="checkbox" onchange="sunToggled()"><label>Follow sunrise and sunset (needs the device location)</label></div>
-   <label>Lowest brightness: <span id="slVal"></span>% <span class="muted">(0 = screen off)</span></label>
+   <div class="chk"><input id="sunEnabled" type="checkbox" onchange="sunToggled()"><label for="sunEnabled">Follow sunrise and sunset (needs the device location)</label></div>
+   <label for="sunLow">Lowest brightness: <span id="slVal"></span>% <span class="muted">(0 = screen off)</span></label>
    <input id="sunLow" type="range" min="0" max="100" oninput="slVal.textContent=this.value">
    <div class="row">
-    <div><label>Sunrise fade (minutes)</label><input id="sunRise" type="number" min="0" max="120"></div>
-    <div><label>Sunset fade (minutes)</label><input id="sunSet" type="number" min="0" max="120"></div>
+    <div><label for="sunRise">Sunrise fade (minutes)</label><input id="sunRise" type="number" min="0" max="120"></div>
+    <div><label for="sunSet">Sunset fade (minutes)</label><input id="sunSet" type="number" min="0" max="120"></div>
    </div>
-   <label>When night mode is also on</label>
+   <label for="sunOverlap">When night mode is also on</label>
    <select id="sunOverlap"><option value="0">Night mode first</option><option value="1">Sun schedule first</option><option value="2">The darker of the two</option></select>
    <small class="hint" id="sunNow">The screen rises from the lowest to the normal brightness (the slider above) over the sunrise fade, and falls back over the sunset fade. Sunrise and sunset are worked out on the device. Replaces auto-brightness.</small>
   </div>
@@ -808,8 +808,8 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint">The panel shows the alert screen marked "test" for 10 seconds, so you can check its look. Nothing is sent anywhere. / Панель на 10 секунд покаже екран тривоги з позначкою «тест», щоб перевірити його вигляд. Нічого нікуди не надсилається. / Панель на 10 секунд покажет экран тревоги с пометкой «тест», чтобы проверить его вид. Ничего никуда не отправляется.</small>
     <div class="chk"><input id="miniCurfewOn" type="checkbox"><label for="miniCurfewOn">Show the curfew hours / Показувати комендантську годину / Показывать комендантский час</label></div>
     <div class="row">
-     <div><label>From / Від / С</label><input id="miniCurfewStart" type="time"></div>
-     <div><label>To / До / До</label><input id="miniCurfewEnd" type="time"></div>
+     <div><label for="miniCurfewStart">From / Від / С</label><input id="miniCurfewStart" type="time"></div>
+     <div><label for="miniCurfewEnd">To / До / До</label><input id="miniCurfewEnd" type="time"></div>
     </div>
     <small class="hint">The hours differ between regions, so type the ones of your region. During the curfew the bottom line of the screen says until when it lasts. / Години в областях різні, тому введіть години своєї області. Під час комендантської години нижній рядок екрана показує, до котрої вона триває. / Часы в областях разные, поэтому введите часы своей области. Во время комендантского часа нижняя строка экрана показывает, до скольких он длится.</small>
   </div>
@@ -976,37 +976,38 @@ THEME_MEDIA.onchange=applyTheme;
   <div class="card"><h2>Settings backup</h2>
    <button class="btn sec" onclick="exportCfg(false)">Export settings</button>
    <button class="btn sec" style="margin-left:8px" onclick="exportCfg(true)">Full copy with passwords / Повна копія з паролями / Полная копия с паролями</button>
-   <input id="cfgFile" type="file" accept=".json,application/json" style="margin-top:10px">
+   <label for="cfgFile">Settings file / Файл налаштувань / Файл настроек</label>
+   <input id="cfgFile" type="file" accept=".json,application/json">
    <div style="margin-top:10px"><button class="btn" onclick="importCfg()">Import &amp; reboot</button></div>
    <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords, the SvitloBot key, the MQTT password and the key of your alert server are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. It is given only when a page password is set. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки, ключа Світлобота, пароля MQTT та ключа сервера тривог в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Її можна завантажити, лише коли задано пароль сторінки. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы, ключа Світлобота, пароля MQTT и ключа сервера тревог в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Её можно скачать, только когда задан пароль страницы. Импорт применяет настройки и перезапускает панель.</small>
   </div>
   <div class="card"><h2>Password</h2>
    <div id="authState" class="muted"></div>
-   <label>Username</label><input id="authUser" type="text" autocomplete="off" placeholder="admin">
-   <label>Password</label><input id="authPass" type="password" autocomplete="new-password" placeholder="(unchanged)">
-   <label>Password again</label><input id="authPass2" type="password" autocomplete="new-password" placeholder="(unchanged)">
+   <label for="authUser">Username</label><input id="authUser" type="text" autocomplete="off" placeholder="admin">
+   <label for="authPass">Password</label><input id="authPass" type="password" autocomplete="new-password" placeholder="(unchanged)">
+   <label for="authPass2">Password again</label><input id="authPass2" type="password" autocomplete="new-password" placeholder="(unchanged)">
    <button id="authRemoveBtn" class="btn danger" style="display:none;margin-top:8px" onclick="authRemove()">Remove password</button>
    <small class="hint">Off by default, which leaves the page open to anyone on your network. A saved password locks it: the settings page, the API, and the firmware upload then sit behind HTTP digest auth, so the password itself is never sent over the wire. Type the new password twice; if the two fields differ, nothing is saved. Leave both blank to keep the stored password. "Remove password" opens the page again. <b>There is no password recovery.</b> Forget it and the only way back in is to reflash the device over USB or the UART header, so write it down before you save.</small>
   </div>
   <div class="card"><h2>Panel</h2>
-   <label>Orientation</label>
+   <label for="rotation">Orientation</label>
    <select id="rotation"><option value="0">0&deg;</option><option value="1">90&deg;</option>
     <option value="2">180&deg;</option><option value="3">270&deg;</option></select>
-   <div class="chk"><input id="backlightInverted" type="checkbox"><label>Backlight is active-low (try if screen stays dark)</label></div>
+   <div class="chk"><input id="backlightInverted" type="checkbox"><label for="backlightInverted">Backlight is active-low (try if screen stays dark)</label></div>
   </div>
   <div class="card"><h2>Colour</h2>
-   <label>Colour order</label>
+   <label for="colorOrder">Colour order</label>
    <select id="colorOrder">
     <option value="auto">Panel default</option>
     <option value="rgb">RGB</option>
     <option value="bgr">BGR (swap red and blue)</option>
    </select>
-   <div class="chk" style="margin-top:10px"><input id="colorInvert" type="checkbox"><label>Invert the panel</label></div>
-   <label>Red: <span id="rgVal"></span>%</label>
+   <div class="chk" style="margin-top:10px"><input id="colorInvert" type="checkbox"><label for="colorInvert">Invert the panel</label></div>
+   <label for="rGain">Red: <span id="rgVal"></span>%</label>
    <input id="rGain" type="range" min="50" max="150" oninput="rgVal.textContent=this.value">
-   <label>Green: <span id="ggVal"></span>%</label>
+   <label for="gGain">Green: <span id="ggVal"></span>%</label>
    <input id="gGain" type="range" min="50" max="150" oninput="ggVal.textContent=this.value">
-   <label>Blue: <span id="bgVal"></span>%</label>
+   <label for="bGain">Blue: <span id="bgVal"></span>%</label>
    <input id="bGain" type="range" min="50" max="150" oninput="bgVal.textContent=this.value">
    <div style="margin-top:10px"><button class="btn sec" onclick="resetColors()">Reset to 100%</button></div>
    <small class="hint">The panels shipped in these devices are not the same part, so the same firmware can look warm on one unit and green on another. Turn a channel down to pull that cast out. If red and blue come out swapped, switch the colour order; if the whole screen looks like a negative, tick Invert. Saving applies it immediately, so you can watch the screen while you adjust.</small>
@@ -2909,8 +2910,8 @@ function clockColorsBuild(){
  var box=$('clockColors');if(!box||box.childNodes.length)return;
  clockRoles.forEach(function(r){
   var line=document.createElement('div');line.className='chk';
-  line.innerHTML='<input id="cc_'+r[0]+'On" type="checkbox"><label for="cc_'+r[0]+'On"></label>'+
-   '<input id="cc_'+r[0]+'" type="color" style="width:48px;height:28px;margin-left:8px;padding:0">';
+  line.innerHTML='<input id="cc_'+r[0]+'On" type="checkbox"><label for="cc_'+r[0]+'On" id="cc_'+r[0]+'Name"></label>'+
+   '<input id="cc_'+r[0]+'" aria-labelledby="cc_'+r[0]+'Name" type="color" style="width:48px;height:28px;margin-left:8px;padding:0">';
   line.querySelector('label').textContent=r[1];line.querySelector('input[type=color]').value=r[2];
   box.appendChild(line)})}
 // Fills the lines from the "miniClockColors" settings ("" = usual colour).
