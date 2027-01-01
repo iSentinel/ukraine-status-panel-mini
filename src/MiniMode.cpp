@@ -895,24 +895,29 @@ void drawPanelIP(uint32_t ip,const char* update,uint16_t bg) {
 // points wide. A text too wide for `size` gets a smaller size (each letter
 // of the built-in font is 6 points wide at size 1).
 void cardText(const char* text,int x,int width,int y,int size,uint16_t color) {
-  const int room=width-8;   // 4 points free on each side
+  const int room=width-4;   // at least 2 points free on each side
   const int letters=int(strlen(text));
   while(size>1&&letters*6*size>room)--size;
   textAt(text,x+(width-letters*6*size)/2,y,size,color,tile());
 }
-// Forecast for 2 or 3 days in cards at y 140..196, each one with the date,
-// the day temperature (large) and the night temperature (smaller).
+// Forecast in cards at y 140..196 that share the width of the screen, each
+// one with the date, the day temperature (large) and the night temperature
+// (smaller). In the narrow cards of 5 days both temperatures have the
+// smaller size, and their colours tell them apart.
 void drawForecast(const uspmini::Weather& w) {
   const int count=w.forecastDays;
-  if(count!=2 && count!=3)return;
-  const int width=count==2?110:72;
+  if(count==0)return;
+  constexpr int kGap=4;                          // between two cards
+  const int width=(224+kGap)/count-kGap;         // 110, 72 or 41 points
+  const int left=(240+kGap-(width+kGap)*count)/2;
+  const int highSize=count==uspmini::kForecastDaysMax?2:3;
   for(int i=0;i<count;++i) {
-    const int x=8+(width+4)*i;
+    const int x=left+(width+kGap)*i;
     gfxDev()->fillRoundRect(x,140,width,57,6,tile());
     cardText(w.days[i].date,x,width,144,1,muted());
     char v[16];
     USP_SNPRINTF(v,sizeof(v),"%+d",uspmini::shownDegrees(w.days[i].high));
-    cardText(v,x,width,155,3,ink());
+    cardText(v,x,width,155,highSize,ink());
     USP_SNPRINTF(v,sizeof(v),"%+d",uspmini::shownDegrees(w.days[i].low));
     cardText(v,x,width,179,2,accent());
   }
@@ -1185,14 +1190,17 @@ void compactWeatherDetails(Language lang,const uspmini::Weather& w,uint8_t lines
     miniUaText(value,156,y,scale,ink());
   }
 }
-// One-line high/low forecast (up to three days) for the primary summary.
+// One-line high/low forecast for the primary summary. Five days need more
+// width: "-12/-20" takes 42 points, so they start nearer to the edge.
 void compactForecast(const uspmini::Weather& w,int y,uint16_t bg) {
   const int n=w.forecastDays;
-  if(n!=2&&n!=3)return;
+  if(n==0)return;
+  const int left=n==uspmini::kForecastDaysMax?6:8;
+  const int step=n==uspmini::kForecastDaysMax?46:224/n;
   for(int i=0;i<n;++i) {
     char value[24];
     snprintf_P(value,sizeof(value),PSTR("%+d/%+d"),uspmini::shownDegrees(w.days[i].high),uspmini::shownDegrees(w.days[i].low));
-    const int x=8+i*(224/n);
+    const int x=left+i*step;
     textAt(value,x,y,1,ink(),bg);
   }
 }
@@ -1658,7 +1666,7 @@ void compareNow(Language lang,const uspmini::PowerDay* plan,int minute,
 }
 #endif
 
-#if USP_MINI_POWER||USP_MINI_DIAG_SCREEN||(USP_MINI_HOME_DIAG&&USP_MINI_SHELLY)||USP_MINI_SPORTS
+#if USP_MINI_POWER||USP_MINI_DIAG_SCREEN||USP_MINI_OWN_SCREENS||(USP_MINI_HOME_DIAG&&USP_MINI_SHELLY)||USP_MINI_SPORTS
 // Short words for seconds, minutes, hours and days in the screen language,
 // in the order uspmini::formatShortAge() takes them: "с", "хв", "год", "дн".
 void ageWords(Language lang,char (&words)[4][8]) {
@@ -3798,11 +3806,65 @@ void drawWidgets(Language lang,uint16_t bg) {
   for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,old,bg);
 }
 #endif  // USP_MINI_WIDGETS
+#if USP_MINI_DIAG_SCREEN || USP_MINI_OWN_SCREENS
+// ---- How the panel itself is doing: for the diagnostics and own screens ----
+// The name of one row in the screen language (a flash string).
+const char* diagLabel(Language lang,uspmini::DiagRow row) {
+  using uspmini::DiagRow;
+  switch(row) {
+    case DiagRow::Version:return pick(lang,MINI_LABEL_LITERAL("Версія"),MINI_LABEL_LITERAL("Версия"),MINI_LABEL_LITERAL("Version"));
+    case DiagRow::Uptime:return pick(lang,MINI_LABEL_LITERAL("Працює"),MINI_LABEL_LITERAL("Работает"),MINI_LABEL_LITERAL("Uptime"));
+    case DiagRow::Wifi:return MINI_LABEL_LITERAL("Wi-Fi");
+    case DiagRow::Memory:return pick(lang,MINI_LABEL_LITERAL("Пам'ять"),MINI_LABEL_LITERAL("Память"),MINI_LABEL_LITERAL("Memory"));
+    case DiagRow::Alerts:return pick(lang,MINI_LABEL_LITERAL("Тривоги"),MINI_LABEL_LITERAL("Тревоги"),MINI_LABEL_LITERAL("Alerts"));
+    case DiagRow::Weather:return pick(lang,MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Weather"));
+    default:return MINI_LABEL_LITERAL("Shelly");
+  }
+}
+
+// What the panel knows about the alerts, the weather and the Shelly meter
+// (MiniDiagScreen.h). Only values the panel already keeps: no requests.
+uspmini::DiagSource diagSource(uspmini::DiagRow row,const ClockSettings& c) {
+  using namespace uspmini;
+  DiagSource s;
+  const uint32_t now=millis();
+  if(row==DiagRow::Alerts) {
+    const AlertSuccess& good=miniClient.alertSuccess();
+    s.on=miniClient.alertsEnabled();
+    s.known=good.known;
+    s.ageSec=good.ageSec(now);
+    // The same limits as the alert screen: an old answer is "unknown" or
+    // "stale" there too.
+    const Alert state=miniClient.alert();
+    s.fresh=state!=Alert::Unknown&&state!=Alert::StaleActive;
+    s.failing=!uspmini::textEmpty(miniClient.alertError());
+  } else if(row==DiagRow::Weather) {
+    s.on=validCity(c.weatherCity)||c.weatherName[0];
+    s.known=miniClient.weatherSeen();
+    s.ageSec=miniClient.weatherAgeSec();
+    s.fresh=miniClient.weatherFresh();
+    s.failing=!uspmini::textEmpty(miniClient.weatherError());
+  }
+#if USP_MINI_SHELLY
+  else if(row==DiagRow::Shelly) {
+    const auto& meter=miniClient.shelly();
+    s.on=c.miniShellyHost[0]!=0;
+    s.known=meter.count>0;
+    s.ageSec=(now-meter.goodAt)/1000;
+    s.fresh=miniClient.shellyView()==ShellyView::Reported;
+    s.failing=miniClient.shellyFails()>0;
+  }
+#endif
+  return s;
+}
+#endif  // USP_MINI_DIAG_SCREEN || USP_MINI_OWN_SCREENS
+
 #if USP_MINI_OWN_SCREENS
 // ---- Screens the owner builds (MiniOwnScreen.h) ---------------------------
 // What a row shows: the text before the value, the value and its unit.
 struct OwnTexts {
   const char* label;
+  char name[24];    // what the row calls itself without a text of the owner
   char value[48];
   char unit[24];
   uint16_t color;
@@ -3818,14 +3880,41 @@ uint16_t ownInk(uint8_t color) {
     default:return ink();
   }
 }
+// Data younger than this came "just now": the rows are drawn once a minute.
+constexpr uint32_t kOwnJustNowSec=60;
+// The source whose age a row of a kind ownAgeKind() shows.
+uspmini::DiagRow ownSource(char kind) {
+  using uspmini::DiagRow;
+  return kind=='A'?DiagRow::Alerts:kind=='W'?DiagRow::Weather:DiagRow::Shelly;
+}
+// What is known about it. A source that no screen uses is not asked, and the
+// row does not change that: it counts as switched off.
+uspmini::DiagSource ownAge(char kind,const ClockSettings& c) {
+  uspmini::DiagSource s=diagSource(ownSource(kind),c);
+  if(kind=='W')s.on=s.on&&miniClient.weatherEnabled();
+#if USP_MINI_SHELLY
+  if(kind=='S')s.on=s.on&&miniClient.shellyView()!=uspmini::ShellyView::Off;
+#endif
+  return s;
+}
 // Changes when the rows have to be drawn again: every minute, with new or
-// old values of the home server and with another weather.
-uint32_t ownDrawKey(int second) {
+// old values of the home server, with another weather, and when the Wi-Fi
+// or a source whose age is shown begins or stops to work. The key also tells
+// whether that age is "just now", so a new answer after a silence is seen at once.
+uint32_t ownDrawKey(const ClockSettings& c,Page page,int second) {
   uint32_t key=uint32_t(second/60+1)*2u+miniClient.weatherFresh();
   key=key*31u+miniClient.weatherViewRevision(false,false);
 #if USP_MINI_WIDGETS
   key=key*8191u+widgetsKey();
 #endif
+  const char* at=c.miniOwn[page==Page::Own2].layout.c_str();
+  uspmini::OwnRow row;
+  while(uspmini::nextOwnRow(at,row)) {
+    if(row.kind=='r')key=key*31u+netConnected();
+    if(!uspmini::ownAgeKind(row.kind))continue;
+    const uspmini::DiagSource s=ownAge(row.kind,c);
+    key=key*32u+(s.ageSec<kOwnJustNowSec)*16u+s.on*8u+s.known*4u+s.fresh*2u+s.failing;
+  }
   return key;
 }
 // A value from the home server. Without one, or while it is not known, a
@@ -3866,6 +3955,33 @@ void ownCountdown(Language lang,const uspmini::OwnRow& row,const tm& now,OwnText
       pick(lang,MINI_LABEL_LITERAL("дн. тому"),MINI_LABEL_LITERAL("дн. назад"),
       MINI_LABEL_LITERAL("days ago")));
 }
+// The Wi-Fi signal, or how long ago a source last answered well: "щойно"
+// below a minute (the rows are drawn once a minute), "5 хв", "ще немає"
+// before its first good answer. Yellow and grey as on the diagnostics screen.
+void ownPanelState(Language lang,const ClockSettings& c,char kind,OwnTexts& out) {
+  using namespace uspmini;
+  const DiagRow source=kind=='r'?DiagRow::Wifi:ownSource(kind);
+  if(!out.label[0]) {
+    copyFlashLabel(out.name,diagLabel(lang,source));
+    out.label=out.name;
+  }
+  DiagTone tone;
+  if(kind=='r') {
+    tone=formatWifi(out.value,sizeof(out.value),netConnected(),netRSSI());
+    if(!netConnected())copyFlashLabel(out.value,pick(lang,MINI_LABEL_LITERAL("немає"),
+        MINI_LABEL_LITERAL("нет"),MINI_LABEL_LITERAL("none")));
+  } else {
+    char words[4][8],off[12],none[20];
+    ageWords(lang,words);
+    copyFlashLabel(off,pick(lang,MINI_LABEL_LITERAL("вимк."),MINI_LABEL_LITERAL("выкл."),MINI_LABEL_LITERAL("off")));
+    copyFlashLabel(none,pick(lang,MINI_LABEL_LITERAL("ще немає"),MINI_LABEL_LITERAL("ещё нет"),MINI_LABEL_LITERAL("not yet")));
+    const DiagSource s=ownAge(kind,c);
+    tone=formatSource(out.value,sizeof(out.value),s,{{words[0],words[1],words[2],words[3]},off,none});
+    if(s.on&&s.known&&s.ageSec<kOwnJustNowSec)copyFlashLabel(out.value,pick(lang,MINI_LABEL_LITERAL("щойно"),
+        MINI_LABEL_LITERAL("только что"),MINI_LABEL_LITERAL("just now")));
+  }
+  if(tone!=DiagTone::Good)out.color=tone==DiagTone::Off?muted():ownInk(4);
+}
 void ownTexts(Language lang,const ClockSettings& c,const uspmini::OwnRow& row,const tm& now,
               bool valid,OwnTexts& out) {
   using namespace uspmini;
@@ -3874,6 +3990,7 @@ void ownTexts(Language lang,const ClockSettings& c,const uspmini::OwnRow& row,co
   out.color=ownInk(row.color);
   if(row.kind=='t')return;
   if(row.kind>='1'&&row.kind<='4'){ownHomeValue(unsigned(row.kind-'1'),out);return;}
+  if(row.kind=='r'||ownAgeKind(row.kind)){ownPanelState(lang,c,row.kind,out);return;}
   const bool known=row.kind=='w'?miniClient.weatherFresh():valid;
   if(!known) {
     strlcpy(out.value,row.kind=='c'?"--:--":"-",sizeof(out.value));
@@ -4003,20 +4120,6 @@ constexpr int kDiagValueLeft=100,kDiagRight=232;   // the value column
 // Top of one row.
 int diagRowTop(uspmini::DiagRow row) { return kDiagTop+int(row)*kDiagStep; }
 
-// The name of one row in the screen language (a flash string).
-const char* diagLabel(Language lang,uspmini::DiagRow row) {
-  using uspmini::DiagRow;
-  switch(row) {
-    case DiagRow::Version:return pick(lang,MINI_LABEL_LITERAL("Версія"),MINI_LABEL_LITERAL("Версия"),MINI_LABEL_LITERAL("Version"));
-    case DiagRow::Uptime:return pick(lang,MINI_LABEL_LITERAL("Працює"),MINI_LABEL_LITERAL("Работает"),MINI_LABEL_LITERAL("Uptime"));
-    case DiagRow::Wifi:return MINI_LABEL_LITERAL("Wi-Fi");
-    case DiagRow::Memory:return pick(lang,MINI_LABEL_LITERAL("Пам'ять"),MINI_LABEL_LITERAL("Память"),MINI_LABEL_LITERAL("Memory"));
-    case DiagRow::Alerts:return pick(lang,MINI_LABEL_LITERAL("Тривоги"),MINI_LABEL_LITERAL("Тревоги"),MINI_LABEL_LITERAL("Alerts"));
-    case DiagRow::Weather:return pick(lang,MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Weather"));
-    default:return MINI_LABEL_LITERAL("Shelly");
-  }
-}
-
 // Fixed parts, drawn once per full repaint: the title and the row names.
 void drawDiagFrame(Language lang,uint16_t bg) {
   using namespace uspmini;
@@ -4028,42 +4131,6 @@ void drawDiagFrame(Language lang,uint16_t bg) {
     copyFlashLabel(line,diagLabel(lang,DiagRow(i)));
     smoothText(kSmoothText,line,8,diagRowTop(DiagRow(i)),muted(),bg);
   }
-}
-
-// What the panel knows about the alerts, the weather and the Shelly meter
-// (MiniDiagScreen.h). Only values the panel already keeps: no requests.
-uspmini::DiagSource diagSource(uspmini::DiagRow row,const ClockSettings& c) {
-  using namespace uspmini;
-  DiagSource s;
-  const uint32_t now=millis();
-  if(row==DiagRow::Alerts) {
-    const AlertSuccess& good=miniClient.alertSuccess();
-    s.on=miniClient.alertsEnabled();
-    s.known=good.known;
-    s.ageSec=good.ageSec(now);
-    // The same limits as the alert screen: an old answer is "unknown" or
-    // "stale" there too.
-    const Alert state=miniClient.alert();
-    s.fresh=state!=Alert::Unknown&&state!=Alert::StaleActive;
-    s.failing=!uspmini::textEmpty(miniClient.alertError());
-  } else if(row==DiagRow::Weather) {
-    s.on=validCity(c.weatherCity)||c.weatherName[0];
-    s.known=miniClient.weatherSeen();
-    s.ageSec=miniClient.weatherAgeSec();
-    s.fresh=miniClient.weatherFresh();
-    s.failing=!uspmini::textEmpty(miniClient.weatherError());
-  }
-#if USP_MINI_SHELLY
-  else if(row==DiagRow::Shelly) {
-    const auto& meter=miniClient.shelly();
-    s.on=c.miniShellyHost[0]!=0;
-    s.known=meter.count>0;
-    s.ageSec=(now-meter.goodAt)/1000;
-    s.fresh=miniClient.shellyView()==ShellyView::Reported;
-    s.failing=miniClient.shellyFails()>0;
-  }
-#endif
-  return s;
 }
 
 // The value of one row as text in `out`, and the colour it gets.
@@ -4631,7 +4698,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
       v.page==Page::AlertMap?mapDrawKey():
 #endif
 #if USP_MINI_OWN_SCREENS
-      uspmini::ownPage(v.page)?ownDrawKey(v.second):
+      uspmini::ownPage(v.page)?ownDrawKey(settings.clock,v.page,v.second):
 #endif
       v.page==Page::Sports?sportsDrawKey(v.sports):
 #if USP_MINI_CURRENCY

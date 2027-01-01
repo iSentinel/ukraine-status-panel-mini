@@ -100,7 +100,7 @@ const char* const kFull = R"({
     "tz": "America/New_York", "tzPosix": "EST5EDT,M3.2.0,M11.1.0", "lang": "en",
     "weatherLocation": {"id": 5128581, "label": "New York", "lat": 40.71, "lon": -74.01},
     "weather2Location": {"id": 1850147, "label": "Tokyo", "lat": 35.69, "lon": 139.69},
-    "miniWeatherLayout": 1, "miniScreens": 2051, "miniRotateSec": 30,
+    "miniWeatherLayout": 1, "miniForecastDays": 5, "miniScreens": 2051, "miniRotateSec": 30,
     "miniRotation": {"sec": [0, 40, 0, 20], "pin": 1, "events": 3},
     "miniOwn": [{"on": true, "at": 1, "layout": "Дім|c30|120|n1420270101Новий рік"},
                 {"on": false, "at": 17, "layout": ""}],
@@ -156,6 +156,7 @@ void defaults() {
 void roundTrip() {
   Settings a = fresh();
   expect("the full settings are taken", apply(a, kFull));
+  expect("five forecast days are kept", a.clock.miniForecastDays == 5);
   expect("the place abroad is kept", a.clock.weatherCity == 255 &&
                                        !strcmp(a.clock.weatherName, "New York") &&
                                        std::fabs(a.clock.lon + 74.01f) < 0.001f);
@@ -271,6 +272,18 @@ void ownScreens() {
   expect("what they need", s.clock.ownNeeds('w', 'w') == built && !s.clock.wantsHomeValues());
   apply(s, R"({"clock":{"miniOwn":[{"on":true,"at":5,"layout":"B|c90"},{"on":false,"at":0,"layout":""}]}})");
   expect("a wrong list keeps the old one", s.clock.ownNeeds('w', 'w') == built);
+  // Back to firmware that does not know a row: both screens are empty and
+  // the other settings stay. The file keeps the screens until a save.
+  Settings older;
+  boot(older, R"({"brightness":37,"clock":{"miniOwn":[
+      {"on":true,"at":5,"layout":"B|Z20"},{"on":true,"at":0,"layout":"A|c30"}]}})");
+  expect("an unknown row: no own screens", !older.clock.ownSlots().on && older.brightness == 37);
+  expect("the file is not changed", has(LittleFS.files["/config.json"], "B|Z20"));
+  boot(older, R"({"clock":{"miniOwn":[
+      {"on":true,"at":5,"layout":"B|r20|A20"},{"on":false,"at":0,"layout":""}]}})");
+  expect("the rows of the panel's own state", older.clock.ownSlots().on == built &&
+                                                  !older.clock.wantsHomeValues() &&
+                                                  !older.clock.ownNeeds('w', 'w'));
   apply(s, R"({"clock":{"miniOwn":[{"on":true,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");
   expect("values of the home server are wanted", s.clock.wantsHomeValues() == built);
   apply(s, R"({"clock":{"miniOwn":[{"on":false,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");

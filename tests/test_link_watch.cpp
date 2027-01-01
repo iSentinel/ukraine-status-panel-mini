@@ -57,6 +57,7 @@ void testAnswers() {
   assert(linkAnswer(200, 0, true) == kFailed);   // broke off in the middle
   assert(linkAnswer(-1, 62, false) == LinkAnswer::None);   // its certificate was refused
   assert(linkAnswer(0, 0, false) == LinkAnswer::None);     // not sent
+  assert(linkAnswer(0, 0, true) == LinkAnswer::None);      // not sent, and its time is over
 }
 
 // The measured burst of 28 December, 10:07 to 10:17: 6 of 44 checks went

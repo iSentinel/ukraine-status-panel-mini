@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include <time.h>
 namespace uspmini {
 struct Civil { int y,m,d; };
 inline bool leap(int y){return y%4==0&&(y%100!=0||y%400==0);}
@@ -104,6 +105,28 @@ inline bool parseStamp(const char* p,const char* end,Stamp& out) {
 }
 inline bool parseStamp(const char* p,Stamp& out) {
   return p&&parseStamp(p,p+strlen(p),out);
+}
+/** The date and time of `local` counted in seconds, as if it were UTC. */
+inline int64_t localSeconds(const struct tm& local) {
+  return dayIndex({local.tm_year + 1900, local.tm_mon + 1, local.tm_mday}) * 86400 +
+         local.tm_hour * 3600L + local.tm_min * 60 + local.tm_sec;
+}
+
+/**
+ * The time of a minute of a day by the panel's clock; `day` may be past the
+ * end of the month. In place of mktime(), whose tables take RAM.
+ */
+inline time_t localTime(int year, int month, int day, int minute) {
+  const int64_t wanted = (dayIndex({year, month, 1}) + day - 1) * 86400 + minute * 60L;
+  time_t at = time_t(wanted);
+  // Correct by what the panel's clock shows then. The second round is for
+  // a change to or from summer time between the two moments.
+  for (int round = 0; round < 2; ++round) {
+    struct tm local;
+    localtime_r(&at, &local);
+    at += time_t(wanted - localSeconds(local));
+  }
+  return at;
 }
 inline bool recent(int64_t stamp,int64_t now,int64_t maxAge) {
   if(maxAge<0)return false;

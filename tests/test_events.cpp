@@ -21,7 +21,7 @@ static void check(const char* what, bool good) {
 
 /** The time of a day and an hour in Kyiv. */
 static time_t at(int year, int month, int day, int hour = 0, int minute = 0) {
-  return eventTime(year, month, day, hour * 60 + minute);
+  return localTime(year, month, day, hour * 60 + minute);
 }
 static bool valid(const std::string& list) { return validEventList(list.c_str()); }
 static PanelEvent event(const char* line) {
@@ -301,7 +301,7 @@ static void testRemindersOfClockChange() {
                 "26 09:00 for 2 09:00; 27 09:00 for 3 09:00; 28 09:00 for 4 09:00; ");
 }
 
-// eventTime() gives what mktime() gives, on every hour of two years. The
+// localTime() gives what mktime() gives, on every hour of two years. The
 // hours a clock change skips or repeats have no single answer: left out.
 static void testTimeOfZones() {
   const char* const zones[] = {"EET-2EEST,M3.5.0/3,M10.5.0/4", "UTC0", "IST-5:30",
@@ -323,10 +323,10 @@ static void testTimeOfZones() {
       localtime_r(&earlier, &before);
       localtime_r(&later, &after);
       if (before.tm_isdst != after.tm_isdst) continue;
-      wrong += eventTime(2027, 1, 1, hour * 60) != right;
+      wrong += localTime(2027, 1, 1, hour * 60) != right;
     }
   }
-  check("eventTime() is mktime() in seven zones", !wrong);
+  check("localTime() is mktime() in seven zones", !wrong);
 }
 
 int main() {
