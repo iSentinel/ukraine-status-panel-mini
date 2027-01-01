@@ -8,6 +8,7 @@
 #include "CrashRecord.h"
 #include "WifiLog.h"
 #include "ClosedConnectionsLwip.h"
+#include "MiniMdnsLwip.h"
 
 #include <coredecls.h>
 
@@ -27,6 +28,11 @@ void platformOnTimeSync(void (*cb)()) {
 // Runs in the main loop. lwIP works only while the loop waits or yields, so
 // its list does not change here except by tcp_abort().
 void platformDropClosedConnections() { closedconn::dropSilent(millis()); }
+
+// ---- the name in the home network -------------------------------------------
+static minimdns::Responder s_mdns;
+void platformMdnsBegin(const char* name) { s_mdns.begin(name); }
+void platformMdnsUpdate() { s_mdns.run(millis()); }
 
 // ---- quick restart counter --------------------------------------------------
 // Two RTC user words at QUICK_BOOT_WORD: a magic value and the count. They lie

@@ -343,7 +343,7 @@ static bool tryJoin(const WifiCred& n, uint8_t index, uint32_t budgetMs,
   g_failText = "";
   g_curNet = (int8_t)index;
   g_mode = NET_STA;
-  if (MDNS.begin(g_hostname)) MDNS.addService("http", "tcp", 80);
+  platformMdnsBegin(g_hostname);
   if (onProgress) onProgress(WiFi.localIP().toString().c_str());
   return true;
 }

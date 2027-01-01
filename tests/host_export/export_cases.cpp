@@ -13,7 +13,6 @@ HostSerial Serial;
 HostEsp ESP;
 HostWiFi WiFi;
 HostUpdate Update;
-HostMdns MDNS;
 HostFs LittleFS;
 
 namespace {

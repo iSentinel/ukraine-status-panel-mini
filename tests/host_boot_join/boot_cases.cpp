@@ -53,7 +53,7 @@ struct Radio {
   void disconnect() {}
   Address localIP() const { return {}; }
 } WiFi;
-struct { bool begin(const char*) { return false; } void addService(const char*, const char*, int) {} } MDNS;
+void platformMdnsBegin(const char*) {}
 struct { void println(const char*) {} } Serial;
 
 const Settings* g_cfg = nullptr;
