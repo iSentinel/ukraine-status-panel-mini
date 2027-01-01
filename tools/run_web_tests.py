@@ -38,6 +38,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from loguru import logger
@@ -53,6 +54,9 @@ NEEDS = re.compile(r"^//[ \t]*Needs:(.*)$", re.MULTILINE)
 # The slowest test (place search) takes about 30 s; this leaves room for a
 # slow CI computer but still stops a test that hangs.
 DEFAULT_TIMEOUT = 300
+# Tests that run at the same time, each with a browser of its own. They
+# mostly wait for the page, so one for each processor core is fine.
+JOBS = os.cpu_count() or 1
 
 
 def run_node(script, page, timeout):
@@ -123,16 +127,16 @@ def run_all(tests, page, timeout, off):
 
     A test that needs a feature in `off` is skipped.
     """
-    ran = failed = skipped = 0
+    chosen = []
     for test in tests:
         cut = needed_flags(test) & set(off)
         if cut:
             logger.info("{}: skipped, needs {}", test.name, ", ".join(sorted(cut)))
-            skipped += 1
-            continue
-        ran += 1
-        failed += not run_test(test, page, timeout)
-    return Counts(ran, failed, skipped)
+        else:
+            chosen.append(test)
+    with ThreadPoolExecutor(JOBS) as pool:
+        passed = list(pool.map(lambda test: run_test(test, page, timeout), chosen))
+    return Counts(len(chosen), passed.count(False), len(tests) - len(chosen))
 
 
 def page_ok(counts, off):

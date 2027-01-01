@@ -115,7 +115,7 @@ class DiagText {
  public:
   DiagText(char* out, size_t size) : out_(out), size_(size) { out_[0] = 0; }
 
-  /** Like printf(); the format is in flash (PSTR()). */
+  /** Text with values, as in snprintf(); the format is in flash (PSTR()). */
   void add(const char* format, ...) {
     if (!fits_) return;
     va_list values;

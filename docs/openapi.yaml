@@ -64,6 +64,22 @@ paths:
               schema: {$ref: "#/components/schemas/Status"}
         default: {$ref: "#/components/responses/Refused"}
 
+  /api/info:
+    get:
+      tags: [state]
+      summary: What the panel is and what its firmware can do
+      description: >-
+        Stays the same until the next restart, so one request after
+        connecting is enough. The answer is sent in pieces, without a
+        Content-Length.
+      responses:
+        "200":
+          description: The panel and its firmware
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Info"}
+        default: {$ref: "#/components/responses/Refused"}
+
   /api/view:
     get:
       tags: [state]
@@ -510,7 +526,56 @@ components:
           type: boolean
           enum: [false]
           description: Some addresses leave it out
+        code:
+          type: string
+          enum: [invalid, "off", repeat, full, large, save, memory, time]
+          description: >-
+            The kind of the refusal, for programs. invalid: something in the
+            request is wrong; off: the screen it needs is switched off;
+            repeat: the same message came a moment ago; full: too many
+            messages wait; large: the request is too long; save: the panel
+            could not save or delete; memory: not enough free memory now;
+            time: it took too long. Firmware up to 0.7.0 leaves it out
         error: {type: string, description: The reason in English}
+    Info:
+      type: object
+      required: [api, id, board, variant, version, build, display, features, screens, limits]
+      properties:
+        api:
+          type: integer
+          description: >-
+            Grows only when a program written for the number before would no
+            longer work. New fields and names do not change it
+        id: {type: string, description: "Name of this very panel, for example usp-ultra-4d5e6f. Renaming the panel does not change it"}
+        board: {type: string, description: "esp8266 (SmallTV Ultra), sdc2, c2, nmtv or pro"}
+        variant: {type: string, description: "The build, as in /api/status"}
+        version: {type: string}
+        build: {type: string, description: The source commit}
+        display:
+          type: object
+          required: [w, h, shape]
+          properties:
+            w: {type: integer, description: Width in dots}
+            h: {type: integer, description: Height in dots}
+            shape: {type: string, enum: [square, round]}
+        features:
+          type: array
+          description: >-
+            Short names of what this build can do (docs/LOCAL_API.md). A
+            program must pass over names it does not know
+          items: {type: string}
+        screens:
+          type: array
+          description: The screens of this build, for /api/screen
+          items: {$ref: "#/components/schemas/ScreenName"}
+        limits:
+          type: object
+          description: Largest request bodies in bytes; 0 when the build cannot do it
+          required: [message, values, events]
+          properties:
+            message: {type: integer, description: /api/notify}
+            values: {type: integer, description: /api/widgets}
+            events: {type: integer, description: /api/events}
     SaveResult:
       type: object
       required: [ok, reboot]

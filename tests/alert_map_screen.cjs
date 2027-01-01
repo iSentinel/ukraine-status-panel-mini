@@ -81,8 +81,8 @@ async function withScreen(browser) {
   assert.equal(writes[0].clock.miniScreens, 3 | MAP);
   assert.deepEqual(writes[0].clock.miniScreenOrder, [0, 11, 1, 10, 3, 5, 14, 7, 4, 8, 9, 13, 12, 15, 2, 6]);
   // "Show now" asks the panel for the screen by its name.
-  await row.locator('.peek').click();
-  await page.waitForFunction(() => document.getElementById('toast').classList.contains('show'));
+  // The click ends before the request is sent, so wait for its answer
+  await Promise.all([page.waitForResponse('**/api/screen'), row.locator('.peek').click()]);
   assert.deepEqual(asked, ['page=map']);
   // Switched off again: the bit goes away.
   await page.locator('#scrMap').uncheck();

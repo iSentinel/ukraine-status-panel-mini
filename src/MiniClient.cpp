@@ -23,6 +23,8 @@
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
 #include "MiniPowerBackup.h"
+#include "MiniPowerDayFile.h"
+#include <LittleFS.h>
 #include "MiniFilePart.h"
 #include "MiniHostPing.h"
 #include "MiniFlashText.h"   // USP_FLASH, textEmpty(): addresses and reasons in flash
@@ -1691,7 +1693,7 @@ void MiniClient::setShelly(bool enabled,const char* host,uint8_t type,uint8_t ph
   shellyType_=t;shellyPhase_=phase;
   shelly_=ShellyStatus{};
 #if USP_MINI_POWER
-  if(!compareHost_)meterHistory_.clear();
+  if(!compareHost_)forgetPowerDay();
 #endif
 #if USP_MINI_POWER
   if(svitloMode_!=SvitlobotMode::Host)mains_.reset();
@@ -1718,7 +1720,7 @@ void MiniClient::serviceShelly() {
   else ok=fetchShelly(url,shellyType_,reading,shellyError_);
   const float volts=ok?reading.volts[shellyType_==ShellyType::ThreePhase?shellyPhase_:0]:0;
 #if USP_MINI_POWER
-  if(!compareHost_&&clockTrusted())meterHistory_.record(time(nullptr),measuredPower(ok,volts));
+  if(!compareHost_)recordPower(measuredPower(ok,volts));
 #endif
   if(ok){
     reading.goodAt=millis();
@@ -2558,6 +2560,35 @@ bool MiniClient::lanStepFits(uint32_t worstMs) const {
 }
 
 #if USP_MINI_POWER
+/** The number of the device whose measurements the Power screen shows. */
+uint32_t MiniClient::dayNumber() const {
+#if USP_MINI_SHELLY
+  if(!compareHost_)return powerDaySource(shellyHost_,shellyPhase_);
+#endif
+  return powerDaySource(svitloHost_,255);
+}
+
+/** Add one measurement; the first one takes up the day where the file ends. */
+void MiniClient::recordPower(MeterSample sample) {
+  if(!clockTrusted())return;
+  if(!dayLoaded_){
+    if(!fileMemoryFits())return;   // the next measurement tries again
+    loadPowerDay(LittleFS,dayNumber(),meterHistory_);
+    dayLoaded_=true;daySavedAt_=millis();
+  }
+  meterHistory_.record(time(nullptr),sample);
+}
+
+void MiniClient::savePowerDayNow() {
+  if(!dayLoaded_||!fileMemoryFits())return;
+  const bool saved=savePowerDay(LittleFS,dayNumber(),meterHistory_);
+  daySavedAt_=millis()-(saved?0:kPowerDaySaveMs-kPowerDayRetryMs);
+}
+
+void MiniClient::servicePowerDay(bool shown) {
+  if(shown&&millis()-daySavedAt_>=kPowerDaySaveMs&&lanStepFits(kPowerDayWorstMs))savePowerDayNow();
+}
+
 void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host) {
   SvitlobotMode m=validSvitlobotMode(mode)?SvitlobotMode(mode):SvitlobotMode::Off;
   if(!USP_MINI_SHELLY&&m==SvitlobotMode::Shelly)m=SvitlobotMode::Off;
@@ -2578,7 +2609,7 @@ void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const
   }
   strlcpy(svitloHost_,host,sizeof(svitloHost_));
 #if USP_MINI_POWER
-  if(compareHost_)meterHistory_.clear();
+  if(compareHost_)forgetPowerDay();
 #endif
   hostChecked_=hostReply_=hostStartError_=false;
   ++statusRevision_;
@@ -2617,10 +2648,8 @@ void MiniClient::serviceHostWatch(uint32_t now) {
     ++statusRevision_;
     mains_.note(hostReply_,now);
 #if USP_MINI_POWER
-    if(compareHost_&&clockTrusted()){
-      const auto state=mains_.state(now,svitloOffMs_);
-      meterHistory_.record(time(nullptr),hostEstimate(hostReply_,state,netConnected()));
-    }
+    if(compareHost_)
+      recordPower(hostEstimate(hostReply_,mains_.state(now,svitloOffMs_),netConnected()));
 #endif
     hostAt_=now;
     hostDelay_=mains_.state(now,svitloOffMs_)==Mains::Off?kHostOffPollMs:kHostPollMs;

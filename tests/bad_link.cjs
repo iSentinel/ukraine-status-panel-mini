@@ -42,12 +42,13 @@ async function openPage(browser, mock) {
 
 // Moves the page's clock on in short steps, until `check` (in the page) is
 // true or `ms` are over; says whether it became true. The answers of the
-// server are real, so each step waits a little.
+// server are real, so each step waits a little; on a busy computer they
+// take longer.
 async function runOn(page, ms, check = () => false) {
   for (let passed = 0; passed <= ms; passed += 1000) {
     if (await page.evaluate(check)) return true;
     await page.clock.runFor(1000);
-    await new Promise(done => setTimeout(done, 15));
+    await new Promise(done => setTimeout(done, 50));
   }
   return false;
 }
