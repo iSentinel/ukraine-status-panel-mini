@@ -76,7 +76,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 |---|---|
 | 🕐 Clock | time, date, a small weather picture and the temperature in your city, panel IP address, an optional second clock (another city) |
 | 🌍 World clock (off by default) | the time of up to four cities of your choice; a small +1 or -1 when a city already has another date |
-| 🌦️ Weather | temperature, "feels like", humidity, wind, an ice warning, a forecast for 2–3 days and, if switched on, the air quality |
+| 🌦️ Weather | temperature, "feels like", humidity, wind, an ice warning, a forecast for 2, 3 or 5 days and, if switched on, the air quality |
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank or the National Bank |
@@ -225,6 +225,8 @@ Every update file of the current source and the version of each update list: [do
   of the web page. Never during an alert: an alert removes the message.
   For testers the same card has **Get test versions**: the panel and the
   button then also offer test builds made before a release.
+  To go back, tick **Show earlier versions** there
+  ([docs/EARLIER_VERSIONS.md](docs/EARLIER_VERSIONS.md)).
 
 ## ⚙️ Settings
 
@@ -238,7 +240,7 @@ Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a
 | 📶 Wi-Fi | up to 4 networks (2.4 GHz only), device name, setup hotspot |
 | 📍 Place | find your city: it sets the weather, sunrise and sunset, and can also set the time zone, the alert region and the power operator; a second weather place with a weather screen of its own (for example Kyiv while you live in Warsaw) |
 | 🖥️ Screens | which screens to show and for how long, time and date format, look of the clock (plain digits or flip cards), second clock, the four cities of the world clock; any of the status dots in the corner can be switched off |
-| 🌦️ Weather | forecast for 2–3 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality |
+| 🌦️ Weather | forecast for 2, 3 or 5 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |
 | ⚡ Power | operator and group of the outage schedule; screen layout (two 12-hour bands, list of the next outages, or a grid of 24 hours); Shelly address and model |
@@ -273,6 +275,7 @@ your browser.
 
 ## 🔗 More
 
+- 🧩 [A firmware with your own set of features](docs/CUSTOM_BUILD.md)
 - 🛠️ [Build and developer notes](docs/BUILD.md)
 - 🏠 [Panel requests for a smart home](docs/LOCAL_API.md)
 - 📝 [Release notes](RELEASE_NOTES.md)

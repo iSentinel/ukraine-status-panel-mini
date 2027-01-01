@@ -30,14 +30,11 @@
 #endif
 #include "JsonText.h"
 #include <LittleFS.h>
-#if USP_WEBUI_CUT
-// The page of a build that turns features off, made by extra_script.py in
-// the build folder (docs/WEB_PAGE_PARTS.md).
+// The settings page (src/webui.html) with the features of this build, made
+// by extra_script.py in the build folder (docs/WEB_PAGE_PARTS.md).
 #include "webui_cut.h"
-#else
-#include "webui.h"
-#endif
 #include "StatusJson.h"
+#include "PortalRefusal.h"
 #include "Sha256Stream.h"
 #include "BoardImageIdentity.h"
 #include "MiniClient.h"
@@ -54,6 +51,7 @@
 #include "MiniTheme.h"
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
+#include "PortalInfo.h"
 #include "MiniMqtt.h"
 #include "NetworkSearch.h"
 #include "MiniHistory.h"
@@ -400,12 +398,15 @@ static bool loginPassed() {
   return false;
 }
 
+constexpr uint16_t kMaxNotifyBytes = 512;   // largest body of /api/notify
+
 static uint32_t g_usedAt = 0;   // webPortalUsedAt()
 
 // Requests that a program or an open page repeats by itself.
 static bool repeatedRequest() {
   const String& uri = server.uri();
-  return uri == F("/api/status") || uri == F("/api/view") || uri == F("/api/notify") || uri == F("/api/widgets") ||
+  return uri == F("/api/status") || uri == F("/api/view") || uri == F("/api/info") ||
+         uri == F("/api/notify") || uri == F("/api/widgets") ||
          uri == F("/api/events") ||
          uri == F("/api/screen");
 }
@@ -506,8 +507,18 @@ static void sendOk() {
   server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
 }
 
+// Every JSON refusal goes through here: `error` is the reason and `code` the
+// word for programs, both kept in flash. Without `code` it is the usual one
+// of the status (PortalRefusal.h).
+__attribute__((noinline)) static void refuse(int status, PGM_P error, PGM_P code = nullptr) {
+  char body[portalrefusal::kBodySize];
+  const size_t size = portalrefusal::writeBody(
+      body, code ? code : portalrefusal::usualCode(status), error);
+  server.send_P(status, "application/json", body, size);
+}
+
 static void sendJsonMemoryError() {
-  server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
+  refuse(503, PSTR("not enough memory to send this, try again"));
 }
 
 static void sendJson(JsonDocument& doc, int code = 200) {
@@ -532,7 +543,7 @@ static void handleRoot() {
     server.send(304);
     return;
   }
-  server.sendHeader("Content-Encoding", "gzip");   // WEBUI_HTML_GZ is gzip'd (webui.h is generated)
+  server.sendHeader("Content-Encoding", "gzip");   // WEBUI_HTML_GZ is gzip'd (webui_cut.h is generated)
   sendBytes(200, "text/html", (PGM_P)WEBUI_HTML_GZ, WEBUI_HTML_GZ_LEN);
 }
 
@@ -793,6 +804,9 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   member(out, PSTR(",\"miniPowerEmergency\":"),
          plan && uspmini::powerEmergency(*plan, int64_t(time(nullptr)), netConnected()));
 #if USP_MINI_POWER
+  // The operator has not published a plan for today yet.
+  member(out, PSTR(",\"miniPowerWaiting\":"),
+         plan && uspmini::powerAwaited(*plan, int64_t(time(nullptr))));
   // The backup source: is its plan in use, and how did its last request go.
   member(out, PSTR(",\"miniPowerBackup\":"),
          plan && uspmini::backupPlanHolds(*plan, int64_t(time(nullptr))));
@@ -1396,6 +1410,27 @@ __attribute__((noinline)) static bool streamView() {
   return smalltv::endReply(out, stream.sink) && stream.needsLastChunk();
 }
 
+// Its own stack frame: gone before the last chunk is written.
+__attribute__((noinline)) static bool streamInfo() {
+  uint8_t mac[6] = {};
+  const bool haveMac = platformReadStationMac(mac);
+  char id[uspmini::kHostnameCapacity];
+  uspmini::resolveHostname("", FW_HOST_MODEL, haveMac ? mac : nullptr, id);
+  PortalStream stream;
+  smalltv::writePortalInfo(stream.out, {id, FW_BOARD, FW_VARIANT, FW_VERSION_FULL, buildCommit(),
+                                        TFT_WIDTH, TFT_HEIGHT, kMaxNotifyBytes,
+                                        USP_MINI_WIDGETS ? uspmini::kWidgetMaxBytes : 0,
+                                        USP_MINI_EVENTS ? uspmini::kEventListBytes : 0});
+  stream.out.flush();
+  return smalltv::endReply(stream.out, stream.sink) && stream.needsLastChunk();
+}
+
+// GET /api/info: what this panel is and what it can do (PortalInfo.h).
+static void handleInfo() {
+  if (!requireAuth()) return;
+  if (streamInfo()) finishJsonStream();
+}
+
 // GET /api/view: the numbers behind the pictures of the settings page.
 static void handleView() {
   if (!requireAuth()) return;
@@ -1427,27 +1462,27 @@ static void sendParseError(DeserializationError err) {
   PGM_P message;
   switch (err.code()) {
     case DeserializationError::NoMemory:
-      server.send_P(503, "application/json", PSTR(R"({"ok":false,"error":"not enough memory"})"));
+      refuse(503, PSTR("not enough memory"));
       return;
     case DeserializationError::EmptyInput:
-      message = PSTR(R"json({"ok":false,"error":"bad json (EmptyInput)"})json");
+      message = PSTR("bad json (EmptyInput)");
       break;
     case DeserializationError::IncompleteInput:
-      message = PSTR(R"json({"ok":false,"error":"bad json (IncompleteInput)"})json");
+      message = PSTR("bad json (IncompleteInput)");
       break;
     case DeserializationError::TooDeep:
-      message = PSTR(R"json({"ok":false,"error":"bad json (TooDeep)"})json");
+      message = PSTR("bad json (TooDeep)");
       break;
     default:
-      message = PSTR(R"json({"ok":false,"error":"bad json (InvalidInput)"})json");
+      message = PSTR("bad json (InvalidInput)");
   }
-  server.send_P(400, "application/json", message);
+  refuse(400, message);
 }
 
-// Refuse the settings: answer 400 with `body` (a JSON text kept in flash)
+// Refuse the settings: answer 400 with the reason `error` (kept in flash)
 // and repaint the screen. Always returns false.
-static bool rejectSettings(PGM_P body) {
-  server.send_P(400, "application/json", body);
+static bool rejectSettings(PGM_P error) {
+  refuse(400, error);
   appInvalidate();
   return false;
 }
@@ -1468,17 +1503,17 @@ static bool validMiniNames(const JsonDocument& doc,bool restoring) {
   if(!hostname.isUnbound()){
     const char* h=hostname.as<const char*>();
     if(!h || (h[0] && !uspmini::validHostname(h))){
-      server.send_P(400,"application/json",PSTR(R"({"ok":false,"error":"Invalid hostname"})"));
+      refuse(400, PSTR("Invalid hostname"));
       return false;
     }
     // usp-<model>-<hex> is the automatic form: leave the field empty for it.
     if(!restoring&&!uspmini::acceptedHostname(h,S->hostname.c_str()))
-      return rejectSettings(PSTR(R"({"ok":false,"error":"Hostname reserved for the automatic name; leave it empty"})"));
+      return rejectSettings(PSTR("Hostname reserved for the automatic name; leave it empty"));
   }
   const auto ap=doc[USP_KEY("apPass")];
   if((!ap.isUnbound()&&!settingsValidApPassword(ap))||
      (ap.isUnbound()&&!uspmini::apCredentialUsable(*S)))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"AP password must be empty or 8-63 bytes"})"));
+    return rejectSettings(PSTR("AP password must be empty or 8-63 bytes"));
   return true;
 }
 
@@ -1489,35 +1524,35 @@ static bool validMiniLooks(JsonObjectConst clock) {
   uspmini::ScreenOrder order;
   if(!clock[USP_KEY("miniScreenOrder")].isUnbound()&&
      !uspmini::readScreenOrder(clock[USP_KEY("miniScreenOrder")],order))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
+    return rejectSettings(PSTR("Invalid screen order"));
 #if USP_MINI_SMART_ROTATION
   uspmini::ScreenPlan plan;
   if(!clock[USP_KEY("miniRotation")].isUnbound()&&
      !uspmini::readScreenPlan(clock[USP_KEY("miniRotation")],plan))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen rotation"})"));
+    return rejectSettings(PSTR("Invalid screen rotation"));
 #endif
 #if USP_MINI_OWN_SCREENS
   if(!clock[USP_KEY("miniOwn")].isUnbound()&&!uspmini::validOwnScreens(clock[USP_KEY("miniOwn")]))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid own screens"})"));
+    return rejectSettings(PSTR("Invalid own screens"));
 #endif
   if(!validNumber(clock[USP_KEY("miniForecastDays")],uspmini::validForecastDays))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
+    return rejectSettings(PSTR("Invalid forecast days"));
   if(!validNumber(clock[USP_KEY("miniWeatherLines")],uspmini::validWeatherLines))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather lines"})"));
+    return rejectSettings(PSTR("Invalid weather lines"));
   if(!validNumber(clock[USP_KEY("miniPowerLayout")],uspmini::acceptedPowerLayout))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
+    return rejectSettings(PSTR("Invalid power layout"));
 #if USP_MINI_THEMES
   if(!validNumber(clock[USP_KEY("miniTheme")],uspmini::validTheme))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid theme"})"));
+    return rejectSettings(PSTR("Invalid theme"));
 #endif
   if(!validNumber(clock[USP_KEY("miniSecondsPosition")],uspmini::validSecondsPosition))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
+    return rejectSettings(PSTR("Invalid seconds position"));
   if(!validNumber(clock[USP_KEY("miniClockFace")],uspmini::validClockFace))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid clock look"})"));
+    return rejectSettings(PSTR("Invalid clock look"));
 #if USP_MINI_SAVING
   if(!validNumber(clock[USP_KEY("miniSaveBattery")],uspmini::validSavingCharge)||
      !validNumber(clock[USP_KEY("miniSaveLevel")],uspmini::validSavingLevel))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid energy saving"})"));
+    return rejectSettings(PSTR("Invalid energy saving"));
 #endif
   return true;
 }
@@ -1544,23 +1579,23 @@ static bool currencyGiven(JsonObjectConst clock,bool restoring) {
 // alert region and weather place.
 static bool validMiniSources(JsonObjectConst clock,bool restoring) {
   if(!clock[USP_KEY("miniPower")].isUnbound()&&!ClockSettings::validPowerLocation(clock[USP_KEY("miniPower")].as<JsonObjectConst>()))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power operator/group"})"));
+    return rejectSettings(PSTR("Invalid power operator/group"));
   if(!clock[USP_KEY("miniCurrency")].isUnbound()&&!ClockSettings::validCurrency(clock[USP_KEY("miniCurrency")]))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid currency settings"})"));
+    return rejectSettings(PSTR("Invalid currency settings"));
   if(!currencyGiven(clock,restoring))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"The source has none of the chosen currencies"})"));
+    return rejectSettings(PSTR("The source has none of the chosen currencies"));
   if(!validNumber(clock[USP_KEY("miniFuel")],[](int list){return uspmini::validFuelList(list);}))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid fuel chains"})"));
+    return rejectSettings(PSTR("Invalid fuel chains"));
   if(!validNumber(clock[USP_KEY("miniAlertRegion")],validRegionNumber))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid alert region"})"));
+    return rejectSettings(PSTR("Invalid alert region"));
   if(!clock[USP_KEY("weatherLocation")].isUnbound()&&
      !ClockSettings::validWeatherLocation(clock[USP_KEY("weatherLocation")].as<JsonObjectConst>()))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather location"})"));
+    return rejectSettings(PSTR("Invalid weather location"));
   if(!validNumber(clock[USP_KEY("miniWeatherLayout")],[](int mode){return mode>=0&&mode<=2;}))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather layout"})"));
+    return rejectSettings(PSTR("Invalid weather layout"));
   if(!clock[USP_KEY("weather2Location")].isUnbound()&&
      !ClockSettings::validWeather2Location(clock[USP_KEY("weather2Location")]))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid second weather location"})"));
+    return rejectSettings(PSTR("Invalid second weather location"));
   return true;
 }
 
@@ -1571,24 +1606,24 @@ static bool validMiniSources(JsonObjectConst clock,bool restoring) {
 static bool validMiniObjects(JsonObjectConst clock) {
   const ClockSettings& stored=S->clock;
   if(!clock[USP_KEY("clock2")].isUnbound()&&!stored.validClock2(clock[USP_KEY("clock2")].as<JsonObjectConst>()))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid second clock"})"));
+    return rejectSettings(PSTR("Invalid second clock"));
 #if USP_MINI_WORLD_CLOCK
   if(!clock[USP_KEY("worldClocks")].isUnbound()&&!stored.validWorldClocks(clock[USP_KEY("worldClocks")]))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid world clocks"})"));
+    return rejectSettings(PSTR("Invalid world clocks"));
 #endif
   if(!clock[USP_KEY("miniDistrict")].isUnbound()&&
      !stored.validDistrict(clock[USP_KEY("miniDistrict")].as<JsonObjectConst>()))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid district"})"));
+    return rejectSettings(PSTR("Invalid district"));
   if(!clock[USP_KEY("miniMap")].isUnbound()&&
      !ClockSettings::validMap(clock[USP_KEY("miniMap")].as<JsonObjectConst>()))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid alert map settings"})"));
+    return rejectSettings(PSTR("Invalid alert map settings"));
   if(!clock[USP_KEY("miniShelly")].isUnbound()&&
      !ClockSettings::validShelly(clock[USP_KEY("miniShelly")].as<JsonObjectConst>()))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid Shelly settings"})"));
+    return rejectSettings(PSTR("Invalid Shelly settings"));
 #if USP_MINI_POWER
   if(!clock[USP_KEY("miniSvitlobot")].isUnbound()&&
      !ClockSettings::validSvitlobot(clock[USP_KEY("miniSvitlobot")].as<JsonObjectConst>()))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid SvitloBot settings"})"));
+    return rejectSettings(PSTR("Invalid SvitloBot settings"));
 #endif  // USP_MINI_POWER
   return true;
 }
@@ -1606,7 +1641,7 @@ static bool validMqtt(const JsonDocument& doc,bool restoring) {
 #else
   if(restoring)return true;
 #endif
-  return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid MQTT settings"})"));
+  return rejectSettings(PSTR("Invalid MQTT settings"));
 }
 
 // Checks the settings sent by the web page before anything is changed.
@@ -1615,11 +1650,11 @@ static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
 #if USP_MINI_AIDA64
   auto endpoint = S->aida64;
   if (!endpoint.apply(doc[USP_KEY("aida64")]))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid AIDA64 settings"})"));
+    return rejectSettings(PSTR("Invalid AIDA64 settings"));
 #endif
 #if USP_MINI_ALERT_RELAY
   if (!S->alertRelay.check(doc[USP_KEY("alertRelay")]))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid alert server settings"})"));
+    return rejectSettings(PSTR("Invalid alert server settings"));
 #endif
   if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc[USP_KEY("clock")].as<JsonObjectConst>();
@@ -1662,7 +1697,7 @@ static bool readSettingsBody(JsonDocument& doc) {
   }
   if (body.length() > kMaxSettingsBytes) {
     release.now();
-    server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
+    refuse(413, PSTR("settings too large"));
     return false;
   }
   if (DeserializationError err = readJson(doc, body.c_str(), body.length())) {
@@ -1682,7 +1717,7 @@ static bool readSettingsBody(JsonDocument& doc) {
 // before sending the error even when that callback never ran.
 static inline __attribute__((always_inline)) void sendSettingsFailure(JsonDocument& doc) {
   doc.clear();
-  server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"could not save settings\"}"));
+  refuse(500, PSTR("could not save settings"));
 }
 
 static inline __attribute__((always_inline)) void rebootAfterSave(RestartWhy why) {
@@ -1744,7 +1779,7 @@ static void handleScan() {
   if (!requireAuth()) return;
   JsonDocument doc;
   if (!collectScan(doc)) {
-    server.send_P(503, "application/json", PSTR("{\"error\":\"the search failed, try again\"}"));
+    refuse(503, PSTR("the search failed, try again"), PSTR("time"));
     return;
   }
   if (doc.overflowed()) {
@@ -1777,8 +1812,7 @@ static void startTimer() {
   uspmini::TimerPlan plan;
   if (!uspmini::readTimerPlan(server.arg(F("timer")).c_str(), server.arg(F("rest")).c_str(),
                               server.arg(F("rounds")).c_str(), plan)) {
-    server.send_P(400, "application/json",
-                  PSTR("{\"error\":\"timer: 0 to 180, rest: 1 to 60, rounds: 1 to 8\"}"));
+    refuse(400, PSTR("timer: 0 to 180, rest: 1 to 60, rounds: 1 to 8"));
     return;
   }
   g_miniMode.startTimer(plan);
@@ -1807,7 +1841,7 @@ static void handleScreen() {
   } else {
     uspmini::Page page;
     if (!uspmini::pageByName(server.arg(F("page")).c_str(), page)) {
-      server.send_P(400, "application/json", PSTR("{\"error\":\"unknown page\"}"));
+      refuse(400, PSTR("unknown page"));
       return;
     }
     g_miniMode.showPage(page);
@@ -1857,12 +1891,11 @@ static void queueNotify() {
     sendOk();
     return;
   }
-  String answer = F("{\"ok\":false,\"error\":\"");
-  answer += FPSTR(noticeErrorText(error));
-  answer += F("\"}");
-  const int code = error == NoticeError::NoMemory ? 503 :
-                   error == NoticeError::Repeat || error == NoticeError::Full ? 409 : 400;
-  server.send(code, "application/json", answer);
+  const int status = error == NoticeError::NoMemory ? 503 :
+                     error == NoticeError::Repeat || error == NoticeError::Full ? 409 : 400;
+  refuse(status, noticeErrorText(error),
+         error == NoticeError::Repeat ? PSTR("repeat") :
+         error == NoticeError::Full ? PSTR("full") : nullptr);
 }
 #endif
 
@@ -1874,7 +1907,7 @@ static void handleNotify() {
   if (!requireAuth()) return;
   const String& text = server.arg(F("text"));
   if (!validNotice(text)) {
-    server.send_P(400, "application/json", PSTR("{\"error\":\"text: 1 to 96 bytes, no line breaks\"}"));
+    refuse(400, PSTR("text: 1 to 96 bytes, no line breaks"));
     return;
   }
 #if USP_MINI_MQTT_WIDGETS
@@ -1921,13 +1954,13 @@ static void handleWidgetsPost() {
   if (!requireAuth()) return;
   bodyrelease::ReleaseOnExit<PortalServer> release(server);
   if (!S->clock.wantsHomeValues()) {
-    server.send_P(409, "application/json", PSTR("{\"ok\":false,\"error\":\"the Home server screen is off\"}"));
+    refuse(409, PSTR("the Home server screen is off"));
     return;
   }
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
   const String* plain = server.plainBody();
   if (!plain) {
-    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"no body\"}"));
+    refuse(400, PSTR("no body"));
     return;
   }
   const String& body = *plain;
@@ -1942,13 +1975,9 @@ static void handleWidgetsPost() {
     sendOk();
     return;
   }
-  String answer = F("{\"ok\":false,\"error\":\"");
-  answer += FPSTR(widgetErrorText(error));
-  answer += F("\"}");
-  const int code = error == uspmini::WidgetError::TooLarge ? 413 :
-                   error == uspmini::WidgetError::NoMemory ||
-                   error == uspmini::WidgetError::Paused ? 503 : 400;
-  server.send(code, "application/json", answer);
+  refuse(error == uspmini::WidgetError::TooLarge ? 413 :
+         error == uspmini::WidgetError::NoMemory ||
+         error == uspmini::WidgetError::Paused ? 503 : 400, widgetErrorText(error));
 }
 
 // The colour of one value in the answer of GET /api/widgets ("st"), as it
@@ -2017,17 +2046,17 @@ static void handleEventsPost() {
   const String body = requestText();
   server.releaseBody();   // the copy above is enough
   if (!body.length()) {
-    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"no body\"}"));
+    refuse(400, PSTR("no body"));
     return;
   }
   const bool drop = body == F("\n");
   if (!drop && !uspmini::validEventList(body.c_str())) {
-    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"up to 8 lines: 2027-01-05 18:30 n 30 Text\"}"));
+    refuse(400, PSTR("up to 8 lines: 2027-01-05 18:30 n 30 Text"));
     return;
   }
   if (drop) g_miniMode.dropHomeEvents();
   if (drop || g_miniMode.setHomeEvents(body)) sendOk();
-  else server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"no memory\"}"));
+  else refuse(503, PSTR("no memory"));
 }
 #endif  // USP_MINI_EVENTS
 
@@ -2071,7 +2100,7 @@ static void handleMedsGet() {
   const bool file = server.hasArg(F("file"));
   const uspmini::DoseNotes* notes = file ? nullptr : g_miniMode.doseNotes(S->clock);
   if (!file && !notes && S->clock.miniMeds.length()) {
-    server.send_P(503, "application/json", PSTR("{\"error\":\"The time is not known yet\"}"));
+    refuse(503, PSTR("The time is not known yet"), PSTR("time"));
     return;
   }
   std::unique_ptr<char[]> part(new (std::nothrow) char[kMedsPart]);
@@ -2101,7 +2130,7 @@ static void handleMedsPost() {
     code = g_miniMode.answerDose(S->clock, uint32_t(strtoul(server.arg(F("at")).c_str(), nullptr, 10)),
                                  server.arg(F("name")), uspmini::DoseState(state));
   if (code == 200) sendOk();
-  else server.send_P(code, "application/json", PSTR("{\"ok\":false,\"error\":\"Not saved\"}"));
+  else refuse(code, PSTR("Not saved"), code == 503 ? PSTR("save") : PSTR("invalid"));
 }
 #endif  // USP_MINI_MEDS
 
@@ -2132,7 +2161,7 @@ static void handleHistoryGet() {
 static void handleHistoryClear() {
   if (!requireAuth()) return;
   if (uspmini::miniHistory.clear()) sendOk();
-  else server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"History not deleted\"}"));
+  else refuse(500, PSTR("History not deleted"));
 }
 #endif  // USP_MINI_HISTORY
 
@@ -2140,7 +2169,7 @@ static void handleHistoryClear() {
 static void handleNewsSeen() {
   if (!requireAuth()) return;
   if (g_miniMode.closeNews()) sendOk();
-  else server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"Not saved\"}"));
+  else refuse(503, PSTR("Not saved"), PSTR("save"));
 }
 
 static void handleCrashClear() {
@@ -2161,12 +2190,12 @@ static void handleFactory() {
   cleared = g_miniMode.clearDoses() && cleared;
 #endif
   if (!cleared) {
-    server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"History not deleted; settings unchanged\"}"));
+    refuse(503, PSTR("History not deleted; settings unchanged"), PSTR("save"));
     return;
   }
   const bool saved=factoryReset(*S);
   if(!saved){
-    server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"Reset not saved; settings unchanged\"}"));
+    refuse(503, PSTR("Reset not saved; settings unchanged"), PSTR("save"));
     return;
   }
   // Block any further request before sending success with cleared auth.
@@ -2454,7 +2483,6 @@ struct PortalRoute {
 // characters), with room to spare. /api/screen: "page=svitlobot&sec=60" and
 // the like. The buttons (reboot, factory reset, clear the crash record)
 // take no body; a few bytes are allowed for scripts that send "{}".
-constexpr uint16_t kMaxNotifyBytes = 512;
 constexpr uint16_t kMaxScreenBytes = 128;
 constexpr uint16_t kMaxMedsBytes = 256;   // a name of 48 bytes, each as "%D0"
 constexpr uint16_t kMaxButtonBytes = 64;
@@ -2469,6 +2497,7 @@ static const PortalRoute kRoutes[] PROGMEM = {
     {"/api/config", HTTP_POST, handlePostConfig, kMaxSettingsBytes},
     {"/api/status", HTTP_GET, handleStatus, 0},
     {"/api/view", HTTP_GET, handleView, 0},
+    {"/api/info", HTTP_GET, handleInfo, 0},
 #if USP_MINI_ALERT_MAP
     {"/api/map", HTTP_GET, handleMapShapes, 0},
 #endif
@@ -2564,8 +2593,7 @@ static void refuseBody(Client& client, portalbody::Verdict verdict) {
   g_bodyRefused = true;
   server.noteEnd(connends::Why::Refused, portalbody::statusCode(verdict));
   server.setContentLength(CONTENT_LENGTH_NOT_SET);   // left over from the last answer
-  server.send_P(portalbody::statusCode(verdict), "application/json",
-                PSTR("{\"ok\":false,\"error\":\"request body refused\"}"));
+  refuse(portalbody::statusCode(verdict), PSTR("request body refused"));
   uint8_t scrap[64];
   uint32_t dropped = 0;
   const uint32_t start = millis();

@@ -12,6 +12,56 @@ the screen names with the firmware.
 If a web password is set, every request needs it (HTTP Digest, user name
 `admin`). With curl add `--digest -u admin:PASSWORD`.
 
+## What the panel can do
+
+```
+curl http://PANEL/api/info
+```
+
+```json
+{"api":1,"id":"usp-ultra-4d5e6f","board":"esp8266","variant":"esp8266",
+ "version":"0.7.1","build":"1a2b3c4d5e6f","display":{"w":240,"h":240,"shape":"square"},
+ "features":["weather","weather2","air","power","fuel"],
+ "screens":["time","weather","power","fuel","weather2"],
+ "limits":{"message":512,"values":512,"events":512}}
+```
+
+One request after connecting is enough: the answer changes only with a
+restart. `id` names this very panel and stays when the panel is renamed.
+`features` are the functions of this build, `screens` the names that
+`/api/screen` takes, `limits` the largest request bodies in bytes (0: this
+build cannot do it). Pass over names you do not know. `api` grows only when
+a program written for the number before would no longer work.
+
+The names of the features: `python3 tools/build_custom.py --list`.
+`weather`, `weather2` and `air` are in every build. Firmware up to 0.7.0
+does not have this address.
+
+## When a request is refused
+
+The answer has an HTTP code from 400 on and a JSON text:
+
+```json
+{"ok":false,"code":"invalid","error":"unknown page"}
+```
+
+`error` is the reason for people, its words may change. `code` is for
+programs:
+
+| `code` | HTTP | Meaning |
+|---|---|---|
+| `invalid` | 400, 404, 409, 415, 501 | something in the request is wrong; the same request will not work. 404 and 409 only from `/api/meds`: there is no such dose, or it is not due and cannot be put off |
+| `off` | 409 | the screen it needs is switched off in the settings |
+| `repeat` | 409 | the same message came less than 5 minutes ago |
+| `full` | 409 | too many messages wait already |
+| `large` | 413, 431 | the request is too long |
+| `save` | 500, 503 | the panel could not save or delete the data |
+| `memory` | 503 | not enough free memory now; try again a little later |
+| `time` | 408, 503 | it took too long, or the panel does not know the time yet (`/api/meds`); try again |
+
+The missing web password (401), a request from a foreign web page (403) and
+an unknown address (404) are answered with plain text, without `code`.
+
 ## Read the state
 
 ```
@@ -27,8 +77,9 @@ Returns JSON. Useful fields:
 | `miniSaving`, `miniSavingCharge` | energy saving (`docs/ENERGY_SAVING.md`): why it is on now (`off`, `night` or `battery`) and the charge of the UPS in percent, `-1` while it is not known. A build without it sends neither |
 | `miniAlertsToday`, `miniAlertsTodaySec` | how many alerts started today and how long they lasted in total, in seconds |
 | `uptime` | seconds since the panel started. It does not start again from 0 after 49.7 days (before 0.6.2 it did), so a smaller value than before always means a restart; `reset` says why the last one happened |
-| `miniFails` | how many requests to each source brought no valid answer since the start, a request refused for lack of memory included: `{"weather":3,"fuel":1}`. Only sources that failed are listed, `{}` when none did; a count stops at 65535. Names: `weather`, `weather2`, `air`, `power`, `targets`, `map`, `currency`, `crypto`, `fuel`, `sports`, `update`, `shelly`, `svitlobot`, `backup` (the backup source of the outage schedule). Failed alert checks are `miniAlertChecks` minus `miniAlertGoodChecks` |
+| `miniFails` | how many requests to each source brought no valid answer since the start, without the requests the panel did not send (`miniUnsent`): `{"weather":3,"fuel":1}`. Only sources that failed are listed, `{}` when none did; a count stops at 65535. Names: `weather`, `weather2`, `air`, `power`, `targets`, `map`, `currency`, `crypto`, `fuel`, `sports`, `update`, `shelly`, `svitlobot`, `backup` (the backup source of the outage schedule). Failed alert checks are `miniAlertChecks` minus `miniAlertGoodChecks` |
 | `miniPauses` | the sources that do not answer now and the pause before their next request, in minutes: `{"fuel":40}`; `{}` when all of them answer. Only sources whose pause grows ([SELF_RECOVERY.md](SELF_RECOVERY.md)), with the names of `miniFails` |
+| `miniUnsent` | how many requests to all these sources together the panel did not send since the start, for example for lack of memory. They say nothing about a source, so `miniFails` does not count them (up to 0.7.0 it did); stops at 65535. Alert checks are not included |
 | `miniFailSteps` | at which step HTTPS requests failed since the start, all sources and the alert checks together: `{"tls":3,"refused":1}`. Each failed request is counted once, at the first step that failed: `name` (the address of the server was not found), `connection` (the server did not take the connection), `tls` (the encryption was not set up), `answer` (no answer, or one that broke off, was too old or not valid), `refused` (the server answered with an error, for example 429), `wifi` (the panel had no Wi-Fi when the request ended), `putOff` (the panel itself had no memory or no time of day, so the request was not sent or its answer could not be read; this is not a failure of the network). Steps without failures are not listed, `{}` when there were none; a count stops at 65535. Requests without HTTPS (Shelly, SvitloBot, MQTT, AIDA64) are not counted here, and neither is a whole and valid answer without the data the panel looks for: that one is only in `miniFails` |
 | `miniRestart` | why the panel started, for its owner: `power`, `low-power`, `crash`, `frozen`, `button`, `settings`, `backup`, `update`, `factory`, `wifi`, `rescue-end`, `after-crash`, `wifi-stuck` (the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes, or memory ran out while the panel was off the network; ESP8266 only), or `restart` when it is not known. When the setup mode ends by itself after `crash`, `frozen` or `after-crash`, that reason stays instead of `wifi`. `reset` has the words of the chip |
 | `miniAlertSkip` | the last alert check that was not sent for lack of memory, absent when there was none since the start: `at` is the panel's uptime at that moment in seconds, `stage` the memory check that refused it (`pre-trust` before the certificates are loaded, `post-trust` after), `free` and `block` the free memory and its largest piece it saw in bytes, `goodAfterMs` the time until the next good check (absent until there is one, and when the alert region changed or alerts were switched off and on before it) |
@@ -36,6 +87,7 @@ Returns JSON. Useful fields:
 | `miniNearestKind`, `miniNearestKm`, `miniNearestSide`, `miniNearestApproaching` | the nearest target NEPTUN tracks at a known point, during an alert of a chosen region: its kind (1 drone, 2 cruise missile, 4 ballistic missile, 8 MiG-31K, 32 guided bomb, 16 other), the distance from the weather place in km (about right, not exact), the side of the horizon it is on (0 north, then clockwise: 1 north-east ... 7 north-west) and `true` when its course leads towards the place. All four are left out while no target is known within 300 km |
 | `miniPowerState` | power by the outage schedule, as a number code |
 | `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
+| `miniPowerWaiting` | `true` while the operator has not published a schedule for today and none is known from before |
 | `miniPowerBackup` | `true` while the schedule comes from the backup source ([POWER_BACKUP.md](POWER_BACKUP.md)) |
 | `miniPowerBackupError` | why the last request to the backup source failed; empty after a good one and before the first |
 | `miniPowerBackupHttp`, `miniPowerBackupTls`, `miniPowerBackupBodyBytes`, `miniPowerBackupRx`, `miniPowerBackupElapsedMs`, `miniPowerBackupHandshakeMs` | the last request to the backup source: HTTP code (206 is good), TLS error code, bytes read, size of the TLS buffer, time taken and time of the secure connection setup, in milliseconds |
@@ -461,7 +513,7 @@ on the screen stay as they were. Answers:
 | Code | When |
 |---|---|
 | 200 | `{"ok":true}`: the values are on the panel |
-| 400 | `{"ok":false,"error":"..."}`: the reason names the wrong field, for example `ttl: whole seconds, 10 to 3600` |
+| 400 | `{"ok":false,"code":"invalid","error":"..."}`: the reason names the wrong field, for example `ttl: whole seconds, 10 to 3600` |
 | 409 | the "Home server values" screen is switched off |
 | 413 | the text is longer than 512 bytes |
 | 503 | the panel has no memory for the values just now; try again |
@@ -533,7 +585,7 @@ the memory the panel needs for its alerts:
 | `/api/reboot`, `/api/factory`, `/api/crash/clear`, `/api/news/seen` | 64 bytes |
 | any other address | no body |
 
-The answers to a refused request (JSON `{"ok":false,"error":"request body refused"}`,
+The answers to a refused request (JSON `{"ok":false,"code":"...","error":"request body refused"}`,
 then the panel closes the connection):
 
 - `413` the body is longer than the limit of the address;

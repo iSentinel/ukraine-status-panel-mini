@@ -488,6 +488,10 @@ const Case kCases[] = {
        show(s, kWeatherPageMask);
        s.clock.miniForecastDays = 3;
      }},
+    {"weather-uk-five-days", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       s.clock.miniForecastDays = 5;
+     }},
     {"weather-en-now-air", [](Settings& s) {
        show(s, kWeatherPageMask, "en");
        s.clock.miniAirOn = true;
@@ -533,6 +537,17 @@ const Case kCases[] = {
        s.clock.miniAirOn = true;
        world.airKnown = true;
        secondPlace(s, "Warsaw", 52.23f, 21.01f);
+     }},
+    {"weather-place-and-summary-five-days-uk", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 2;
+       s.clock.miniForecastDays = 5;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+     }},
+    {"weather2-ru-five-days", [](Settings& s) {
+       show(s, kWeather2PageMask, "ru");
+       s.clock.miniForecastDays = 5;
+       secondPlace(s, "Одесса", 46.48f, 30.73f);
      }},
     {"weather2-ru", [](Settings& s) {
        show(s, kWeather2PageMask, "ru");
@@ -1341,6 +1356,31 @@ const Case kCases[] = {
        ownScreen(s, "Дім|c30|d10|w30|n1020270101Свято");
        world.clockSet = false;
        world.weatherSeen = false;
+     }},
+    // The Wi-Fi and the age of the data, with their own names and with a
+    // text of the owner.
+    {"own-panel-uk", [](Settings& s) {
+       ownScreen(s, "Панель|r23|A20|W20|S20|W11Прогноз");
+       s.clock.miniScreens |= kWeatherPageMask | kVoltagePageMask;   // so both are asked
+       strlcpy(s.clock.miniShellyHost, "192.168.1.60", sizeof(s.clock.miniShellyHost));
+     }},
+    // No good answer since the start is not "just now", and a source that is
+    // not in use says so.
+    {"own-panel-never-en", [](Settings& s) {
+       ownScreen(s, "Panel|r23|A20|W20|S20", "en");
+       s.clock.miniScreens |= kWeatherPageMask;
+       world.alertSeen = world.weatherSeen = false;
+     }},
+    // The network went away three hours ago: old data is yellow.
+    {"own-panel-old-ru", [](Settings& s) {
+       ownScreen(s, "Панель|r30|A20|W20", "ru");
+       s.clock.miniScreens |= kWeatherPageMask;
+       world.wifi = false;
+       world.alert = Alert::Unknown;
+       world.alertFailsFrom = kStartMillis - 3 * 3600 * 1000;
+       world.weatherAt = kStartMillis - 190 * 60 * 1000;
+       world.weatherFresh = false;
+       world.weatherFails = true;
      }},
     {"own-alert", [](Settings& s) {
        ownScreen(s, "Дім|c30|t25Дім");

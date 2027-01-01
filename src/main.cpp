@@ -20,6 +20,7 @@
 #include "Gfx.h"
 #include "WebPortal.h"
 #include "MiniMode.h"
+#include "MiniPowerLayout.h"  // comparesPower()
 #include "MiniMqtt.h"
 #include "MiniHistory.h"
 #include "MiniAida64.h"
@@ -329,6 +330,9 @@ void loop() {
 #if USP_MINI_HISTORY
     uspmini::miniHistory.beforeRestart();
 #endif
+#if USP_MINI_POWER
+    uspmini::miniClient.savePowerDayNow();
+#endif
     platformNoteRestart(webPortalRebootWhy());
     delay(120);
     ESP.restart();
@@ -386,6 +390,9 @@ void loop() {
 #endif
 #if USP_MINI_HISTORY
   uspmini::miniHistory.service(g_settings);   // the history of events, when switched on
+#endif
+#if USP_MINI_POWER
+  uspmini::miniClient.servicePowerDay(uspmini::comparesPower(g_settings.clock.miniPowerLayout));
 #endif
   delay(5);
 }

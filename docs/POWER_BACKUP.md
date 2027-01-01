@@ -21,6 +21,9 @@ operators and keeps them as files on GitHub. There is nothing to set up.
   good answer without one does not count as "power all day": the panel asks
   the backup source, and when it has no schedule for today either, the title
   stays "ПЛАН НЕПОВНИЙ" ("PLAN INCOMPLETE").
+- "ЧЕКАЄМО ГРАФІК" ("NO PLAN YET"): the operator has not published a schedule
+  for today. This is not a fault of the panel or of a source; the schedule
+  comes by itself about 15 to 25 minutes after the backup source has it.
 
 The schedule is a plan of the operator, not the state of the mains.
 
@@ -46,6 +49,18 @@ comes from the backup source only. Without a backup:
 - Vinnytsia: its file is new since 30 December 2026 and has not been compared
   with the operator's page yet;
 - Kherson and DTEK Donetsk: no file.
+
+## Rivne region and the town of Varash
+
+SvitloPulse has had no groups of `rivneoblenergo` since 23 December 2026. The
+backup source reads the [operator's page](https://www.roe.vsei.ua/disconnections)
+and had the hours on 21 and 22 December, when the operator published them.
+From 26 to 31 December the operator wrote "Очікується" ("awaited") for every
+group, so there was nothing to show.
+
+The town of Varash has a schedule of its own, approved by its executive
+committee (the operator's page says so). The schedule of `rivneoblenergo` is
+not right for the town. The panel has no source for the town's own one.
 
 ## How it works
 
@@ -75,7 +90,9 @@ comes from the backup source only. Without a backup:
 - The answer is read byte by byte; nothing of it is kept but the schedule
   of one group.
 - A file without today's date is never used. A missing day, group or hour
-  means "unknown".
+  means "unknown". When the source has read the operator's page today and the
+  file has no such day at all, the schedule is awaited. This is a good answer,
+  not a failure.
 - After 45 minutes without a new answer the schedule is marked as old.
 
 `/api/status` has the details: `miniPowerBackup` and the fields that begin

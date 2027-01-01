@@ -19,7 +19,7 @@ static void check(const char* what, bool good) {
 }
 /** The time of a day in January 2027 in Kyiv; the 4th is a Monday. */
 static time_t at(int day, int hour, int minute = 0) {
-  return eventTime(2027, 1, day, hour * 60 + minute);
+  return localTime(2027, 1, day, hour * 60 + minute);
 }
 /** The same time as a dose has it: minutes since 1970 by the calendar. */
 static uint32_t plan(int day, int hour, int minute = 0) {
@@ -158,7 +158,7 @@ static void testAnswers() {
 static void testClockChange() {
   DoseNotes notes;
   const std::string list = med("03:30 A|1");
-  const time_t once = eventTime(2027, 10, 31, 210);
+  const time_t once = localTime(2027, 10, 31, 210);
   int fresh = 0;
   time_t shown = 0;
   for (time_t now = once - 7200; now < once + 3 * 3600; now += 60) {
@@ -168,10 +168,10 @@ static void testClockChange() {
   }
   check("the hour that comes twice has one dose", fresh == 1);
   check("the hour that is left out has it too",
-        states(list, notes, eventTime(2027, 3, 28, 300)).back() == 'D');
+        states(list, notes, localTime(2027, 3, 28, 300)).back() == 'D');
   // 03:30 and 04:30 are one moment that day, and still two doses.
   const std::string two = med("03:30 A|1\n") + med("04:30 A|2\n") + med("03:30,04:30 B|1");
-  const time_t morning = eventTime(2027, 3, 28, 300);
+  const time_t morning = localTime(2027, 3, 28, 300);
   const uint32_t gap = uint32_t(dayIndex({2027, 3, 28})) * 1440 + 210;
   LittleFS = HostFs();
   saveAnswer(LittleFS, DoseState::Taken, gap, uint32_t(morning), "A|1");

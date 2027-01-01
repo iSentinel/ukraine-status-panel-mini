@@ -35,8 +35,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "MiniEvents.h"      // eventNumber(), eventTime(), USP_MINI_EVENTS
-#include "MiniFlashText.h"   // USP_SNPRINTF(), USP_FLASH
+#include "MiniEvents.h"          // eventNumber(), USP_MINI_EVENTS
+#include "MiniFlashText.h"       // USP_SNPRINTF(), USP_FLASH
+#include "MiniPowerCalendar.h"   // localTime(), localSeconds()
 
 // A build with -D USP_MINI_MEDS=0 has no medicines. They are shown on the
 // sports screen beside the events, so they need the events.
@@ -306,7 +307,7 @@ class DoseWalk {
       }
       const int minute = medicine_.minute[slot_++];
       if (!planned(minute)) continue;
-      out.at = uint32_t(eventTime(1970, 1, int(day_) + 1, minute));
+      out.at = uint32_t(localTime(1970, 1, int(day_) + 1, minute));
       if (now_ - out.at >= kMedBackSec && day_ < today_) continue;
       out.plan = uint32_t(day_ * 1440 + minute);
       out.med = med_;

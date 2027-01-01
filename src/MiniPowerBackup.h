@@ -46,41 +46,43 @@ constexpr char kBackupTomorrowRange[] USP_FLASH = "bytes=32768-73727";
 // Longest region name with its zero byte ("ivano-frankivsk").
 constexpr size_t kBackupRegionSize = 16;
 
-/** An operator of SvitloPulse and the file that has the same groups. */
-struct BackupFile {
-  char op[24];
-  char region[kBackupRegionSize];
-};
-
+// The operators of SvitloPulse, each with the file that has the same groups:
+// the texts stand one after another, an empty one ends the list.
+//
 // Checked on 2026-12-24 by comparing the groups of both sources; Chernivtsi
 // was added on 2026-12-30 (SvitloPulse has no groups for it, and the file
 // names them "1" to "12", not "1.1"). Left out on purpose: "cek-dnipro" (the
 // file of that region holds only the groups of DTEK, which have other hours)
 // and Vinnytsia (its file is new and was not compared yet). The other
 // operators have no file.
-constexpr BackupFile kBackupFiles[] USP_FLASH = {
-    {"cherkasyoblenergo", "cherkasy"},
-    {"chernihivoblenergo", "chernihiv"},
-    {"chernivtsioblenergo", "chernivtsi"},
-    {"dtek-dnem", "dnipro"},
-    {"dtek-kem", "kyiv"},
-    {"dtek-krem", "kyiv-region"},
-    {"dtek-oem", "odesa"},
-    {"kharkivoblenergo", "kharkiv"},
-    {"khmelnytskoblenergo", "khmelnytskyi"},
-    {"kirovohradoblenergo", "kirovohrad"},
-    {"lvivoblenergo", "lviv"},
-    {"mykolaivoblenergo", "mykolaiv"},
-    {"poltavaoblenergo", "poltava"},
-    {"prykarpattiaoblenergo", "ivano-frankivsk"},
-    {"rivneoblenergo", "rivne"},
-    {"sumyoblenergo", "sumy"},
-    {"ternopiloblenergo", "ternopil"},
-    {"volynoblenergo", "volyn"},
-    {"zakarpattiaoblenergo", "zakarpattia"},
-    {"zaporizhzhiaoblenergo", "zaporizhzhia"},
-    {"zhytomyroblenergo", "zhytomyr"},
-};
+constexpr char kBackupFiles[] USP_FLASH =
+    "cherkasyoblenergo\0cherkasy\0"
+    "chernihivoblenergo\0chernihiv\0"
+    "chernivtsioblenergo\0chernivtsi\0"
+    "dtek-dnem\0dnipro\0"
+    "dtek-kem\0kyiv\0"
+    "dtek-krem\0kyiv-region\0"
+    "dtek-oem\0odesa\0"
+    "kharkivoblenergo\0kharkiv\0"
+    "khmelnytskoblenergo\0khmelnytskyi\0"
+    "kirovohradoblenergo\0kirovohrad\0"
+    "lvivoblenergo\0lviv\0"
+    "mykolaivoblenergo\0mykolaiv\0"
+    "poltavaoblenergo\0poltava\0"
+    "prykarpattiaoblenergo\0ivano-frankivsk\0"
+    "rivneoblenergo\0rivne\0"
+    "sumyoblenergo\0sumy\0"
+    "ternopiloblenergo\0ternopil\0"
+    "volynoblenergo\0volyn\0"
+    "zakarpattiaoblenergo\0zakarpattia\0"
+    "zaporizhzhiaoblenergo\0zaporizhzhia\0"
+    "zhytomyroblenergo\0zhytomyr\0";
+
+/** The text after `text` in kBackupFiles. */
+inline const char* nextBackupText(const char* text) {
+  while (USP_TEXT_BYTE(text, 0)) ++text;
+  return text + 1;
+}
 
 /**
  * Find the file of the backup source for an operator.
@@ -92,13 +94,20 @@ constexpr BackupFile kBackupFiles[] USP_FLASH = {
  */
 inline bool backupRegion(const char* op, char (&region)[kBackupRegionSize]) {
   region[0] = 0;
-  for (const auto& file : kBackupFiles) {
-    // The table is in flash, so it is read byte by byte.
+  // The list is in flash, so it is read byte by byte.
+  const char* text = kBackupFiles;
+  while (USP_TEXT_BYTE(text, 0)) {
     size_t at = 0;
-    while (op[at] && op[at] == char(USP_TEXT_BYTE(file.op, at))) ++at;
-    if (op[at] || USP_TEXT_BYTE(file.op, at)) continue;
-    for (at = 0; at < sizeof(region); ++at) region[at] = char(USP_TEXT_BYTE(file.region, at));
-    return true;
+    while (op[at] && op[at] == char(USP_TEXT_BYTE(text, at))) ++at;
+    const bool found = !op[at] && !USP_TEXT_BYTE(text, at);
+    text = nextBackupText(text);
+    if (found) {
+      for (at = 0; at < sizeof(region) - 1 && USP_TEXT_BYTE(text, at); ++at)
+        region[at] = char(USP_TEXT_BYTE(text, at));
+      region[at] = 0;
+      return true;
+    }
+    text = nextBackupText(text);
   }
   return false;
 }
@@ -215,6 +224,32 @@ class BackupTimeScan {
 };
 
 /**
+ * Finds the day the source has read the operator's schedule for:
+ * "today": 1798668000, the time of its midnight in Kyiv.
+ */
+class BackupTodayScan {
+ public:
+  /** Take the next byte of the file. */
+  void feed(char c) {
+    if (step_ == Step::Name) {
+      if (finder_.feed(c, PSTR("\"today\":"))) step_ = Step::Number;
+    } else if (step_ == Step::Number && (c != ' ' || day_)) {
+      if (c >= '0' && c <= '9' && day_ < 400000000) day_ = day_ * 10 + uint32_t(c - '0');
+      else step_ = Step::Done;
+    }
+  }
+
+  /** The midnight in UTC seconds; 0 when it was not found. */
+  uint32_t midnight() const { return step_ == Step::Done ? day_ : 0; }
+
+ private:
+  enum class Step : uint8_t { Name, Number, Done };
+  Step step_ = Step::Name;
+  TextFinder finder_;
+  uint32_t day_ = 0;
+};
+
+/**
  * Turn the 48 half-hours of a day into the intervals the panel draws.
  *
  * @param half     what is planned in each half-hour.
@@ -267,6 +302,7 @@ class BackupPlanScan {
    */
   BackupPlanScan(const char* group, int64_t now) : group_(group) {
     const Civil today = kyivDay(now);
+    if (!transitionDay(today)) midnight_ = uint32_t(kyivMidnight(today));
     lookFor(0, today);
     lookFor(1, nextDay(today));
   }
@@ -295,6 +331,15 @@ class BackupPlanScan {
   const PowerDay& today() const { return days_[0]; }
   /** The schedule of tomorrow; `count` is 0 when it was not found. */
   const PowerDay& tomorrow() const { return days_[1]; }
+  /**
+   * True when the operator has not published a schedule for today: the
+   * source has read the operator's page today, and the file has no such day
+   * at all. A day without the chosen group is something else.
+   */
+  bool awaited() const {
+    return midnight_ && !today_seen_ && done_ &&
+           (today_.midnight() == midnight_ || days_[1].count);
+  }
   /** When the file last changed (UTC seconds); 0 when it was not found. */
   uint32_t changedAt() const { return time_.time(); }
 
@@ -313,9 +358,11 @@ class BackupPlanScan {
   /** Between the days: wait for the name of one, or for the end of them. */
   bool findDay(char c) {
     time_.feed(c);
+    today_.feed(c);
     for (unsigned i = 0; i < 2; ++i) {
       if (!day_finder_[i].feed(c, name_[i])) continue;
       index_ = uint8_t(i);
+      if (!i) today_seen_ = true;
       in_day_ = true;
       in_group_ = quoted_ = value_ = wanted_ = false;
       depth_ = 0;
@@ -412,8 +459,10 @@ class BackupPlanScan {
   char text_[4 + kGroupIdMax]{};    // the last name or value: "GPV" and a group
   TextFinder day_finder_[2], end_finder_;
   BackupTimeScan time_;
+  BackupTodayScan today_;
+  uint32_t midnight_ = 0;           // of today; 0 when the clocks change
   uint8_t length_ = 0, depth_ = 0, hour_ = 0, index_ = 0;
-  bool in_day_ = false, in_group_ = false;
+  bool in_day_ = false, in_group_ = false, today_seen_ = false;
   bool quoted_ = false, value_ = false, wanted_ = false, done_ = false;
 };
 
@@ -444,6 +493,23 @@ inline void useBackupPlan(const BackupPlanScan& scan, bool emergency, int64_t no
   next.fresh = next.matchingSummary = next.backup = true;
   next.reportedPlan = !emergency;
   next.emergency = emergency;
+  s = next;
+}
+
+/**
+ * Note that the operator has not published today's schedule yet, as the
+ * backup source says (BackupPlanScan::awaited()). A schedule for today that
+ * is already known stays, and so does a good answer of the main source.
+ */
+inline void noteBackupAwaited(const BackupPlanScan& scan, int64_t now, PowerSnapshot& s) {
+  const Civil today = kyivDay(now);
+  if (storedPowerDay(s, dateId(today)) || (s.fresh && !s.backup)) return;
+  PowerSnapshot next;
+  next.tomorrow = scan.tomorrow();
+  if (!next.tomorrow.count)
+    if (const PowerDay* known = storedPowerDay(s, dateId(nextDay(today)))) next.tomorrow = *known;
+  next.snapshotAt = now;
+  next.waiting = true;
   s = next;
 }
 }  // namespace uspmini

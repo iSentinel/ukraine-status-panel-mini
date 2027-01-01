@@ -23,10 +23,12 @@
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
 #include "MiniPowerBackup.h"
+#include "MiniPowerDayFile.h"
+#include <LittleFS.h>
 #include "MiniFilePart.h"
 #include "MiniHostPing.h"
 #include "MiniFlashText.h"   // USP_FLASH, textEmpty(): addresses and reasons in flash
-#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_SHELLY
+#if USP_MINI_SHELLY
 #include "MiniShellyCompactReader.h"
 #endif
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -1148,7 +1150,7 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
 LinkWatch g_linkWatch;
 FailSteps g_failSteps;   // and the failed ones here (MiniFailSteps.h)
 
-/** Note what a request that was sent says about the connection. The other
+/** Note what a request says about the connection. The other
  *  requests to NEPTUN are left out: they are no second way. */
 void noteLink(const FetchRequest& rq,const FetchDiag& diag,bool expired) {
 #if USP_MINI_TARGETS
@@ -1222,7 +1224,6 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
 }
 
 #if USP_MINI_SHELLY
-#if defined(ARDUINO_ARCH_ESP8266)
 // HTTP/1.0 requests do not guarantee an identity-encoded response.
 class ShellyHTTPClient : public HTTPClient {
  public:
@@ -1232,44 +1233,34 @@ struct ShellyTiming {
   static uint32_t now(){return millis();}
   static void idle(){delay(1);}
 };
-// Experimental: one compact reader, no separate clock or polling adapter.
+// Reads the answer byte by byte; the voltages go to `out` only when the
+// whole answer came in time.
 static inline __attribute__((always_inline)) bool parseShellyBody(
     WiFiClient& client,int length,ShellyType type,ShellyStatus& out,
     const char*& error) {
   ShellyCompactReader<WiFiClient,ShellyTiming> reader(
       client,length,kShellyTimeoutMs);
   if(!reader.valid()){error=PSTR("body framing");return false;}
-  JsonDocument filter,doc;
-  const uint8_t phases=type==ShellyType::ThreePhase?3:1;
-  for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
-  if(deserializeJson(doc,reader,DeserializationOption::Filter(filter))
-      ||!reader.finish()){error=PSTR("body incomplete");return false;}
-  for(uint8_t i=0;i<phases;++i){
-    const auto v=doc[shellyField(type,i)];
-    if(!v.is<float>()||!plausibleVoltage(v.as<float>())){
-      error=PSTR("no voltage in the answer");return false;
-    }
-    out.volts[i]=v.as<float>();
+  ShellyScan scan(type);
+  while(!scan.closed()){
+    const int c=reader.read();
+    if(c<0||!scan.feed(char(c))){error=PSTR("body incomplete");return false;}
   }
-  out.count=phases;error="";return true;
+  if(!reader.finish()){error=PSTR("body incomplete");return false;}
+  if(!scan.result(out)){error=PSTR("no voltage in the answer");return false;}
+  error="";return true;
 }
-#endif
 /**
  * Ask the Shelly for its status over plain HTTP and read the voltages.
  *
- * Only the voltage fields are kept from the answer (a JSON filter), so the
- * parse needs a few hundred bytes. The short timeout keeps a switched-off
- * Shelly from holding the panel.
+ * Only the voltage fields are kept from the answer (ShellyScan). The short
+ * timeout keeps a switched-off Shelly from holding the panel.
  */
 bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
                  const char*& error) {
   WiFiClient client;
   client.setTimeout(kShellyTimeoutMs);
-#if defined(ARDUINO_ARCH_ESP8266)
   ShellyHTTPClient http;
-#else
-  HTTPClient http;
-#endif
   http.setTimeout(kShellyTimeoutMs);
   http.setReuse(false);
   http.useHTTP10(true);   // a plain body, never chunked
@@ -1280,27 +1271,10 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
     http.end();return false;
   }
   if(http.getSize()>int(kShellyBodyMax)){error=PSTR("answer too large");http.end();return false;}
-#if defined(ARDUINO_ARCH_ESP8266)
   if(!http.identityBody()){error=PSTR("body framing");http.end();return false;}
   const bool ok=parseShellyBody(http.getStream(),http.getSize(),type,out,error);
   http.end();
   return ok;
-#else
-  JsonDocument filter,doc;
-  const uint8_t phases=type==ShellyType::ThreePhase?3:1;
-  for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
-  const auto result=deserializeJson(doc,http.getStream(),DeserializationOption::Filter(filter));
-  http.end();
-  if(result){error=PSTR("invalid JSON");return false;}
-  for(uint8_t i=0;i<phases;++i){
-    const auto v=doc[shellyField(type,i)];
-    if(!v.is<float>()||!plausibleVoltage(v.as<float>())){error=PSTR("no voltage in the answer");return false;}
-    out.volts[i]=v.as<float>();
-  }
-  out.count=phases;
-  error="";
-  return true;
-#endif
 }
 #endif  // USP_MINI_SHELLY
 
@@ -1667,7 +1641,7 @@ void MiniClient::setShelly(bool enabled,const char* host,uint8_t type,uint8_t ph
   shellyType_=t;shellyPhase_=phase;
   shelly_=ShellyStatus{};
 #if USP_MINI_POWER
-  if(!compareHost_)meterHistory_.clear();
+  if(!compareHost_)forgetPowerDay();
 #endif
 #if USP_MINI_POWER
   if(svitloMode_!=SvitlobotMode::Host)mains_.reset();
@@ -1688,12 +1662,13 @@ ShellyView MiniClient::shellyView() const {
 void MiniClient::serviceShelly() {
   char url[kShellyUrlCapacity];
   ShellyStatus reading;
-  bool ok=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
-  if(!ok)shellyError_=PSTR("Shelly address");
+  const bool asked=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
+  bool ok=asked;
+  if(!asked)shellyError_=PSTR("Shelly address");
   else ok=fetchShelly(url,shellyType_,reading,shellyError_);
   const float volts=ok?reading.volts[shellyType_==ShellyType::ThreePhase?shellyPhase_:0]:0;
 #if USP_MINI_POWER
-  if(!compareHost_&&clockTrusted())meterHistory_.record(time(nullptr),measuredPower(ok,volts));
+  if(!compareHost_)recordPower(measuredPower(ok,volts));
 #endif
   if(ok){
     reading.goodAt=millis();
@@ -1704,7 +1679,7 @@ void MiniClient::serviceShelly() {
     if(shellyFails_<255)++shellyFails_;
     ++shellyRevision_;  // Refresh comparison even when the last good reading is cached.
   }
-  sourceFails_.note(Source::Shelly,ok);
+  sourceFails_.note(Source::Shelly,ok,asked);
   g_linkWatch.note(LinkWay::Home,ok?LinkAnswer::Good:
       textStartsWith(shellyError_,"Shelly not reachable")?LinkAnswer::Failed:LinkAnswer::None,
       millis());
@@ -1899,6 +1874,10 @@ USP_STEP static bool fetchBackupPlan(PowerRuntime& p,bool tomorrow,bool& more) {
     if(p.snapshot.backup&&scan->tomorrow().count)p.snapshot.tomorrow=scan->tomorrow();
     return true;
   }
+  if(scan->awaited()){   // a good answer: there is nothing to show yet
+    noteBackupAwaited(*scan,now,p.snapshot);
+    return true;
+  }
   if(!scan->today().count){b.error=PSTR("no backup plan for today");return false;}
   useBackupPlan(*scan,b.emergency,now,p.snapshot);
   more=!scan->done();
@@ -1908,10 +1887,11 @@ USP_STEP static bool fetchBackupPlan(PowerRuntime& p,bool tomorrow,bool& more) {
 /** One request to the backup source, a part of the file. */
 void MiniClient::serviceBackup(PowerRuntime& p,PowerRequest part) {
   bool more=false;
+  p.backup.diag.status=0;   // stays 0 when the request is not sent
   const bool good=part==PowerRequest::BackupNote?fetchBackupNote(p.backup):
       fetchBackupPlan(p,part==PowerRequest::BackupTomorrow,more);
   if(good&&part!=PowerRequest::BackupNote)++powerRevision_;
-  sourceFails_.note(Source::Backup,good);
+  sourceFails_.note(Source::Backup,good,p.backup.diag.status!=0);
   networkDone_=millis();
   networkTried_=true;
   p.poll.finishBackup(part,networkDone_,good,more,p.backup.version.changed());
@@ -2031,7 +2011,7 @@ void MiniClient::serviceUpdate() {
   updateAt_=networkDone_=millis();
   networkTried_=true;
   updateDelay_=textEmpty(updateError_)?kUpdatePollMs:kUpdateRetryMs;
-  sourceFails_.note(Source::Update,textEmpty(updateError_));
+  sourceFails_.note(Source::Update,textEmpty(updateError_),diag.status!=0);
 }
 // Hide the found new version when no update check has worked for 2 days:
 // it may be old by now. Called on every service() pass, so the notice goes
@@ -2498,6 +2478,35 @@ bool MiniClient::lanStepFits(uint32_t worstMs) const {
 }
 
 #if USP_MINI_POWER
+/** The number of the device whose measurements the Power screen shows. */
+uint32_t MiniClient::dayNumber() const {
+#if USP_MINI_SHELLY
+  if(!compareHost_)return powerDaySource(shellyHost_,shellyPhase_);
+#endif
+  return powerDaySource(svitloHost_,255);
+}
+
+/** Add one measurement; the first one takes up the day where the file ends. */
+void MiniClient::recordPower(MeterSample sample) {
+  if(!clockTrusted())return;
+  if(!dayLoaded_){
+    if(!fileMemoryFits())return;   // the next measurement tries again
+    loadPowerDay(LittleFS,dayNumber(),meterHistory_);
+    dayLoaded_=true;daySavedAt_=millis();
+  }
+  meterHistory_.record(time(nullptr),sample);
+}
+
+void MiniClient::savePowerDayNow() {
+  if(!dayLoaded_||!fileMemoryFits())return;
+  const bool saved=savePowerDay(LittleFS,dayNumber(),meterHistory_);
+  daySavedAt_=millis()-(saved?0:kPowerDaySaveMs-kPowerDayRetryMs);
+}
+
+void MiniClient::servicePowerDay(bool shown) {
+  if(shown&&millis()-daySavedAt_>=kPowerDaySaveMs&&lanStepFits(kPowerDayWorstMs))savePowerDayNow();
+}
+
 void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host) {
   SvitlobotMode m=validSvitlobotMode(mode)?SvitlobotMode(mode):SvitlobotMode::Off;
   if(!USP_MINI_SHELLY&&m==SvitlobotMode::Shelly)m=SvitlobotMode::Off;
@@ -2518,7 +2527,7 @@ void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const
   }
   strlcpy(svitloHost_,host,sizeof(svitloHost_));
 #if USP_MINI_POWER
-  if(compareHost_)meterHistory_.clear();
+  if(compareHost_)forgetPowerDay();
 #endif
   hostChecked_=hostReply_=hostStartError_=false;
   ++statusRevision_;
@@ -2557,10 +2566,8 @@ void MiniClient::serviceHostWatch(uint32_t now) {
     ++statusRevision_;
     mains_.note(hostReply_,now);
 #if USP_MINI_POWER
-    if(compareHost_&&clockTrusted()){
-      const auto state=mains_.state(now,svitloOffMs_);
-      meterHistory_.record(time(nullptr),hostEstimate(hostReply_,state,netConnected()));
-    }
+    if(compareHost_)
+      recordPower(hostEstimate(hostReply_,mains_.state(now,svitloOffMs_),netConnected()));
 #endif
     hostAt_=now;
     hostDelay_=mains_.state(now,svitloOffMs_)==Mains::Off?kHostOffPollMs:kHostPollMs;
@@ -2613,7 +2620,7 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
   const bool off=what==SvitlobotSend::PingOff;
   const bool ok=fetchSvitlobot(svitloKey_,off,svitloStatus_,svitloError_);
   svitlo_.sent(what,ok,millis(),svitloStatus_);
-  sourceFails_.note(Source::SvitloBot,ok);
+  sourceFails_.note(Source::SvitloBot,ok,svitloStatus_!=0);
   ++statusRevision_;
   networkDone_=millis();   // a short pause before the next download
   networkTried_=true;
@@ -2697,7 +2704,7 @@ void MiniClient::serviceTargets() {
   targetsAt_=networkDone_=millis();
   networkTried_=true;
   targetsDelay_=!ok?kTargetsRetryMs:unplacedThreats()?kUnplacedWaitMs:kTargetsPollMs;
-  sourceFails_.note(Source::Targets,ok);
+  sourceFails_.note(Source::Targets,ok,diag.status!=0);
 #if USP_MINI_ALERT_MAP
   if(kindsEnabled_) {
     kindsError_=targetsError_;
@@ -2802,7 +2809,7 @@ USP_STEP void MiniClient::serviceAlertMap() {
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
   else neptunSession.clear();
-  sourceFails_.note(Source::Map,textEmpty(mapError_));
+  sourceFails_.note(Source::Map,textEmpty(mapError_),diag.status!=0);
 #if defined(ARDUINO_ARCH_ESP8266)
   alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
 #endif
@@ -2847,7 +2854,7 @@ USP_STEP void MiniClient::serviceMapKinds() {
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,kindsError_,tooLarge}))kindsError_="";
   else neptunSession.clear();
-  sourceFails_.note(Source::Targets,textEmpty(kindsError_));
+  sourceFails_.note(Source::Targets,textEmpty(kindsError_),diag.status!=0);
 #if defined(ARDUINO_ARCH_ESP8266)
   alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
 #endif
