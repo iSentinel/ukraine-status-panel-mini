@@ -94,7 +94,7 @@ static void weather() {
   assert(less.find("\"days\":[]}}") != std::string::npos);
 }
 
-// Everything at its longest: eight intervals in both days, three forecast
+// Everything at its longest: eight intervals in both days, five forecast
 // days and the longest name of a place. The page waits for about 1 KB at most.
 template <class O> static void largest(O& out) {
   PowerDay day;
@@ -102,7 +102,7 @@ template <class O> static void largest(O& out) {
   for (uint8_t i = 0; i < 8; ++i)
     day.slots[i] = {uint16_t(1000 + 50 * i), uint16_t(1050 + 50 * i), PowerSlot::Off};
   Weather w = winter();
-  w.forecastDays = 3;
+  w.forecastDays = kForecastDaysMax;
   for (auto& d : w.days) {
     d.high = d.low = -40;
     strcpy(d.date, "31.12");
@@ -119,7 +119,7 @@ static void sizeAndLostClient() {
   assert(text.size() < 1024);
   JsonDocument doc;
   assert(!deserializeJson(doc, text));
-  assert(doc["today"].size() == 8 && doc["weather"]["days"].size() == 3);
+  assert(doc["today"].size() == 8 && doc["weather"]["days"].size() == kForecastDaysMax);
 
   Capture sink;
   sink.limit = 200;           // the browser went away part way

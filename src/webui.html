@@ -138,7 +138,7 @@ td{padding:6px 4px}
 small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .chip{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;letter-spacing:.03em;background:var(--acc2);color:#fff;vertical-align:middle}
 /*@if USP_MINI_AIDA64*/
-#aidaLimits input{width:min(90px,21vw);margin:2px 0}#aidaLimits th{font-size:12px;font-weight:400;color:var(--mut);text-align:left}
+#aidaLimits input{width:min(90px,21vw);margin:2px 0}#aidaLimits label{margin:0;font-size:inherit;color:inherit}#aidaLimits th{font-size:12px;font-weight:400;color:var(--mut);text-align:left}
 /*@endif*/
 #statusDots{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
 #screenOrder{padding:0;margin:10px 0 14px;counter-reset:pos}
@@ -146,7 +146,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 #screenOrder li:before{content:counter(pos);width:17px;color:var(--mut);font:12px monospace}
 #screenOrder label,.orderLink{flex:1;display:flex;gap:9px;min-width:0;align-items:center;font:14px/1.28 system-ui;color:var(--fg);cursor:pointer;min-height:40px;margin:0}
 #screenOrder input,.orderLink:before{flex:0 0 17px;width:17px;height:17px;margin:0;accent-color:var(--acc2)}
-.orderLink{background:none;border:none;padding:0;text-align:left;color:var(--link);text-decoration:underline;text-underline-offset:3px}
+.orderLink{background:none;border:none;padding:0;text-align:left;overflow-wrap:anywhere;color:var(--link);text-decoration:underline;text-underline-offset:3px}
 .orderLink:before{content:"";background:var(--bd);border-radius:50%;border:4px solid var(--card);box-sizing:border-box;outline:1px solid var(--mut)}
 .orderLink.selected:before{background:var(--acc2)}
 #weatherLayoutPics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
@@ -275,14 +275,14 @@ THEME_MEDIA.onchange=applyTheme;
    <small class="hint">2.4&nbsp;GHz only. Up to 4 networks; at boot the device joins the strongest one it can see. Tap a scan result to fill a row. Leave a password blank to keep the stored one.</small>
   </div>
   <div class="card"><h2>Device name</h2>
-   <label>Hostname</label><input id="hostname" type="text" maxlength="31">
+   <label for="hostname">Hostname</label><input id="hostname" type="text" maxlength="31">
    <small class="hint">Reachable as <code>http://&lt;hostname&gt;.local</code> via mDNS. Leave empty for an automatic name: usp-, the model and the last 6 characters of the Wi-Fi MAC. Custom names are kept. Saving a new name reboots the device.</small>
   </div>
   <div class="card"><h2>Setup hotspot (AP)</h2>
-   <label>AP name</label><input id="apSsid" type="text">
-   <label>AP password <span class="muted">(min 8 chars)</span></label>
+   <label for="apSsid">AP name</label><input id="apSsid" type="text">
+   <label for="apPass">AP password <span class="muted">(min 8 chars)</span></label>
    <input id="apPass" type="password" maxlength="63" placeholder="(unchanged)">
-   <div class="chk"><input id="apOpen" type="checkbox" onchange="apOpenChanged()"><label>No password (open hotspot)</label></div>
+   <div class="chk"><input id="apOpen" type="checkbox" onchange="apOpenChanged()"><label for="apOpen">No password (open hotspot)</label></div>
    <small class="hint">The AP appears when no WiFi is configured or the connection fails. Like the WiFi passwords above, leaving the field blank keeps the stored one; tick the box to clear it and leave the hotspot open.</small>
   </div>
 
@@ -310,11 +310,11 @@ THEME_MEDIA.onchange=applyTheme;
   <div class="card"><h2>Colours on the PC screen / Кольори на екрані ПК / Цвета на экране ПК</h2>
    <small class="hint">From the first value a reading turns yellow, from the second red. / Від першого значення показання стає жовтим, від другого червоним. / С первого значения показание становится жёлтым, со второго красным.</small>
    <table id="aidaLimits">
-    <tr><th></th><th>Yellow from / Жовтий від / Жёлтый с</th><th>Red from / Червоний від / Красный с</th></tr>
-    <tr><td>Load, % / Навантаження, % / Загрузка, %</td><td><input id="aidaWarn_load" type="number" min="1" max="99"></td><td><input id="aidaHigh_load" type="number" min="2" max="100"></td></tr>
-    <tr><td>CPU temperature, °C / Температура CPU, °C / Температура CPU, °C</td><td><input id="aidaWarn_cpu" type="number" min="1" max="149"></td><td><input id="aidaHigh_cpu" type="number" min="2" max="150"></td></tr>
-    <tr><td>GPU temperature, °C / Температура GPU, °C / Температура GPU, °C</td><td><input id="aidaWarn_gpu" type="number" min="1" max="149"></td><td><input id="aidaHigh_gpu" type="number" min="2" max="150"></td></tr>
-    <tr><td>Drive temperature, °C / Температура диска, °C / Температура диска, °C</td><td><input id="aidaWarn_drive" type="number" min="1" max="149"></td><td><input id="aidaHigh_drive" type="number" min="2" max="150"></td></tr>
+    <tr><th></th><th id="aidaWarn">Yellow from / Жовтий від / Жёлтый с</th><th id="aidaHigh">Red from / Червоний від / Красный с</th></tr>
+    <tr><td><label id="aidaName_load" for="aidaWarn_load">Load, % / Навантаження, % / Загрузка, %</label></td><td><input id="aidaWarn_load" aria-labelledby="aidaName_load aidaWarn" type="number" min="1" max="99"></td><td><input id="aidaHigh_load" aria-labelledby="aidaName_load aidaHigh" type="number" min="2" max="100"></td></tr>
+    <tr><td><label id="aidaName_cpu" for="aidaWarn_cpu">CPU temperature, °C / Температура CPU, °C / Температура CPU, °C</label></td><td><input id="aidaWarn_cpu" aria-labelledby="aidaName_cpu aidaWarn" type="number" min="1" max="149"></td><td><input id="aidaHigh_cpu" aria-labelledby="aidaName_cpu aidaHigh" type="number" min="2" max="150"></td></tr>
+    <tr><td><label id="aidaName_gpu" for="aidaWarn_gpu">GPU temperature, °C / Температура GPU, °C / Температура GPU, °C</label></td><td><input id="aidaWarn_gpu" aria-labelledby="aidaName_gpu aidaWarn" type="number" min="1" max="149"></td><td><input id="aidaHigh_gpu" aria-labelledby="aidaName_gpu aidaHigh" type="number" min="2" max="150"></td></tr>
+    <tr><td><label id="aidaName_drive" for="aidaWarn_drive">Drive temperature, °C / Температура диска, °C / Температура диска, °C</label></td><td><input id="aidaWarn_drive" aria-labelledby="aidaName_drive aidaWarn" type="number" min="1" max="149"></td><td><input id="aidaHigh_drive" aria-labelledby="aidaName_drive aidaHigh" type="number" min="2" max="150"></td></tr>
    </table>
   </div>
   <div class="card"><h2>Set up AIDA64 on the PC / Налаштування AIDA64 на ПК / Настройка AIDA64 на ПК</h2>
@@ -500,8 +500,8 @@ THEME_MEDIA.onchange=applyTheme;
   </div>
   <!--@endif-->
   <div class="card"><h2>Background / Фон / Фон</h2>
-    <div class="chk"><input id="miniBackgroundOn" type="checkbox"><label for="miniBackgroundOn">Own background colour / Свій колір фону / Свой цвет фона</label>
-     <input id="miniBackground" type="color" value="#101840" style="width:48px;height:28px;margin-left:8px;padding:0"></div>
+    <div class="chk"><input id="miniBackgroundOn" type="checkbox"><label id="miniBackgroundName" for="miniBackgroundOn">Own background colour / Свій колір фону / Свой цвет фона</label>
+     <input id="miniBackground" aria-labelledby="miniBackgroundName" type="color" value="#101840" style="width:48px;height:28px;margin-left:8px;padding:0"></div>
     <small class="hint">Background of all screens. A bright colour is darkened. A full-screen alert uses its own colour. / Фон усіх екранів. Яскравий колір затемнюється. Тривога на весь екран має свій колір. / Фон всех экранов. Яркий цвет затемняется. Тревога на весь экран имеет свой цвет.</small>
   </div>
  </section>
@@ -509,7 +509,7 @@ THEME_MEDIA.onchange=applyTheme;
  <section id="clockSettings" class="tab">
   <div class="card"><h2>Time zone / Часовий пояс / Часовой пояс</h2>
    <div id="miniWeatherOptions">
-   <label>Timezone</label>
+   <label for="tz">Timezone</label>
    <select id="tz"></select>
    <div class="muted" id="clockNow" style="margin:8px 0">Clock: -</div>
   </div>
@@ -628,7 +628,7 @@ THEME_MEDIA.onchange=applyTheme;
 
   <div class="card"><h2>Weather screen / Екран погоди / Экран погоды</h2>
     <label for="miniForecastDays">Weather forecast / Прогноз погоди / Прогноз погоды</label>
-    <select id="miniForecastDays"><option value="0">Current weather only / Лише поточна / Только текущая</option><option value="2">2 days (including today) / 2 дні / 2 дня</option><option value="3">3 days (including today) / 3 дні / 3 дня</option></select>
+    <select id="miniForecastDays"><option value="0">Current weather only / Лише поточна / Только текущая</option><option value="2">2 days (including today) / 2 дні / 2 дня</option><option value="3">3 days (including today) / 3 дні / 3 дня</option><option value="5">5 days (including today) / 5 днів / 5 дней</option></select>
     <label>Lines on the screen / Рядки на екрані / Строки на экране</label>
     <div id="weatherLines">
      <div class="chk"><input id="wlFeels" type="checkbox" data-weather-bit="1" checked><label for="wlFeels">Feels like / Відчувається / Ощущается</label></div>
@@ -738,27 +738,27 @@ THEME_MEDIA.onchange=applyTheme;
  <!-- BRIGHTNESS: normal, automatic, night and sun schedule -->
  <section id="brightnessSettings" class="tab">
   <div class="card"><h2>Brightness</h2>
-   <label>Brightness: <span id="brVal"></span>%</label>
+   <label for="brightness">Brightness: <span id="brVal"></span>%</label>
    <input id="brightness" type="range" min="0" max="100" oninput="brVal.textContent=this.value">
-   <div class="chk"><input id="autoBrightness" type="checkbox" onchange="autoToggled()"><label>Auto-brightness (light sensor on A0)</label></div>
+   <div class="chk"><input id="autoBrightness" type="checkbox" onchange="autoToggled()"><label for="autoBrightness">Auto-brightness (light sensor on A0)</label></div>
   </div>
   <div class="card"><h2>Night &amp; sunrise brightness</h2>
-   <div class="chk"><input id="nightEnabled" type="checkbox"><label>Dim or blank the screen on a nightly schedule</label></div>
+   <div class="chk"><input id="nightEnabled" type="checkbox"><label for="nightEnabled">Dim or blank the screen on a nightly schedule</label></div>
    <div class="row">
-    <div><label>From</label><input id="nightStart" type="time"></div>
-    <div><label>To</label><input id="nightEnd" type="time"></div>
+    <div><label for="nightStart">From</label><input id="nightStart" type="time"></div>
+    <div><label for="nightEnd">To</label><input id="nightEnd" type="time"></div>
    </div>
-   <label>Night brightness: <span id="nlVal"></span>% <span class="muted">(0 = screen off)</span></label>
+   <label for="nightLevel">Night brightness: <span id="nlVal"></span>% <span class="muted">(0 = screen off)</span></label>
    <input id="nightLevel" type="range" min="0" max="100" oninput="nlVal.textContent=this.value">
    <small class="hint">Needs internet once to set the clock over NTP. While the window is active it overrides the brightness and auto-brightness above, except when the sun schedule below is on: then its "When night mode is also on" choice decides. Times are local to the selected timezone; DST is handled automatically. After a reboot the schedule resumes once the clock re-syncs, so the screen may show normal brightness for a few seconds.</small>
-   <div class="chk"><input id="sunEnabled" type="checkbox" onchange="sunToggled()"><label>Follow sunrise and sunset (needs the device location)</label></div>
-   <label>Lowest brightness: <span id="slVal"></span>% <span class="muted">(0 = screen off)</span></label>
+   <div class="chk"><input id="sunEnabled" type="checkbox" onchange="sunToggled()"><label for="sunEnabled">Follow sunrise and sunset (needs the device location)</label></div>
+   <label for="sunLow">Lowest brightness: <span id="slVal"></span>% <span class="muted">(0 = screen off)</span></label>
    <input id="sunLow" type="range" min="0" max="100" oninput="slVal.textContent=this.value">
    <div class="row">
-    <div><label>Sunrise fade (minutes)</label><input id="sunRise" type="number" min="0" max="120"></div>
-    <div><label>Sunset fade (minutes)</label><input id="sunSet" type="number" min="0" max="120"></div>
+    <div><label for="sunRise">Sunrise fade (minutes)</label><input id="sunRise" type="number" min="0" max="120"></div>
+    <div><label for="sunSet">Sunset fade (minutes)</label><input id="sunSet" type="number" min="0" max="120"></div>
    </div>
-   <label>When night mode is also on</label>
+   <label for="sunOverlap">When night mode is also on</label>
    <select id="sunOverlap"><option value="0">Night mode first</option><option value="1">Sun schedule first</option><option value="2">The darker of the two</option></select>
    <small class="hint" id="sunNow">The screen rises from the lowest to the normal brightness (the slider above) over the sunrise fade, and falls back over the sunset fade. Sunrise and sunset are worked out on the device. Replaces auto-brightness.</small>
   </div>
@@ -808,8 +808,8 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint">The panel shows the alert screen marked "test" for 10 seconds, so you can check its look. Nothing is sent anywhere. / Панель на 10 секунд покаже екран тривоги з позначкою «тест», щоб перевірити його вигляд. Нічого нікуди не надсилається. / Панель на 10 секунд покажет экран тревоги с пометкой «тест», чтобы проверить его вид. Ничего никуда не отправляется.</small>
     <div class="chk"><input id="miniCurfewOn" type="checkbox"><label for="miniCurfewOn">Show the curfew hours / Показувати комендантську годину / Показывать комендантский час</label></div>
     <div class="row">
-     <div><label>From / Від / С</label><input id="miniCurfewStart" type="time"></div>
-     <div><label>To / До / До</label><input id="miniCurfewEnd" type="time"></div>
+     <div><label for="miniCurfewStart">From / Від / С</label><input id="miniCurfewStart" type="time"></div>
+     <div><label for="miniCurfewEnd">To / До / До</label><input id="miniCurfewEnd" type="time"></div>
     </div>
     <small class="hint">The hours differ between regions, so type the ones of your region. During the curfew the bottom line of the screen says until when it lasts. / Години в областях різні, тому введіть години своєї області. Під час комендантської години нижній рядок екрана показує, до котрої вона триває. / Часы в областях разные, поэтому введите часы своей области. Во время комендантского часа нижняя строка экрана показывает, до скольких он длится.</small>
   </div>
@@ -840,6 +840,7 @@ THEME_MEDIA.onchange=applyTheme;
    <label for="miniPowerGroup">Group / Черга / Группа</label>
    <input id="miniPowerGroup" type="text" maxlength="12" placeholder="1.1">
    <small class="hint">Chernivtsi region: one number, 1 to 12. / Чернівецька область: одне число, від 1 до 12. / Черновицкая область: одно число, от 1 до 12.</small>
+   <small class="hint">The town of Varash has a schedule of its own, not that of rivneoblenergo. / Місто Вараш має власний графік, не графік rivneoblenergo. / У города Вараш свой график, не график rivneoblenergo.</small>
    <div class="muted" id="miniPowerLookupStatus"></div>
    <label for="miniPowerLayout">Screen layout / Вигляд екрана / Вид экрана</label>
    <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option></select>
@@ -956,11 +957,15 @@ THEME_MEDIA.onchange=applyTheme;
    <div id="otaUnavailable" class="hint" hidden>Development build. Web update unavailable. / Тестова збірка. Вебоновлення недоступне. / Тестовая сборка. Веб-обновление недоступно.</div>
    <div id="otaControls">
    <div class="chk" style="margin-top:12px"><input id="miniBetaUpdates" type="checkbox"><label for="miniBetaUpdates">Get test versions / Отримувати тестові версії / Получать тестовые версии</label></div>
-   <small class="hint">For testers: test builds made before a release are offered too. They may have errors; an earlier version is put back with a file. After "Save settings" the panel looks for them itself as well. / Для тестувальників: пропонуються також тестові збірки, що виходять перед випуском. У них можуть бути помилки; попередню версію повертають файлом. Після «Зберегти налаштування» панель шукає їх і сама. / Для тестировщиков: предлагаются также тестовые сборки, которые выходят перед выпуском. В них могут быть ошибки; прежнюю версию возвращают файлом. После «Сохранить настройки» панель ищет их и сама.</small>
+   <small class="hint">For testers: test builds made before a release are offered too. They may have errors; to go back, tick "Show earlier versions" below. After "Save settings" the panel looks for them itself as well. / Для тестувальників: пропонуються також тестові збірки, що виходять перед випуском. У них можуть бути помилки; щоб повернутися, поставте нижче «Показати попередні версії». Після «Зберегти налаштування» панель шукає їх і сама. / Для тестировщиков: предлагаются также тестовые сборки, которые выходят перед выпуском. В них могут быть ошибки; чтобы вернуться, поставьте ниже «Показать прежние версии». После «Сохранить настройки» панель ищет их и сама.</small>
+   <div class="chk"><input id="onlOlder" type="checkbox" onchange="onlineClear()"><label for="onlOlder">Show earlier versions / Показати попередні версії / Показать прежние версии</label></div>
+   <small class="hint">To go back to an earlier release of the same build: tick this and press "Check for updates". The tick is not saved. / Щоб повернутися на попередній випуск тієї самої збірки: поставте позначку й натисніть «Перевірити оновлення». Позначка не зберігається. / Чтобы вернуться на прежний выпуск той же сборки: поставьте отметку и нажмите «Проверить обновление». Отметка не сохраняется.</small>
    <div style="margin-top:12px"><button class="btn sec" onclick="checkOnline()" id="onlCheck">Check for updates</button>
     <button class="btn" onclick="installOnline()" id="onlBtn" hidden>Install</button></div>
    <div id="onlBuildBox" hidden><label for="onlBuild">Build</label>
     <select id="onlBuild" onchange="showOnline()"></select></div>
+   <div id="onlVersionBox" hidden><label for="onlVersion">Version / Версія / Версия</label>
+    <select id="onlVersion" onchange="showOlder()"></select></div>
    <div id="onlMsg" class="muted" style="margin-top:8px"></div>
    <a id="onlNotes" target="_blank" rel="noopener" hidden>What is new in this version / Що нового в цій версії / Что нового в этой версии</a>
    <small class="hint">The chosen build (this panel's own build at first) is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.</small>
@@ -975,37 +980,38 @@ THEME_MEDIA.onchange=applyTheme;
   <div class="card"><h2>Settings backup</h2>
    <button class="btn sec" onclick="exportCfg(false)">Export settings</button>
    <button class="btn sec" style="margin-left:8px" onclick="exportCfg(true)">Full copy with passwords / Повна копія з паролями / Полная копия с паролями</button>
-   <input id="cfgFile" type="file" accept=".json,application/json" style="margin-top:10px">
+   <label for="cfgFile">Settings file / Файл налаштувань / Файл настроек</label>
+   <input id="cfgFile" type="file" accept=".json,application/json">
    <div style="margin-top:10px"><button class="btn" onclick="importCfg()">Import &amp; reboot</button></div>
    <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords, the SvitloBot key, the MQTT password and the key of your alert server are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. It is given only when a page password is set. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки, ключа Світлобота, пароля MQTT та ключа сервера тривог в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Її можна завантажити, лише коли задано пароль сторінки. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы, ключа Світлобота, пароля MQTT и ключа сервера тревог в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Её можно скачать, только когда задан пароль страницы. Импорт применяет настройки и перезапускает панель.</small>
   </div>
   <div class="card"><h2>Password</h2>
    <div id="authState" class="muted"></div>
-   <label>Username</label><input id="authUser" type="text" autocomplete="off" placeholder="admin">
-   <label>Password</label><input id="authPass" type="password" autocomplete="new-password" placeholder="(unchanged)">
-   <label>Password again</label><input id="authPass2" type="password" autocomplete="new-password" placeholder="(unchanged)">
+   <label for="authUser">Username</label><input id="authUser" type="text" autocomplete="off" placeholder="admin">
+   <label for="authPass">Password</label><input id="authPass" type="password" autocomplete="new-password" placeholder="(unchanged)">
+   <label for="authPass2">Password again</label><input id="authPass2" type="password" autocomplete="new-password" placeholder="(unchanged)">
    <button id="authRemoveBtn" class="btn danger" style="display:none;margin-top:8px" onclick="authRemove()">Remove password</button>
    <small class="hint">Off by default, which leaves the page open to anyone on your network. A saved password locks it: the settings page, the API, and the firmware upload then sit behind HTTP digest auth, so the password itself is never sent over the wire. Type the new password twice; if the two fields differ, nothing is saved. Leave both blank to keep the stored password. "Remove password" opens the page again. <b>There is no password recovery.</b> Forget it and the only way back in is to reflash the device over USB or the UART header, so write it down before you save.</small>
   </div>
   <div class="card"><h2>Panel</h2>
-   <label>Orientation</label>
+   <label for="rotation">Orientation</label>
    <select id="rotation"><option value="0">0&deg;</option><option value="1">90&deg;</option>
     <option value="2">180&deg;</option><option value="3">270&deg;</option></select>
-   <div class="chk"><input id="backlightInverted" type="checkbox"><label>Backlight is active-low (try if screen stays dark)</label></div>
+   <div class="chk"><input id="backlightInverted" type="checkbox"><label for="backlightInverted">Backlight is active-low (try if screen stays dark)</label></div>
   </div>
   <div class="card"><h2>Colour</h2>
-   <label>Colour order</label>
+   <label for="colorOrder">Colour order</label>
    <select id="colorOrder">
     <option value="auto">Panel default</option>
     <option value="rgb">RGB</option>
     <option value="bgr">BGR (swap red and blue)</option>
    </select>
-   <div class="chk" style="margin-top:10px"><input id="colorInvert" type="checkbox"><label>Invert the panel</label></div>
-   <label>Red: <span id="rgVal"></span>%</label>
+   <div class="chk" style="margin-top:10px"><input id="colorInvert" type="checkbox"><label for="colorInvert">Invert the panel</label></div>
+   <label for="rGain">Red: <span id="rgVal"></span>%</label>
    <input id="rGain" type="range" min="50" max="150" oninput="rgVal.textContent=this.value">
-   <label>Green: <span id="ggVal"></span>%</label>
+   <label for="gGain">Green: <span id="ggVal"></span>%</label>
    <input id="gGain" type="range" min="50" max="150" oninput="ggVal.textContent=this.value">
-   <label>Blue: <span id="bgVal"></span>%</label>
+   <label for="bGain">Blue: <span id="bgVal"></span>%</label>
    <input id="bGain" type="range" min="50" max="150" oninput="bgVal.textContent=this.value">
    <div style="margin-top:10px"><button class="btn sec" onclick="resetColors()">Reset to 100%</button></div>
    <small class="hint">The panels shipped in these devices are not the same part, so the same firmware can look warm on one unit and green on another. Turn a channel down to pull that cast out. If red and blue come out swapped, switch the colour order; if the whole screen looks like a negative, tick Invert. Saving applies it immediately, so you can watch the screen while you adjust.</small>
@@ -1218,12 +1224,16 @@ var I18N=[
  ['No update for this build on GitHub','На GitHub немає оновлення для цієї збірки','На GitHub нет обновления для этой сборки'],
  ['Could not read GitHub','Не вдалося прочитати GitHub','Не удалось прочитать GitHub'],
  ['The list on GitHub is not valid','Список на GitHub некоректний','Список на GitHub некорректен'],
+ ['No earlier version for this build on GitHub','На GitHub немає попередньої версії для цієї збірки','На GitHub нет прежней версии для этой сборки'],
+ ['Install the earlier version','Встановити попередню версію','Установить прежнюю версию'],
  ['No test versions for this board on GitHub yet','На GitHub ще немає тестових версій для цієї плати','На GitHub пока нет тестовых версий для этой платы'],
  ['Upload timed out','Час завантаження вичерпано','Время загрузки истекло'],
  ['Download the firmware from GitHub and install it? The panel restarts.','Завантажити прошивку з GitHub і встановити? Панель перезапуститься.','Скачать прошивку с GitHub и установить? Панель перезапустится.'],
  ['Downloading from GitHub…','Завантажую з GitHub…','Скачиваю с GitHub…'],
  ['Checksum OK','Контрольна сума збігається','Контрольная сумма совпадает'],
  ['Checksum does not match; nothing was installed','Контрольна сума не збігається; нічого не встановлено','Контрольная сумма не совпадает; ничего не установлено'],
+ ['The panel does not answer; nothing was installed','Панель не відповідає; нічого не встановлено','Панель не отвечает; ничего не установлено'],
+ ['The panel has another firmware now; nothing was installed','На панелі вже інша прошивка; нічого не встановлено','На панели уже другая прошивка; ничего не установлено'],
  ['Download failed','Не вдалося завантажити','Не удалось скачать'],
  ["The chosen build (this panel's own build at first) is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.",
   'Вибрана збірка (спершу та, що стоїть на панелі) завантажується зі сторінки проєкту на GitHub, браузер перевіряє її суму SHA-256 і передає панелі. Браузеру потрібен інтернет; сама панель нічого не завантажує.',
@@ -1261,7 +1271,7 @@ var I18N=[
  ['Alerts: no answer from the source','Тривоги: джерело не відповідає','Тревоги: источник не отвечает'],['Weather: the data is old','Погода: дані застаріли','Погода: данные устарели'],
  ['Power schedule: no answer from the source','Графік світла: джерело не відповідає','График света: источник не отвечает'],['SvitloBot: the report was not accepted','Світлобот: звіт не прийнято','Светлобот: отчёт не принят'],['Nearest target','Найближча ціль','Ближайшая цель'],
  ['emergency outages (the plan is off)','аварійні відключення (графік не діє)','аварийные отключения (график не действует)'],
- ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
+ ['the operator has not published it yet','оператор ще не опублікував','оператор ещё не опубликовал'],['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
  ['Power source','Джерело графіка','Источник графика'],['backup: outage-data-ua','запасне: outage-data-ua','запасной: outage-data-ua'],
  ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],
  //@if USP_MINI_FUEL_AVERAGE
@@ -2112,9 +2122,13 @@ PAGE_NAMES[16]='own1';PAGE_NAMES[17]='own2';
 // What a row can show: its letter in the saved text, its name, an example of
 // the value and the unit for the preview.
 var OWN_KINDS=[['c','Clock / Годинник / Часы'],['d','Date / Дата / Дата'],['w','Temperature outside / Температура надворі / Температура на улице'],
- ['t','Text / Текст / Текст'],['n','Days to a date / Днів до дати / Дней до даты'],['1','Home server, value 1 / Домашній сервер, значення 1 / Домашний сервер, значение 1'],
+ ['t','Text / Текст / Текст'],['n','Days to a date / Днів до дати / Дней до даты'],['r','Wi-Fi signal / Сигнал Wi-Fi / Сигнал Wi-Fi'],
+ ['A','Age of the alert data / Вік даних про тривоги / Возраст данных о тревогах'],['W','Age of the weather data / Вік даних про погоду / Возраст данных о погоде'],
+ ['S','Age of the Shelly data / Вік даних Shelly / Возраст данных Shelly'],['1','Home server, value 1 / Домашній сервер, значення 1 / Домашний сервер, значение 1'],
  ['2','Home server, value 2 / Домашній сервер, значення 2 / Домашний сервер, значение 2'],['3','Home server, value 3 / Домашній сервер, значення 3 / Домашний сервер, значение 3'],
  ['4','Home server, value 4 / Домашній сервер, значення 4 / Домашний сервер, значение 4']];
+// The rows with the age of data: what they are called without a text.
+var OWN_AGES={A:'Alerts / Тривоги / Тревоги',W:'Weather / Погода / Погода',S:'Shelly'};
 var OWN_SIZES=[['1','Small / Малий / Мелкий'],['2','Medium / Середній / Средний'],['3','Large / Великий / Крупный']];
 var OWN_COLORS=[['0','Usual / Звичайний / Обычный','#efecee'],['1','Blue / Синій / Синий','#4abeff'],['2','Grey / Сірий / Серый','#9ca6b5'],
  ['3','Green / Зелений / Зелёный','#00ff00'],['4','Yellow / Жовтий / Жёлтый','#ffca00'],['5','Red / Червоний / Красный','#ff0000']];
@@ -2205,7 +2219,7 @@ function ownInput(type,value,name,change){
  return input;
 }
 function ownRowEditor(row,i,rows){
- var box=document.createElement('div'),what=ownChoice(row,'kind',OWN_KINDS.filter(function(k){return ownHome||!(k[0]>='1'&&k[0]<='4')||k[0]===row.kind}),'Shows / Показує / Показывает');
+ var box=document.createElement('div'),what=ownChoice(row,'kind',OWN_KINDS.filter(function(k){return k[0]===row.kind||(k[0]>='1'&&k[0]<='4'?ownHome:k[0]!=='S'||$('miniShellyHost'))}),'Shows / Показує / Показывает');
  box.className='ownRow';what.className='ownWhat';
  box.append(what,ownChoice(row,'size',OWN_SIZES,'Size / Розмір / Размер'),ownChoice(row,'color',OWN_COLORS,'Colour / Колір / Цвет'));
  if(row.kind==='n')box.append(ownInput('date',row.date.replace(/(....)(..)(..)/,'$1-$2-$3'),'Date / Дата / Дата',function(v){row.date=v.replace(/-/g,'')}));
@@ -2238,6 +2252,8 @@ function ownExample(r){
  if(r.kind==='d')return [r.text,two(now.getDate())+'.'+two(now.getMonth()+1)+'.'+now.getFullYear(),''];
  if(r.kind==='w')return [r.text,'+5','°C'];
  if(r.kind==='t')return [r.text,'',''];
+ if(r.kind==='r')return [r.text||'Wi-Fi','-58 dBm',''];
+ if(OWN_AGES[r.kind])return [r.text||T(OWN_AGES[r.kind]),T('just now / щойно / только что'),''];
  if(r.kind!=='n')return [r.text||T('Value / Значення / Значение'),'42','%'];
  var day=Date.UTC(+r.date.slice(0,4),+r.date.slice(4,6)-1,+r.date.slice(6)),left=Math.round((day-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);
  if(!left)return [r.text,T('today / сьогодні / сегодня'),''];
@@ -2908,8 +2924,8 @@ function clockColorsBuild(){
  var box=$('clockColors');if(!box||box.childNodes.length)return;
  clockRoles.forEach(function(r){
   var line=document.createElement('div');line.className='chk';
-  line.innerHTML='<input id="cc_'+r[0]+'On" type="checkbox"><label for="cc_'+r[0]+'On"></label>'+
-   '<input id="cc_'+r[0]+'" type="color" style="width:48px;height:28px;margin-left:8px;padding:0">';
+  line.innerHTML='<input id="cc_'+r[0]+'On" type="checkbox"><label for="cc_'+r[0]+'On" id="cc_'+r[0]+'Name"></label>'+
+   '<input id="cc_'+r[0]+'" aria-labelledby="cc_'+r[0]+'Name" type="color" style="width:48px;height:28px;margin-left:8px;padding:0">';
   line.querySelector('label').textContent=r[1];line.querySelector('input[type=color]').value=r[2];
   box.appendChild(line)})}
 // Fills the lines from the "miniClockColors" settings ("" = usual colour).
@@ -3345,7 +3361,7 @@ function healthProblems(s){
  else if(!s.synced)list.push('The clock is not set yet');
  if(s.miniAlert&&s.miniAlertError)list.push('Alerts: no answer from the source');
  if(s.miniWeatherCity&&s.miniWeatherSeen&&!s.miniWeatherFresh)list.push('Weather: the data is old');
- if(s.miniPowerEnabled&&s.miniPowerError&&!s.miniPowerBackup)list.push('Power schedule: no answer from the source');
+ if(s.miniPowerEnabled&&s.miniPowerError&&!s.miniPowerBackup&&!s.miniPowerWaiting)list.push('Power schedule: no answer from the source');
  // SvitloBot counts only while it is switched on and a report was really
  // sent: a panel with SvitloBot off says "disabled", and "not sent" means
  // there was nothing to report yet.
@@ -3511,6 +3527,7 @@ function powerTile(s,lost){
  if(!s.miniPowerEnabled)return '';
  var mains={'power on':'Power is on / Світло є / Свет есть','power off':'No power / Світла немає / Света нет'}[s.miniSvitlobot];
  var plan=s.miniPowerEmergency?'Emergency outages / Аварійні відключення / Аварийные отключения':
+  s.miniPowerWaiting?'Not published yet / Графік ще не опубліковано / График ещё не опубликован':
   ['No schedule / Графіка немає / Графика нет','Schedule received / Графік отримано / График получен','The schedule is old / Графік застарів / График устарел'][s.miniPowerState]||NOT_KNOWN;
  var now=view.minute+Math.floor((Date.now()-viewAt)/60000);
  // after midnight the days of the last reply are those of yesterday
@@ -3638,7 +3655,7 @@ function showStatus(s){
     (s.miniWeather2City?kv('Second weather place',s.miniWeather2City+(s.miniWeather2Error?' ('+s.miniWeather2Error+')':'')):'')+
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
-    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK')+(s.miniPowerBackup?kv('Power source','backup: outage-data-ua'):''):'')+
+    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerWaiting?'the operator has not published it yet':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK')+(s.miniPowerBackup?kv('Power source','backup: outage-data-ua'):''):'')+
 //@if USP_MINI_HOME_DIAG
     (s.miniShelly&&s.miniShelly!=='off'?kv('Shelly',shellyText(s)):'')+
 //@endif
@@ -4083,7 +4100,7 @@ function upload(){var f=$('fw').files[0];if(!f){toast('Pick a .bin first');retur
 var fwBusy=false;
 function setFwBusy(on){
  fwBusy=on;
- ['upBtn','onlBtn','onlBuild','onlCheck'].forEach(function(id){$(id).disabled=on});
+ ['upBtn','onlBtn','onlBuild','onlCheck','onlOlder','onlVersion'].forEach(function(id){$(id).disabled=on});
 }
 function sendFirmware(file,name,done,want){
  var fd=new FormData();fd.append('firmware',file,name);
@@ -4252,12 +4269,20 @@ var onlineList=null;
 // board is read instead (the same shape); only that list may name a test
 // version. Only the answer of the latest check is used.
 var onlineCheck=0;
+// Takes the offer off the page, and drops the answer of a check that still
+// runs. Returns the number of the next check.
+function onlineClear(){
+ onlineFile=null;onlineList=null;
+ ['onlBtn','onlBuildBox','onlVersionBox','onlNotes'].forEach(function(id){$(id).hidden=true});
+ fieldClear('onlMsg');$('onlMsg').textContent='';
+ return ++onlineCheck;
+}
 function checkOnline(){
  if(!fwStatus){toast('Panel status not loaded yet');return}
  if(fwBusy)return;
- var check=++onlineCheck,beta=gc('miniBetaUpdates');
- onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;$('onlNotes').hidden=true;
- fieldClear('onlMsg');$('onlMsg').textContent='Checking GitHub…';
+ if(gc('onlOlder')){checkOlder();return}
+ var check=onlineClear(),beta=gc('miniBetaUpdates');
+ $('onlMsg').textContent='Checking GitHub…';
  fetchWithin(FW_BASE+fwList(beta),FW_LIST_MS,function(r){
   // no test list for this board
   if(beta&&r.status===404)return null;
@@ -4283,8 +4308,8 @@ function checkOnline(){
  }).catch(function(){if(check===onlineCheck)fieldNote('onlMsg','Could not read GitHub')});
 }
 // Offers the build picked in the list, when GitHub has the same or a newer
-// version than the panel. An older version is never offered, for any build:
-// going back is done on purpose, with a file ("Or upload a file").
+// version than the panel. An older version is never offered here: going back
+// is done on purpose, with "Show earlier versions" (checkOlder) or a file.
 function showOnline(){
  var m=onlineList,v=$('onlBuild').value,f=m&&m.files[v];
  if(!f)return;
@@ -4296,17 +4321,92 @@ function showOnline(){
  // Link to the release text on GitHub, shown only for a newer release
  // (a test version has no release text).
  $('onlNotes').hidden=order<=0||test;
- $('onlNotes').href='https://github.com/iSentinel/ukraine-status-panel-mini/releases/tag/v'+encodeURIComponent(m.version);
+ $('onlNotes').href=releasePage(m.version);
  if(order<0){$('onlMsg').textContent='The panel has a newer version than GitHub: '+m.version;return}
- onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256,version:m.version,variant:v};
+ onlineFile=fileToInstall(m.version,v,f);
  $('onlMsg').textContent=(!own?'Another build, version ':order<=0?'This version is installed: ':test?'New test version: ':'New version: ')+m.version;
  $('onlBtn').textContent=!own?'Install this build':order>0?'Install':'Install again';
  $('onlBtn').hidden=false;
 }
+// The text of a release on GitHub.
+function releasePage(version){
+ return 'https://github.com/iSentinel/ukraine-status-panel-mini/releases/tag/v'+encodeURIComponent(version)}
+// What installOnline() needs to know of file `f` from a list.
+function fileToInstall(version,variant,f){
+ return {url:FW_BASE+version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256,version:version,variant:variant}}
+
+// Earlier releases, to go back to one of them. The list of this panel's
+// board (history-<board>.json, tools/make_history_lists.py) is read only
+// after a tick at "Show earlier versions". The longest list, in characters:
+var HISTORY_MAX=16384;
+// The firmware ({version, variant}) that the releases in onlineList are for.
+var olderFor=null;
+function sameFirmware(a,b){return a.version===b.version&&(a.variant||'')===(b.variant||'')}
+// The releases in the text of a list that are older than firmware `own`
+// and have a right file for its build, the newest first. A wrong or
+// repeated entry is left out. Throws when it is not a list at all.
+function olderReleases(text,own){
+ var versions=text.length<=HISTORY_MAX&&JSON.parse(text).versions,seen={};
+ if(!Array.isArray(versions))throw Error();
+ return versions.filter(function(m){
+  if(!m||!m.files||!plainVersion(m.version)||seen[m.version])return false;
+  if(versionOrder(m.version,own.version)>=0)return false;
+  if(!goodFile(m.files[own.variant],m.version,own.variant))return false;
+  return seen[m.version]=true;
+ }).sort(function(a,b){return versionOrder(b.version,a.version)});
+}
+// Reads the list and fills "Version". Only the answer of the latest check
+// is used. A panel with a private build has no version to compare with.
+function checkOlder(){
+ var check=onlineClear(),own=fwStatus,none='No earlier version for this build on GitHub';
+ if(!plainVersion(own.version)&&!testVersion(own.version)){$('onlMsg').textContent=none;return}
+ $('onlMsg').textContent='Checking GitHub…';
+ fetchWithin(FW_BASE+'history-'+boardOf(own.variant)+'.json',FW_LIST_MS,function(r){
+  // no list for this board
+  if(r.status===404)return '{"versions":[]}';
+  if(!r.ok)throw Error();return r.text();
+ }).then(function(text){
+  if(check!==onlineCheck)return;
+  // the panel got another firmware meanwhile: read the list for that one
+  if(!sameFirmware(own,fwStatus)){checkOlder();return}
+  olderFor=own;
+  try{onlineList=olderReleases(text,own)}catch(e){fieldNote('onlMsg','The list on GitHub is not valid');return}
+  if(!onlineList.length){$('onlMsg').textContent=none;return}
+  $('onlVersion').innerHTML=onlineList.map(function(m){return '<option>'+esc(m.version)+'</option>'}).join('');
+  $('onlVersionBox').hidden=false;
+  showOlder();
+ }).catch(function(){if(check===onlineCheck)fieldNote('onlMsg','Could not read GitHub')});
+}
+// Offers the release picked in "Version", for the panel's own build.
+function showOlder(){
+ if(!sameFirmware(olderFor,fwStatus)){checkOlder();return}
+ var m=onlineList[$('onlVersion').selectedIndex],own=olderFor.variant;
+ onlineFile=fileToInstall(m.version,own,m.files[own]);
+ onlineFile.from=olderFor.version;
+ $('onlMsg').textContent=olderFor.version+' → '+m.version+', '+T(buildName(own));
+ $('onlNotes').href=releasePage(m.version);$('onlNotes').hidden=false;
+ $('onlBtn').textContent='Install the earlier version';$('onlBtn').hidden=false;
+}
+// The question before an installation. Going back names both versions.
+function installQuestion(f){
+ if(!f.from)return T('Download the firmware from GitHub and install it? The panel restarts.');
+ return f.from+' → '+f.version+'\n\n'+T('Install the earlier version? Settings that it does not know are lost. First save a copy with "Export settings". The panel restarts. / Встановити попередню версію? Налаштування, яких вона не знає, зникнуть. Спершу збережіть копію кнопкою «Експортувати налаштування». Панель перезапуститься. / Установить прежнюю версию? Настройки, которых она не знает, пропадут. Сначала сохраните копию кнопкой «Экспортировать настройки». Панель перезапустится.');
+}
+// Asks the panel itself, just before the upload of an earlier version: the
+// download takes time, and another page may have installed something since.
+function checkStillRuns(f){
+ return quiet(fetchWithin('/api/status',STATUS_TIMEOUT_MS,function(r){if(!r.ok)throw Error();return r.json()}))
+  .catch(function(){throw Error('The panel does not answer; nothing was installed')})
+  .then(function(s){
+   if(!s||!sameFirmware(s,{version:f.from,variant:f.variant}))throw Error('The panel has another firmware now; nothing was installed')});
+}
 // Downloads the offered file, checks its size and SHA-256, then uploads it.
 function installOnline(){
  var f=onlineFile;
- if(!f||fwBusy||!confirm(T('Download the firmware from GitHub and install it? The panel restarts.')))return;
+ if(!f||fwBusy)return;
+ // The panel got another firmware since the offer: offer again.
+ if(f.from&&!sameFirmware(olderFor,fwStatus)){checkOnline();return}
+ if(!confirm(installQuestion(f)))return;
  var done=function(){setFwBusy(false)};
  setFwBusy(true);fieldClear('onlMsg');$('onlMsg').textContent='Downloading from GitHub…';
  fetchWithin(f.url,FW_DOWNLOAD_MS,function(r){
@@ -4314,10 +4414,11 @@ function installOnline(){
  }).then(function(buf){
   if(buf.byteLength!==f.size||sha256Hex(buf)!==f.sha256)throw Error('Checksum does not match; nothing was installed');
   $('onlMsg').textContent='Checksum OK';
-  sendFirmware(new Blob([buf]),f.name,done,{version:f.version,variant:f.variant});
+  return Promise.resolve(f.from&&checkStillRuns(f)).then(function(){
+   sendFirmware(new Blob([buf]),f.name,done,{version:f.version,variant:f.variant})});
  }).catch(function(e){
   done();
-  fieldNote('onlMsg',/^Checksum/.test(e.message)?e.message:'Download failed');
+  fieldNote('onlMsg',/nothing was installed$/.test(e.message)?e.message:'Download failed');
  });
 }
 //@include web/sha256.js

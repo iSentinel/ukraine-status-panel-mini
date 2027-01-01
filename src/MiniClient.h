@@ -73,6 +73,7 @@ class MiniClient {
     weatherEnabled_=enabled;
     if(!enabled)sourceFails_.forgetPause(Source::Weather);
   }
+  bool weatherEnabled() const { return weatherEnabled_; }
   /** Energy saving (MiniSaving.h): ask for the weather and the crypto
    *  prices half as often. Nothing else changes, the alerts least of all. */
   void setSaving(bool saving) { saving_=saving; }

@@ -13,7 +13,7 @@ cannot, so this script writes the same list for them:
     src/UpdateBuilds.h        for the panel (MiniUpdateCheck.h)
     src/web/update_builds.js  for the settings page (webui.html)
 
-After a change here run this script and then tools/gzip_webui.py.
+After a change here run this script.
 tests/test_build_names.py fails until that is done.
 
 A build that is not offered as an update (a touch test build, a build
@@ -173,7 +173,7 @@ def main():
         # Not write_text(): its "newline" needs Python 3.10.
         with path.open("w", encoding="utf-8", newline="\n") as file:
             file.write(outputs()[path])
-        logger.success("{} written; now run tools/gzip_webui.py", path)
+        logger.success("{} written", path)
     if not old:
         logger.info("nothing to do: both files are up to date")
     return 0

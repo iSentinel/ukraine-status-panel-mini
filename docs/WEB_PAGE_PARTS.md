@@ -10,8 +10,8 @@ that sets this flag to 0 gets a page without that part.
 
 | Build | Page |
 | --- | --- |
-| Sets no marked flag to 0 and sets `-D USP_MINI_AIDA64=1`, `-D USP_MINI_ALERT_MAP=1` and `-D USP_MINI_ALERT_RELAY=1` | `src/webui.h`, the page with every part |
-| Sets one or more marked flags to 0, for example `-D USP_MINI_FUEL=0` in `platformio.ini`, or does not set `USP_MINI_AIDA64`, `USP_MINI_ALERT_MAP` or `USP_MINI_ALERT_RELAY` | A page without those parts, made while the firmware is built |
+| Sets no marked flag to 0 and sets `-D USP_MINI_AIDA64=1`, `-D USP_MINI_ALERT_MAP=1` and `-D USP_MINI_ALERT_RELAY=1` | The page with every part |
+| Sets one or more marked flags to 0, for example `-D USP_MINI_FUEL=0` in `platformio.ini`, or does not set `USP_MINI_AIDA64`, `USP_MINI_ALERT_MAP` or `USP_MINI_ALERT_RELAY` | A page without those parts |
 
 Only an explicit 0 in the build flags turns a part off. A flag the build
 does not set keeps its part, even when its default in the code is 0.
@@ -29,13 +29,12 @@ A flag in `build_src_flags` counts too. A page flag set twice to
 different values stops the build.
 
 While the firmware is built, `extra_script.py` reads the flags of the
-build. When a marked flag is 0, it writes the smaller page to
-`.pio/build/<variant>/webui/webui_cut.h` and compiles only
-`src/WebPortal.cpp` with `USP_WEBUI_CUT=1`, so that file serves this page.
-The build log then has a line such as `Settings page without USP_MINI_SHELLY`.
+build and writes the page to `.pio/build/<variant>/webui/webui_cut.h`.
+`src/WebPortal.cpp` serves this page. The build log has a line such as
+`Settings page without USP_MINI_SHELLY`.
 The page is made again on every build, so an edit of the page, of a file
-it includes or of the flags is never missed; a build with nothing off
-removes an old `webui_cut.h`.
+it includes or of the flags is never missed. The made file is not in the
+repository: two branches that change the page do not collide in it.
 
 Which page each variant gets: `python3 tools/page_builds.py --list`.
 
@@ -139,7 +138,7 @@ python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
    ```
 
    A part cannot be inside another part. A wrong marking stops
-   `python3 tools/gzip_webui.py` with the line number.
+   the build and `python3 tools/gzip_webui.py --check` with the line number.
 
 2. Code that stays on every page must work when the part is missing:
    - `$('id')` gives `null` for a removed element; `gv`, `gc`, `sv`, `sc`
@@ -154,7 +153,7 @@ python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
    - Mark only code that nothing outside the part calls, or guard the
      call with the same flag.
 
-3. Run `python3 tools/gzip_webui.py` (writes `src/webui.h`, the full page).
+3. Run `python3 tools/gzip_webui.py --check`, then build the firmware.
    Have `zopfli` installed (`pip install zopfli`), as CI does: without it
    the page is packed with zlib and is about 3 KB larger.
 

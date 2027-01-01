@@ -45,10 +45,15 @@ struct FakeWorld {
   uint8_t alertSkips = 0;                // checks in a row without memory; read
                                          // when the panel takes its settings
   uspmini::NearestTarget nearest{};      // kind 0: no target known
+  bool alertSeen = true;                 // a check was answered since the start
+  unsigned long alertFailsFrom = 0;      // millis() of the last answer before
+                                         // the checks began to fail; 0: they work
 
   // ---- weather of the main place, the second place and the air ----
   bool weatherSeen = true;               // a forecast came at least once
   bool weatherFresh = true;              // and it is young enough to show
+  unsigned long weatherAt = kStartMillis - 7 * 60 * 1000;   // millis() when it came
+  bool weatherFails = false;             // the last request failed
   uspmini::Weather weather;
   bool weather2Fresh = true;
   uspmini::Weather weather2;
