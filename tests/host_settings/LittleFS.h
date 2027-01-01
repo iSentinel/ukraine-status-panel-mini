@@ -70,6 +70,8 @@ class HostFs {
   size_t removesLeft = SIZE_MAX;   // remove() fails after so many files
   bool commits = true;         // false: a closed file has nothing of the last write
   size_t opensLeft = SIZE_MAX;   // open() fails after so many files
+  std::string badPath;         // reading this file goes wrong: open() fails,
+  size_t badAfter = 0;         // or, when above 0, its text ends after so many bytes
   int formats = 0;             // how often format() was called
   size_t opens = 0;            // files opened
   uint32_t openMs = 0;         // how long opening a file takes (millis())
@@ -87,7 +89,8 @@ class HostFs {
     --opensLeft;
     if (mode[0] == 'w') return File(this, path, true, "");
     if (mode[0] == 'a') return File(this, path, true, files[path]);
-    return exists(path) ? File(this, path, false, files[path]) : File();
+    if (!exists(path) || (badPath == path && !badAfter)) return File();
+    return File(this, path, false, badPath == path ? files[path].substr(0, badAfter) : files[path]);
   }
   bool remove(const char* path) {
     if (!removesLeft || !files.erase(path)) return false;

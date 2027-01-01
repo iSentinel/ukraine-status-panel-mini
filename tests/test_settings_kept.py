@@ -6,7 +6,10 @@ feature and once without each one. For every such build:
 1. the settings file of the full build is the same after a save, but for
    the one setting that was changed;
 2. a factory reset erases the settings of the left out feature too;
-3. a save of a ready-made build writes its own settings only, as before.
+3. when the old file cannot be read, a save fails and the file stays as
+   it was; the next save works and keeps everything;
+4. a new panel starts;
+5. a save of a ready-made build writes its own settings only, as before.
 
 A new setting inside "#if USP_MINI_..." makes this test fail until
 markLeftOut() in src/Settings.cpp knows it.
@@ -55,11 +58,15 @@ def build(folder, name, flags):
     return program
 
 
-def run(program, config, *args):
-    """The settings file the panel leaves after it started with `config`."""
+def run(program, config, what="save"):
+    """The settings file the panel leaves after it started with `config`.
+
+    `what` happens to it: see tests/settings_kept.cpp. Its exit code says
+    which step went wrong.
+    """
     path = program.with_suffix(".json")
     path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
-    result = subprocess.run([program, path, *args], capture_output=True, check=True)
+    result = subprocess.run([program, path, str(what)], capture_output=True, check=True)
     return json.loads(result.stdout)
 
 
@@ -100,6 +107,16 @@ class SettingsKeptTests(unittest.TestCase):
                 for secret in ("broker-secret", "channel-key-1", "192.168.1.", "home-pass-1",
                                "0123456789abcdef"):
                     self.assertNotIn(secret, text)
+
+    def test_old_file_cannot_be_read(self):
+        """It does not open, or the reading stops early."""
+        size = len(json.dumps(self.full, ensure_ascii=False).encode())
+        for readable in (0, 1, size // 2, size - 1):
+            with self.subTest(readable=readable):
+                self.assertEqual(run(self.programs["mqtt"], self.full, readable), self.full)
+
+    def test_new_panel(self):
+        self.assertEqual(run(self.programs["mqtt"], {}, "new")["brightness"], 41)
 
     def test_ready_made_build(self):
         """The owner's choice of 18.12.2026: it leaves them out."""

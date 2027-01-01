@@ -1002,7 +1002,7 @@ static void writeMarker() {
   f.close();
 }
 
-static bool saveSettingsImpl(const Settings& s, bool keep = true);
+static bool saveSettingsImpl(const Settings& s, bool keep);
 
 // First install: save the factory defaults (open setup hotspot) so the next
 // boot finds a normal settings file. The home Wi-Fi is taken over when a
@@ -1011,7 +1011,7 @@ static bool saveSettingsImpl(const Settings& s, bool keep = true);
 static bool saveFirstInstallDefaults(Settings& s) {
   g_firstInstall=false;
   if(chipwifi::read(s.wifi[0]))s.wifiCount=1;
-  if(saveSettingsImpl(s)){
+  if(saveSettingsImpl(s,/*keep=*/false)){
     uspmini::saveNews(LittleFS,FW_VERSION,uspmini::News::None);   // new, not updated
     chipwifi::forget();
     return true;
@@ -1135,22 +1135,25 @@ static void copyLeftOut(JsonObjectConst from, JsonObject to) {
 
 // Reads the settings of left out features from the file into `kept`. The
 // rest of the file is gone from memory before the new one is put together.
-// False when the memory is too short: then nothing may be saved.
+// False when the file cannot be read to its end, or the memory is too short:
+// then nothing may be saved, or the settings in the file would be lost. The
+// panel started with this file, so it is there and whole: a damaged one
+// blocks every save but the factory reset (settingsUsable()).
 static bool readLeftOut(JsonDocument& kept) {
   File file = LittleFS.open(CONFIG_PATH, "r");
-  if (!file) return true;   // the first save
+  if (!file) return false;
   JsonDocument stored;
   const DeserializationError error = deserializeJson(stored, file);
   file.close();
-  if (error == DeserializationError::NoMemory) return false;
-  // A damaged file has nothing to keep; the save replaces it.
-  if (!error) copyLeftOut(stored.as<JsonObjectConst>(), kept.to<JsonObject>());
+  if (error || !stored.is<JsonObject>()) return false;
+  copyLeftOut(stored.as<JsonObjectConst>(), kept.to<JsonObject>());
   return !kept.overflowed();
 }
 #endif
 
 // Writes the settings file. `keep`: an own build also keeps the settings of
-// features it does not have (a factory reset erases them).
+// features it does not have. Not at the first start, when there is no file,
+// and not at a factory reset, which erases them.
 static bool saveSettingsImpl(const Settings& s, bool keep) {
   if(!uspmini::settingsUsable(s))return false;
 #if defined(USP_CUSTOM_BUILD)
@@ -1176,7 +1179,7 @@ static bool saveSettingsImpl(const Settings& s, bool keep) {
 }
 
 bool saveSettings(const Settings& s){
-  return saveSettingsImpl(s);
+  return saveSettingsImpl(s,/*keep=*/true);
 }
 static bool factoryResetImpl(Settings& s) {
   if(!settingsMounted())return false;
