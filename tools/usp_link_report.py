@@ -28,6 +28,10 @@ ANSWERED = ("OK", "AUTH")   # AUTH: the panel answered and asked for a password
 SLOW_MS = 8000              # the settings page waits this long for the status
 # Measurements this far apart belong to two different intervals.
 GAP_SEC = 300
+# The uptime comes in whole seconds, and the clock of the panel runs a little
+# faster or slower: its growth may be this far from the clock of this computer.
+UPTIME_STEP_SEC = 2
+UPTIME_DRIFT = 0.001
 PINGS = {"ping32": "short pings", "ping1400": "long pings"}
 TIMES = {"tcp_ms": "connection", "first_ms": "first byte", "total_ms": "whole answer"}
 # Counters since the start of the panel: what they count.
@@ -163,6 +167,26 @@ def counter(row, key):
     return row.get(DROPS, {}).get("count") if key == DROPS else row.get(key)
 
 
+def uptime_jumped(old, new):
+    """True when the uptime did not grow with the clock, or the firmware changed.
+
+    The panel restarted and was then on for longer than before, or the clock of
+    this computer was corrected. The panel wrote its uptime at some moment of the
+    request, so the length of both requests is allowed on top.
+    """
+    passed = (new["when"] - old["when"]).total_seconds()
+    allowed = UPTIME_STEP_SEC + passed * UPTIME_DRIFT + (old["total_ms"] + new["total_ms"]) / 1000
+    return (old.get("build") != new.get("build")
+            or abs(new["uptime"] - old["uptime"] - passed) > allowed)
+
+
+def unclear_interval(old, new):
+    """Two answers that cannot be compared: their uptimes and counters as they are."""
+    return {"from": old["when"], "to": new["when"], "uptime": [old["uptime"], new["uptime"]],
+            "counters": {key: [counter(old, key), counter(new, key)] for key in COUNTERS
+                         if (counter(old, key), counter(new, key)) != (None, None)}}
+
+
 def growth(old, new, key, restarted):
     """How much a counter grew between two answers; None when it is not known."""
     now, before = counter(new, key), counter(old, key)
@@ -174,20 +198,26 @@ def growth(old, new, key, restarted):
 
 
 def since_start(rows):
-    """What changed between the status answers: restarts and grown counters."""
+    """What changed between the status answers: restarts and grown counters.
+
+    Where the uptime jumped nothing is counted, and the count goes on from there.
+    """
     states = [row for row in rows if "uptime" in row]
-    restarts, grown = [], Counter()
+    restarts, unclear, grown = [], [], Counter()
     for old, new in zip(states, states[1:]):
         restarted = new["uptime"] < old["uptime"]
         if restarted:
             restarts.append(new["when"].isoformat(timespec="seconds"))
+        elif uptime_jumped(old, new):
+            unclear.append(unclear_interval(old, new))
+            continue
         for key in COUNTERS:
             more = growth(old, new, key, restarted)
             if more is not None:
                 grown[key] += more
     lowest = {key: min(row[key] for row in states if key in row)
               for key in LOWEST if any(key in row for row in states)}
-    return {"restarts": restarts, "grown": dict(grown), "lowest": lowest,
+    return {"restarts": restarts, "unclear": unclear, "grown": dict(grown), "lowest": lowest,
             "builds": sorted({row["build"] for row in states if "build" in row})}
 
 
@@ -238,6 +268,13 @@ def show_times(times):
 def show_panel(facts):
     """Lines about restarts, counters and the lowest values."""
     yield "  restarts: " + (", ".join(facts["restarts"]) or "none seen")
+    for item in facts["unclear"]:
+        before, now = item["uptime"]
+        yield (f"  not clear {item['from']:%d.%m %H:%M:%S} - {item['to']:%H:%M:%S}: the uptime "
+               f"went from {before} to {now} s. The panel restarted, or the clock of this computer "
+               "was changed. Not counted:")
+        for key, (before, now) in item["counters"].items():
+            yield f"    {COUNTERS[key]}: {before} before, {now} after"
     for key, value in facts["grown"].items():
         yield f"  {COUNTERS[key]}: {value}"
     if facts["lowest"]:

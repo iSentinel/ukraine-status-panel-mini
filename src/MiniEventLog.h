@@ -45,18 +45,6 @@
 #define USP_MINI_HISTORY 1
 #endif
 
-// A build with -D USP_MINI_POWER_STATS=0 has no statistics of the mains: no
-// card on the settings page and no layout of the Power screen.
-// They are counted from the history and shown with the Power screen, so
-// they need both.
-#ifndef USP_MINI_POWER_STATS
-#define USP_MINI_POWER_STATS 1
-#endif
-#if !USP_MINI_HISTORY || (defined(USP_MINI_POWER) && !USP_MINI_POWER)
-#undef USP_MINI_POWER_STATS
-#define USP_MINI_POWER_STATS 0
-#endif
-
 namespace uspmini {
 
 // Files and limits.
@@ -369,16 +357,13 @@ int storedEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
  * file is read before and after the write. Records that an earlier try left
  * there are not written again.
  *
- * @param moved set to true when the old file was replaced: its records are
- *              gone, also when nothing new was saved.
  * @return how many of the records, the oldest first, were seen in the file.
  *         The others may be tried again at any time. Two real records with
  *         exactly the same bytes (same second, kind and state) look like
  *         such a try, so the second one is left out; it tells nothing new.
  */
 template <class FileSystem>
-uint8_t saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count,
-                   bool* moved = nullptr) {
+uint8_t saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
   const int found = storedEvents(fs, records, count);
   if (found < 0) return 0;   // not known: a write now could double a record
   const uint8_t kept = uint8_t(found);
@@ -394,7 +379,6 @@ uint8_t saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count,
     file.close();
     // rename() replaces the old file in one step.
     if (!fs.rename(name.text, EventFileName(true).text)) return kept;
-    if (moved) *moved = true;
     file = fs.open(name.text, "a");
     if (!file) return kept;
   }
