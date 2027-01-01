@@ -19,7 +19,7 @@ int main() {
   const char* shown[]={"+0","+0","+0","-1","-3","+3"};
   for(int i=0;i<6;++i) {
     char text[8];
-    std::snprintf(text,sizeof(text),"%+.0f",shownDegrees(temps[i]));
+    std::snprintf(text,sizeof(text),"%+d",shownDegrees(temps[i]));
     assert(std::strcmp(text,shown[i])==0);
   }
 }

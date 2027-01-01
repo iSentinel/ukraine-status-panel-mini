@@ -1,8 +1,11 @@
 {
   "name": "usp-mini-web-tests",
   "private": true,
-  "description": "Offline browser tests of the settings page (tests/*.cjs), run by tools/run_web_tests.py. Not part of the firmware.",
+  "description": "Offline browser tests of the settings page (tests/*.cjs), run by tools/run_web_tests.py, and the tools that make the page of a published build smaller (tools/webui_minify.py).",
   "devDependencies": {
-    "playwright-core": "1.63.0"
+    "acorn": "8.19.2",
+    "clean-css-cli": "5.6.3",
+    "playwright-core": "1.63.0",
+    "terser": "5.39.0"
   }
 }

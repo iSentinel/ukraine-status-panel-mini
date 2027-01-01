@@ -220,8 +220,8 @@ void roundForecast(const MiniMode::View& v,const uspmini::Weather& now,uspmini::
     const auto& day=now.days[i];
     auto& shown=w.days[i];
     roundDayName(v,day.date,shown.date);
-    snprintf(shown.high,sizeof(shown.high),"%+.0f°",uspmini::shownDegrees(day.high));
-    snprintf(shown.low,sizeof(shown.low),"%+.0f°",uspmini::shownDegrees(day.low));
+    snprintf(shown.high,sizeof(shown.high),"%+d°",uspmini::shownDegrees(day.high));
+    snprintf(shown.low,sizeof(shown.low),"%+d°",uspmini::shownDegrees(day.low));
   }
 }
 
@@ -229,7 +229,7 @@ void roundForecast(const MiniMode::View& v,const uspmini::Weather& now,uspmini::
 void roundWeatherNow(const MiniMode::View& v,const uspmini::Weather& now,const uspmini::Air* air,
                      bool stale,uspmini::RoundWeather& w) {
   using namespace uspmini;
-  snprintf(w.degrees,sizeof(w.degrees),"%+.0f°",shownDegrees(now.temp));
+  snprintf(w.degrees,sizeof(w.degrees),"%+d°",shownDegrees(now.temp));
   w.degreesInk=stale?muted():ink();
   w.icon=condition(now.code);
   const bool icy=(v.clock->miniWeatherLines&kWeatherIce)&&iceRisk(now);
@@ -246,7 +246,8 @@ void showRoundWeather(const MiniMode::View& v,const uspmini::RoundLook& look) {
   RoundWeather w;
   if(first)placeName(v.lang,c,w.city);
   else shownName(v.lang,-1,c.weather2Name,w.city);
-  if(!w.city[0])snprintf(w.city,sizeof(w.city),"%.3f, %.3f",first?c.lat:c.weather2Lat,first?c.lon:c.weather2Lon);
+  if(!w.city[0])
+    coordinatesText(w.city,sizeof(w.city),first?c.lat:c.weather2Lat,first?c.lon:c.weather2Lon);
   SunTimes sun;
   if(first&&clockSunToday(c,sun)&&sun.kind==SUN_NORMAL) {
     w.sunrise=sun.rise;w.sunset=sun.set;
