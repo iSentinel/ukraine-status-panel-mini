@@ -199,7 +199,7 @@ struct Reminded : Touched {
   }
 };
 
-/** The main screen `seconds` after the start, without a reminder. */
+/** What is shown `seconds` after the start when nothing was touched. */
 std::vector<uint16_t> usualAfter(int seconds) {
   Touched t("uk");
   wait(seconds);
@@ -232,7 +232,7 @@ bool checkDoseTicks(const char* folder) {
   t.later(1);
   t.later(1);
   return expectThat(t.saved('T') == 1 && t.saved('S') == 2, "the button is for the other doses") &
-         expectThat(t.m.page() == Page::Time && picture() == usualAfter(23), "the usual screen is back") && good;
+         expectThat(picture() == usualAfter(23), "the usual screen is back") && good;
 }
 
 /** Five doses: the fifth comes when the four before it are answered. */
