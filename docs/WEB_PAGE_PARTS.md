@@ -170,7 +170,7 @@ python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
 6. Run the browser tests on the page of every build (CI does the same):
 
    ```
-   python3 tools/run_web_tests.py --each-build
+   python3 tools/run_web_tests.py --minify --each-build
    ```
 
    This runs them on the full page and on the page of every distinct set

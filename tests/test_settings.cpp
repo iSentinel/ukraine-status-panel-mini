@@ -821,6 +821,93 @@ void wifiList() {
          has(text(s, true), "\"staSsid\":\"\""));
 }
 
+// The usual copy of one panel is restored on another one (issue 314): the
+// look and the places move, the secrets of the receiving panel stay.
+void movedToAnotherPanel() {
+  Settings from = fresh(), to = fresh();
+  apply(from, kFull);
+  apply(to, R"({"apPass":"own-hotspot","auth":{"user":"me","pass":"own-page-pass"},
+               "wifi":[{"ssid":"Office","pass":"office-pass"},{"ssid":"Home","pass":"own-home-pass"}]})");
+#if USP_MINI_POWER
+  apply(to, R"({"clock":{"miniSvitlobot":{"mode":1,"offSec":60,"key":"own-channel"}}})");
+#endif
+#if USP_MINI_MQTT
+  apply(to, R"({"mqtt":{"host":"192.168.1.10","pass":"own-broker-pass"}})");
+#endif
+  expect("the usual copy is taken", apply(to, text(from, false).c_str()));
+  expect("the place, the screens and the order move",
+         to.clock.weatherId == from.clock.weatherId && to.clock.miniScreens == from.clock.miniScreens &&
+             to.clock.miniScreenOrder == from.clock.miniScreenOrder);
+  expect("so do the picture settings and the network name",
+         to.rotation == 2 && to.backlightInverted && to.display.rGain == 90 && to.hostname == "kitchen");
+  expect("the page and hotspot passwords stay",
+         to.auth.pass == "own-page-pass" && to.apPass == "own-hotspot");
+#if USP_MINI_POWER
+  expect("the SvitloBot key stays", !strcmp(to.clock.miniSvitlobotKey, "own-channel"));
+#endif
+#if USP_MINI_MQTT
+  expect("the MQTT password stays", !strcmp(to.mqtt.pass, "own-broker-pass"));
+#endif
+  // The list of networks is replaced as a whole. A network that only the
+  // receiving panel knew is gone (docs/MOVE_SETTINGS.md).
+  expect("a network that both know keeps the password of the receiving panel",
+         to.wifiCount == 2 && to.wifi[0].ssid == "Home" && to.wifi[0].pass == "own-home-pass");
+  expect("a network that is new here has no password",
+         to.wifi[1].ssid == "Garage" && !to.wifi[1].pass.length());
+}
+
+// `count` times the letter `one`, as text for a setting at its limit.
+std::string many(size_t count, char one) { return std::string(count, one); }
+
+// A full copy with the long texts at their limits can be loaded back: the
+// panel takes at most 8,192 bytes (kMaxSettingsBytes in src/WebPortal.cpp).
+void largestFullCopy() {
+  Settings s = fresh();
+  apply(s, kFull);
+  JsonDocument doc;
+  for (int i = 0; i < MAX_WIFI_NETS; ++i) {
+    JsonObject net = doc["wifi"].add<JsonObject>();
+    net["ssid"] = many(31, 'W') + char('0' + i);
+    net["pass"] = many(63, 'p');
+  }
+  doc["hostname"] = many(32, 'h');
+  doc["apSsid"] = many(32, 'a');
+  doc["apPass"] = many(63, 'p');
+  doc["auth"]["pass"] = many(63, 'p');
+#if USP_MINI_EVENTS
+  std::string events;
+  for (int i = 0; i < 8; ++i) events += "2027-01-05 18:30 n 30 " + many(40, 'e') + "\n";
+  doc["clock"]["miniEvents"] = events;
+#endif
+#if USP_MINI_WORLD_CLOCK
+  for (int i = 0; i < 4; ++i) {
+    JsonObject zone = doc["clock"]["worldClocks"].add<JsonObject>();
+    zone["tz"] = many(40, 'Z');
+    zone["tzPosix"] = "GMT0BST,M3.5.0/1,M10.5.0";
+    zone["label"] = many(36, 'L');
+  }
+#endif
+#if USP_MINI_MQTT
+  JsonObject mqtt = doc["mqtt"].to<JsonObject>();
+  mqtt["host"] = "192.168.100.100";
+  mqtt["user"] = many(uspmini::kMqttUserSize - 1, 'u');
+  mqtt["pass"] = many(uspmini::kMqttPassSize - 1, 'p');
+  mqtt["topic"] = many(uspmini::kMqttTopicSize - 1, 't');
+#endif
+  std::string json;
+  serializeJson(doc, json);
+  expect("the long texts are taken", apply(s, json.c_str()) && s.wifiCount == MAX_WIFI_NETS);
+  expect("and kept whole", s.auth.pass.length() == 63);
+#if USP_MINI_EVENTS
+  expect("the events too", s.clock.miniEvents.length() > 450);
+#endif
+  const std::string full = text(s, true);
+  std::printf("  the largest full copy here: %zu bytes\n", full.size());
+  expect("a large full copy fits into the 8,192 bytes that the panel takes", full.size() <= 8192);
+  Settings back = fresh();
+  expect("and gives the same settings back", apply(back, full.c_str()) && text(back, true) == full);
+}
+
 // The light sensor and the sun schedule never set the brightness together.
 void brightnessSource() {
   Settings s = fresh();
@@ -1205,6 +1292,8 @@ int main(int argc, char** argv) {
   pagePasswordInFile();
   hotspotPassword();
   wifiList();
+  movedToAnotherPanel();
+  largestFullCopy();
   brightnessSource();
   saving();
 #if USP_MINI_ALERT_RELAY

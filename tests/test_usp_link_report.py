@@ -84,28 +84,55 @@ class SummaryTests(unittest.TestCase):
 
     def test_restart_and_counters(self):
         drops = [{"count": 1}, {"count": 3}, {"count": 1}]
-        states = zip((100, 700, 20), (10, 60, 2), drops)
+        states = zip((100, 160, 20), (10, 60, 2), drops)
         facts = summary(*(row(n, uptime=up, miniAlertChecks=checks, miniWifiDrops=drop)
                           for n, (up, checks, drop) in enumerate(states)))["panel"]
         self.assertEqual(len(facts["restarts"]), 1)
         self.assertEqual(facts["grown"], {"miniAlertChecks": 52, "miniWifiDrops": 3})
 
+    def test_hidden_restart(self):
+        """A restart in a long pause can end with a higher uptime than before."""
+        for now in (0, 3):
+            states = [row(0, uptime=30, miniWifiDrops={"count": 2}),
+                      row(1, uptime=40, miniWifiDrops={"count": now}),
+                      row(2, uptime=100, miniWifiDrops={"count": now + 1})]
+            facts = summary(*states)["panel"]
+            self.assertEqual((facts["restarts"], facts["grown"]), ([], {"miniWifiDrops": 1}))
+            (item,) = facts["unclear"]
+            self.assertEqual((item["uptime"], item["counters"]),
+                             ([30, 40], {"miniWifiDrops": [2, now]}))
+            text = "\n".join(report.show_panel(facts))
+            self.assertIn(f"Wi-Fi losses: 2 before, {now} after", text)
+
+    def test_clock_of_the_computer_was_changed(self):
+        facts = summary(row(0, uptime=100, miniAlertChecks=5),
+                        row(30, uptime=160, miniAlertChecks=6))["panel"]
+        self.assertEqual((facts["grown"], len(facts["unclear"])), ({}, 1))
+
+    def test_uptime_that_fits_the_clock(self):
+        """Whole seconds, slow answers and a clock that runs a little differently."""
+        for minute, uptime, changes in ((0.005, 100, {}), (1, 90 + 100, {"total_ms": 30000.0}),
+                                        (600, 36102, {})):
+            facts = summary(row(0, uptime=100, miniAlertChecks=5),
+                            row(minute, uptime=uptime, miniAlertChecks=6, **changes))["panel"]
+            self.assertEqual((facts["unclear"], facts["grown"]), ([], {"miniAlertChecks": 1}))
+
     def test_first_loss_after_the_field_appeared(self):
-        facts = summary(row(0, uptime=1), row(1, uptime=2, miniWifiDrops={"count": 1}))["panel"]
+        facts = summary(row(0, uptime=1), row(1, uptime=61, miniWifiDrops={"count": 1}))["panel"]
         self.assertEqual(facts["grown"], {"miniWifiDrops": 1})
 
     def test_counter_without_a_known_start(self):
         """A counter that appears without a restart says nothing about growth."""
-        states = [row(0, uptime=100), row(1, uptime=130, miniAlertChecks=500)]
+        states = [row(0, uptime=100), row(1, uptime=160, miniAlertChecks=500)]
         self.assertEqual(summary(*states)["panel"]["grown"], {})
-        states += [row(2, uptime=160), row(3, uptime=190, miniAlertChecks=510),
-                   row(4, uptime=220, miniAlertChecks=513), row(5, uptime=9, miniAlertChecks=2)]
+        states += [row(2, uptime=220), row(3, uptime=280, miniAlertChecks=510),
+                   row(4, uptime=340, miniAlertChecks=513), row(5, uptime=9, miniAlertChecks=2)]
         self.assertEqual(summary(*states)["panel"]["grown"], {"miniAlertChecks": 5})
 
     def test_losses_of_another_build(self):
         """An older firmware never sends the losses, so their start is not known."""
         facts = summary(row(0, uptime=100, build="old"),
-                        row(1, uptime=130, build="new", miniWifiDrops={"count": 4}))["panel"]
+                        row(1, uptime=160, build="new", miniWifiDrops={"count": 4}))["panel"]
         self.assertEqual((facts["grown"], facts["builds"]), ({}, ["new", "old"]))
 
     def test_bad_intervals(self):

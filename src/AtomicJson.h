@@ -1,5 +1,5 @@
 #pragma once
-#include <ArduinoJson.h>
+#include "JsonText.h"
 
 // Compare serialized bytes to the closed temporary file without allocating
 // a second JSON document or storing a second copy of the serialized string.
@@ -34,7 +34,7 @@ template<class FS> bool verifyJsonReadback(FS& fs,const JsonDocument& doc,
   bool ok=false;
   if(file.size()==expected){
     JsonReadback<decltype(file)> compare(file,expected);
-    ok=serializeJson(doc,compare)==expected&&compare.complete();
+    ok=writeJson(doc,compare)==expected&&compare.complete();
   }
   file.close();return ok;
 }
@@ -51,8 +51,8 @@ bool saveJsonAtomicallyImpl(FileSystem& fs, const JsonDocument& doc,
   if (doc.overflowed()) return false;
   auto file = fs.open(temporary, "w");
   if (!file) return false;
-  const size_t expected = measureJson(doc);
-  const size_t written = serializeJson(doc, file);
+  const size_t expected = jsonLength(doc);
+  const size_t written = writeJson(doc, file);
   file.flush();
   // Checked three ways because any one alone can miss a short write: the
   // returned count, the deferred write error a buffered FS surfaces only
