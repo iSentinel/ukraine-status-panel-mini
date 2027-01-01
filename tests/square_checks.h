@@ -161,7 +161,7 @@ bool checkLongAlert(const char* folder) {
   const auto light = [&](int seconds) {
     wait(seconds);
     t.m.service(t.s);
-    return t.m.alertSteps(kBright, kNight);
+    return t.m.glassSteps(kBright, kNight);
   };
   kyivAlert(Missile | Drone);
   bool good = expectThat(light(1) == kBright && light(290) == kBright, "an alert begins bright");
@@ -173,6 +173,12 @@ bool checkLongAlert(const char* folder) {
   kyivAlert(Missile | Drone | Ballistic);
   good = expectThat(light(1) == kBright, "a new threat brings the light") && good;
   light(360);
+  world.alert = Alert::Clear;
+  good = expectThat(light(1) == kNight && t.m.glassSteps(kBright, 0) == 0, "the usual light after the alert") && good;
+  light(3600);
+  world.alert = Alert::Active;   // the same threats as before
+  good = expectThat(light(1) == kBright && light(290) == kBright && light(60) == kNight,
+                    "the next alert has its own five minutes") && good;
   world.alert = Alert::Unknown;
   return expectThat(light(1) == kNight, "no connection is no reason for a bright night") && good;
 }
@@ -187,13 +193,13 @@ bool checkRest(const char* folder) {
   const auto light = [&](int seconds) {
     wait(seconds);
     t.m.service(t.s);
-    return t.m.idleSteps(kUsual);
+    return t.m.glassSteps(255, kUsual);
   };
   light(1);
   bool good = expectThat(light(1700) == kUsual && light(160) == kLess, "a screen nobody touches gets dim");
   good = save(picture(), folder, "window-quiet-uk", "") && good;
   t.finger(Gesture::Tap);
-  good = expectThat(t.m.idleSteps(kUsual) == kUsual && light(1900) == kLess, "a touch brings the light") && good;
+  good = expectThat(t.m.glassSteps(255, kUsual) == kUsual && light(1900) == kLess, "a touch brings the light") && good;
   show(t.s, kCurrencyPageMask);
   good = expectThat(light(1) == kUsual, "another screen brings the light") && good;
   show(t.s, kTimePageMask);
