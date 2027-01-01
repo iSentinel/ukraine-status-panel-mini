@@ -568,8 +568,8 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    `""` (a test suffix such as `-dev14` goes into the file names and the
    release job refuses it), and add the changes to `RELEASE_NOTES.md`.
    Write the four to six most important ones, in the three page languages,
-   in the card `newsCard` of `src/webui.html` and run
-   `python tools/gzip_webui.py`: panels show it after the update.
+   in the card `newsCard` of `src/webui.html`: panels show it after the
+   update.
    `tests/news_card.cjs` fails while the card names another version.
 2. `python tools/build_release_set.py --loader <loader file>`; test the
    images on a panel. The script stops when a build flag sets
@@ -591,6 +591,13 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    Then run `python tools/make_beta_lists.py dist/latest*.json`: the
    test lists (see below) must name the release too, and the host tests
    fail while a board's test list is missing or older than its release.
+   Then choose the releases that panels may go back to: usually add the
+   previous one to `EARLIER` in `tools/make_history_lists.py`, after a
+   check on a panel that it keeps the settings, and run
+   `python tools/make_history_lists.py`. It writes
+   `firmware/history-<board>.json` for **Show earlier versions**
+   ([EARLIER_VERSIONS.md](EARLIER_VERSIONS.md)). The new release is in
+   these lists too, so the host tests fail until this is done.
    Then run `python3 tools/firmware_matrix.py`: the tables of
    `docs/FIRMWARE_MATRIX.md` must show the new lists, and the host tests
    fail while they do not. Do the same after a change of the version in
@@ -639,9 +646,10 @@ stays a draft: delete it on the **Releases** page, find the cause and run
 the workflow again.
 
 Only the newest release stays in `firmware/`, together with every older
-folder that a release list still names (see below). After the GitHub
-release is published, delete the folder of the previous version when no
-list names it: its files stay in that version's GitHub release. Before
+folder that a release list (see below) or a list of earlier versions
+(`history-<board>.json`) still names. After the GitHub release is
+published, delete the folders that no list names: their files stay in the
+GitHub releases of those versions. Before
 that run `python tools/keep_known_apps.py VERSION`, for example with
 `0.6.2`: it keeps the checksums of these files, so that the upload tool
 still accepts them. Commit `tools/known_apps.json` together with the
@@ -828,7 +836,7 @@ they have no data lines on the USB socket.
 | `src/MiniShelly.h` | Shelly voltage: request address, fields, voltage levels |
 | `src/MiniHostPing.cpp` | Background ping of one home device (SDK ping on the ESP8266, ESP-IDF ping on the ESP32) |
 | `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
-| `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
+| `tools/gzip_webui.py` | Makes the settings page of every build; run it only after editing `src/loader/loader.html` |
 | `tools/page_builds.py` | Which settings page each variant gets; checks the page inside a built image |
 | `tools/build_names.py` | The one list of builds: build names, file names, slot sizes. Writes it for the panel (`src/UpdateBuilds.h`) and the page (`src/web/update_builds.js`) |
 | `tools/check_ram_budget.py`, `tools/ram_budget.json` | CI check of the static RAM of the ESP8266 builds against their budget |
@@ -842,7 +850,7 @@ they have no data lines on the USB socket.
 | `tools/check_page.cjs` | Looks through every tab of the settings page, of a made-up or a real panel |
 | `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
 | `factory_test/` | Test on a real Ultra: factory firmware, loader, USP Mini on the same Wi-Fi, and back ([README](../factory_test/README.md)) |
-| `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
+| `tools/leave_out_unused.py` | Build step that leaves out library functions nothing calls: pictures and video on the screen, certificates as text. It saves 24 KB on the Ultra |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_custom.py` | Builds the firmware with the features you choose ([CUSTOM_BUILD.md](CUSTOM_BUILD.md)) |
 | `tools/feature_sizes.py` | Builds the firmware once without each feature and writes what each one costs |
@@ -864,15 +872,15 @@ they have no data lines on the USB socket.
 | `THIRD_PARTY_NOTICES.md` | Third-party code and its licenses |
 | `assets/screens/` | Screen pictures for the README, drawn from the firmware code on a PC |
 
-After editing `src/webui.html` run `python tools/gzip_webui.py`. A build
-that sets a feature flag to 0 gets a smaller page without that feature's
+After editing `src/webui.html` just build the firmware: every build makes
+its page from this file. After editing `src/loader/loader.html` run
+`python tools/gzip_webui.py`. A build that sets a feature flag to 0 gets a smaller page without that feature's
 parts ([WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md)).
 Install Zopfli first (`pip install zopfli`): it packs the page about 3 KB
 smaller than zlib, and CI uses it too. Without it the script and the build
 use zlib, say so in their output, and the page takes that much more flash.
 After changing the list in `tools/build_names.py` run
-`python tools/build_names.py` and then `python tools/gzip_webui.py` (a host
-test fails until you do).
+`python tools/build_names.py` (a host test fails until you do).
 After changing a certificate in `src/MiniTrust.h` run
 `python tools/make_trust_der.py` (a host test fails until you do).
 The ESP8266 panel program has only the binary form. A build in CI fails when

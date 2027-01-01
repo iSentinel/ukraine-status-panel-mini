@@ -49,10 +49,9 @@ from page_builds import header_blob
 RAM_WARNING_BYTES = 256
 # How many symbols with the largest size change are listed
 TOP_SYMBOLS = 10
-# Name of the settings page of a variant that cuts parts of it, in its
-# build folder (tools/gzip_webui.py, CUT_HEADER), and of the full page
-CUT_PAGE = Path("webui") / "webui_cut.h"
-FULL_PAGE = Path("src") / "webui.h"
+# The settings page of a build, in its build folder (tools/gzip_webui.py,
+# CUT_HEADER)
+PAGE_HEADER = Path("webui") / "webui_cut.h"
 
 # "RAM:   [==        ]  16.4% (used 53811 bytes from 327680 bytes)"
 USED = re.compile(r"\(used (\d+) bytes from \d+ bytes\)")
@@ -99,8 +98,7 @@ def build_sizes(root, variant):
     build = Path(root) / ".pio" / "build" / variant
     image = (build / "firmware.bin").read_bytes()
     sections, symbols = read_elf(build / "firmware.elf")
-    cut = build / CUT_PAGE
-    header = cut if cut.exists() else Path(root) / FULL_PAGE
+    header = build / PAGE_HEADER
     page = header_blob(header) if header.exists() else b""
     return {"bin": len(image),
             "page": len(page) if page and page in image else None,

@@ -14,13 +14,11 @@ const {chromium} = require('playwright-core');
 const {checkPage, startMock} = require('../tools/check_page.cjs');
 const html = fs.readFileSync(process.env.WEBUI_HTML || 'src/webui.html', 'utf8');
 
-// Faults the page is known to have (issue 573). Remove a line when it is repaired.
-const KNOWN = [/ no name: /, / text does not fit: <button id="openCrypto"/];
-
 // A small page with one tab and one fault of each kind.
 const FAULTY = `<!doctype html><nav><button data-t="one">One</button></nav>
 <main style="width:2000px"><i id="twin"></i><i id="twin"></i><input id="mute">
-<label>Named <input id="named"></label><select id="list"><option>A choice</option></select>
+<label>Named <input id="named"></label><input id="astray" aria-labelledby="nowhere">
+<input id="pointed" aria-labelledby="twin nowhere tight"><select id="list"><option>A choice</option></select>
 <button id="tight" style="width:20px;white-space:nowrap;overflow:hidden">Long text</button></main>
 <script>var configReady=true,lastStatusAt=1;function applyLang(){}function setTheme(){}function openTab(){}
 fetch('/api/status');fetch('/api/reboot',{method:'POST'}).catch(()=>{});fetch('/api/scan').catch(()=>{});
@@ -51,7 +49,7 @@ async function testRealPage(browser) {
     const {tabs, looks, problems} = await checkPage(browser, {url: front.url});
     assert(tabs >= 6, 'the tabs of the page');
     assert.equal(looks, tabs * 3 * 2 * 3, 'every width, theme and language');
-    assert.deepEqual([...problems.keys()].filter(text => !KNOWN.some(known => known.test(text))), []);
+    assert.deepEqual([...problems.keys()], []);
   } finally {
     front.stop();
     mock.stop();
@@ -70,9 +68,10 @@ async function testFaults(browser) {
     const found = [...problems.keys()].join('\n');
     for (const text of ['two elements with the id twin', 'script error: broken script', 'answer 503: /api/status',
       'request stopped: POST /api/reboot', 'request stopped: GET /api/scan', 'one: wider than the window',
-      'no name: <input id="mute"', 'no name: <select id="list"', 'text does not fit: <button id="tight"'])
+      'no name: <input id="mute"', 'no name: <select id="list"', 'no name: <input id="astray"', 'text does not fit: <button id="tight"'])
       assert(found.includes(text), `not reported: ${text}\n${found}`);
-    assert(!found.includes('id="named"'), 'a field with a label is right');
+    for (const id of ['named', 'pointed'])
+      assert(!found.includes(`id="${id}"`), 'a field with a label is right: ' + id);
     assert.deepEqual(asked, ['GET /api/status'], 'nothing else reaches the panel');
   } finally {
     panel.stop();
