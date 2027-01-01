@@ -57,8 +57,10 @@ async function until(page, ms, check, what) {
   assert(await runOn(page, ms, check), 'not in time: ' + what);
 }
 
-const isWell = () => configReady && !document.getElementById('statusBox').hidden &&
-  document.getElementById('statusNotice').hidden;
+// A page that still waits for its first status looks the same as a page
+// that has it, so the time of the last answer is asked for too.
+const isWell = () => configReady && lastStatusAt !== null &&
+  !document.getElementById('statusBox').hidden && document.getElementById('statusNotice').hidden;
 const isLost = () => document.getElementById('statusBox').hidden &&
   !document.getElementById('statusNotice').hidden && lastStatusAt !== null;
 
