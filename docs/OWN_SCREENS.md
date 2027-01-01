@@ -68,7 +68,9 @@ To see only your screen, choose it as the **Pinned screen**.
 ```
 
 There are always two of them. `at` is the place in the list of all 18
-screens, from 0. `layout` is the name and the rows, separated by `|`. A row
+screens, from 0. When the copy also has `miniScreenList`, that list says
+which screens are on and where they stand
+([SCREEN_ORDER.md](SCREEN_ORDER.md)). `layout` is the name and the rows, separated by `|`. A row
 is a letter for what it shows, a digit for the size (1 to 3), a digit for
 the colour (0 usual, 1 blue, 2 grey, 3 green, 4 yellow, 5 red) and the text.
 The letters are `t` text, `c` clock, `d` date, `w` temperature, `1` to `4` a

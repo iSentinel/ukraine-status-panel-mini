@@ -136,7 +136,7 @@ const char* const kEvents =
 void ownScreen(Settings& s, const char* layout, const char* lang = "uk") {
   show(s, kTimePageMask, lang);
   s.clock.miniOwn[0].layout = layout;
-  s.clock.miniOwn[0].on = true;
+  s.clock.miniScreens |= kOwn1PageMask;
   s.clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
 }
 
@@ -2361,11 +2361,10 @@ bool checkEventSwitchedOff() {
 bool checkOwnScreensWithTimer() {
   EventWalk walk;
   ClockSettings& clock = walk.settings().clock;
-  clock.miniScreens = kTimePageMask;
+  clock.miniScreens = kTimePageMask | kOwnPageMask;
   clock.miniRotateSec = 15;
   clock.miniOwn[0].layout = "First|c30";
   clock.miniOwn[1].layout = "Second|d20";
-  clock.miniOwn[0].on = clock.miniOwn[1].on = true;
   clock.miniScreenPlan.events = 0;
   clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
   walk.expect("the pinned own screen", 100, Page::Own1);

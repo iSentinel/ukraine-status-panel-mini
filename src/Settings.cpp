@@ -106,8 +106,6 @@ static void defaultSources(ClockSettings& c) {
   c.miniScreenOrder = uspmini::kDefaultScreenOrder;
 #if USP_MINI_OWN_SCREENS
   for (uspmini::OwnScreen& own : c.miniOwn) own = uspmini::OwnScreen();
-  c.miniOwnAt[0] = uspmini::kOrderSize;       // after all the others
-  c.miniOwnAt[1] = uspmini::kOrderSize + 1;
 #endif
   c.miniScreenPlan = {};     // one time for all, nothing pinned, no events
   c.miniPowerOperator[0]=c.miniPowerGroup[0]=0;
@@ -222,7 +220,10 @@ static void placeToJson(const ClockSettings& c, JsonObject o) {
     o[USP_KEY("weather2Location")] = nullptr;
   }
   o[USP_KEY("miniWeatherLayout")] = c.miniWeatherLayout;
-  o[USP_KEY("miniScreens")]  = c.miniScreens;
+  const String list = uspmini::writeScreenList(c.miniScreenOrder, c.miniScreens, c.miniScreenPlan.seconds);
+  if (list.length()) o[USP_KEY("miniScreenList")] = list;
+  // For firmware 0.7.0 and older, which knows only these:
+  o[USP_KEY("miniScreens")]  = uint16_t(c.miniScreens);
   uspmini::writeScreenOrder(o[USP_KEY("miniScreenOrder")].to<JsonArray>(),c.miniScreenOrder);
 }
 // Rotation, alerts and the look of the clock screen.
@@ -232,7 +233,8 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   uspmini::writeScreenPlan(o[USP_KEY("miniRotation")].to<JsonObject>(), c.miniScreenPlan);
 #endif
 #if USP_MINI_OWN_SCREENS
-  uspmini::writeOwnScreens(o[USP_KEY("miniOwn")].to<JsonArray>(), c.miniOwn, c.miniOwnAt);
+  uspmini::writeOwnScreens(o[USP_KEY("miniOwn")].to<JsonArray>(), c.miniOwn,
+                          c.miniScreenOrder, c.miniScreens);
 #endif
   o[USP_KEY("miniAlertPriority")] = c.miniAlertPriority;
   o[USP_KEY("miniAlertInRotation")] = c.miniAlertInRotation;
@@ -521,15 +523,13 @@ bool ClockSettings::textFromJson(JsonObjectConst o) {
 }
 
 // Night mode, clock look, colours and which screens rotate.
-uspmini::OwnSlots ClockSettings::ownSlots() const {
-  uspmini::OwnSlots slots;
+uspmini::ScreenMask ClockSettings::builtScreens() const {
+  uspmini::ScreenMask screens = miniScreens;
 #if USP_MINI_OWN_SCREENS
-  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i) {
-    slots.at[i] = miniOwnAt[i];
-    if (miniOwn[i].on && miniOwn[i].layout.length()) slots.on |= uint8_t(1u << i);
-  }
+  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i)
+    if (!miniOwn[i].layout.length()) screens &= ~uspmini::ownBit(i);
 #endif
-  return slots;
+  return screens;
 }
 
 bool ClockSettings::sameTexts(const ClockSettings& other) const {
@@ -546,8 +546,9 @@ bool ClockSettings::sameTexts(const ClockSettings& other) const {
 
 bool ClockSettings::ownNeeds(char first, char last) const {
 #if USP_MINI_OWN_SCREENS
-  for (const uspmini::OwnScreen& own : miniOwn)
-    if (own.on && uspmini::ownHasKind(own.layout.c_str(), first, last)) return true;
+  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i)
+    if ((miniScreens & uspmini::ownBit(i)) &&
+        uspmini::ownHasKind(miniOwn[i].layout.c_str(), first, last)) return true;
 #else
   (void)first; (void)last;
 #endif
@@ -610,11 +611,13 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   readValid(o[USP_KEY("miniWeatherLines")], miniWeatherLines, uspmini::validWeatherLines);
   readBool(o[USP_KEY("miniWeatherMotion")], miniWeatherMotion);
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
-  // dropped; with none left the clock stays on. A screen this build leaves
+  // dropped. A screen this build leaves
   // out stays chosen here and is skipped only while the panel runs.
   if (o[USP_KEY("miniScreens")].is<int>()) {
     const int mask=o[USP_KEY("miniScreens")].as<int>();
-    if (mask>=0 && mask<=0xFFFF) miniScreens=uspmini::savedScreens(uint16_t(mask));
+    // The own screens have no bit here: "miniOwn" switches them.
+    if (mask>=0 && mask<=0xFFFF)
+      miniScreens=(mask&uspmini::kPageMask)|(miniScreens&uspmini::kOwnPageMask);
   }
   if(!o[USP_KEY("miniScreenOrder")].isUnbound())
     uspmini::readScreenOrder(o[USP_KEY("miniScreenOrder")],miniScreenOrder);
@@ -625,8 +628,17 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
 #endif
 #if USP_MINI_OWN_SCREENS
   if(uspmini::validOwnScreens(o[USP_KEY("miniOwn")])&&
-     !uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniOwnAt))return false;
+     !uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniScreenOrder,miniScreens))return false;
 #endif
+  // Last: the list of names counts more than the older settings above.
+  uspmini::ScreenList list;
+  if(uspmini::readScreenList(o[USP_KEY("miniScreenList")].as<const char*>(),list)) {
+    miniScreenOrder=list.order;
+    miniScreens=list.on;
+    memcpy(miniScreenPlan.seconds,list.seconds,sizeof(list.seconds));
+  }
+  // Checked when all screens are known: an own screen alone is enough.
+  if(!builtScreens())miniScreens|=uspmini::kTimePageMask;
   readRange(o[USP_KEY("miniDotsOff")], miniDotsOff, 0, uspmini::kAllDots);
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
@@ -1356,11 +1368,10 @@ bool settingsValidApPassword(JsonVariantConst value) {
 // 0.6.1 and 0.6.2 had no check box for their dots.
 static uint32_t dotsScreens(const Settings& s) {
   const ClockSettings& c = s.clock;
-  uint16_t rotation = c.miniScreens;
-  if (!USP_MINI_SHELLY) rotation &= ~uspmini::kVoltagePageMask;
-  if (!USP_MINI_POWER) rotation &= ~uspmini::kPowerPageMask;
-  rotation = uspmini::weatherRotationMask(uspmini::visibleScreens(rotation), c.miniWeatherLayout);
-  uint32_t screens = rotation | uint32_t(c.ownSlots().on) << 16;
+  uspmini::ScreenMask screens = c.builtScreens();
+  if (!USP_MINI_SHELLY) screens &= ~uspmini::kVoltagePageMask;
+  if (!USP_MINI_POWER) screens &= ~uspmini::kPowerPageMask;
+  screens = uspmini::weatherRotationMask(uspmini::visibleScreens(screens), c.miniWeatherLayout);
 #if USP_MINI_AIDA64
   if (s.aida64.enabled && (s.aida64.inRotation || s.aida64.priority)) screens |= 1u << 2;
 #endif

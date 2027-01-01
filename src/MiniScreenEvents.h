@@ -21,7 +21,7 @@ constexpr uint32_t kEventRestMs=60000;     // shortest pause between two events
 constexpr uint32_t kEventWaitMs=300000;    // an event older than this is dropped
 
 /** The screen for the mains event: the first one of these that is on. */
-inline bool mainsPage(uint16_t screens,Page& out) {
+inline bool mainsPage(ScreenMask screens,Page& out) {
   for(Page page:{Page::Svitlobot,Page::Voltage,Page::Power}) {
     if(!(screens&pageBit(page)))continue;
     out=page;
