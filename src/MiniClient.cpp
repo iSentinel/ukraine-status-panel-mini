@@ -1899,6 +1899,10 @@ USP_STEP static bool fetchBackupPlan(PowerRuntime& p,bool tomorrow,bool& more) {
     if(p.snapshot.backup&&scan->tomorrow().count)p.snapshot.tomorrow=scan->tomorrow();
     return true;
   }
+  if(scan->awaited()){   // a good answer: there is nothing to show yet
+    noteBackupAwaited(*scan,now,p.snapshot);
+    return true;
+  }
   if(!scan->today().count){b.error=PSTR("no backup plan for today");return false;}
   useBackupPlan(*scan,b.emergency,now,p.snapshot);
   more=!scan->done();

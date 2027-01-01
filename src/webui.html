@@ -840,6 +840,7 @@ THEME_MEDIA.onchange=applyTheme;
    <label for="miniPowerGroup">Group / Черга / Группа</label>
    <input id="miniPowerGroup" type="text" maxlength="12" placeholder="1.1">
    <small class="hint">Chernivtsi region: one number, 1 to 12. / Чернівецька область: одне число, від 1 до 12. / Черновицкая область: одно число, от 1 до 12.</small>
+   <small class="hint">The town of Varash has a schedule of its own, not that of rivneoblenergo. / Місто Вараш має власний графік, не графік rivneoblenergo. / У города Вараш свой график, не график rivneoblenergo.</small>
    <div class="muted" id="miniPowerLookupStatus"></div>
    <label for="miniPowerLayout">Screen layout / Вигляд екрана / Вид экрана</label>
    <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option></select>
@@ -1261,7 +1262,7 @@ var I18N=[
  ['Alerts: no answer from the source','Тривоги: джерело не відповідає','Тревоги: источник не отвечает'],['Weather: the data is old','Погода: дані застаріли','Погода: данные устарели'],
  ['Power schedule: no answer from the source','Графік світла: джерело не відповідає','График света: источник не отвечает'],['SvitloBot: the report was not accepted','Світлобот: звіт не прийнято','Светлобот: отчёт не принят'],['Nearest target','Найближча ціль','Ближайшая цель'],
  ['emergency outages (the plan is off)','аварійні відключення (графік не діє)','аварийные отключения (график не действует)'],
- ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
+ ['the operator has not published it yet','оператор ще не опублікував','оператор ещё не опубликовал'],['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
  ['Power source','Джерело графіка','Источник графика'],['backup: outage-data-ua','запасне: outage-data-ua','запасной: outage-data-ua'],
  ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],
  //@if USP_MINI_FUEL_AVERAGE
@@ -3345,7 +3346,7 @@ function healthProblems(s){
  else if(!s.synced)list.push('The clock is not set yet');
  if(s.miniAlert&&s.miniAlertError)list.push('Alerts: no answer from the source');
  if(s.miniWeatherCity&&s.miniWeatherSeen&&!s.miniWeatherFresh)list.push('Weather: the data is old');
- if(s.miniPowerEnabled&&s.miniPowerError&&!s.miniPowerBackup)list.push('Power schedule: no answer from the source');
+ if(s.miniPowerEnabled&&s.miniPowerError&&!s.miniPowerBackup&&!s.miniPowerWaiting)list.push('Power schedule: no answer from the source');
  // SvitloBot counts only while it is switched on and a report was really
  // sent: a panel with SvitloBot off says "disabled", and "not sent" means
  // there was nothing to report yet.
@@ -3511,6 +3512,7 @@ function powerTile(s,lost){
  if(!s.miniPowerEnabled)return '';
  var mains={'power on':'Power is on / Світло є / Свет есть','power off':'No power / Світла немає / Света нет'}[s.miniSvitlobot];
  var plan=s.miniPowerEmergency?'Emergency outages / Аварійні відключення / Аварийные отключения':
+  s.miniPowerWaiting?'Not published yet / Графік ще не опубліковано / График ещё не опубликован':
   ['No schedule / Графіка немає / Графика нет','Schedule received / Графік отримано / График получен','The schedule is old / Графік застарів / График устарел'][s.miniPowerState]||NOT_KNOWN;
  var now=view.minute+Math.floor((Date.now()-viewAt)/60000);
  // after midnight the days of the last reply are those of yesterday
@@ -3638,7 +3640,7 @@ function showStatus(s){
     (s.miniWeather2City?kv('Second weather place',s.miniWeather2City+(s.miniWeather2Error?' ('+s.miniWeather2Error+')':'')):'')+
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
-    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK')+(s.miniPowerBackup?kv('Power source','backup: outage-data-ua'):''):'')+
+    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerWaiting?'the operator has not published it yet':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK')+(s.miniPowerBackup?kv('Power source','backup: outage-data-ua'):''):'')+
 //@if USP_MINI_HOME_DIAG
     (s.miniShelly&&s.miniShelly!=='off'?kv('Shelly',shellyText(s)):'')+
 //@endif

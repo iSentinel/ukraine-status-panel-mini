@@ -215,6 +215,32 @@ class BackupTimeScan {
 };
 
 /**
+ * Finds the day the source has read the operator's schedule for:
+ * "today": 1798668000, the time of its midnight in Kyiv.
+ */
+class BackupTodayScan {
+ public:
+  /** Take the next byte of the file. */
+  void feed(char c) {
+    if (step_ == Step::Name) {
+      if (finder_.feed(c, PSTR("\"today\":"))) step_ = Step::Number;
+    } else if (step_ == Step::Number && (c != ' ' || day_)) {
+      if (c >= '0' && c <= '9' && day_ < 400000000) day_ = day_ * 10 + uint32_t(c - '0');
+      else step_ = Step::Done;
+    }
+  }
+
+  /** The midnight in UTC seconds; 0 when it was not found. */
+  uint32_t midnight() const { return step_ == Step::Done ? day_ : 0; }
+
+ private:
+  enum class Step : uint8_t { Name, Number, Done };
+  Step step_ = Step::Name;
+  TextFinder finder_;
+  uint32_t day_ = 0;
+};
+
+/**
  * Turn the 48 half-hours of a day into the intervals the panel draws.
  *
  * @param half     what is planned in each half-hour.
@@ -267,6 +293,7 @@ class BackupPlanScan {
    */
   BackupPlanScan(const char* group, int64_t now) : group_(group) {
     const Civil today = kyivDay(now);
+    if (!transitionDay(today)) midnight_ = uint32_t(kyivMidnight(today));
     lookFor(0, today);
     lookFor(1, nextDay(today));
   }
@@ -295,6 +322,15 @@ class BackupPlanScan {
   const PowerDay& today() const { return days_[0]; }
   /** The schedule of tomorrow; `count` is 0 when it was not found. */
   const PowerDay& tomorrow() const { return days_[1]; }
+  /**
+   * True when the operator has not published a schedule for today: the
+   * source has read the operator's page today, and the file has no such day
+   * at all. A day without the chosen group is something else.
+   */
+  bool awaited() const {
+    return midnight_ && !today_seen_ && done_ &&
+           (today_.midnight() == midnight_ || days_[1].count);
+  }
   /** When the file last changed (UTC seconds); 0 when it was not found. */
   uint32_t changedAt() const { return time_.time(); }
 
@@ -313,9 +349,11 @@ class BackupPlanScan {
   /** Between the days: wait for the name of one, or for the end of them. */
   bool findDay(char c) {
     time_.feed(c);
+    today_.feed(c);
     for (unsigned i = 0; i < 2; ++i) {
       if (!day_finder_[i].feed(c, name_[i])) continue;
       index_ = uint8_t(i);
+      if (!i) today_seen_ = true;
       in_day_ = true;
       in_group_ = quoted_ = value_ = wanted_ = false;
       depth_ = 0;
@@ -412,8 +450,10 @@ class BackupPlanScan {
   char text_[4 + kGroupIdMax]{};    // the last name or value: "GPV" and a group
   TextFinder day_finder_[2], end_finder_;
   BackupTimeScan time_;
+  BackupTodayScan today_;
+  uint32_t midnight_ = 0;           // of today; 0 when the clocks change
   uint8_t length_ = 0, depth_ = 0, hour_ = 0, index_ = 0;
-  bool in_day_ = false, in_group_ = false;
+  bool in_day_ = false, in_group_ = false, today_seen_ = false;
   bool quoted_ = false, value_ = false, wanted_ = false, done_ = false;
 };
 
@@ -444,6 +484,23 @@ inline void useBackupPlan(const BackupPlanScan& scan, bool emergency, int64_t no
   next.fresh = next.matchingSummary = next.backup = true;
   next.reportedPlan = !emergency;
   next.emergency = emergency;
+  s = next;
+}
+
+/**
+ * Note that the operator has not published today's schedule yet, as the
+ * backup source says (BackupPlanScan::awaited()). A schedule for today that
+ * is already known stays, and so does a good answer of the main source.
+ */
+inline void noteBackupAwaited(const BackupPlanScan& scan, int64_t now, PowerSnapshot& s) {
+  const Civil today = kyivDay(now);
+  if (storedPowerDay(s, dateId(today)) || (s.fresh && !s.backup)) return;
+  PowerSnapshot next;
+  next.tomorrow = scan.tomorrow();
+  if (!next.tomorrow.count)
+    if (const PowerDay* known = storedPowerDay(s, dateId(nextDay(today)))) next.tomorrow = *known;
+  next.snapshotAt = now;
+  next.waiting = true;
   s = next;
 }
 }  // namespace uspmini

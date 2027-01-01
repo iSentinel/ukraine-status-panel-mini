@@ -330,6 +330,20 @@ void testNoPlanToday() {
   assert(!panel.power.poll.backupNext());
 }
 
+// SvitloPulse fails and the operator has not published today's plan (Rivne):
+// one round of two requests, a good answer and no failure.
+void testAwaited() {
+  Version file = kNew;
+  file.text = "{\"fact\":{\"data\":{},\"today\":" + std::to_string(kToday) + "},\"preset\":{}," +
+              std::string(5000, ' ') + "\"attention\":null,\"lastUpdateStatus\":{\"ok\":true}}";
+  hostMillis = 0;
+  Panel panel;
+  panel.run({{&file}, {&file}});
+  assert(panel.power.snapshot.waiting && textEmpty(panel.power.backup.error));
+  assert(panel.client.sourceFails().of(Source::Backup) == 0);
+  assert((asked == std::vector<std::string>{kNote, kPlan}));
+}
+
 void testNoVersionMark() {
   for (const char* etag : {"", "W/\"abc\""}) {
     Version file = kNew;
@@ -353,5 +367,6 @@ int main() {
   testWrongPart();
   testNoVersionMark();
   testNoPlanToday();
+  testAwaited();
   std::puts("PASS: backup requests: the right part, one version, one more attempt");
 }
