@@ -54,10 +54,12 @@ struct SquareWeather {
 };
 
 /** The alert. In its first minute the whole glass has its colour; later
- *  only the edge has it, and the map shows where the threats are. */
+ *  only the edge has it, and the map shows where the threats are. After
+ *  some minutes the edge is a thin line, and only the letters are bright. */
 struct SquareAlert {
   RoundAlert alert;
   bool first = true;
+  bool rests = false;   // a long alert: as few bright points as possible
   const SquareMap* map = nullptr;   // nullptr: no map to show
 };
 

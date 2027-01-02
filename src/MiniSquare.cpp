@@ -189,20 +189,26 @@ void alertFirst(FrameCanvas& c, const RoundAlert& a) {
 /** Later: black with a coloured edge, so the points of the glass rest. */
 void alertLater(FrameCanvas& c, const SquareAlert& page) {
   const RoundAlert& a = page.alert;
-  constexpr int kEdge = 14, kMapWidth = 300;
+  constexpr int kMapWidth = 300;
+  // A thin line stands away from the edge, or the pixel shift would hide it.
+  constexpr int kLine = 8;
+  const int edge = page.rests ? kLine + 3 : 14;
+  const uint16_t ink = page.rests ? a.light : a.ink;
+  const uint16_t pale = squareMix(a.card, 0xFFFF, 8);
   char rows[160];
   joinRows(a, rows);
   if (rows[0]) strlcat(rows, " · ", sizeof(rows));
   strlcat(rows, alertPlace(a), sizeof(rows));
-  c.clear(a.card);
-  c.card(kEdge, kEdge, kSquare - 2 * kEdge, kSquare - 2 * kEdge, kSquareCorner - kEdge, 0);
-  c.card(30, 30, 420, 92, 42, a.card);
-  squareText(c, kMiddle, 60, {a.title, 34, a.ink, Side::Middle, 380});
-  squareText(c, kMiddle, 97, {rows, 22, a.ink, Side::Middle, 384});
+  c.clear(page.rests ? 0 : a.card);
+  if (page.rests) c.card(kLine, kLine, kSquare - 2 * kLine, kSquare - 2 * kLine, kSquareCorner - kLine, a.card);
+  c.card(edge, edge, kSquare - 2 * edge, kSquare - 2 * edge, kSquareCorner - edge, 0);
+  if (!page.rests) c.card(30, 30, 420, 92, 42, a.card);
+  squareText(c, kMiddle, 60, {a.title, 34, page.rests ? pale : ink, Side::Middle, 380});
+  squareText(c, kMiddle, 97, {rows, 22, ink, Side::Middle, 384});
   if (!page.map || !drawSquareMap(c, *page.map, 90, 134, kMapWidth))
     squareSign(c, Sign::Drone, kMiddle, 232, 120, squareMix(a.card, 0, 8));
   squareText(c, 36, 378, {a.time, 50, a.light});
-  squareText(c, 444, a.stale[0] ? 366 : 378, {a.duration, 32, squareMix(a.card, 0xFFFF, 8), Side::Right});
+  squareText(c, 444, a.stale[0] ? 366 : 378, {a.duration, 32, pale, Side::Right});
   squareText(c, 444, 398, {a.stale, 16, a.warning, Side::Right, 220});
   squareText(c, kMiddle, 436, {a.call, 23, a.light, Side::Middle, 390});
 }
