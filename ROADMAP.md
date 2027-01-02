@@ -4,7 +4,7 @@ Goal of 0.6.0: one firmware with the Ukraine Status Panel features for every
 device that smalltv-mod supports. 0.6.0 was released on 2026-12-15, 0.6.1
 on 2026-12-26, 0.6.2 on 2026-12-30. The full 0.6.0 development log (RC1 to dev14)
 is kept in [docs/history/ROADMAP-0.6.0-log.md](docs/history/ROADMAP-0.6.0-log.md).
-The next version is 0.7.0.
+The next version is 0.7.0. State of this page: 2 January 2027.
 
 ## Devices
 
@@ -17,6 +17,8 @@ The next version is 0.7.0.
 | SmallTV SDC2 board | ESP32-C2 | `usp_mini_sdc2*` | CAW Clock installer or serial | released in 0.5.x; 0.6.1 and test versions of 0.6.2 work for users |
 | NM-TV-154 | ESP32 | `usp_mini_nmtv*` | USB cable (esptool), factory image | builds; not tested on hardware |
 | SmallTV Pro | ESP32 | `usp_mini_pro*` | serial header, factory image | builds; not tested on hardware |
+
+New boards are listed under [New display boards](#new-display-boards).
 
 The boards have three builds: full, `_noshelly` and `_nopower`. From
 0.6.1 the NM-TV-154 has only `_noshelly` and `_nopower`: its Shelly build
@@ -171,12 +173,15 @@ Still open after the release. The run does not replace these points:
 
 Open faults with an unknown cause:
 
-- #333: the Wi-Fi library stopped itself twice. The stop of 2026-12-26 is
-  understood and fixed (PR #400). The one of 2026-12-24 ("mac 684") is not
-  explained. Next: a comparison with a newer version of that library on the
-  Ultra.
-- #42: the slow return to Wi-Fi after an update.
-- #330: a firmware upload that sometimes breaks off at the start.
+- #333: the Wi-Fi library stops itself. The stop of 2026-12-26 is
+  understood and fixed (PR #400). The other one ("mac 684") was seen three
+  times on two Ultras and is not explained; PR #538 and #582 fix two faults
+  close to it. The panel restarts by itself and goes on.
+- #42: the slow return to Wi-Fi after an update, last seen on 31 December
+  (17 minutes).
+
+Issue #330 (a firmware upload that sometimes broke off at the start) is fixed
+by PR #442 and closed.
 
 The [Ultra Wi-Fi investigation](docs/ULTRA_WIFI_RECOVERY.md)
 ([#436](https://github.com/iSentinel/ukraine-status-panel-mini/issues/436)) starts with the web connection
@@ -264,40 +269,103 @@ without flash and runtime memory evidence.
 
 Decided on 2026-12-30. The issues are sorted into
 [milestones](https://github.com/iSentinel/ukraine-status-panel-mini/milestones).
+There is no release date: the owner decides about the release. Since
+1 January a change that the release does not have to wait for is merged as
+soon as it is approved and checked. The full list for users is in
+[RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-1. The connection and the settings page: issues #488, #484, #483, #480, #482,
-   #511, #473 and #476, and PR #467, #495, #497 and #498. They come first as
-   a test version without new functions, so that users with a weak
-   connection can tell whether it helps.
-2. Room in the flash of the Ultra: issue #481.
-3. The functions that are written and wait in pull requests: two views of
-   the alert map (issue #409, PR #415), an own alert server as an optional
-   source (PR #376), rates and crypto as two build flags (PR #337), sport
-   (PR #360), events and reminders (PR #362), ballistic missiles for Kyiv
-   (PR #460) and siren.pp.ua as the first source for regions (PR #478).
+In `main`:
 
-What needs a real SDC2 (issues #492, #493, #370, #468, PR #312, #434) waits
-for the board, expected in January 2027.
+1. **The connection and the settings page:** issues #488, #484, #483, #480,
+   #482, #511, #473, #476, #518 and #556, and PR #467, #495, #497, #498, #538,
+   #579, #580 and #582. The Wi-Fi library works on while keys are calculated
+   (PR #631), servers are asked for shorter packets (PR #636), and the check
+   at Kyiv Digital is quick again after its change of certificate (PR #641).
+2. **Room in the flash of the Ultra:** issue #481 and PR #576, #601, #604 and
+   #605, about 70 KB together.
+3. **Alerts:** two views of the alert map (PR #415) with the occupied
+   territory (PR #547), an own alert server (PR #376), ballistic missiles for
+   Kyiv (PR #460), siren.pp.ua as the first source for regions (PR #478) and as
+   the backup for Kyiv (PR #555).
+4. **Other functions:** rates and crypto as two build flags (PR #337), sport
+   (PR #360), events and reminders (PR #362), medicine reminders (PR #570), the
+   clock with flip cards (PR #534), a five-day forecast (PR #589 in #611) and
+   moving weather pictures (PR #613), the news after an update (PR #548), the
+   way back to an earlier version (issue #485, PR #590 in #611) and
+   shared data from a USP Hub at home (PR #614).
+5. **The new settings page** (issue #542, PR #558 and #575).
+6. **For builders and testers:** a firmware with an own set of functions
+   (issue #569), the cost of each function (issue #561), a diagnostic firmware
+   for the Ultra (PR #583) and the functions in which a panel crashed
+   (issue #563).
+7. **SDC2 and C2 without C++ exceptions** (PR #312). Without it the functions
+   above do not fit into these builds.
 
-After 0.7.0: first the way back to an earlier version from the settings page
-(issue #485). Then, one at a time, the ideas of issues #499 to #509. Device
-statistics (#499) need a decision of the owner of their own. The Hub (#502)
-is developed in its own repository; the panel must keep working without it.
+Left before the release:
+
+- [ ] After a check on an Ultra: the measured power under the outage plan
+  (PR #625, the last part of issue #542) and own code for the name
+  `usp-....local`, 18 KB less flash (PR #630).
+- [ ] Issue #431: minutes in which most requests time out. A source of
+  interference was found, a wireless keyboard on 2.4 GHz. PR #631 and #636 are
+  meant to help; how much they help during interference is not measured yet.
+- [ ] At least 24 hours with the exact final build on the Ultra, with the
+  checksum of the file and the results written down (issues #83, #290, #307,
+  #539, #409).
+- [ ] A check on a real SDC2, expected in the first week of January
+  (issues #532, #553, #421, #341 and #612). Until then the update and test
+  lists of the SDC2 and C2 do not get 0.7.0, unless the owner decides
+  otherwise.
+
+Smaller checks of this milestone that are still open: a schedule answer that
+fails for lack of memory (issue #404), the backup schedule (issue #519), the
+age of the monobank rates (issue #146) and a decision before
+6 February about the certificate of NEPTUN (issue #640).
 
 Conditions:
 
 - Static memory of the Ultra: the limit in `tools/ram_budget.json` is not
   raised. After each group the alert checks are repeated under load.
-- Room on SDC2 and C2: measured again after 0.6.2. PR #312 (about 175 KB on
-  the SDC2) stays in reserve and needs a test on a real board.
-- A joined build and a new 24-hour run before the release.
+- At least 8 KB stay free in the program slot of every build.
+
+## After 0.7.0
+
+Nothing here may cost the connection or the alerts. New boards have a
+section of their own below.
+
+- **One API and one way to add a function** (issue #568). Done: the
+  description of the API (PR #571), `GET /api/info` (PR #592), one form of
+  every refusal (PR #627), the rules for a new function (PR #628) and one list
+  with room for 32 screens (PR #622). Next: one table entry for each function,
+  tried first on the fuel prices, after PR #567 and #572.
+- **USP Hub** (issue #502), a server at home that is not required. It is
+  developed in
+  [its own repository](https://github.com/iSentinel/ukraine-status-panel-hub).
+  Next: a lasting connection between the Hub and the panel, first on the ESP32
+  boards. The panel must keep working without the Hub.
+- **Settings page:** the real picture of the screen (issue #629), a page to
+  look at from afar (issue #525).
+- **Diagnosis:** the exact build in the crash record (issue #600), recovery
+  tests of the Wi-Fi (issue #608).
+- **Waits for the SDC2 board:** the Wi-Fi of the factory firmware (issue #430,
+  PR #434), the installer (issue #370), limits of the web page (issue #136,
+  PR #599), a long run (issue #564) and the trials of issues #468, #492 and
+  #493 (PR #597, #596 and #595).
+- **Ideas:** alarms, now-playing and the moon phase (issue #517), pictures from
+  Home Assistant (issue #432, rules in PR #591), setup mode without a restart
+  (issue #393).
+
+Not planned: device statistics (issue #499) and limits of AI services
+(issue #500).
 
 ## Later: fresh components on the ESP32 boards
 
 Decided with the owner on 2026-12-24, after 0.6.1 (issue #361): on the
 boards with enough performance the components are kept fresh. First step: a
 trial SDC2 build with Arduino-ESP32 4.0.0 (ESP-IDF 6.1.1), compared in size
-and memory. A switch comes only after HTTPS, the update over Wi-Fi and the
+and memory. This trial is done: about 17 KB more flash and 1.4 KB more static
+memory (PR #594, a draft, not for a release). A switch comes
+only after HTTPS, the update over Wi-Fi and the
 saved settings are checked on a real board. The ESP8266 core 3.1.2 of the
 Ultra is still the newest release.
 
@@ -351,48 +419,45 @@ delay of the alert checks written down.
 
 Version numbers are a plan, not a promise.
 
-### Future enclosed display platforms (HW-XL, 2026-12-25)
+## New display boards
 
-Owner requested future planning only. No implementation or purchase commitment;
-not a blocker for 0.6.1, 0.6.2 or 0.7.0. Prefer factory-enclosed devices with
-larger displays, USB power and a documented custom firmware/recovery path.
+Planned on 2026-12-25 as "HW-XL", started on 2026-12-31 at the wish of the
+owner. None of these boards has arrived, so nothing was tried on a device. Nothing
+is published, and there is no update list for them. They do not hold up 0.7.0.
+
+| Board | Display | Issue | State |
+|---|---|---|---|
+| GeekMagic Radar 360 | 2.1", round, 360x360 | #506 | own screens, PR #567 approved; merged after a check on an Ultra |
+| [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://www.waveshare.com/esp32-s3-touch-amoled-2.16.htm) ("Ultra 2") | 2.16", 480x480 AMOLED | #566 | own screens, touch, battery: PR #572; medicines ticked with a finger: PR #634; care for the display: PR #635 and #637. All approved |
+| SpotPear ESP32-S3 1.54" MUMA | 1.54", 240x240 | | the screens of the Ultra, PR #623 approved |
+| Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49 | 3.49", 640x172 | | own screens for the long display, two versions of the board, PR #623 approved; touch and battery level are not used yet |
+
+Order of merging: #567, #572, then #623 and, one after the other, #634, #635
+and #637.
+
+Before anybody gets a build, on each real board: a copy of the factory
+firmware and a tried way back, the first installation, display, touch,
+battery where there is one, update, memory, and 24 hours of work, also through
+an alert. A board without this check is not called supported.
+
+### Further candidates
+
+Not started; each needs a decision of the owner. Specifications are
+preliminary. Prefer factory enclosures, USB power, ESP32-S3 with 16 MiB flash
+and 8 MiB PSRAM, and a documented way back.
 
 | Candidate | Display | Proposed role |
 |---|---|---|
-| [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://www.waveshare.com/esp32-s3-touch-amoled-2.16.htm) | 2.16", 480x480 AMOLED | Ultra 2; first investigation |
 | Waveshare ESP32-S3-Touch-LCD-4B Smart 86 Box | 4", 480x480 | XL; first investigation |
 | GUITION ESP32-4848S040 | 4", 480x480 | Alternative XL; wall-mount enclosure |
 | Waveshare ESP32-S3-Touch-LCD-3.5-C | 3.5", 320x480 | Portrait LCD, SPI candidate |
 | Waveshare ESP32-S3-Touch-LCD-3.5B-C | 3.5", 320x480 | Portrait LCD, QSPI candidate |
-| Waveshare ESP32-S3-Touch-LCD-3.49B | 3.49", 640x172 | Bar under monitor |
 | Waveshare ESP32-S3-Touch-LCD-4.3C-BOX | 4.3", 800x480 | Larger dashboard |
+| Waveshare ESP32-S3-Knob-Touch-LCD-1.8 | 1.8", round, 360x360 | Round display with a knob (issue #506) |
 | M5Stack CoreS3 V1B | 2", 320x240 | Compact reference/alternative |
 | M5Stack Tab5 | 5", 1280x720 | Max; ESP32-P4 + C6, separate feasibility study |
 
-Candidate specifications and enclosure SKUs are preliminary, not verified
-hardware support. Confirm factory enclosure, desktop mounting, USB flashing,
-power supply, exact display/touch controller and pinout, flash/PSRAM capacity,
-partition layout, SDK/library support, and recovery before buying or porting.
-Prefer ESP32-S3 with 16 MiB flash and 8 MiB PSRAM where available.
-
-- HW-XL-01: compare exact SKUs, documentation, price and availability; shortlist
-  AMOLED 2.16 and LCD-4B first. Verify desk stand and power requirements.
-- HW-XL-02: hardware intake, two matching stock backups where readable,
-  documented recovery, display/touch/brightness/RTC/audio bring-up.
-- HW-XL-03: board abstraction and resolution-aware layouts; reuse square
-  screens at 480x480, adapt portrait and bar layouts separately. Preserve
-  existing devices, feature flags and firmware-builder compatibility.
-- HW-XL-04: evaluate AIDA64/FPS history, MQTT/HA widgets, multi-widget dashboard,
-  detailed alert map, weather/currency, Shelly and outage charts, touch gestures
-  and optional audio. AMOLED requires pixel shifting, dimming and idle blanking
-  to mitigate burn-in without hiding active alerts.
-- HW-XL-05: per-board CI, exact-image flash/RAM/PSRAM/stack/OTA reports,
-  TLS internal-memory reserves, alert latency, network recovery, OTA rollback,
-  display/touch acceptance and 24-hour soak. No public support claim before
-  physical qualification. ESP32-P4 networking and graphics are a separate port.
-
-Product names Ultra 2, XL, Bar and Max are provisional. Start only after
-a separate owner decision; no changes to current release scope.
+Product names Ultra 2, XL, Bar and Max are provisional.
 
 ## Rules that stay
 
