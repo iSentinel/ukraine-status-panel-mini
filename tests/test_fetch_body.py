@@ -12,6 +12,10 @@ that:
 3. the record of the connection gets one note;
 4. a failed request is counted once, at the step where it ended (#518).
 
+And that the diagnostic firmware sends nothing (sendDiag()) when there is no
+memory for the list of ciphers. The status 0 then keeps the report for the
+next try (test_diag_service.cpp).
+
 Run: ARDUINOJSON=<folder> python3 tests/test_fetch_body.py
 """
 import os
@@ -22,7 +26,8 @@ from loguru import logger
 
 from test_data_file_requests import SOURCE, TESTS, cut_function, run_cases
 
-FUNCTIONS = ("void noteLink(", "bool readAnswer(", "bool fetchBody(")
+FUNCTIONS = ("void noteLink(", "bool readAnswer(", "bool fetchBody(",
+             "int postDiag(", "__attribute__((noinline)) void sendDiag(")
 
 
 def write_code(folder):
