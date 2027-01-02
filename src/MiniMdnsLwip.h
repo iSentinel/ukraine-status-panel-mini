@@ -42,14 +42,15 @@ class Responder {
 
   /** Tells the network about the panel after a new connection. Call in the loop. */
   void run(uint32_t now) {
-    if (!news_ || !socket_ || (news_ < kNewsTimes && now - newsAt_ < 1000)) return;
+    if (!news_ || !socket_ || now - newsAt_ < 1000) return;
     // Not eagle_lwip_getif(): that one gives the chip library's own record of
     // the connection, which has another layout. lwIP counts from 1.
     netif* const home = netif_get_by_index(STATION_IF + 1);
     if (!home || !netif_is_up(home) || ip4_addr_isany(netif_ip4_addr(home))) return;
-    if (news_ == kNewsTimes) joinGroup(home);
-    sendAll(home, kAllNews);
     newsAt_ = now;
+    // Without the group no question arrives: try again in a second
+    if (news_ == kNewsTimes && !joinGroup(home)) return;
+    sendAll(home, kAllNews);
     news_--;
   }
 
@@ -64,11 +65,11 @@ class Responder {
   }
 
   // Again after every connection: a new access point does not know that the
-  // panel wants the questions.
-  static void joinGroup(netif* home) {
+  // panel wants the questions. False when it did not work.
+  static bool joinGroup(netif* home) {
     const ip_addr_t address = group();
     igmp_leavegroup_netif(home, ip_2_ip4(&address));
-    igmp_joingroup_netif(home, ip_2_ip4(&address));
+    return igmp_joingroup_netif(home, ip_2_ip4(&address)) == ERR_OK;
   }
 
   static void onPacket(void* self, udp_pcb*, pbuf* packet, const ip_addr_t* from, uint16_t port) {
