@@ -54,10 +54,10 @@ of the project can read them.
 ## Delete the data
 
 Press "Delete my data" on the page `/diag`. The server deletes everything
-that this panel sent, and the next reports get a new number. When you want
-no more reports, delete the data first and install the regular firmware
-after that. A factory reset gives the panel a new number too, but does not
-delete the old reports.
+that this panel sent, and the next reports get a new number. Their counts
+begin at the deletion. When you want no more reports, delete the data first
+and install the regular firmware after that. A factory reset gives the panel
+a new number too, but does not delete the old reports.
 
 ## How it sends
 

@@ -4486,6 +4486,7 @@ uint8_t MiniMode::glassSteps(uint8_t bright,uint8_t usual) {
 #endif
 
 static void configureFeeds(const Settings& settings) {
+  uspmini::hubState().use(settings.hub);
   miniClient.setAlertRegion(settings.clock.miniAlertRegion);
   miniClient.setAlertDistrict(settings.clock.miniDistrictKey,
                               settings.clock.miniDistrictName);

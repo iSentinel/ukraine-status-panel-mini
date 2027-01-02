@@ -102,6 +102,7 @@ struct FetchRequest {
   uint16_t httpMs = 0;
   uint32_t maxAgeSec = 0;
   bool alertPoll = false;
+  bool rsaOnly = false;
 };
 struct FetchReport {
   FetchDiag& diag;

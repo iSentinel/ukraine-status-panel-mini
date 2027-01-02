@@ -52,6 +52,12 @@
   without the server everything works as before
   ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)). Checked on the SmallTV Ultra
   in a short test, not yet over a whole day.
+- **The panel can use a USP Hub at home.** The Hub, an optional program on a
+  computer at home, loads weather, air quality, rates and the outage schedule
+  once for all panels. Enter its address in the WiFi tab. Without a Hub, or
+  when it does not answer, the panel loads everything itself as before. Alerts
+  never come this way ([docs/HUB.md](docs/HUB.md)). Checked by tests on a
+  computer only, not yet on a panel.
 - **Sport screen: more of Formula 1, and football.** Besides the next race
   weekend the screen can show the result of the last race, the standings of
   drivers and teams, football matches and a league table. Football
