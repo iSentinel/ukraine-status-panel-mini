@@ -40,6 +40,19 @@ Arduino_GFX* gfxDev();                 // shared draw target for the screens
 void gfxWindowBegin(int x, int y, int w, int h);
 void gfxWindowRow(uint16_t* colours, int w);   // may change `colours`
 void gfxWindowEnd();
+#if USP_SQUARE_SCREEN
+// The glass of 480 x 480 points. Everything above draws into a picture of
+// 240 x 240 points in memory; the screens made for the large glass, and the
+// enlarged small picture, go through MiniGlass.h.
+const uint16_t* gfxSmall();   // the small picture, row by row
+bool gfxSmallChanged();       // true once after something was drawn in it
+void gfxGlassBegin(int x, int y, int w, int h);   // as gfxWindowBegin()
+void gfxGlassRow(uint16_t* colours, int w);       // may change `colours`
+void gfxGlassEnd();
+void gfxShow();   // put the small picture on the glass now (MiniGlass.cpp)
+#else
+inline void gfxShow() {}   // drawing goes straight to the panel
+#endif
 
 
 // ---- Text helpers (built-in 6x8 font, integer scaled) ---------------------

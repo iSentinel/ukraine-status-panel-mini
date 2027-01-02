@@ -31,6 +31,9 @@ bool   clockSunText(const Settings& s, char* buf, size_t n);   // "07:12-17:03",
 bool   clockSunToday(const ClockSettings& c, SunTimes& out);
 
 bool   clockNightActive();                   // night mode is on right now (from clockService)
+#if USP_SQUARE_SCREEN
+void   clockAskNight(bool on);               // from the curtain, until the plan changes it next
+#endif
 bool   clockNightHeld();                     // in the window but held off waiting for a fresh NTP sync
 
 String clockTimeStr();                        // "YYYY-MM-DD HH:MM" or "" if unsynced

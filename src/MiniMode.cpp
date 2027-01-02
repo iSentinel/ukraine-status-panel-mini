@@ -61,7 +61,12 @@ constexpr int kScreenEdge=4;
 uint8_t s_theme=0;
 uint16_t themed(uspmini::ThemeColor color) { return gfxTint(uspmini::themeColor(s_theme,color)); }
 uint16_t ink() { return themed(uspmini::ThemeColor::Ink); }
+#if USP_SQUARE_SCREEN
+// Black points of an AMOLED are off: they save the glass and the battery.
+uint16_t base() { return s_theme?themed(uspmini::ThemeColor::Base):0; }
+#else
 uint16_t base() { return themed(uspmini::ThemeColor::Base); }
+#endif
 uint16_t tile() { return themed(uspmini::ThemeColor::Tile); }
 uint16_t accent() { return themed(uspmini::ThemeColor::Accent); }
 uint16_t muted() { return themed(uspmini::ThemeColor::Muted); }
@@ -4545,6 +4550,9 @@ void MiniMode::service(const Settings& settings) {
 #if USP_MINI_SAVING
   updateSaving(settings.clock);
 #endif
+#if USP_SQUARE_SCREEN
+  uspmini::amoledInputTurn(settings.rotation);
+#endif
   const auto lang=settings.clock.lang=="ru"?Language::Ru:
       settings.clock.lang=="en"?Language::En:Language::Uk;
   // Both optional allocations retry on their own timers inside the setters.
@@ -4554,9 +4562,9 @@ void MiniMode::service(const Settings& settings) {
     configureFeeds(settings);
     feedsPending_=false;
   }
-  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); }
+  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); gfxShow(); }
   { loopdiag::Scope timed(loopdiag::Downloads); miniClient.service(); }
-  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); }
+  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); gfxShow(); }
 }
 
 /**
@@ -4794,9 +4802,15 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   if(settings.aida64.inRotation && pcFresh)screens|=uspmini::kAida64LiveMask;
   v.pc=&settings.aida64;
 #endif
+  const uspmini::ScreenPlan* plan=USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr;
+#if USP_SQUARE_SCREEN
+  menuScreens_=screens;
+  uspmini::ScreenPlan held=c.miniScreenPlan;
+  if(heldPage_!=uspmini::kNoPin){held.pinned=heldPage_;plan=&held;}
+#endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
-      widgetsSec,USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr);
+      widgetsSec,plan);
   v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
   screenAction_=uspmini::ScreenAction::None;
 #if USP_MINI_AIDA64
@@ -4805,6 +4819,10 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   if(settings.aida64.priority && pcFresh)pageWanted_=false;
 #endif
   applyWebRequests(v,screens);
+#if USP_SQUARE_SCREEN
+  // While the screens are on hold, another one that was asked for stays.
+  if(v.asked&&heldPage_!=uspmini::kNoPin&&uint8_t(v.page)<uspmini::kScreenIds)heldPage_=uint8_t(v.page);
+#endif
 #if USP_MINI_SMART_ROTATION && USP_MINI_POWER
   if(v.second!=lastSecond_)noteEvents(c,screens);   // once a second is enough
 #if USP_MINI_AIDA64
@@ -4894,7 +4912,10 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
-  const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
+  // On an AMOLED the full colour gives way to the frame after a minute, so
+  // the same bright points do not shine for hours.
+  const bool rest=USP_SQUARE_SCREEN&&duration_.seconds()>=60;
+  const bool frame=v.alarm&&(settings.clock.miniAlertFrame||rest)&&v.page!=Page::Alert;
   s_alarmScreen=(v.alarm&&!frame)||v.test;
   // Under the colours of an alert every theme gives way to the usual one.
   s_theme=s_alarmScreen?0:settings.clock.miniTheme;
@@ -5511,12 +5532,18 @@ __attribute__((noinline)) void MiniMode::remindMeds(const View& v) {
 }
 #endif
 
-#if USP_ROUND_SCREEN
+#if USP_FRAME_CANVAS
 #include "MiniRoundView.h"
+#if USP_SQUARE_SCREEN
+#include "MiniGlassMenuView.h"
+#endif
 #endif
 
 void MiniMode::render(const Settings& settings,Language lang) {
-  const View v=read(settings,lang);
+  View v=read(settings,lang);
+#if USP_SQUARE_SCREEN
+  if(serviceMenu(v))v=read(settings,lang);
+#endif
 #if USP_MINI_EVENTS
   expireHomeEvents();
   remindEvents(v);
@@ -5530,7 +5557,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   tellNews(v);
   remindUpdate(v);
   if(drawNotice(v)){remember(v);drawn_=false;return;}
-#if USP_ROUND_SCREEN
+#if USP_FRAME_CANVAS
   if(drawRound(v)){remember(v);return;}
 #endif
   const bool repaint=needsRepaint(v);

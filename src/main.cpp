@@ -18,6 +18,7 @@
 #include "CrashRestart.h"
 #include "LoopDiag.h"
 #include "Gfx.h"
+#include "AmoledInput.h"
 #include "WebPortal.h"
 #include "MiniMode.h"
 #include "MiniPowerLayout.h"  // comparesPower()
@@ -283,6 +284,10 @@ void setup() {
   // Without a display a restart would not help: the panel stays reachable.
   g_crashed = pr.wasCrash && gfxDev();
   gfxBoot(g_rescue ? "Rescue" : g_safeMode ? "Crashed" : FW_NAME, FW_VERSION_FULL);
+
+#if USP_SQUARE_SCREEN
+  if (!uspmini::amoledInputBegin()) Serial.println(F("[boot] no touch and battery"));
+#endif
 
   Serial.println(F("[boot] net"));
   netAllowRetry(!g_safeMode);   // a retry's reboot would clear the crash flag

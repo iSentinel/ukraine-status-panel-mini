@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iterator>
+#include <utility>
 
 #include "classic_font.h"
 
@@ -59,6 +60,18 @@ class Arduino_GFX {
   static constexpr int kHeight = kWidth;
   /** The picture: RGB565 colours, row by row from the top left corner. */
   uint16_t pixels[kWidth * kHeight] = {};
+#if USP_SQUARE_SCREEN
+  // The parts of src/PanelCo5300.h that src/Gfx.cpp uses.
+  const uint16_t* small() const { return small_; }
+  bool takeChanged() { return std::exchange(changed_, false); }
+  void glassBegin(int x, int y, int w, int) { glassX_ = x; glassY_ = y; glassW_ = w; }
+  /** The next `w` points of the glass; a row of the window at a time. */
+  void glassRow(const uint16_t* colors, int w) {
+    for (int i = 0; i < w; ++i) pixels[glassY_ * kWidth + glassX_ + i] = colors[i];
+    ++glassY_;
+  }
+  void glassEnd() {}
+#endif
   unsigned smoothWindows = 0;  // one window per smooth glyph
   unsigned outside = 0;        // points drawn outside the screen
 
@@ -78,6 +91,13 @@ class Arduino_GFX {
   // ---- points, rectangles and lines -------------------------------------
   /** One point; points outside the screen are left out, as on the panel. */
   void writePixel(int x, int y, uint16_t c) {
+#if USP_SQUARE_SCREEN
+    // The firmware draws these screens in memory and enlarges them.
+    if (x >= 0 && y >= 0 && x < kScreen && y < kScreen) small_[y * kScreen + x] = c;
+    else ++outside;
+    changed_ = true;
+    return;
+#endif
     x += kMargin;
     y += kMargin;
     if (x < 0 || y < 0 || x >= kWidth || y >= kHeight) {
@@ -96,7 +116,11 @@ class Arduino_GFX {
     for (int j = 0; j < h; ++j)
       for (int i = 0; i < w; ++i) writePixel(x + i, y + j, c);
   }
+#if USP_SQUARE_SCREEN
+  void fillScreen(uint16_t c) { fillRect(0, 0, kScreen, kScreen, c); }
+#else
   void fillScreen(uint16_t c) { fillRect(-kMargin, -kMargin, kWidth, kHeight, c); }
+#endif
   void drawFastHLine(int x, int y, int w, uint16_t c) { fillRect(x, y, w, 1, c); }
   void drawFastVLine(int x, int y, int h, uint16_t c) { fillRect(x, y, 1, h, c); }
   /** The outline of a w x h rectangle, one point wide. */
@@ -219,6 +243,11 @@ class Arduino_GFX {
   int textSize_ = 1;
   uint16_t textColor_ = 0xFFFF, textBg_ = 0xFFFF;
   int cursorX_ = 0, cursorY_ = 0;
+#if USP_SQUARE_SCREEN
+  uint16_t small_[kScreen * kScreen] = {};
+  bool changed_ = false;
+  int glassX_ = 0, glassY_ = 0, glassW_ = 0;
+#endif
 };
 
 /** A panel driven over SPI: adds the start and the window writes. */

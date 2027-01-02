@@ -4,27 +4,17 @@
 // weather and the power cuts. Every other screen stays 240 x 240 points, in
 // the middle of the glass.
 //
+// The square glass (MiniSquare.h) shows the same data in its own way.
+//
 // Here is only how they look. MiniRoundView.h fills these structures with
 // the data and the words, in the language of the owner. An empty text is
 // not drawn.
 #include <stdint.h>
 #include "FrameCanvas.h"
+#include "MiniLargeParts.h"
 #include "MiniPowerPlan.h"
-#include "MiniWeatherCodes.h"
 
 namespace uspmini {
-
-/** What all the round screens share. */
-struct RoundLook {
-  uint16_t back = 0, ink = 0, muted = 0, tile = 0, accent = 0;
-  // The air alert: the ring at the edge and two lines at the bottom.
-  uint16_t ring = 0, state = 0;   // colours of the ring and of `word`
-  bool wide = false;              // a wider ring: an alert is on
-  char word[72] = "";             // "Тривоги немає"
-  char more[80] = "";             // above it: the place, the curfew
-  uint16_t dots[5] = {};          // colours of the status dots shown
-  uint8_t dotCount = 0;
-};
 
 /** The clock, with digits or with hands. */
 struct RoundClock {
@@ -61,7 +51,7 @@ struct RoundWeather {
   int sunrise = -1, sunset = -1, now = -1;   // minutes of the day, -1: not known
   RoundDetail details[4];
   uint8_t detailCount = 0;
-  struct Tile { char date[8], high[8], low[8]; } days[3] = {};
+  struct Tile { char date[16], high[8], low[8]; } days[3] = {};
   uint8_t dayCount = 0;
 };
 
@@ -71,12 +61,10 @@ struct RoundPower {
   uint16_t colors[4] = {};          // by PowerSlot
   char title[48] = "", word[72] = "", left[6] = "", until[32] = "", time[6] = "--:--";
   uint16_t wordInk = 0;
+  int changeAt = -1;                // minute of the next change, -1: not known
+  bool off = false;                 // a cut is on now: the change ends it
   int now = -1;                     // minute of the day, -1: no mark
 };
-
-/** "ТРИВОГИ НЕМАЄ" to "Тривоги немає": small letters after the first one,
- *  but not in "°C". */
-void sentenceCase(char* text);
 
 void drawRoundClock(FrameCanvas& canvas, const RoundLook& look, const RoundClock& clock);
 void drawRoundHands(FrameCanvas& canvas, const RoundLook& look, const RoundClock& clock);

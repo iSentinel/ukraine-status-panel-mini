@@ -9,6 +9,7 @@ LAYOUTS = {
     "nmtv": "dual180",
     "pro": "dual220",
     "radar360": "dual500",
+    "amoled216": "dual500",
 }
 FEATURES = {"": "S", "-noshelly": "N", "-nopower": "P"}
 

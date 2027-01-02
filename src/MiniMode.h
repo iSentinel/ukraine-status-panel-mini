@@ -14,6 +14,11 @@
 #include "MiniWidget.h"
 #include "MiniTimer.h"
 #include "MiniMeds.h"
+#if USP_SQUARE_SCREEN
+#include "AmoledInput.h"
+#include "MiniBattery.h"
+#include "MiniGlassMenu.h"
+#endif
 #include "MiniMqttPacket.h"   // USP_MINI_MQTT_WIDGETS
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniNoticeQueue.h"
@@ -134,9 +139,22 @@ class MiniMode {
   void drawCommonParts(const View&,bool repaint);
   void remember(const View&);
   bool drawNotice(const View&);
-#if USP_ROUND_SCREEN
+#if USP_FRAME_CANVAS
   bool roundDue(const View&) const;
   bool drawRound(const View&);
+#endif
+#if USP_SQUARE_SCREEN
+  // The curtain and the other windows (MiniGlassMenuView.h).
+  bool serviceMenu(const View&);
+  uspmini::MenuAction readMenu(const View&,uint8_t screens);
+  bool doMenu(const View&,const uspmini::MenuAction&,const uspmini::Page* pages,uint8_t count);
+  bool showMenu(const View&,const uspmini::Page* pages,uint8_t count);
+  uspmini::GlassMenu menu_;
+  uint32_t lastMenuKey_=0;      // what the open window showed last
+  uspmini::ScreenMask menuScreens_=0;   // screens in rotation at the last update
+  uint8_t heldPage_=uspmini::kNoPin;   // the screen that stays, asked in the curtain
+  uspmini::BatteryDay batteryDay_;
+  uspmini::BatteryRun batteryRun_;
 #endif
   bool startNotice(const char* text,uint8_t seconds);
   void remindUpdate(const View&);

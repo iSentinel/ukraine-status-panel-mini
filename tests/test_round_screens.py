@@ -26,8 +26,7 @@ import test_screens as screens
 
 SIZE = 360     # points on each side of the round glass
 MARGIN = 60    # beside the 240 x 240 screens, TFT_MARGIN of the board
-FLAGS = ["-O1", "-U_FORTIFY_SOURCE", "-DUSP_FRAME_CANVAS=1", "-DUSP_ROUND_SCREEN=1",
-         f"-DTFT_MARGIN={MARGIN}"]
+FLAGS = ["-DUSP_ROUND_SCREEN=1"]
 REFERENCES = screens.TESTS / "round_screens"
 # The cases with a reference picture: one for each state of the round
 # screens, and one screen that stays 240 x 240.
@@ -72,15 +71,17 @@ ROUND_CASES = [
 ]
 
 
-def main():
-    """Draw all cases; compare those of ROUND_CASES or write them anew."""
+def run(size, margin, flags, references, cases):
+    """Draw all cases on a glass of `size` points; compare those of `cases`
+    or write them anew. True when everything is right."""
     args = screens.parse_args()
-    screens.use_glass(SIZE, REFERENCES)
-    folder = Path(tempfile.mkdtemp(prefix="usp-round-"))
+    screens.use_glass(size, references)
+    folder = Path(tempfile.mkdtemp(prefix="usp-glass-"))
     binary = folder / "screen_cases"
-    ok = screens.build(binary, args.arduinojson.resolve(), FLAGS)
+    flags = ["-O1", "-U_FORTIFY_SOURCE", "-DUSP_FRAME_CANVAS=1", f"-DTFT_MARGIN={margin}", *flags]
+    ok = screens.build(binary, args.arduinojson.resolve(), flags)
     ok = ok and screens.draw(binary, folder, [])
-    names = args.cases or ROUND_CASES
+    names = args.cases or cases
     if ok and args.update:
         screens.update(names, folder, not args.cases)
     elif ok:
@@ -89,8 +90,13 @@ def main():
         shutil.rmtree(folder)   # nothing to look at
     else:
         screens.keep_pictures(folder)
-    logger.info("round screens: {}", "passed" if ok else "failed")
-    sys.exit(0 if ok else 1)
+    logger.info("screens of {} x {} points: {}", size, size, "passed" if ok else "failed")
+    return ok
+
+
+def main():
+    """Test the round glass."""
+    sys.exit(0 if run(SIZE, MARGIN, FLAGS, REFERENCES, ROUND_CASES) else 1)
 
 
 if __name__ == "__main__":

@@ -3,9 +3,19 @@
 // panel, and decides when they are drawn. Included by MiniMode.cpp only: it
 // uses the texts and the colours of the usual screens.
 #include "MiniRound.h"
+#if USP_SQUARE_SCREEN
+#include "AmoledInput.h"
+#include "MiniFlipFace.h"
+#include "MiniGlass.h"
+#include "MiniSquare.h"
+#endif
 
 namespace {
+#if USP_SQUARE_SCREEN
+FrameCanvas& s_canvas=uspmini::squareCanvas();   // MiniGlass.h
+#else
 FrameCanvas s_canvas;
+#endif
 bool s_roundOn=false;   // a round screen is on the glass now
 
 uint16_t roundGreen() { return gfxTint(0x2DE7); }
@@ -103,7 +113,7 @@ void roundAddress(Language lang,uspmini::RoundClock& clock) {
                         pick(lang,"Оновлення","Обновление","Update"),update);
 }
 
-void showRoundClock(const MiniMode::View& v,const uspmini::RoundLook& look) {
+uspmini::RoundClock roundClock(const MiniMode::View& v) {
   using namespace uspmini;
   const auto& c=*v.clock;
   RoundClock clock;
@@ -129,8 +139,7 @@ void showRoundClock(const MiniMode::View& v,const uspmini::RoundLook& look) {
   clock.cityInk=s_alarmScreen?ink():clockInk(c,ClockRole::City,v.bg);
   clock.dateInk=v.valid?clockInk(c,ClockRole::Date,v.bg):C_YELLOW;
   clock.secondInk=clockInk(c,ClockRole::SecondClock,v.bg);
-  if(ClockFace(c.miniClockFace)==ClockFace::Hands)drawRoundHands(s_canvas,look,clock);
-  else drawRoundClock(s_canvas,look,clock);
+  return clock;
 }
 
 void addRow(uspmini::RoundAlert& a,const char* text) {
@@ -151,7 +160,7 @@ void roundAlertRows(const MiniMode::View& v,bool caution,uspmini::RoundAlert& a)
   addRow(a,causes);
 }
 
-void showRoundAlert(const MiniMode::View& v,uint32_t seconds) {
+uspmini::RoundAlert roundAlert(const MiniMode::View& v,uint32_t seconds) {
   using namespace uspmini;
   RoundAlert a;
   const AlarmPalette p=alarmPalette(v.threats);
@@ -168,7 +177,7 @@ void showRoundAlert(const MiniMode::View& v,uint32_t seconds) {
   if(v.test)copyFlashLabel(a.call,testWord(v.lang));
   else if(!caution)copyFlashLabel(a.call,shelterCall(v.lang));
   if(!v.test&&v.alert==Alert::StaleActive&&!caution)copyFlashLabel(a.stale,staleWord(v.lang));
-  drawRoundAlert(s_canvas,a);
+  return a;
 }
 
 void roundDetail(uspmini::RoundWeather& w,const char* text,uint16_t color) {
@@ -200,7 +209,7 @@ void roundDetails(const MiniMode::View& v,const uspmini::Weather& now,const uspm
 }
 
 /** Name of a forecast day: "Ср", or its date while the time is not known. */
-void roundDayName(const MiniMode::View& v,const char* date,char (&out)[8]) {
+void roundDayName(const MiniMode::View& v,const char* date,char (&out)[16]) {
   strlcpy(out,date,sizeof(out));
   int day=0,month=0;
   if(!v.valid||sscanf(date,"%d.%d",&day,&month)!=2)return;
@@ -239,7 +248,7 @@ void roundWeatherNow(const MiniMode::View& v,const uspmini::Weather& now,const u
   roundForecast(v,now,w);
 }
 
-void showRoundWeather(const MiniMode::View& v,const uspmini::RoundLook& look) {
+uspmini::RoundWeather roundWeather(const MiniMode::View& v,const uspmini::RoundLook& look) {
   using namespace uspmini;
   const auto& c=*v.clock;
   const bool first=v.page==Page::Weather;
@@ -260,7 +269,7 @@ void showRoundWeather(const MiniMode::View& v,const uspmini::RoundLook& look) {
     smallLabel(w.word,unavailableWord(v.lang,false));
     w.wordInk=look.muted;
   }
-  drawRoundWeather(s_canvas,look,w);
+  return w;
 }
 
 /** The words above the big digits: "Немає світла ще". */
@@ -277,6 +286,8 @@ void roundPowerWord(const MiniMode::View& v,uspmini::PowerTitle title,
 void roundPowerUntil(Language lang,const uspmini::PowerBoundary& next,uspmini::RoundPower& p) {
   char time[6]="";
   uspmini::writePowerTime(time,unsigned(next.active?next.end:next.start)%1440);
+  p.off=next.active;
+  p.changeAt=(next.active?next.end:next.start)%1440;
   snprintf(p.until,sizeof(p.until),"%s %s",next.active?pick(lang,"до","до","until"):
            pick(lang,"о","в","at"),time);
 }
@@ -288,7 +299,7 @@ void roundPowerTitle(const MiniMode::View& v,uspmini::RoundPower& p) {
   else snprintf(p.title,sizeof(p.title),"%s %s",pick(v.lang,"Черга","Очередь","Group"),group);
 }
 
-void showRoundPower(const MiniMode::View& v,uspmini::RoundLook look) {
+uspmini::RoundPower roundPower(const MiniMode::View& v) {
   using namespace uspmini;
   RoundPower p;
   roundPowerTitle(v,p);
@@ -309,12 +320,12 @@ void showRoundPower(const MiniMode::View& v,uspmini::RoundLook look) {
     roundPowerUntil(v.lang,next,p);
   }
   if(v.valid)writeClockHM(p.time,v.now);
-  // The colours of the plan are hard to see on the red of an alert.
-  look.back=powerChartBg(v.bg);
-  if(s_alarmScreen)look.state=look.ink;
-  drawRoundPower(s_canvas,look,p);
+  return p;
 }
 
+#if USP_SQUARE_SCREEN
+#include "MiniSquareView.h"
+#else
 /** True when the page has a look of its own for the round glass. */
 bool roundPage(const MiniMode::View& v) {
   using uspmini::PowerLayout;
@@ -327,11 +338,30 @@ bool roundPage(const MiniMode::View& v) {
     default:return false;
   }
 }
+/** Draw the page of `v` for the round glass. */
+void drawLargePage(const MiniMode::View& v,uint32_t alertSeconds) {
+  if(v.page==Page::Alert)return drawRoundAlert(s_canvas,roundAlert(v,alertSeconds));
+  uspmini::RoundLook look=roundLook(v,alertSeconds);
+  if(v.page==Page::Power) {
+    // The colours of the plan are hard to see on the red of an alert.
+    look.back=powerChartBg(v.bg);
+    if(s_alarmScreen)look.state=look.ink;
+    drawRoundPower(s_canvas,look,roundPower(v));
+  } else if(v.page!=Page::Time)drawRoundWeather(s_canvas,look,roundWeather(v,look));
+  else if(uspmini::ClockFace(v.clock->miniClockFace)==uspmini::ClockFace::Hands)
+    drawRoundHands(s_canvas,look,roundClock(v));
+  else drawRoundClock(s_canvas,look,roundClock(v));
+}
+void showCanvas() { s_canvas.show(); }
+#endif  // USP_SQUARE_SCREEN
 } // namespace
 
 // True when something on a round screen changed since the last drawing.
 bool MiniMode::roundDue(const View& v) const {
-  const bool everySecond=v.page==Page::Time||v.page==Page::Alert;
+  const bool everySecond=v.page==Page::Alert||(v.page==Page::Time&&timeFormat(*v.clock)!=0);
+#if USP_SQUARE_SCREEN
+  if(s_flipFace.turning()||uspmini::squareMoveDue()||(v.page==Page::AlertMap&&v.currencyRevision!=lastCurrencyRevision_))return true;
+#endif
   return needsRepaint(v)||(everySecond&&v.second!=lastSecond_)||v.second/60!=lastSecond_/60||
       v.dots!=lastDots_||v.nearest!=lastNearest_||netIPv4()!=lastPanelIP_||
       (v.clock->miniAlertDuration&&duration_.seconds()!=lastDuration_);
@@ -349,13 +379,7 @@ bool MiniMode::drawRound(const View& v) {
   else if(!roundDue(v))return true;
   s_roundOn=true;
   lastPanelIP_=netIPv4();
-  if(v.page==Page::Alert)showRoundAlert(v,duration_.seconds());
-  else {
-    const uspmini::RoundLook look=roundLook(v,duration_.seconds());
-    if(v.page==Page::Time)showRoundClock(v,look);
-    else if(v.page==Page::Power)showRoundPower(v,look);
-    else showRoundWeather(v,look);
-  }
-  s_canvas.show();
+  drawLargePage(v,duration_.seconds());
+  showCanvas();
   return true;
 }

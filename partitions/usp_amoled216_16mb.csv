@@ -1,0 +1,8 @@
+# Waveshare ESP32-S3-Touch-AMOLED-2.16, 16 MiB flash. The first installation
+# is over USB, so the whole flash is ours: two slots for the firmware, so an
+# update can be undone, and the rest for the settings and the web page.
+nvs,data,nvs,0x9000,0x5000,
+otadata,data,ota,0xE000,0x2000,
+app0,app,ota_0,0x10000,0x500000,
+app1,app,ota_1,0x510000,0x500000,
+spiffs,data,spiffs,0xA10000,0x5F0000,

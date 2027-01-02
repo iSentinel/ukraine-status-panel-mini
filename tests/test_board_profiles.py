@@ -12,6 +12,8 @@ BOARDS = [
     ("nmtv", "NMTV", "ESP32", (14, 13, 2, -1, 15, 19)),
     ("pro", "PRO", "ESP32", (18, 23, 2, 4, -1, 25)),
     ("radar360", "RADAR360", "ESP32S3", (12, 11, 13, 8, -1, 5)),
+    ("amoled216", "AMOLED216", "ESP32S3",
+     {"QSPI_SCLK": 38, "QSPI_D0": 4, "QSPI_D3": 7, "QSPI_CS": 12, "RST": 39}),
 ]
 
 
@@ -35,7 +37,10 @@ def profiles(folder):
     for name, board, chip, pins in BOARDS:
         src = '#include <string_view>\n#include "config.h"\n'
         src += f'static_assert(std::string_view(FW_BOARD)=="{name}");\n'
-        for pin, val in zip(("SCLK", "MOSI", "DC", "RST", "CS", "BL"), pins):
+        # The pins of an SPI screen in this order; another screen names its own.
+        named = pins if isinstance(pins, dict) else dict(
+            zip(("SCLK", "MOSI", "DC", "RST", "CS", "BL"), pins))
+        for pin, val in named.items():
             src += f"static_assert(TFT_{pin}=={val});\n"
         # Web updates are on for every board: none is marked experimental.
         src += "#ifdef USP_EXPERIMENTAL_BOARD\n#error experimental board\n#endif\n"
@@ -61,7 +66,7 @@ def profiles(folder):
 def rejections(folder):
     """Wrong board and architecture must fail compilation."""
     cases = (("C2", "ESP32", ()), ("PRO", "ESP32C2", ()),
-             ("RADAR360", "ESP32", ()),
+             ("RADAR360", "ESP32", ()), ("AMOLED216", "ESP32", ()),
              ("C2", "", ()), ("", "ESP32", ()),
              ("SDC2", "ESP32C2", ("-DUSP_BOARD_C2",)))
     for board, chip, flags in cases:
