@@ -2,6 +2,7 @@
 #include <LwipIntf.h>
 #include <lwip/igmp.h>
 #include <lwip/ip.h>
+#include <lwip/netif.h>
 #include <lwip/udp.h>
 #include "MiniMdns.h"
 
@@ -11,7 +12,6 @@
 //
 // lwIP works only while the main loop waits or yields, so nothing here runs
 // at the same time as the loop.
-extern "C" struct netif* eagle_lwip_getif(int index);   // the core has no header for it
 
 namespace minimdns {
 
@@ -43,7 +43,9 @@ class Responder {
   /** Tells the network about the panel after a new connection. Call in the loop. */
   void run(uint32_t now) {
     if (!news_ || !socket_ || (news_ < kNewsTimes && now - newsAt_ < 1000)) return;
-    netif* const home = eagle_lwip_getif(STATION_IF);
+    // Not eagle_lwip_getif(): that one gives the chip library's own record of
+    // the connection, which has another layout. lwIP counts from 1.
+    netif* const home = netif_get_by_index(STATION_IF + 1);
     if (!home || !netif_is_up(home) || ip4_addr_isany(netif_ip4_addr(home))) return;
     if (news_ == kNewsTimes) joinGroup(home);
     sendAll(home, kAllNews);
