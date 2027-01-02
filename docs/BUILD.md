@@ -132,6 +132,9 @@ Every published build has them.
 The look of the clock with flip cards: [FLIP_CLOCK.md](FLIP_CLOCK.md).
 The moving weather picture: [WEATHER_MOTION.md](WEATHER_MOTION.md).
 
+The round screens and the GeekMagic Radar 360, which so far is only
+compiled: [RADAR360.md](RADAR360.md).
+
 The colour themes ([THEMES.md](THEMES.md)) can be left out of any build
 with the flag `-D USP_MINI_THEMES=0`: the screens then have the usual
 colours, and the web page hides the list. Every published build has them.

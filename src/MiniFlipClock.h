@@ -20,8 +20,13 @@ namespace uspmini {
 enum class ClockFace : uint8_t {
   Usual = 0,  // plain digits, as before the setting
   Flip = 1,   // digits on split cards
+  Hands = 2,  // a clock with hands, only on the round screens (MiniRound.h)
 };
+#if USP_ROUND_SCREEN
+constexpr bool validClockFace(int value) { return value >= 0 && value <= 2; }
+#else
 constexpr bool validClockFace(int value) { return value >= 0 && value <= 1; }
+#endif
 
 // Digits on the cards, from the largest to the smallest font.
 enum class FlipDigits : uint8_t { Huge, Clock, Big };

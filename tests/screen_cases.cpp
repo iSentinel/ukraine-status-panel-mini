@@ -45,6 +45,10 @@
 #include "live_panel.h"
 #include "picture.h"
 #include "MiniAida64Display.h"
+#if USP_ROUND_SCREEN
+#include <esp_heap_caps.h>
+#include "FrameCanvas.h"
+#endif
 
 namespace uspmini {
 static Aida64Sample pc;
@@ -1466,6 +1470,31 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+#if USP_ROUND_SCREEN
+    // ---- only on the round glass (src/MiniRound.h) ----
+    {"round-hands-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniClockFace = uint8_t(ClockFace::Hands);
+     }, nullptr, nullptr, 95},   // the three hands apart
+    {"round-hands-curfew-second-city-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniClockFace = uint8_t(ClockFace::Hands);
+       s.clock.miniCurfewOn = true;
+       s.clock.miniCurfewStartMin = 0;
+       s.clock.miniCurfewEndMin = 23 * 60;
+       secondClock(s);
+     }},
+    {"round-hands-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniClockFace = uint8_t(ClockFace::Hands);
+       world.clockSet = false;
+     }},
+    {"round-alert-region-all-causes", [](Settings& s) {
+       show(s, kTimePageMask);
+       kharkivAlert(s, RegionalDisplay::ReportedActive, Ballistic | Missile | Bomb | Mig | Drone);
+       world.nearest = {Ballistic, 123, 3, false};
+     }},
+#endif
     // ---- the timer (src/MiniTimer.h) ----
     {"timer-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
@@ -2990,6 +3019,76 @@ bool checkSmoothUpdates() {
   return passed && oddReadingsLeaveNothing("aida64-gpu-fps-uk");
 }
 
+#if USP_ROUND_SCREEN
+/** True when the corners beside the round glass have only the background:
+ *  a text that is too long would stand there, cut by the edge. */
+bool insideCircle(const char* name) {
+  constexpr int kSize = Arduino_GFX::kWidth, kFar = kSize / 2 + 3;
+  const std::vector<uint16_t> all = picture();
+  for (int i = 0; i < int(all.size()); ++i) {
+    const int x = i % kSize - kSize / 2, y = i / kSize - kSize / 2;
+    if (x * x + y * y <= kFar * kFar || all[i] == all[0]) continue;
+    std::printf("FAIL %s: a point outside the circle at x=%d y=%d\n", name, i % kSize, i / kSize);
+    return false;
+  }
+  return true;
+}
+
+/** Too little external memory, at the first or at the second block: the
+ *  usual screen stays and no block is kept. The memory is asked for again
+ *  only after a minute, and then the round screen comes. Runs before any
+ *  other drawing: the panel keeps its picture for good. */
+bool checkRoundMemory() {
+  for (const int failing : {1, 2}) {
+    FrameCanvas canvas;
+    hostHeap = HostHeap();
+    hostHeap.failAt = failing;
+    bool good = !canvas.begin() && !hostHeap.blocks && hostHeap.calls == failing;
+    hostMillis += FrameCanvas::kRetryMs - 1;
+    good = good && !canvas.begin() && hostHeap.calls == failing;
+    hostMillis += 1;
+    good = good && canvas.begin() && canvas.begin() && hostHeap.blocks == 2;
+    if (good && hostHeap.calls == failing + 2) continue;
+    std::printf("FAIL no memory for block %d of the round picture\n", failing);
+    return false;
+  }
+  hostHeap = HostHeap();
+  hostHeap.failAt = 2;
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  kCases[0].setup(s);
+  MiniMode first;
+  first.service(s);
+  const std::vector<uint16_t> usual = picture();   // without memory
+  MiniMode m;
+  startCase(kCases[0], s, m);   // drawn twice, 61 seconds apart
+  const bool back = hostHeap.calls == 4 && hostHeap.blocks == 2;
+  const std::vector<uint16_t> round = picture();
+  // The ring at the very top is only on the round screen.
+  const int top = 3 * Arduino_GFX::kWidth + Arduino_GFX::kWidth / 2;
+  const bool fellBack = usual[top] == usual[0] && round[top] != round[0];
+  hostHeap = HostHeap();
+  hostHeap.failAt = 2;
+  if (back && fellBack && repaintsTheSame(m, s) && picture() == round && !hostHeap.calls) return true;
+  std::printf("FAIL the round screen does not come when there is memory again\n");
+  return false;
+}
+
+/** Every case on the round glass, also the screens that stay 240 x 240, and
+ *  an alert that begins and ends over each of them. */
+int checkRoundScreens(const char* folder) {
+  if (!checkRoundMemory()) return 1;   // it has named what is wrong
+  int drawn = 0, failed = 0;
+  for (const Case& c : kCases) {
+    ++drawn;
+    failed += !(drawCase(c, folder) && stayedInside(c.name) && insideCircle(c.name));
+  }
+  if (!checkAlertOverCases()) ++failed;   // it has named the case
+  std::printf("%d cases drawn, %d failed\n", drawn, failed);
+  return failed ? 1 : 0;
+}
+#endif
 
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
@@ -3032,6 +3131,9 @@ int main(int argc, char** argv) {
   Settings start;
   start.setDefaults();
   gfxBegin(start);   // the panel starts as in the firmware
+#if USP_ROUND_SCREEN
+  return checkRoundScreens(folder);
+#endif
   if (!checkFeedSettings()) {
     std::fprintf(stderr, "FAIL feed configuration or polling after settings change\n");
     return 1;

@@ -42,7 +42,7 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
 REFERENCES = TESTS / "screens"   # the reference pictures: <case>.png
-WIDTH = HEIGHT = 240             # the panel's size in points
+WIDTH = HEIGHT = 240             # the panel's size, see use_glass()
 # Cases that must look exactly like another case, so they have no picture
 # of their own: a message on the screen must give way to an alert at once,
 # leaving no trace (issue 108, phase 3).
@@ -99,6 +99,8 @@ SOURCES = [
     ROOT / "src" / "MiniOccupied.cpp",
     ROOT / "src" / "MiniFont.cpp",
     ROOT / "src" / "MiniSmoothText.cpp",
+    ROOT / "src" / "FrameCanvas.cpp",
+    ROOT / "src" / "MiniRound.cpp",
     ROOT / "src" / "Gfx.cpp",
     ROOT / "src" / "SunTimes.cpp",
     ROOT / "src" / "Settings.cpp",
@@ -114,21 +116,43 @@ INCLUDES = [
 ]
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-# PNG header of the pictures: 240 x 240 points, 8 bits a colour, RGB.
-PNG_HEADER = struct.pack(">IIBBBBB", WIDTH, HEIGHT, 8, 2, 0, 0, 0)
-PPM_HEADER = b"P6\n%d %d\n255\n" % (WIDTH, HEIGHT)
-PPM_SIZE = len(PPM_HEADER) + WIDTH * HEIGHT * 3
 
 
-def build(binary, arduinojson):
+def file_headers(size):
+    """The headers of the picture files of `size` x `size` points.
+
+    Returns (PNG header: 8 bits a colour, RGB; PPM header; PPM file size).
+    """
+    ppm = b"P6\n%d %d\n255\n" % (size, size)
+    png = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return png, ppm, len(ppm) + size * size * 3
+
+
+PNG_HEADER, PPM_HEADER, PPM_SIZE = file_headers(WIDTH)
+
+
+def use_glass(size, references):
+    """Work with a panel of `size` x `size` points and its own references.
+
+    tests/test_round_screens.py calls it before anything else.
+    """
+    global WIDTH, HEIGHT, REFERENCES, PNG_HEADER, PPM_HEADER, PPM_SIZE
+    WIDTH = HEIGHT = size
+    REFERENCES = references
+    PNG_HEADER, PPM_HEADER, PPM_SIZE = file_headers(size)
+
+
+def build(binary, arduinojson, flags=()):
     """Build the screen program into `binary`; True when it built.
+
+    `flags` are more options for the compiler.
 
     The compiler's messages are shown only when the build fails: the
     firmware code gives a few harmless warnings on a computer.
     """
     # As in every release build: the kinds of targets of a region are read.
     command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-DUSP_MINI_TARGETS=1",
-               "-DUSP_MINI_AIDA64=1", "-DUSP_MINI_ALERT_MAP=1"]
+               "-DUSP_MINI_AIDA64=1", "-DUSP_MINI_ALERT_MAP=1", *flags]
     for folder in INCLUDES + [arduinojson]:
         command += ["-I", str(folder)]
     command += [str(source) for source in SOURCES] + ["-o", str(binary)]
@@ -180,7 +204,7 @@ def png_chunk(kind, data):
 
 
 def png_file(rgb):
-    """The bytes of a PNG file with the RGB bytes of a 240 x 240 picture."""
+    """The bytes of a PNG file with the RGB bytes of a picture."""
     stride = WIDTH * 3
     # Each row starts with 0: its points are stored as they are.
     rows = b"".join(
@@ -195,7 +219,7 @@ def png_file(rgb):
 
 
 def write_png(path, rgb):
-    """Write the RGB bytes of a 240 x 240 picture as a PNG file."""
+    """Write the RGB bytes of a picture as a PNG file."""
     path.write_bytes(png_file(rgb))
 
 
@@ -234,12 +258,12 @@ def read_png(path):
     """
     chunks = png_chunks(path.read_bytes())
     stride = WIDTH * 3 + 1
-    size = stride * HEIGHT   # the unpacked rows: 173,040 bytes
+    size = stride * HEIGHT   # the unpacked rows
     # write_png() writes exactly these three parts, in this order.
     kinds = [kind for kind, _ in chunks]
     if kinds != [b"IHDR", b"IDAT", b"IEND"] or chunks[0][1] != PNG_HEADER \
             or chunks[2][1]:
-        raise ValueError("not a 240 x 240 RGB picture written by this test")
+        raise ValueError("not a picture of this panel written by this test")
     unpack = zlib.decompressobj()
     # One byte more than needed: a longer picture shows up as too long.
     rows = unpack.decompress(chunks[1][1], size + 1)
@@ -255,7 +279,7 @@ def read_png(path):
 
 
 def different_points(a, b):
-    """Numbers (y * 240 + x) of the points whose colours differ."""
+    """Numbers (y * WIDTH + x) of the points whose colours differ."""
     if a == b:
         return []
     return [
@@ -349,8 +373,8 @@ def update(names, folder, all_cases):
     for path in stale_references(names) if all_cases else []:
         path.unlink()
         logger.info("deleted {}: no case draws it", path.name)
-    logger.success("{} reference pictures written to tests/screens/",
-                   len(names))
+    logger.success("{} reference pictures written to {}",
+                   len(names), REFERENCES)
 
 
 def keep_pictures(folder):

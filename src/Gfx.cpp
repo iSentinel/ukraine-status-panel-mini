@@ -58,6 +58,12 @@ class Arduino_ST7789_SmallTV final : public Arduino_ST7789 {
     _bus->endWrite();
   }
 };
+#if defined(USP_PANEL_GC9B72)
+#include "PanelGc9b72.h"
+using MiniPanel = PanelGc9b72;
+#else
+using MiniPanel = Arduino_ST7789_SmallTV;
+#endif
 
 // ---- colour correction ----------------------------------------------------
 // Per-channel gain in percent, 100 = untouched. Kept as plain bytes so the
@@ -144,7 +150,7 @@ void gfxBegin(const Settings& s) {
   gfxSetBrightness(s.brightness, s.backlightInverted);
 
   MiniDisplayBus* miniBus=nullptr;
-  Arduino_ST7789_SmallTV* miniPanel=nullptr;
+  MiniPanel* miniPanel=nullptr;
   if(!uspmini::initDisplayOwner(miniBus,miniPanel,
       // ESP32: SPI on the board's own pins (TFT_SCLK, TFT_MOSI); no MISO.
       // ESP8266: the fixed hardware SPI pins.
@@ -156,9 +162,13 @@ void gfxBegin(const Settings& s) {
 #endif
       },
       [](MiniDisplayBus* b){
-        return new(std::nothrow) Arduino_ST7789_SmallTV(
+#if defined(USP_PANEL_GC9B72)
+        return new(std::nothrow) MiniPanel(b,g_bgr);
+#else
+        return new(std::nothrow) MiniPanel(
             b,TFT_RST,0,true,TFT_WIDTH,TFT_HEIGHT,
             TFT_COL_OFFSET1,TFT_ROW_OFFSET1,TFT_COL_OFFSET2,TFT_ROW_OFFSET2);
+#endif
       })) {
     // The screen is optional for software recovery, not for normal UI.
     gfxSetBrightness(0,s.backlightInverted);

@@ -278,6 +278,8 @@ constexpr char kSvitlobotModel[]="SDC2";
 constexpr char kSvitlobotModel[]="SmallTV-C2";
 #elif defined(USP_BOARD_PRO)
 constexpr char kSvitlobotModel[]="SmallTV-Pro";
+#elif defined(USP_BOARD_RADAR360)
+constexpr char kSvitlobotModel[]="Radar-360";
 #else
 constexpr char kSvitlobotModel[]="NM-TV-154";
 #endif
