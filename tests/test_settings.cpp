@@ -401,6 +401,17 @@ void dotsOfOlderVersionsOtherScreens() {
 // between builds and nothing is lost.
 void fuelAverageChoice() {
   Settings a = fresh();
+  const auto refusal = [](const char* json) {
+    JsonDocument doc;
+    deserializeJson(doc, json);
+    return ClockSettings::refusedFunctionNumber(doc.as<JsonObjectConst>());
+  };
+  expect("a save without the fuel list or with a good one is not refused",
+         !refusal("{}") && !refusal(R"({"miniFuel":65})"));
+  for (const char* wrong : {R"({"miniFuel":0})", R"({"miniFuel":128})", R"({"miniFuel":"1"})",
+                            R"({"miniFuel":null})"})
+    expect("a wrong fuel list is refused with its own words",
+           refusal(wrong) && std::string(refusal(wrong)) == "Invalid fuel chains");
   expect("the average with a chain is taken", apply(a, R"({"clock":{"miniFuel":65}})") &&
                                                   a.clock.miniFuelList == 65);
   const std::string file = text(a, true);

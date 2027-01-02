@@ -2,9 +2,9 @@
 """Check which certificates the fuel and sports requests load (#321).
 
 src/MiniClient.cpp needs the chip's network libraries and does not build
-on a computer. This test cuts the three functions it checks out of that
-file, unchanged, and builds them with a stand-in for the download
-(tests/host_data_files/data_file_cases.cpp). It checks that:
+on a computer. This test cuts the functions it checks out of that file,
+unchanged, and builds them and src/MiniFuelFeed.cpp with a stand-in for the
+download (tests/host_data_files/data_file_cases.cpp). It checks that:
 
 1. each fuel file and each sports file ask with ISRG Root X1 only;
 2. after a chain that X1 cannot check, only the next request of the same
@@ -33,10 +33,8 @@ CASES = TESTS / "host_data_files" / "data_file_cases.cpp"
 # that is only a closing brace.
 FUNCTIONS = (
     "TrustRef dataFileRoots(",
-    "__attribute__((noinline)) bool fetchDataFile(",
-    "void MiniClient::fuelNewest(",
-    "int MiniClient::fuelShownFile(",
-    "USP_STEP void MiniClient::serviceFuel(",
+    "USP_STEP bool MiniClient::askDataFile(",
+    "void MiniClient::finishDataFile(",
     "bool MiniClient::readSportsFile(",
     "bool MiniClient::sportsAllGood(",
     "USP_STEP void MiniClient::serviceSports(",
@@ -74,7 +72,7 @@ def write_code(folder):
     parts.append("void useShortDeadline(FetchRequest&) {}\n")
     code = [cut_function(text, start) for start in FUNCTIONS]
     # The members of MiniClient belong outside the unnamed namespace.
-    parts += [*code[:2], "}  // namespace\n", *code[2:], "namespace {\n"]
+    parts += [code[0], "}  // namespace\n", *code[1:], "namespace {\n"]
     parts.append("#undef ARDUINO_ARCH_ESP8266\n")
     (Path(folder) / "data_file_code.inc").write_text(
         "\n".join(parts), encoding="utf-8")

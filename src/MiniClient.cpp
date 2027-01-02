@@ -28,6 +28,7 @@
 #include "MiniFilePart.h"
 #include "MiniHub.h"
 #include "MiniHostPing.h"
+#include "MiniFunctions.h"   // the functions that are rows of a table
 #include "MiniFlashText.h"   // USP_FLASH, textEmpty(): addresses and reasons in flash
 #if USP_MINI_SHELLY
 #include "MiniShellyCompactReader.h"
@@ -1574,44 +1575,6 @@ TrustRef dataFileRoots(const DataFileTrustPolicy& choice) {
 #endif
   return kWeatherRoots;
 }
-
-/**
- * Download one small file of this project's own data branches (the fuel
- * prices, the sports calendar) from raw.githubusercontent.com, the server
- * of the list of new versions. One request in hours: no saved TLS session.
- *
- * @param url       address of the file.
- * @param maxAgeSec a copy kept by GitHub's cache up to this age is good.
- * @param rx        TLS receive buffer; grows when a record did not fit.
- * @param doc       the file, read as JSON, after a good answer.
- * @param error     "" after a good answer, else a short English reason.
- * @param status    HTTP code, negative for a transport error.
- * @param choice    which certificates to load on the ESP8266, updated
- *                  after the request: only ISRG Root X1 (the root of
- *                  raw.githubusercontent.com today, about 1.8 KB less
- *                  memory during the request than the full list), and the
- *                  full list for the one request after a chain X1
- *                  cannot check (DataFileTrustPolicy).
- * @return true when the file came and is valid JSON.
- */
-__attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,uint16_t& rx,
-                                             JsonDocument& doc,const char*& error,int& status,
-                                             DataFileTrustPolicy& choice) {
-  FetchDiag diag;
-  bool tooLarge=false;
-  FetchRequest rq{url,dataFileRoots(choice),rx,nullptr};
-  useShortDeadline(rq);
-  rq.maxAgeSec=maxAgeSec;
-  const bool ok=fetch(rq,doc,FetchReport{diag,error,tooLarge});
-  status=diag.status;
-#if defined(ARDUINO_ARCH_ESP8266)
-  choice.finish(status,diag.tls);
-#else
-  (void)choice;
-#endif
-  rx=nextRx(rx,tooLarge);
-  return ok;
-}
 }  // namespace
 
 /** The backup source of the outage schedule (MiniPowerBackup.h). */
@@ -2393,92 +2356,42 @@ void MiniClient::expireAir(uint32_t now) {
   weatherRevisions_.primaryChanged();
 }
 
-#if USP_MINI_FUEL
-// ---- Fuel prices (MiniFuel.h) ----------------------------------------------
-// The rows of the screen come from two files: the chains (fuel.json) and
-// the average of Ukraine (fuel-average.json). A file is asked only while
-// one of its rows is chosen.
-
-// The time of the prices is that of the newest file read (0: none), and
-// the screen draws them again.
-void MiniClient::fuelNewest() {
-  fuel_.at=0;
-  for(const FuelFeed& feed:fuelFeeds_)if(feed.made>fuel_.at)fuel_.at=feed.made;
-  ++fuelRevision_;
+// ---- The project's own data files (fuel prices, sports) ---------------------
+// One small file of this project's own data branches from
+// raw.githubusercontent.com, the server of the list of new versions. One
+// request in hours: no saved TLS session.
+//
+// The certificates on the ESP8266: only ISRG Root X1 (the root of that
+// server today, about 1.8 KB less memory during the request than the full
+// list), and the full list for the one request after a chain X1 cannot
+// check (DataFileTrustPolicy).
+USP_STEP bool MiniClient::askDataFile(const char* url,uint32_t maxAgeSec,DataFile& file,
+                                      JsonDocument& doc) {
+  FetchDiag diag;
+  bool tooLarge=false;
+  FetchRequest rq{url,dataFileRoots(file.trust),file.rx,nullptr};
+  useShortDeadline(rq);
+  rq.maxAgeSec=maxAgeSec;
+  const bool ok=fetch(rq,doc,FetchReport{diag,file.error,tooLarge});
+  file.status=int16_t(diag.status);
+#if defined(ARDUINO_ARCH_ESP8266)
+  file.trust.finish(diag.status,diag.tls);
+#endif
+  file.rx=nextRx(file.rx,tooLarge);
+  return ok;
 }
-// A file whose rows were switched on or off starts again: its prices are
-// forgotten, and when chosen its first request comes as soon as a low
-// priority one may run.
-void MiniClient::setFuel(uint8_t list) {
-  if(list==fuelList_)return;
-  for(int file=0;file<kFuelFileCount;file++) {
-    const uint8_t mask=kFuelFiles[file].mask;
-    const bool chosen=list&mask;
-    if(chosen==bool(fuelList_&mask))continue;
-    fuelFeeds_[file]=FuelFeed{};
-    fuelFeeds_[file].error=chosen?PSTR("not checked"):PSTR("disabled");
-    // With one file nothing is shown once it is forgotten (fuel() needs
-    // a time), and the next good file fills every row anew: no rows to
-    // clear.
-    if(kFuelFileCount>1)forgetFuelRows(fuel_,mask);
-    fuelNewest();
-  }
-  fuelList_=list;
-  sourceFails_.forgetPause(Source::Fuel);
-}
-// The file whose error and HTTP code the status page shows: the first
-// chosen file that failed, else the first chosen file.
-int MiniClient::fuelShownFile() const {
-  int shown=-1;
-  for(int file=0;file<kFuelFileCount;file++) {
-    if(!(fuelList_&kFuelFiles[file].mask))continue;
-    if(!textEmpty(fuelFeeds_[file].error))return file;
-    if(shown<0)shown=file;
-  }
-  return shown<0?0:shown;
-}
-// The file that should be asked now, or -1: its rows are chosen, the wait
-// after its last request is over.
-int MiniClient::fuelDue(uint32_t now) const {
-  for(int file=0;file<kFuelFileCount;file++) {
-    const FuelFeed& feed=fuelFeeds_[file];
-    if(!(fuelList_&kFuelFiles[file].mask))continue;
-    if(feed.tried&&uint32_t(now-feed.at)<feed.delay)continue;
-    return file;
-  }
-  return -1;
-}
-// Download one file once. Good prices replace the old ones of its rows;
-// after a failure the old ones stay, and the screen marks them as old by
-// their age.
-USP_STEP void MiniClient::serviceFuel(int file) {
-  if(kFuelFileCount==1)file=0;   // lets a build with one file drop the table look-ups
-  FuelFeed& feed=fuelFeeds_[file];
-  JsonDocument doc;
-  int status=0;
-  if(fetchDataFile(kFuelFiles[file].url,kFuelMaxAgeSec,feed.rx,doc,feed.error,status,
-                   feed.trust)) {
-    if(parseFuel(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),fuel_,
-                 kFuelFiles[file].mask)) {
-      feed.made=fuel_.at;   // parseFuel() set the time of this file
-      fuelNewest();
-    } else feed.error=PSTR("invalid fuel data");
-  }
-  feed.status=int16_t(status);
-  feed.tried=true;
-  feed.at=networkDone_=millis();
+void MiniClient::finishDataFile(Source source,DataFile& file,uint32_t pollMs,bool allGood) {
+  file.tried=true;
+  file.at=networkDone_=millis();
   networkTried_=true;
-  // Both files come from one server, so they share one growing pause. It
-  // ends when no chosen file is left without a good answer.
-  if(!textEmpty(feed.error))
-    feed.delay=sourceFails_.pauseAfter(Source::Fuel,false,status,currencyDelay(false,status));
-  else {
-    feed.delay=kFuelPollMs;
-    sourceFails_.note(Source::Fuel,true);
-    if(textEmpty(fuelError()))sourceFails_.forgetPause(Source::Fuel);
+  if(!textEmpty(file.error)) {
+    file.delay=sourceFails_.pauseAfter(source,false,file.status,currencyDelay(false,file.status));
+    return;
   }
+  file.delay=pollMs;
+  sourceFails_.note(source,true);
+  if(allGood)sourceFails_.forgetPause(source);
 }
-#endif  // USP_MINI_FUEL
 
 #if USP_MINI_SPORTS
 // ---- Sports screen (MiniSports.h, MiniSportsTables.h) -----------------------
@@ -2500,7 +2413,7 @@ void MiniClient::yieldSports() {
   for(int file=0;file<kSportsFileCount;file++) {
     if(!here[file])continue;
     dropSports(SportsFile(file));
-    SportsFeed& feed=sportsFeeds_[file];
+    DataFile& feed=sportsFeeds_[file];
     feed.error=PSTR("paused: alert checks need the memory");
     feed.at=millis();
     feed.delay=kSportsYieldMs;
@@ -2511,8 +2424,8 @@ void MiniClient::yieldSports() {
 // one may run.
 void MiniClient::forgetSports(SportsFile file,bool wanted) {
   dropSports(file);
-  SportsFeed& feed=sportsFeeds_[int(file)];
-  feed=SportsFeed{};
+  DataFile& feed=sportsFeeds_[int(file)];
+  feed=DataFile{};
   feed.error=wanted?PSTR("not checked"):PSTR("disabled");
 }
 void MiniClient::setSports(uint8_t views,uint8_t football) {
@@ -2540,7 +2453,7 @@ int MiniClient::sportsDue(uint32_t now) const {
   int due=-1;
   uint32_t longest=0;
   for(int file=0;file<kSportsFileCount;file++) {
-    const SportsFeed& feed=sportsFeeds_[file];
+    const DataFile& feed=sportsFeeds_[file];
     if(!(sportsFiles_&(1u<<file)))continue;
     if(!feed.tried)return file;
     const uint32_t waited=now-feed.at;
@@ -2565,7 +2478,7 @@ bool MiniClient::readSportsFile(SportsFile file,JsonVariantConst root) {
 // screen marks it as old by its age (uspmini::sportsAge()).
 USP_STEP void MiniClient::serviceSports(int file) {
   const SportsFile which=SportsFile(file);
-  SportsFeed& feed=sportsFeeds_[file];
+  DataFile& feed=sportsFeeds_[file];
   JsonDocument doc;
   char address[kSportsUrlBytes];
   const char* url=kSportsUrl;
@@ -2573,26 +2486,15 @@ USP_STEP void MiniClient::serviceSports(int file) {
     sportsTablesUrl(which,footballChoice_,address);
     url=address;
   }
-  int status=0;
-  if(fetchDataFile(url,kSportsMaxAgeSec,feed.rx,doc,feed.error,status,feed.trust)&&
-     !readSportsFile(which,doc.as<JsonVariantConst>()))
+  if(askDataFile(url,kSportsMaxAgeSec,feed,doc)&&!readSportsFile(which,doc.as<JsonVariantConst>()))
     feed.error=PSTR("invalid sports data");
-  feed.status=int16_t(status);
 #if USP_SPORTS_CUSTOM
   if(which==SportsFile::Calendar)++sportsTries_;
 #endif
-  feed.tried=true;
-  feed.at=networkDone_=millis();
-  networkTried_=true;
   // The files come from one server, so they share one growing pause. It
   // ends when no wanted file is left without a good answer.
-  if(!textEmpty(feed.error)) {
-    feed.delay=sourceFails_.pauseAfter(Source::Sports,false,status,currencyDelay(false,status));
-    return;
-  }
-  feed.delay=which==SportsFile::Football?kFootballPollMs:kSportsPollMs;
-  sourceFails_.note(Source::Sports,true);
-  if(sportsAllGood())sourceFails_.forgetPause(Source::Sports);
+  finishDataFile(Source::Sports,feed,which==SportsFile::Football?kFootballPollMs:kSportsPollMs,
+                 sportsAllGood());
 }
 #endif  // USP_MINI_SPORTS
 
@@ -3432,6 +3334,7 @@ USP_STEP void MiniClient::serviceWeather2() {
       savingDelay(weatherRetryDelay(status,w.error,w.errors),ok,saving_),kLongestWeatherPauseMs);
 }
 
+static_assert(kPanelFunctionCount<=2,"`due` has one bit for each function, 64 and 128");
 // Select one optional feed. Keep selection scratch off the network stack.
 USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
   uint8_t due=0;
@@ -3446,13 +3349,11 @@ USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
   if(cryptoDue(now))due|=RunCrypto;
 #endif
   if(airDue(now))due|=RunAir;
-#if USP_MINI_FUEL
-  const int fuelFile=fuelDue(now);
-  if(fuelFile>=0)due|=RunFuel;
-#endif
 #if USP_MINI_SPORTS
   if(sportsDue(now)>=0)due|=RunSports;
 #endif
+  for(int i=0;i<kPanelFunctionCount;i++)
+    if(flashPart(&kPanelFunctions[i].due)(now))due|=RunFunction<<i;
   if(!due||!lowPriorityReady())return 0;
   return nextBackground(due,firstBackground_);
 }
@@ -3487,13 +3388,6 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
     case RunCrypto: serviceCrypto();break;
 #endif
     case RunAir: serviceAir();break;
-#if USP_MINI_FUEL
-    case RunFuel: {
-      const int file=fuelDue(now);
-      if(file>=0)serviceFuel(file);
-      break;
-    }
-#endif
 #if USP_MINI_SPORTS
     case RunSports: {
       const int file=sportsDue(now);
@@ -3501,6 +3395,9 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
       break;
     }
 #endif
+    default:
+      for(int i=0;i<kPanelFunctionCount;i++)
+        if(turn==RunFunction<<i)flashPart(&kPanelFunctions[i].fetch)(*this,now);
   }
   return turn!=0;
 }
