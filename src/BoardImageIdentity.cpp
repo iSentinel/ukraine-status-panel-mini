@@ -6,7 +6,8 @@ namespace uspmini {
 #if defined(USP_BOARD_PRO)
 constexpr uint32_t kIdentityFlash=0x800000;
 constexpr uint32_t kIdentitySlot=0x220000;
-#elif defined(USP_BOARD_RADAR360) || defined(USP_BOARD_AMOLED216)
+#elif defined(USP_BOARD_RADAR360) || defined(USP_BOARD_AMOLED216) || \
+      defined(USP_BOARD_MUMA154) || defined(USP_BOARD_STRIP349)
 constexpr uint32_t kIdentityFlash=0x1000000;
 constexpr uint32_t kIdentitySlot=0x500000;
 #else

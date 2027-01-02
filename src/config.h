@@ -73,9 +73,22 @@
 #ifndef USP_SQUARE_SCREEN
 #define USP_SQUARE_SCREEN 0
 #endif
+// 1 on the board with the long 640 x 172 glass (MiniStrip.h).
+#ifndef USP_STRIP_SCREEN
+#define USP_STRIP_SCREEN 0
+#endif
+// On these boards the 240 x 240 screens are drawn into a picture in memory
+// (PanelSmall.h) and then put on the glass in another size.
+#define USP_SMALL_PICTURE (USP_SQUARE_SCREEN || USP_STRIP_SCREEN)
 // Points of a larger glass on each side of the 240 x 240 screens.
 #ifndef TFT_MARGIN
 #define TFT_MARGIN 0
+#endif
+// The whole glass, as the owner sees it. A glass that is not a square sets
+// its own size in the board header.
+#ifndef GLASS_WIDTH
+#define GLASS_WIDTH (TFT_WIDTH + 2 * TFT_MARGIN)
+#define GLASS_HEIGHT (TFT_HEIGHT + 2 * TFT_MARGIN)
 #endif
 
 // Panel RAM offsets per rotation pair (Arduino_GFX: offset1 -> rotation 0/1,

@@ -25,9 +25,14 @@
 // swapped in the controller.
 static bool g_bgr = (TFT_BGR != 0);
 
+#if defined(TFT_QSPI_CS)
 #if defined(USP_PANEL_CO5300)
 #include "PanelCo5300.h"
 using MiniPanel = PanelCo5300;
+#else
+#include "PanelAxs15231b.h"
+using MiniPanel = PanelAxs15231b;
+#endif
 class MiniDisplayBus final : public Arduino_ESP32QSPI {
  public:
   using Arduino_ESP32QSPI::Arduino_ESP32QSPI;
@@ -72,7 +77,7 @@ using MiniPanel = PanelGc9b72;
 #else
 using MiniPanel = Arduino_ST7789_SmallTV;
 #endif
-#endif  // USP_PANEL_CO5300
+#endif  // TFT_QSPI_CS
 
 // ---- colour correction ----------------------------------------------------
 // Per-channel gain in percent, 100 = untouched. Kept as plain bytes so the
@@ -106,9 +111,15 @@ void gfxWindowEnd() {
   if (gfx) static_cast<MiniPanel*>(gfx)->endWrite();
 }
 
-#if USP_SQUARE_SCREEN
+#if USP_SMALL_PICTURE
 const uint16_t* gfxSmall() { return gfx ? static_cast<MiniPanel*>(gfx)->small() : nullptr; }
 bool gfxSmallChanged() { return gfx && static_cast<MiniPanel*>(gfx)->takeChanged(); }
+#endif
+#if USP_STRIP_SCREEN
+void gfxGlassPicture(const uint16_t* picture) {
+  if (gfx) static_cast<MiniPanel*>(gfx)->showPicture(picture);
+}
+#elif USP_SQUARE_SCREEN
 void gfxGlassBegin(int x, int y, int w, int h) {
   if (gfx) static_cast<MiniPanel*>(gfx)->glassBegin(x, y, w, h);
 }
@@ -186,7 +197,7 @@ void gfxBegin(const Settings& s) {
       // ESP32: SPI on the board's own pins (TFT_SCLK, TFT_MOSI); no MISO.
       // ESP8266: the fixed hardware SPI pins.
       [](){
-#if defined(USP_PANEL_CO5300)
+#if defined(TFT_QSPI_CS)
         return new(std::nothrow) MiniDisplayBus(TFT_QSPI_CS,TFT_QSPI_SCLK,TFT_QSPI_D0,
                                                 TFT_QSPI_D1,TFT_QSPI_D2,TFT_QSPI_D3);
 #elif defined(ARDUINO_ARCH_ESP32)
@@ -196,7 +207,7 @@ void gfxBegin(const Settings& s) {
 #endif
       },
       [](MiniDisplayBus* b){
-#if defined(USP_PANEL_GC9B72) || defined(USP_PANEL_CO5300)
+#if defined(USP_PANEL_GC9B72) || defined(TFT_QSPI_CS)
         return new(std::nothrow) MiniPanel(b,g_bgr);
 #else
         return new(std::nothrow) MiniPanel(
@@ -218,7 +229,7 @@ void gfxBegin(const Settings& s) {
   // wrap around to x=0 on the next line (stray characters at the left edge).
   gfx->setTextWrap(false);
   gfx->fillScreen(C_BLACK);
-#if defined(USP_PANEL_CO5300)
+#if defined(TFT_QSPI_CS)
   gfxShow();   // the memory of the glass starts with random points
   gfxSetBrightness(s.brightness, s.backlightInverted);
 #endif

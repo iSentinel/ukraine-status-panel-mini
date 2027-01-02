@@ -5583,6 +5583,9 @@ void MiniMode::render(const Settings& settings,Language lang) {
   // Only now: serviceMenu() has told the timer what is new.
   v.quiet=quietLine_.rests()&&quietAlert(v);
 #endif
+#if USP_STRIP_SCREEN
+  updateBeside(v,duration_.seconds(),needsRepaint(v));
+#endif
 #if USP_MINI_EVENTS
   expireHomeEvents();
   remindEvents(v);

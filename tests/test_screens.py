@@ -104,6 +104,7 @@ SOURCES = [
     ROOT / "src" / "MiniLargeParts.cpp",
     ROOT / "src" / "MiniRound.cpp",
     ROOT / "src" / "MiniGlass.cpp",
+    ROOT / "src" / "MiniStrip.cpp",
     ROOT / "src" / "MiniOutline.cpp",
     ROOT / "src" / "MiniCurtain.cpp", ROOT / "src" / "MiniSquare.cpp",
     ROOT / "src" / "MiniSquareDoses.cpp",
@@ -127,28 +128,28 @@ INCLUDES = [
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
-def file_headers(size):
-    """The headers of the picture files of `size` x `size` points.
+def file_headers(width, height):
+    """The headers of the picture files of `width` x `height` points.
 
     Returns (PNG header: 8 bits a colour, RGB; PPM header; PPM file size).
     """
-    ppm = b"P6\n%d %d\n255\n" % (size, size)
-    png = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
-    return png, ppm, len(ppm) + size * size * 3
+    ppm = b"P6\n%d %d\n255\n" % (width, height)
+    png = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return png, ppm, len(ppm) + width * height * 3
 
 
-PNG_HEADER, PPM_HEADER, PPM_SIZE = file_headers(WIDTH)
+PNG_HEADER, PPM_HEADER, PPM_SIZE = file_headers(WIDTH, HEIGHT)
 
 
-def use_glass(size, references):
-    """Work with a panel of `size` x `size` points and its own references.
+def use_glass(width, height, references):
+    """Work with a panel of `width` x `height` points and its own references.
 
     tests/test_round_screens.py calls it before anything else.
     """
     global WIDTH, HEIGHT, REFERENCES, PNG_HEADER, PPM_HEADER, PPM_SIZE
-    WIDTH = HEIGHT = size
+    WIDTH, HEIGHT = width, height
     REFERENCES = references
-    PNG_HEADER, PPM_HEADER, PPM_SIZE = file_headers(size)
+    PNG_HEADER, PPM_HEADER, PPM_SIZE = file_headers(width, height)
 
 
 def build(binary, arduinojson, flags=()):

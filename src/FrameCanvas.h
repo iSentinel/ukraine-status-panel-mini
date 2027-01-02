@@ -16,9 +16,9 @@
 
 class FrameCanvas {
  public:
-  // The whole glass: the 240 x 240 screens stand in its middle.
-  static constexpr int kWidth = TFT_WIDTH + 2 * TFT_MARGIN;
-  static constexpr int kHeight = TFT_HEIGHT + 2 * TFT_MARGIN;
+  // The whole glass.
+  static constexpr int kWidth = GLASS_WIDTH;
+  static constexpr int kHeight = GLASS_HEIGHT;
   static constexpr uint32_t kRetryMs = 60000;
 
   /** Take the memory for the picture, all of it or none. False when there
@@ -55,7 +55,7 @@ class FrameCanvas {
   void fill(int left, int y, int right, uint16_t color);   // part of a row
   template <typename Distance>
   void shape(int left, int top, int right, int bottom, uint16_t color, Distance distance);
-  void sendRows(int y, int x, int width);
+  void sendRows(int y, int x, int width);   // not on the strip, which takes whole pictures
 
   Pixels frame_, shown_;   // the picture, and what the screen shows
   uint32_t failedAt_ = 0;  // millis() when there was no memory
