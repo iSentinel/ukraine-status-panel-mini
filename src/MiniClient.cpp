@@ -927,11 +927,12 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
 #endif
   const uint32_t blockNeed=tlsBlockNeed(rx);
 #if defined(ARDUINO_ARCH_ESP8266)
-  // The short lists of the alert servers (one certificate for siren.pp.ua,
-  // two for the others) need less room before they are loaded. The alert
+  // The short lists of the alert servers (two certificates for NEPTUN, one
+  // for the others) need less room before they are loaded. The alert
   // check itself needs less after that too; the target list and the alert
   // map use the same list and wait for more memory (TlsGate.h).
-  const bool shortList=rq.trust==kAlertGoogleRoots||(rq.alertPoll&&rq.trust==kWeatherX1);
+  const bool shortList=rq.trust==kAlertGoogleRoots||
+      (rq.alertPoll&&(rq.trust==kWeatherX1||rq.trust==kGoogleRsaRoot));
   const uint32_t margin=shortList&&rq.alertPoll?kTlsPollTrustMargin:kTlsTrustMargin;
 #else
   const bool shortList=false;
@@ -2715,11 +2716,16 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
 
 #endif  // USP_MINI_POWER
 /** The certificates for the next request to an alert server. siren.pp.ua has
- *  one from Let's Encrypt, like the weather server; the others from Google. */
+ *  one from Let's Encrypt, like the weather server; the others from Google.
+ *  Kyiv Digital has two, and the ESP8266 asks for the RSA one
+ *  (serviceKyivAlert()). */
 TrustRef MiniClient::alertRoots(AlertServer server) const {
   const bool siren=server==AlertServer::Siren;
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(!alertTrust_[uint8_t(server)].full())return siren?kWeatherX1:kAlertGoogleRoots;
+  if(!alertTrust_[uint8_t(server)].full()) {
+    if(server==AlertServer::Kyiv)return kGoogleRsaRoot;
+    return siren?kWeatherX1:kAlertGoogleRoots;
+  }
 #endif
   return siren?kWeatherRoots:kAlertRoots;
 }
@@ -3118,6 +3124,9 @@ USP_STEP void MiniClient::serviceKyivAlert() {
   bool tooLarge=false;
   FetchRequest rq{kAlertUrl,alertRoots(AlertServer::Kyiv),alertRx_,&alertSession};
   rq.alertPoll=true;
+  // The short list is for the RSA certificate. With the full list the server
+  // chooses, as it did before.
+  rq.rsaOnly=!alertTrust_[uint8_t(AlertServer::Kyiv)].full();
   const bool ok=fetch(rq,doc,FetchReport{alertDiag_,alertError_,tooLarge});
   if (ok) {
     bool active=false;
