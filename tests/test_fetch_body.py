@@ -15,6 +15,10 @@ that:
    itself when the Hub has no answer or does not say how old it is
    (docs/HUB.md).
 
+And that the diagnostic firmware sends nothing (sendDiag()) when there is no
+memory for the list of ciphers. The status 0 then keeps the report for the
+next try (test_diag_service.cpp).
+
 Run: ARDUINOJSON=<folder> python3 tests/test_fetch_body.py
 """
 import os
@@ -26,7 +30,8 @@ from loguru import logger
 from test_data_file_requests import SOURCE, TESTS, cut_function, run_cases
 
 FUNCTIONS = ("void noteLink(", "bool readAnswer(", "String hubUrl(",
-             "bool fetchFromHub(", "bool fetchBody(")
+             "bool fetchFromHub(", "bool fetchBody(",
+             "int postDiag(", "__attribute__((noinline)) void sendDiag(")
 # The check of the "Age" header, which each core keeps in its own way
 AGE_CHECKS = {"age_esp8266.inc": "  bool ageOk(uint32_t limit) const {",
               "age_esp32.inc": "  bool ageOk(uint32_t limit) {"}

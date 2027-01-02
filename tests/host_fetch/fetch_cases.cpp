@@ -15,8 +15,10 @@
 #include "MiniLinkWatch.h"
 #include "MiniPollPolicy.h"
 
-#define F(text) text
 #define FPSTR(text) text
+#define F(text) text
+#define FW_VERSION "1"
+#define USP_DIAG_REPORT_FILE "report"
 #define USP_MINI_TARGETS 1
 using namespace uspmini;
 
@@ -54,6 +56,7 @@ struct String : std::string {
   bool isEmpty() const { return empty(); }
   bool reserve(size_t size) { std::string::reserve(size); return true; }
   String& operator=(const char* text) { assign(text); return *this; }
+  String operator+(const char* text) const { String all(*this); all.append(text); return all; }
 };
 struct TlsRoots {};
 struct DeadlineState { uint32_t budget = 0, httpBudget = 0; FailStep step = server.step; };
@@ -65,6 +68,7 @@ uint32_t g_connectMs = 0;   // the time limit of the last request to a source
 struct DeadlineClient : WiFiClient {
   explicit DeadlineClient(DeadlineState&) {}
   bool expired() const { return server.expired; }
+  int lastTlsError() const { return server.tls; }
 };
 struct BodyLink {
   BodyLink(WiFiClient&, const DeadlineState& state, DeadlineClient* secure)
@@ -134,7 +138,8 @@ struct FetchHttp {
 };
 void setupHttp(FetchHttp&, uint16_t) {}
 bool admitTls(const FetchRequest&, TlsRoots&, const char*&) { return g_memory; }
-void setupClient(DeadlineClient&, const FetchRequest&, TlsRoots&) {}
+bool ciphersFit = true;   // false: no memory for the list of ciphers
+bool setupClient(DeadlineClient&, const FetchRequest&, TlsRoots&) { return ciphersFit; }
 bool sendGet(FetchHttp&, DeadlineClient&, const FetchRequest&, const FetchReport& out) {
   ++server.gets;
   out.diag.status = server.status;
@@ -151,6 +156,31 @@ bool readBody(BodySink& sink, BodyLink& link, int, bool, const FetchReport& out)
   return !link.expired();
 }
 
+// What the reports of the diagnostic firmware use.
+constexpr int kTlsTooLarge = 6;
+unsigned g_begins = 0, g_posts = 0;
+struct File {
+  explicit operator bool() const { return true; }
+  size_t size() const { return 5; }
+};
+struct { File open(const char*, const char*) { return {}; } } LittleFS;
+struct HTTPClient {
+  void setTimeout(uint32_t) {}
+  void setReuse(bool) {}
+  void setUserAgent(const char*) {}
+  bool begin(DeadlineClient&, const String&) { return ++g_begins; }
+  void addHeader(const char*, const String&) {}
+  int sendRequest(const char*, File*, size_t) { ++g_posts; return server.status; }
+  int sendRequest(const char*, const uint8_t*, size_t) { ++g_posts; return server.status; }
+  void end() {}
+};
+struct MiniDiag {
+  enum class Job : uint8_t { None, Report, Forget };
+  struct State { uint8_t id[16], key[16]; };
+  State state() const { return {}; }
+} miniDiag;
+void diagHex(const uint8_t*, char* text) { *text = 0; }
+
 LinkWatch g_linkWatch;
 FailSteps g_failSteps;
 #include "fetch_code.inc"
@@ -165,7 +195,7 @@ Result ask(const Server& answer, bool alertPoll = true) {
   BodySink sink;
   const FetchRequest rq{kAlertUrl, alertPoll};
   const bool ok = fetchBody(rq, sink, FetchReport{diag, error, tooLarge});
-  assert(server.gets == (g_online && g_clock && g_memory ? 1u : 0u));
+  assert(server.gets == (g_online && g_clock && g_memory && ciphersFit ? 1u : 0u));
   return {ok, error, diag.bodyBytes};
 }
 
@@ -217,6 +247,9 @@ void testFailSteps() {
   g_memory = false;
   expect({200}, FailStep::PutOff);
   g_memory = true;
+  ciphersFit = false;
+  expect({200}, FailStep::PutOff);
+  ciphersFit = true;
   g_clock = false;
   expect({200}, FailStep::PutOff);
   g_online = false;
@@ -289,6 +322,24 @@ void testAgeOfTheSource() {
   assert(!AgeOnEsp8266(old).ageOk(60) && !AgeOnEsp32(old).ageOk(60));
   assert(AgeOnEsp8266(fresh).ageOk(60) && AgeOnEsp32(fresh).ageOk(60));
 }
+
+// A report and a request to delete the data: one POST, or none at all and
+// the status 0 when there is no memory for the list of ciphers.
+void testDiagnosticReports() {
+  server = Server{204};
+  for (const auto job : {MiniDiag::Job::Report, MiniDiag::Job::Forget})
+    for (const bool fits : {true, false}) {
+      ciphersFit = fits;
+      g_begins = g_posts = 0;
+      FetchDiag diag;
+      const char* error = "";
+      bool tooLarge = false;
+      sendDiag({kAlertUrl, false}, job, FetchReport{diag, error, tooLarge});
+      assert(g_begins == fits && g_posts == fits);
+      assert(diag.status == (fits ? 204 : 0) && !*error == fits && !tooLarge);
+    }
+  ciphersFit = true;
+}
 }  // namespace
 
 int main() {
@@ -297,5 +348,6 @@ int main() {
   testAnswers();
   testRecord();
   testFailSteps();
+  testDiagnosticReports();
   std::puts("PASS: one GET and one note for each answer: 200, 304, too old, none, cut off");
 }

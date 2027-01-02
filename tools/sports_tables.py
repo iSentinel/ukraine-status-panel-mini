@@ -45,6 +45,7 @@ import argparse
 import json
 import sys
 import time
+import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -69,6 +70,7 @@ VALUE_CHARS = 12
 TEAM_CHARS = 12
 MAX_GOALS = 99
 HOUR_SEC = 3600
+NOT_FOUND = 404
 # Matches that start within this time of each other are one match day.
 MATCH_DAY_SEC = 48 * HOUR_SEC
 
@@ -145,13 +147,19 @@ def read_f1(year, what, pages):
     """The answer "MRData" of the F1 service about `what` in one season.
 
     With `pages` it is read from <pages>/f1-<year>-<what>.json ("/" of
-    `what` written as "-") in place of the service.
+    `what` written as "-") in place of the service. A question the service
+    does not answer is named in the log, because the error itself does not
+    say which one it was.
     """
     if pages:
         name = f"f1-{year}-{what.replace('/', '-')}.json"
         text = (Path(pages) / name).read_text(encoding="utf-8")
     else:
-        text = download(F1_URL.format(year=year, what=what), MAX_ANSWER_BYTES, USER_AGENT)
+        try:
+            text = download(F1_URL.format(year=year, what=what), MAX_ANSWER_BYTES, USER_AGENT)
+        except OSError as error:
+            logger.info("Formula 1, {} {}: {}", year, what, error)
+            raise
     return json.loads(text)["MRData"]
 
 
@@ -167,9 +175,15 @@ def race_gap(result, winner):
 
 
 def race_table(year, pages):
-    """The first drivers of the last race of season `year`; None when no
-    race of it has been run."""
-    races = read_f1(year, "last/results", pages)["RaceTable"]["Races"]
+    """The first drivers of the last race of season `year`; None when the
+    service knows no race of it. It says so with the answer 404 or with an
+    empty list."""
+    try:
+        races = read_f1(year, "last/results", pages)["RaceTable"]["Races"]
+    except urllib.error.HTTPError as error:
+        if error.code != NOT_FOUND:
+            raise
+        return None
     if not races:
         return None
     results = races[0]["Results"][:ROWS]
@@ -178,10 +192,15 @@ def race_table(year, pages):
     return {"n": text_of(races[0]["raceName"], TITLE_CHARS), "rows": rows}
 
 
+def standings_lists(year, what, pages):
+    """The standings `what` ("driverstandings" or "constructorstandings") of
+    season `year` as the service gives them; empty before its first race."""
+    return read_f1(year, what, pages)["StandingsTable"]["StandingsLists"]
+
+
 def standings_table(year, what, pages):
-    """The first places of the standings `what` ("driverstandings" or
-    "constructorstandings") of season `year`."""
-    lists = read_f1(year, what, pages)["StandingsTable"]["StandingsLists"]
+    """The first places of the standings `what` of season `year`."""
+    lists = standings_lists(year, what, pages)
     if not lists:
         raise ScheduleError(f"no {what} of {year}")
     rows = []
@@ -195,14 +214,19 @@ def standings_table(year, what, pages):
 
 def f1_file(now, pages):
     """The content of f1-tables.json. Before the first race of a year it
-    is about the year before."""
+    is about the year before.
+
+    The year before is taken only when the new season has no standings
+    either. A race that is missing in the middle of a season is an error:
+    the file published before is newer than the last season.
+    """
     year = datetime.fromtimestamp(now, timezone.utc).year
     race = race_table(year, pages)
-    if race is None:
+    if race is None and standings_lists(year, "driverstandings", pages) == []:
         year -= 1
         race = race_table(year, pages)
     if race is None:
-        raise ScheduleError(f"no race results in {year} and {year + 1}")
+        raise ScheduleError(f"no race results in {year}")
     return {"v": FORMAT_VERSION, "t": now, "src": F1_SOURCE, "race": race,
             "drivers": standings_table(year, "driverstandings", pages),
             "teams": standings_table(year, "constructorstandings", pages)}

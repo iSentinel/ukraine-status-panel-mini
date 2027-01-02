@@ -1010,13 +1010,41 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
 }
 
 #if defined(ARDUINO_ARCH_ESP8266)
+// The ciphers offered to a server, the best first: the order of the library
+// without the ones the firmware leaves out (3DES, CCM) and those for a fixed
+// server key (tools/leave_out_unused.py). A cipher may stand here only while
+// its code is in the firmware: tests/test_leave_out_unused.py checks that.
+constexpr uint16_t kCiphers[] PROGMEM={
+  BR_TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+  BR_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+  BR_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+  BR_TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256,
+  BR_TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384,
+  BR_TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA,
+  BR_TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA,
+  BR_TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA,
+  BR_TLS_RSA_WITH_AES_128_GCM_SHA256,
+  BR_TLS_RSA_WITH_AES_256_GCM_SHA384,
+  BR_TLS_RSA_WITH_AES_128_CBC_SHA256,
+  BR_TLS_RSA_WITH_AES_256_CBC_SHA256,
+  BR_TLS_RSA_WITH_AES_128_CBC_SHA,
+  BR_TLS_RSA_WITH_AES_256_CBC_SHA};
 // The ciphers of FetchRequest::rsaOnly. A server that also has a P-384
 // certificate then sends the RSA one, which the chip checks much faster.
 constexpr uint16_t kRsaCiphers[] PROGMEM={BR_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
                                           BR_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256};
 #endif
-/** Give the TLS client its certificates, saved session and buffer sizes. */
-void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) {
+/**
+ * Give the TLS client its certificates, ciphers, saved session and buffer
+ * sizes. False: no memory for the ciphers, the request must not start.
+ */
+bool setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) {
 #if defined(ARDUINO_ARCH_ESP32)
   // mbedTLS reads the certificate list itself and checks the dates against
   // the system clock (synced before); the receive buffer size is fixed.
@@ -1024,12 +1052,14 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
   (void)roots;
 #else
   client.setTrustAnchors(roots.list());
-  if(rq.rsaOnly)client.setCiphers(kRsaCiphers,sizeof(kRsaCiphers)/sizeof(kRsaCiphers[0]));
+  if(!(rq.rsaOnly?client.setCiphers(kRsaCiphers,sizeof(kRsaCiphers)/sizeof(kRsaCiphers[0]))
+                 :client.setCiphers(kCiphers,sizeof(kCiphers)/sizeof(kCiphers[0]))))return false;
   if(rq.session)client.setSession(rq.session->get());
   client.setX509Time(time(nullptr));
   client.setBufferSizes(rq.rx,512);
 #endif
   client.setTimeout(rq.handshakeMs);
+  return true;
 }
 
 class FetchHttp final : public HTTPClient {
@@ -1330,7 +1360,9 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   deadline.budget=rq.handshakeMs>spentMs?rq.handshakeMs-spentMs:0;
   deadline.httpBudget=rq.httpMs;
   DeadlineClient client(deadline);
-  setupClient(client,rq,roots);
+  if(!setupClient(client,rq,roots)){
+    out.error=PSTR("TLS heap for ciphers");g_failSteps.note(FailStep::PutOff);return false;
+  }
   FetchHttp http;
   const bool got=sendGet(http,client,rq,out);
   // The time can run out in the middle of any answer.
@@ -1374,7 +1406,7 @@ __attribute__((noinline)) void sendDiag(const FetchRequest& rq,MiniDiag::Job job
   deadline.budget=rq.handshakeMs;
   deadline.httpBudget=rq.httpMs;
   DeadlineClient client(deadline);
-  setupClient(client,rq,roots);
+  if(!setupClient(client,rq,roots)){out.error=PSTR("TLS heap for ciphers");return;}
   HTTPClient http;
   http.setTimeout(rq.httpMs);
   http.setReuse(false);

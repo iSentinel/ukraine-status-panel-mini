@@ -2,8 +2,8 @@
 """Nothing in the firmware calls what tools/leave_out_unused.py leaves out.
 
 A call of such a function builds without any message and then does nothing
-(ESP8266) or restarts the panel (ESP32).
-So this is checked here.
+(ESP8266) or restarts the panel (ESP32), and a cipher without its code would
+stop the panel. So this is checked here.
 
 Run: python3 tests/test_leave_out_unused.py
 """
@@ -64,6 +64,14 @@ class LeaveOutUnusedTests(unittest.TestCase):
                  if path.parent == SRC}
         self.refuse(r"setClient(?:RSA|EC)Cert|setCiphersLessSecure", panel)
         self.refuse(r"X509List\s*\w*\s*\(|\.append\(k\w*Roots", panel)
+
+    def test_ciphers_have_their_code(self):
+        code = (SRC / "MiniClient.cpp").read_text(encoding="utf-8")
+        lists = re.findall(r"Ciphers\[\] PROGMEM=\{(.*?)\}", code, re.S)
+        self.assertEqual(len(lists), 2)
+        for ciphers in lists:
+            self.assertIn("BR_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", ciphers)
+            self.assertNotRegex(ciphers, "3DES|CCM")
 
     def test_which_build_leaves_out_what(self):
         panel = left_out(esp8266=True, loader=False)

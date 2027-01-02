@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
+from urllib.error import HTTPError
 
 TESTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS.parent / "tools"))
@@ -46,6 +48,7 @@ def f1_pages(folder, year=2026, race=RACE):
     """Saved F1 answers: season `year` with one race, the next one empty."""
     pages = {
         f"f1-{year + 1}-last-results": answer(RaceTable={"Races": []}),
+        f"f1-{year + 1}-driverstandings": answer(StandingsTable={"StandingsLists": []}),
         f"f1-{year}-last-results": answer(RaceTable={"Races": [race]}),
         f"f1-{year}-driverstandings": answer(StandingsTable={"StandingsLists": [
             {"DriverStandings": [driver(1, "Norris", points="423.5")]}]}),
@@ -86,6 +89,20 @@ SEASON = [
 ]
 
 
+def f1_service(folder, **errors):
+    """Stands in for `download`: answers from the pages in `folder`.
+    `errors` are the pages the service refuses: name="f1_2027_last_results",
+    the value is the HTTP code."""
+    def answer_to(url, *_):
+        year, what = url.split("/f1/")[1].split(".json")[0].split("/", 1)
+        name = f"f1-{year}-{what.replace('/', '-')}"
+        code = errors.get(name.replace("-", "_"))
+        if code:
+            raise HTTPError(url, code, "refused", None, None)
+        return (Path(folder) / f"{name}.json").read_text(encoding="utf-8")
+    return mock.patch.object(st, "download", answer_to)
+
+
 class F1Tests(unittest.TestCase):
     def test_tables(self):
         """In January the tables are those of the year before."""
@@ -97,6 +114,34 @@ class F1Tests(unittest.TestCase):
         self.assertEqual(made["drivers"], {"n": "2026", "rows": [["Norris", "423.5"]]})
         self.assertEqual(made["teams"], {"n": "2026", "rows": [["Haas", "833"]]})
         self.assertIn("CC BY-NC-SA", made["src"])
+
+    def test_new_year(self):
+        """Since 1 January 2027 the service answers 404 to the last race of
+        a season without one. Any other refusal keeps the old file."""
+        cases = (({"f1_2027_last_results": 404}, True),
+                 ({"f1_2027_last_results": 500}, False),
+                 ({"f1_2027_last_results": 429}, False),
+                 ({"f1_2027_last_results": 404, "f1_2027_driverstandings": 404}, False),
+                 ({"f1_2027_last_results": 404, "f1_2026_last_results": 404}, False),
+                 ({"f1_2027_last_results": 404, "f1_2026_driverstandings": 404}, False))
+        for errors, made in cases:
+            with self.subTest(errors=errors), tempfile.TemporaryDirectory() as folder:
+                f1_pages(folder)
+                with f1_service(folder, **errors):
+                    self.assertEqual(st.write_one("f1", folder, NOW, None), made)
+                self.assertEqual((Path(folder) / "f1-tables.json").exists(), made)
+
+    def test_season_has_begun(self):
+        """With standings of this year the last season is not shown again,
+        and the first race of the new year is taken at once."""
+        with tempfile.TemporaryDirectory() as folder:
+            f1_pages(folder)
+            f1_pages(folder, 2027, {**RACE, "raceName": "Australian Grand Prix"})
+            with f1_service(folder):
+                made = st.f1_file(NOW, None)
+            self.assertEqual((made["race"]["n"], made["drivers"]["n"]), ("Australian GP", "2027"))
+            with f1_service(folder, f1_2027_last_results=404):
+                self.assertFalse(st.write_one("f1", folder, NOW, None))
 
     def test_gap(self):
         first = driver(1, "A", 58)

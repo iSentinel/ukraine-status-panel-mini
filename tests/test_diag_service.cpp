@@ -415,13 +415,13 @@ void notSaved() {
   run(2 * kMin);
   const std::string text = LittleFS.files[kReport];
   bool asked = true;
-  for (const int status : {400, 413, 403}) {
+  for (const int status : {400, 413, 403, 0}) {
     asked = asked && answer(status) == MiniDiag::Job::Forget && miniDiag.forgetting();
     run(61 * kMin);
     start();
     run(61 * kMin);
   }
-  expect("a refused deletion is asked for again, also after a start", asked && miniDiag.forgetting());
+  expect("a deletion that was refused or not sent is asked for again, also after a start", asked && miniDiag.forgetting());
   expect("and no report is made meanwhile", LittleFS.files[kReport] == text);
   LittleFS.removesLeft = 0;
   expect("the report cannot be deleted from flash: asked again later",
