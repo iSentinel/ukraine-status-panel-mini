@@ -87,6 +87,17 @@ While the panel cannot find out if there is an alert (no connection), the
 light is the usual one of this hour, at least 10 %. The other panels are
 brighter then.
 
+Also against wear:
+
+- The flip clock has nearly black cards and soft white numbers.
+- The night clock stands at another place every minute.
+- When nobody touches the glass and the same screen stays for 30 minutes, the
+  light goes down by a third. A touch, another screen or a message brings it
+  back. An alert is not affected.
+- The line "no alert" gets dim after five minutes without news.
+- With the night brightness 0 % the screen is off at night. An alert switches
+  it on.
+
 ## How it works
 
 - `src/FrameCanvas.cpp` keeps a picture of the whole glass in the external

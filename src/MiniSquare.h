@@ -15,6 +15,7 @@
 #include "FrameCanvas.h"
 #include "MiniBattery.h"
 #include "MiniRound.h"
+#include "MiniPixelShift.h"
 #include "MiniSquareMap.h"
 #include "MiniSquareParts.h"
 
@@ -86,8 +87,8 @@ void drawSquareWeather(FrameCanvas& canvas, const RoundLook& look, const SquareW
 void drawSquareAlert(FrameCanvas& canvas, const SquareAlert& page);
 void drawSquareMapPage(FrameCanvas& canvas, const RoundLook& look, const SquareMapPage& page);
 void drawSquareBattery(FrameCanvas& canvas, const RoundLook& look, const SquareBatteryPage& page);
-/** The clock at night: few dim points. */
-void drawSquareNight(FrameCanvas& canvas, const RoundLook& look, const RoundClock& clock);
+/** The clock at night: few dim points, each minute at another place. */
+void drawSquareNight(FrameCanvas& canvas, const RoundLook& look, const RoundClock& clock, NightPlace at);
 
 /** The state of the alert, on the line at the bottom of every screen. */
 void squareState(FrameCanvas& canvas, const RoundLook& look);

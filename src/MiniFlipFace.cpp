@@ -8,13 +8,13 @@
 
 namespace uspmini {
 namespace {
-/** A card with its number: grey, darker to the bottom. */
+/** A card with its number. The card is nearly black and the number is a soft
+ *  white: this screen may stand for days, and the points of an AMOLED wear out. */
 void drawCard(uint16_t* points, const FlipPlace& place, int value, bool large, bool seconds) {
-  constexpr int kTop = 0x26, kBottom = 0x14;   // brightness of the grey, of 255
+  constexpr uint16_t kTop = 0x1082, kBottom = 0x0841;   // the darkest greys of the glass
   const Picture card{points, place.width, place.height};
   for (int y = 0; y < place.height; ++y) {
-    const int grey = kTop + (kBottom - kTop) * y / place.height;
-    const uint16_t color = gfxTint(uint16_t((grey >> 3) << 11 | (grey >> 2) << 5 | grey >> 3));
+    const uint16_t color = gfxTint(y < place.height / 2 ? kTop : kBottom);
     for (int x = 0; x < place.width; ++x) points[y * place.width + x] = color;
   }
   char text[4] = "--";
@@ -26,7 +26,7 @@ void drawCard(uint16_t* points, const FlipPlace& place, int value, bool large, b
   const float middle = place.height / 2.0f + size.points * size.stretch *
       (kDigit - float(kOutlineFlip.ascent + kOutlineFlip.descent) / kOutlineFlip.em) / 2;
   const float left = (place.width - outlineWidth(kOutlineFlip, text, size.points)) / 2;
-  outlineText(card, kOutlineFlip, text, left, middle, size, gfxTint(0xF79E));
+  outlineText(card, kOutlineFlip, text, left, middle, size, gfxTint(0xBDF7));
 }
 }  // namespace
 

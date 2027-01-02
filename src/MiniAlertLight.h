@@ -7,26 +7,25 @@
 //
 // Pure rules, tried by tests/test_alert_light.cpp. Light is in steps, 0..255.
 #include <stdint.h>
+#include "MiniRestTimer.h"
 
 namespace uspmini {
 class AlertLight {
  public:
   static constexpr uint32_t kBrightMs = 5UL * 60 * 1000;
-  static constexpr uint32_t kFadeMs = 30UL * 1000;
   static constexpr uint8_t kMost = 89;    // 35 %: a long alert is not brighter
   static constexpr uint8_t kLeast = 25;   // 10 %: and not darker, also at night
 
   /** What the panel knows now. `threats` has a bit for each kind. */
   void update(uint32_t now, bool alert, uint8_t threats) {
-    if (alert && (!alert_ || (threats & ~threats_))) brighten(now);
-    if (alert && uint32_t(now - since_) >= kBrightMs) rests_ = true;
+    if (alert) news_.update(now, !alert_ || (threats & ~threats_));
     alert_ = alert;
     threats_ = alert ? threats : 0;
   }
   /** Full light again, for example after a touch. */
-  void brighten(uint32_t now) { since_ = now; rests_ = false; }
+  void brighten(uint32_t now) { news_.restart(now); }
   /** True when the alert is no longer news: its screen has fewer bright points. */
-  bool rests() const { return alert_ && rests_; }
+  bool rests() const { return alert_ && news_.rests(); }
 
   /** The light of the screen during the alert.
    *  @param bright the light of an alert that is news
@@ -34,17 +33,14 @@ class AlertLight {
   uint8_t steps(uint32_t now, uint8_t bright, uint8_t usual) const {
     if (!rests()) return bright;
     const uint8_t calm = usual > kMost ? kMost : readable(usual);
-    const uint32_t faded = now - since_ - kBrightMs;
-    if (calm >= bright || faded >= kFadeMs) return calm < bright ? calm : bright;
-    return uint8_t(bright - (bright - calm) * faded / kFadeMs);
+    return news_.steps(now, bright, calm < bright ? calm : bright);
   }
   /** `usual`, or the least light that can be read. */
   static uint8_t readable(uint8_t usual) { return usual < kLeast ? kLeast : usual; }
 
  private:
-  uint32_t since_ = 0;   // when it became news
+  RestTimer news_{kBrightMs};
   uint8_t threats_ = 0;
   bool alert_ = false;
-  bool rests_ = false;   // kept, so a counter that starts again does not matter
 };
 }  // namespace uspmini

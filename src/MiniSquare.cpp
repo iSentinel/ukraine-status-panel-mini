@@ -243,8 +243,9 @@ void squareState(FrameCanvas& c, const RoundLook& look) {
   constexpr int kLeft = 22, kWidth = 436, kY = kStateTop + kStateHeight / 2, kGap = 18;
   constexpr float kWord = 21, kMore = 18;
   if (!look.word[0]) return;
-  const uint16_t back = look.wide ? look.ring : squareMix(look.state, look.back, 2);
-  const uint16_t ink = look.wide ? readableOn(back) : look.state;
+  const uint16_t back = look.wide ? look.ring : look.quiet ? look.back : squareMix(look.state, look.back, 2);
+  const uint16_t ink = look.wide ? readableOn(back) : look.quiet ? squareMix(look.state, look.back, 7) : look.state;
+  const uint16_t muted = look.quiet ? squareMix(look.muted, look.back, 7) : look.muted;
   c.card(kLeft, kStateTop, kWidth, kStateHeight, kStateHeight / 2, back);
   c.disc(52, kY, 7, ink);
   constexpr int kRoom = 432 - 70;
@@ -253,7 +254,7 @@ void squareState(FrameCanvas& c, const RoundLook& look) {
   const float part = fminf(1, fmaxf(.76f, kRoom / (word + more)));   // both get smaller together
   const int used = int(squareText(c, 70, kY, {look.word, kWord * part, ink, Side::Left, kRoom}));
   if (kRoom - used - kGap > 40)
-    squareText(c, 432, kY, {look.more, kMore * part, look.wide ? ink : look.muted, Side::Right,
+    squareText(c, 432, kY, {look.more, kMore * part, look.wide ? ink : muted, Side::Right,
                             kRoom - used - kGap});
 }
 
@@ -356,12 +357,12 @@ void drawSquareBattery(FrameCanvas& c, const RoundLook& look, const SquareBatter
   squareState(c, look);
 }
 
-void drawSquareNight(FrameCanvas& c, const RoundLook& look, const RoundClock& clock) {
+void drawSquareNight(FrameCanvas& c, const RoundLook& look, const RoundClock& clock, NightPlace at) {
   constexpr uint16_t kTime = 0x5B2E, kDegrees = 0x3A09;   // dim greys
   c.clear(0);
-  squareText(c, kMiddle, 214, {clock.time, 120, gfxTint(kTime), Side::Middle});
-  squareText(c, kMiddle, 300, {clock.degrees, 30, gfxTint(kDegrees), Side::Middle});
-  if (look.word[0]) c.disc(kMiddle, 346, 6, squareMix(look.state, 0, 6));
+  squareText(c, at.x, at.y, {clock.time, 96, gfxTint(kTime), Side::Middle});
+  squareText(c, at.x, at.y + 68, {clock.degrees, 28, gfxTint(kDegrees), Side::Middle});
+  if (look.word[0]) c.disc(at.x, at.y + 104, 6, squareMix(look.state, 0, 6));
 }
 }  // namespace uspmini
 #endif  // USP_SQUARE_SCREEN

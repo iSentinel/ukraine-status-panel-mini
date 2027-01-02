@@ -94,6 +94,9 @@ uspmini::RoundLook roundLook(const MiniMode::View& v,uint32_t alertSeconds) {
   }
   look.ring=look.state=v.alert==Alert::Clear?roundGreen():C_YELLOW;
   roundQuietState(look,v);
+#if USP_SQUARE_SCREEN
+  look.quiet=v.quiet;
+#endif
   return look;
 }
 
@@ -360,7 +363,7 @@ void showCanvas() { s_canvas.show(); }
 bool MiniMode::roundDue(const View& v) const {
   const bool everySecond=v.page==Page::Alert||(v.page==Page::Time&&timeFormat(*v.clock)!=0);
 #if USP_SQUARE_SCREEN
-  if(s_flipFace.turning()||uspmini::squareMoveDue()||(v.page==Page::AlertMap&&v.currencyRevision!=lastCurrencyRevision_))return true;
+  if(v.quiet!=lastQuiet_||s_flipFace.turning()||uspmini::squareMoveDue()||(v.page==Page::AlertMap&&v.currencyRevision!=lastCurrencyRevision_))return true;
 #endif
   return needsRepaint(v)||(everySecond&&v.second!=lastSecond_)||v.second/60!=lastSecond_/60||
       v.dots!=lastDots_||v.nearest!=lastNearest_||netIPv4()!=lastPanelIP_||

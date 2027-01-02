@@ -110,7 +110,7 @@ class MiniMode {
   void invalidate(const Settings&) { drawn_=false; feedsPending_=true; }
   bool alertAttention() const;
 #if USP_SQUARE_SCREEN
-  /** The light of the AMOLED (MiniAlertLight.h), in steps. Ask always, also
+  /** The light of the AMOLED (MiniAlertLight.h, MiniRestTimer.h), in steps. Ask always, also
    *  without an alert: it has to see that an alert is over.
    *  @param bright the light of a new alert
    *  @param usual the light of this hour without an alert */
@@ -170,7 +170,11 @@ class MiniMode {
   uint16_t dosesTouchList_=0;   // miniMedsList of the doses in doseTouch_
   bool dosesDrawn_=false;       // this reminder is on the glass
 #endif
+  void noteGlass(const View&,bool touched);
+  bool lastQuiet_=false;        // the line "no alert" was drawn dim
   uspmini::AlertLight alertLight_;
+  uspmini::RestTimer idle_{30UL*60*1000};       // the same screen without a touch
+  uspmini::RestTimer quietLine_{5UL*60*1000};   // "no alert" without news
   uspmini::GlassMenu menu_;
   uint32_t lastMenuKey_=0;      // what the open window showed last
   uspmini::ScreenMask menuScreens_=0;   // screens in rotation at the last update

@@ -46,6 +46,8 @@ SQUARE_CASES = [name for name in ROUND_CASES if not name.startswith("round-")] +
     "window-screens-all-second-ru",
     "window-battery-uk",
     "window-alert-long-uk",
+    "window-quiet-uk",
+    "window-night-moved-uk",
     "window-doses-uk",
     "window-doses-ticked-uk",
     "window-doses-later-ru",

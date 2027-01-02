@@ -8,7 +8,7 @@ using uspmini::AlertLight;
 
 namespace {
 constexpr uint32_t kStart = 0xFFFFF000u;   // the time starts again soon
-constexpr uint32_t kBright = AlertLight::kBrightMs, kFaded = kBright + AlertLight::kFadeMs;
+constexpr uint32_t kBright = AlertLight::kBrightMs, kFaded = kBright + uspmini::RestTimer::kFadeMs;
 constexpr uint8_t kFull = 200;
 
 /** An alert that began at kStart. */
@@ -26,7 +26,7 @@ void testLongAlert() {
   assert(alarm.at(0) == kFull && alarm.at(kBright - 1) == kFull && !alarm.light.rests());
   uint8_t before = alarm.at(kBright);
   assert(before == kFull && alarm.light.rests());
-  for (uint32_t ms = 1000; ms <= AlertLight::kFadeMs; ms += 1000) {
+  for (uint32_t ms = 1000; ms <= uspmini::RestTimer::kFadeMs; ms += 1000) {
     const uint8_t now = alarm.at(kBright + ms);
     assert(now <= before && before - now <= 5);   // no jump
     before = now;

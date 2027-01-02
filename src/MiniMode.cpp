@@ -4480,7 +4480,8 @@ uint8_t MiniMode::glassSteps(uint8_t bright,uint8_t usual) {
   alertLight_.update(now,alert,miniClient.threats());
   if(alert)return alertLight_.steps(now,bright,usual);
   // Without a connection nobody knows: that is no reason for a bright night.
-  return alertAttention()?uspmini::AlertLight::readable(usual):usual;
+  if(alertAttention())return uspmini::AlertLight::readable(usual);
+  return idle_.steps(now,usual,uspmini::idleLight(usual));
 }
 #endif
 
@@ -4614,6 +4615,7 @@ struct MiniMode::View {
   uint8_t threats=0;
 #if USP_SQUARE_SCREEN
   bool alertRests=false;               // a long alert, see MiniAlertLight.h
+  bool quiet=false;                    // no alert for minutes, and nobody touched the glass
 #endif
   uint8_t alertsToday=0;               // alerts seen today
   bool valid=false;
@@ -5279,6 +5281,9 @@ void MiniMode::remember(const View& v) {
   lastSecondClock_=c.clock2Posix[0]!=0;
   lastShowDuration_=c.miniAlertDuration;
   lastAlertFrame_=c.miniAlertFrame;
+#if USP_SQUARE_SCREEN
+  lastQuiet_=v.quiet;
+#endif
   drawn_=true; lastPage_=v.page; lastLang_=v.lang; lastCity_=c.weatherCity;
   lastWeatherLines_=c.miniWeatherLines;
   lastSports_=v.sports;
@@ -5575,6 +5580,8 @@ void MiniMode::render(const Settings& settings,Language lang) {
   View v=read(settings,lang);
 #if USP_SQUARE_SCREEN
   if(serviceMenu(v))v=read(settings,lang);
+  // Only now: serviceMenu() has told the timer what is new.
+  v.quiet=quietLine_.rests()&&quietAlert(v);
 #endif
 #if USP_MINI_EVENTS
   expireHomeEvents();
