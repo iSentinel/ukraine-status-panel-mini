@@ -95,6 +95,8 @@ SOURCES = [
     TESTS / "host_screen" / "fake_input.cpp",
     TESTS / "host_screen" / "live_panel.cpp",
     ROOT / "src" / "MiniMode.cpp",
+    ROOT / "src" / "MiniFunctions.cpp",
+    ROOT / "src" / "MiniFuelFunction.cpp",
     ROOT / "src" / "MiniAlertMapDraw.cpp",
     ROOT / "src" / "MiniOblastDraw.cpp",
     ROOT / "src" / "MiniOccupied.cpp",

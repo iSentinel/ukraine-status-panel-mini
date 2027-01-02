@@ -19,6 +19,8 @@
 // time; ArduinoJson reads it from there. Elsewhere (the ESP32 boards and
 // the host tests) it is the usual text, as RAM and flash are the same there.
 //
+// USP_KEY_IN_FLASH(text) is the same for a key that lies in a table in flash.
+//
 // Error reasons ("" = no error, else a short English text such as
 // "HTTP status") may be texts in flash (PSTR()) or in RAM. Check them only
 // with uspmini::textEmpty() and uspmini::textStartsWith(), never with
@@ -39,13 +41,19 @@
 #ifndef PSTR
 #define PSTR(s) (s)   // on a computer (the host tests)
 #endif
+#ifndef memcpy_P
+#define memcpy_P memcpy
+#endif
 #endif
 
 #if defined(ARDUINO) && defined(ARDUINO_ARCH_ESP8266)
 #include <WString.h>   // F()
 #define USP_KEY(name) F(name)
+#define USP_KEY_IN_FLASH(text) FPSTR(text)
 #else
 #define USP_KEY(name) name
+// As a pointer: of an array ArduinoJson takes every character up to its size.
+#define USP_KEY_IN_FLASH(text) static_cast<const char*>(text)
 #endif
 
 #ifdef ARDUINO
@@ -56,6 +64,13 @@
 #endif
 
 namespace uspmini {
+/** One part of a row of a table in flash: flashPart(&row->fetch). */
+template <class Part> Part flashPart(const Part* part) {
+  Part value;
+  memcpy_P(&value, part, sizeof(value));
+  return value;
+}
+
 /** True when `text` (in flash or in RAM) is missing or "". */
 inline bool textEmpty(const char* text) {
   return !text || USP_TEXT_BYTE(text, 0) == 0;

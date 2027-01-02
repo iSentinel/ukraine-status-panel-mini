@@ -44,7 +44,7 @@
 #include "MiniClient.h"
 #include "MiniAlertMapDraw.h"  // mapShapes()
 #include "MiniHub.h"          // "miniHub..." in the status reply
-#include "MiniFuelStatus.h"   // fuel prices in the status reply
+#include "MiniFunctions.h"    // the functions that are rows of a table
 #include "MiniCurrentStack.h"
 #include "MiniCities.h"
 #include "MiniPowerLayout.h"
@@ -650,7 +650,10 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
   smalltv::statusout::member(out, PSTR(",\"wifiLostEnds\":"), txorder::lostEnds());
 #endif
 }
-using StatusOut = smalltv::PieceWriter<128>;
+using smalltv::StatusOut;
+// The one copy for all functions (MiniFunctions.h).
+template void smalltv::jsonout::text(StatusOut& out, const char* value);
+template void smalltv::jsonout::reason(StatusOut& out, const char* value);
 using smalltv::statusout::member;
 using smalltv::statusout::memberReason;
 
@@ -1242,8 +1245,8 @@ __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
 #endif
 }
 
-// Crypto prices, bank rates and fuel prices: last error ("" after a good
-// answer), age and the details of the last request.
+// Crypto prices and bank rates: last error ("" after a good answer), age
+// and the details of the last request.
 __attribute__((noinline)) static void statusRates(StatusOut& out) {
   const auto& c = uspmini::miniClient;
 #if USP_MINI_CRYPTO
@@ -1276,25 +1279,6 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
 #endif
 #if USP_MINI_WIDGETS
   member(out, PSTR(",\"miniWidgets\":"), true);   // the page shows the screen
-#endif
-#if USP_MINI_FUEL
-  // Fuel prices (MiniFuel.h): "disabled" while the screen is off, "" after
-  // a good answer; the time the file was made, how many chains it has and
-  // their prices (MiniFuelStatus.h).
-  memberReason(out, PSTR(",\"miniFuelError\":"), c.fuelError());
-  member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
-#if USP_MINI_FUEL_AVERAGE
-  member(out, PSTR(",\"miniFuelAverage\":"), true);   // the page offers the row
-  uspmini::writeFuelAverageReceipt(out, c.fuelAverageReceipt(),
-                                  int64_t(time(nullptr)), clockSynced());
-#endif
-  if (const uspmini::FuelPrices* fuel = c.fuel()) {
-    member(out, PSTR(",\"miniFuelTime\":"), fuel->at);
-    member(out, PSTR(",\"miniFuelChains\":"),
-           unsigned(uspmini::fuelChainsKnown(*fuel, uspmini::kFuelChainMask)));
-    // The prices themselves, for the generator cost on the settings page.
-    uspmini::writeFuelPrices(out, *fuel, int64_t(time(nullptr)));
-  }
 #endif
 #if USP_MINI_SPORTS
   // Sports calendar (MiniSports.h): "disabled" while the screen is off, ""
@@ -1417,6 +1401,8 @@ __attribute__((noinline)) static bool streamStatus() {
   if (out.sent()) statusHome(out);
   if (out.sent()) statusMqtt(out);
   if (out.sent()) statusRates(out);
+  for (int i = 0; i < uspmini::kPanelFunctionCount && out.sent(); i++)
+    uspmini::flashPart(&uspmini::kPanelFunctions[i].writeStatus)(out);
   if (out.sent()) statusFlash(out);
   if (out.sent()) statusReadings(out);
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
@@ -1660,8 +1646,7 @@ static bool validMiniSources(JsonObjectConst clock,bool restoring) {
     return rejectSettings(PSTR("Invalid currency settings"));
   if(!currencyGiven(clock,restoring))
     return rejectSettings(PSTR("The source has none of the chosen currencies"));
-  if(!validNumber(clock[USP_KEY("miniFuel")],[](int list){return uspmini::validFuelList(list);}))
-    return rejectSettings(PSTR("Invalid fuel chains"));
+  if(const char* refusal=ClockSettings::refusedFunctionNumber(clock))return rejectSettings(refusal);
   if(!validNumber(clock[USP_KEY("miniAlertRegion")],validRegionNumber))
     return rejectSettings(PSTR("Invalid alert region"));
   if(!clock[USP_KEY("weatherLocation")].isUnbound()&&

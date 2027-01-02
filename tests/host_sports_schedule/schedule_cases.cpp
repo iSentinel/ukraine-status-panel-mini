@@ -32,6 +32,7 @@
 #define private public   // the test looks at the state of each file
 #include "MiniClient.h"
 #undef private
+#include "MiniFunctions.h"
 
 // ---- The world around the panel ---------------------------------------------
 namespace {
@@ -203,6 +204,17 @@ void MiniClient::expireAir(uint32_t) {}
 #define time panelTime
 #define ESP fakeEsp
 #include "schedule_code.inc"
+}  // namespace uspmini
+#include "MiniFuelFeed.cpp"   // the real requests for the fuel prices
+namespace uspmini {
+// The table with the fuel prices as its only row, without the drawing.
+const PanelFunction kPanelFunctions[] = {{
+    Page::Fuel, nullptr,
+    [](uint32_t now) { return fuelFeed.due(now) >= 0; },
+    [](MiniClient& client, uint32_t now) { fuelFeed.ask(client, fuelFeed.due(now)); },
+    nullptr, nullptr, nullptr, nullptr}};
+static_assert(sizeof(kPanelFunctions) / sizeof(*kPanelFunctions) == kPanelFunctionCount,
+              "this test has every row of the table");
 #undef ESP
 #undef time
 
@@ -222,7 +234,8 @@ void begin(MiniClient& client) {
   downloadMs = kPowerHandshakeMs + kPowerHttpMs;   // the slowest that ends in time
   for (Count& count : counts) count = Count{};
   client.weatherEnabled_ = false;
-  client.setFuel(kFuelAll);
+  fuelFeed = FuelFeed{};
+  fuelFeed.choose(client, kFuelAll);
   client.setSports(kAllViews, 0);
 }
 
