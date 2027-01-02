@@ -32,5 +32,9 @@ int main() {
   assert(alert.full());
   alert.finish(-1,62);          // not trusted by the full list either
   assert(!alert.full());
+  alert.finish(-1,296);         // the server has nothing for this offer
+  assert(alert.full());
+  alert.finish(-1,296);         // nor for the offer that goes with the full list
+  assert(!alert.full());
   std::puts("PASS: weather and alert trust fallback, retained receipt and independent power policy");
 }
