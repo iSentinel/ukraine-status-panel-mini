@@ -43,7 +43,8 @@ namespace {
 // full one and a short one: only this choice is looked at here.
 const char* listName(TrustRef list) {
   if (list == kAlertRoots || list == kWeatherRoots) return "full list";
-  if (list == kAlertGoogleRoots || list == kWeatherX1) return "short list";
+  if (list == kAlertGoogleRoots || list == kWeatherX1 || list == kGoogleRsaRoot)
+    return "short list";
   return "none";
 }
 
@@ -74,6 +75,7 @@ struct FetchRequest {
   uint16_t handshakeMs = 0;
   uint16_t httpMs = 0;
   bool alertPoll = false;
+  bool rsaOnly = false;
   uint32_t maxAgeSec = 15;
   char* tag = nullptr;
 };
@@ -114,6 +116,8 @@ Answer answer;
 std::string usedUrl;     // the address of the last request
 std::string sentTag;     // the mark of the list that it named
 std::string usedTrust;   // the certificate list of the last request
+TrustRef usedRoots{};    // the same list itself
+bool usedRsa = false;    // the last request asked for the RSA certificate
 bool usedPoll = false;   // the last request may start with less memory
 waitingclients::Room askedRoom;   // what the last check asked the web page for
 void webPortalMakeRoom(const waitingclients::Room& need) { askedRoom = need; }
@@ -134,6 +138,8 @@ template<class Sink> bool fetchBody(const FetchRequest& rq, Sink&, const FetchRe
   sentTag = rq.tag ? rq.tag : "";
   if (rq.tag && answer.status == 200) strcpy(rq.tag, "\"mark\"");
   usedTrust = listName(rq.trust);
+  usedRoots = rq.trust;
+  usedRsa = rq.rsaOnly;
   usedPoll = rq.alertPoll;
   // Also for an answer that breaks off: its first records were read.
   if (listLevels && redRegion && answer.status == 200) listLevels->note(redRegion, 2, false);
@@ -211,6 +217,30 @@ void testNothingTrusted() {
     assert(check(client, kUntrusted) == kShort);
     assert(check(client, kUntrusted) == kFull);
   }
+}
+
+// Kyiv Digital is asked for its RSA certificate with the root of that one.
+// When the server has none any more or its chain ends elsewhere, the next
+// check lets the server choose, with the full list. Nobody else is asked so.
+void testKyivAsksForRsa() {
+  const Answer kNoRsa{-1, kServerRefusedOffer, "TLS refused"};
+  for (const Answer& next : {kNoRsa, kUntrusted}) {
+    MiniClient client;
+    chooseOneServer(client, kKyiv);
+    check(client, next);
+    assert(usedRoots == kGoogleRsaRoot && usedRsa);
+    for (int i = 0; i < 2; ++i) {
+      check(client, kGood);
+      assert(usedRoots == kAlertRoots && !usedRsa);
+    }
+    chooseOneServer(client, kRegion);
+    check(client, kGood);
+    assert(usedRoots == kAlertGoogleRoots && !usedRsa);
+  }
+  MiniClient region;
+  chooseSiren(region, kRegion);
+  check(region, kGood);
+  assert(usedRoots == kWeatherX1 && !usedRsa);
 }
 
 // Only the alert check itself may start with less free memory. The target
@@ -817,6 +847,7 @@ int main() {
   testFullListStays(kKyiv);
   testFullListStays(kRegion);
   testNothingTrusted();
+  testKyivAsksForRsa();
   testServersAreIndependent();
   testOnlyTheCheckGoesFirst();
   testTargetsRecoverAlone();

@@ -70,6 +70,7 @@ struct FetchRequest {
   FileVersion* version = nullptr;
   char* tag = nullptr;
   bool dated = false;
+  uint32_t hubAgeSec = 0;
 };
 struct FetchReport {
   FetchDiag& diag;
