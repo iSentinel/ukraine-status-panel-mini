@@ -26,7 +26,7 @@ from loguru import logger
 
 from test_data_file_requests import SOURCE, TESTS, cut_function, run_cases
 
-REQUEST_FUNCTIONS = ("bool checkHeaders(", "void setupClient(")
+REQUEST_FUNCTIONS = ("bool checkHeaders(", "bool setupClient(")
 CLIENT_FUNCTIONS = (
     "void MiniClient::setAlertRegion(",
     "void MiniClient::resetAlerts(",

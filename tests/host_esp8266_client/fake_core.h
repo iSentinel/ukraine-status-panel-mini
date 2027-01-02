@@ -48,54 +48,29 @@ class Stream {
   unsigned long _timeout = 1000;
 };
 
+/** The connection without TLS; the one with TLS reads the same way. */
 class WiFiClient : public Stream {
  public:
-  virtual std::unique_ptr<WiFiClient> clone() const = 0;
-  virtual int connect(const char* host, uint16_t port) = 0;
-  virtual int available() = 0;
-  virtual uint8_t connected() = 0;
+  virtual std::unique_ptr<WiFiClient> clone() const { return nullptr; }
   using Stream::read;
-  virtual int read(uint8_t* to, size_t size) = 0;
-  virtual int peek() = 0;
-  virtual size_t peekAvailable() = 0;
-  virtual size_t write(uint8_t) = 0;
-  virtual size_t write(const uint8_t*, size_t) = 0;
-  virtual int availableForWrite() = 0;
-};
-
-/** The core's own TLS connection, which has a time limit of its own. */
-struct TlsConnection {
-  unsigned long timeout = 5000;
-  void setTimeout(unsigned long ms) { timeout = ms; }
-  unsigned long getTimeout() const { return timeout; }
-};
-
-namespace BearSSL {
-class WiFiClientSecure : public WiFiClient {
- public:
-  int connect(const char*, uint16_t) override {
+  virtual int connect(const char*, uint16_t) {
     opened_ = millis();
     got_ = 0;
     return 1;
   }
-  int available() override { return int(came() - got_); }
-  uint8_t connected() override { return 1; }
+  virtual int available() { return int(came() - got_); }
+  virtual uint8_t connected() { return 1; }
   int read() override { return available() ? uint8_t(server.answer[got_++]) : -1; }
-  int read(uint8_t* to, size_t size) override {
+  virtual int read(uint8_t* to, size_t size) {
     size_t n = 0;
     while (n < size && available()) to[n++] = uint8_t(read());
     return n ? int(n) : -1;
   }
-  int peek() override { return available() ? uint8_t(server.answer[got_]) : -1; }
-  size_t peekAvailable() override { return size_t(available()); }
-  size_t write(uint8_t) override { return 1; }
-  size_t write(const uint8_t*, size_t size) override { return size; }
-  int availableForWrite() override { return 1; }
-  int getLastSSLError() { return 0; }
-
- protected:
-  TlsConnection tls_;
-  TlsConnection* _owned = &tls_;
+  virtual int peek() { return available() ? uint8_t(server.answer[got_]) : -1; }
+  virtual size_t peekAvailable() { return size_t(available()); }
+  virtual size_t write(uint8_t) { return 1; }
+  virtual size_t write(const uint8_t*, size_t size) { return size; }
+  virtual int availableForWrite() { return 1; }
 
  private:
   /** How many bytes of the answer have arrived by now. */
@@ -109,6 +84,23 @@ class WiFiClientSecure : public WiFiClient {
   }
   uint32_t opened_ = 0;
   size_t got_ = 0;
+};
+
+/** The core's own TLS connection, which has a time limit of its own. */
+struct TlsConnection {
+  unsigned long timeout = 5000;
+  void setTimeout(unsigned long ms) { timeout = ms; }
+  unsigned long getTimeout() const { return timeout; }
+};
+
+namespace BearSSL {
+class WiFiClientSecure : public WiFiClient {
+ public:
+  int getLastSSLError() { return 0; }
+
+ protected:
+  TlsConnection tls_;
+  TlsConnection* _owned = &tls_;
 };
 }  // namespace BearSSL
 

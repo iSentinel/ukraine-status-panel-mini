@@ -195,6 +195,27 @@ void crashWhileSending() {
   run(2 * kMin);
 }
 
+void noMemoryToSend() {
+  run(16 * kMin);
+  answer(-1);
+  run(16 * kMin);
+  answer(204);
+  run(16 * kMin);
+  expect("a request that was not sent", answer(0) == MiniDiag::Job::Report);
+  run(4 * kMin);
+  expect("not at once again", miniDiag.job(hostMillis) == MiniDiag::Job::None);
+  run(2 * kMin);
+  expect("but after 5 minutes", answer(0) == MiniDiag::Job::Report);
+  run(6 * kMin);
+  expect("and the pause does not grow", miniDiag.job(hostMillis) == MiniDiag::Job::Report);
+  start(true);
+  run(59 * kMin);
+  expect("the first real request is still to come: an hour after a crash",
+         miniDiag.job(hostMillis) == MiniDiag::Job::None);
+  run(2 * kMin);
+  expect("then it is sent", answer(204) == MiniDiag::Job::Report);
+}
+
 void offline() {
   answer(204);
   run(16 * kMin);
@@ -233,6 +254,28 @@ void forget() {
   expect("a new report not at once", !LittleFS.files.count(kReport));
   run(2 * kMin);
   expect("and under a new number", LittleFS.files.count(kReport) && report()["id"] != old && report()["boot"] == 1);
+  expect("the first one, about the time after the deletion only",
+         report()["n"] == 1 && report()["sec"].as<uint32_t>() <= 16 * 60);
+}
+
+/** The data is deleted a minute before the end of an hour without the server.
+ *  What happened in this hour belongs to the old number. */
+void forgetInTheHour() {
+  answer(204);   // an hour begins
+  run(59 * kMin);
+  losses.ended += 5;
+  miniDiag.askForget();
+  expect("deleted just before the hour ends", answer(204) == MiniDiag::Job::Forget && !miniDiag.forgetting());
+  run(16 * kMin);
+  expect("the new number tells nothing about that hour",
+         miniDiag.state().waiting && report()["n"] == 1 && !report()["offline"].is<JsonArray>());
+  ++losses.ended;
+  run(45 * kMin);
+  answer(204);
+  run(16 * kMin);
+  const JsonDocument doc = report();
+  expect("the next hour has its own loss only, and no start",
+         doc["n"] == 2 && doc["offline"].size() == 1 && doc["offline"][0][2] == 1 && doc["offline"][0][3] == 0);
 }
 
 void troubles() {
@@ -394,13 +437,13 @@ void notSaved() {
   run(2 * kMin);
   const std::string text = LittleFS.files[kReport];
   bool asked = true;
-  for (const int status : {400, 413, 403}) {
+  for (const int status : {400, 413, 403, 0}) {
     asked = asked && answer(status) == MiniDiag::Job::Forget && miniDiag.forgetting();
     run(61 * kMin);
     start();
     run(61 * kMin);
   }
-  expect("a refused deletion is asked for again, also after a start", asked && miniDiag.forgetting());
+  expect("a deletion that was refused or not sent is asked for again, also after a start", asked && miniDiag.forgetting());
   expect("and no report is made meanwhile", LittleFS.files[kReport] == text);
   LittleFS.removesLeft = 0;
   expect("the report cannot be deleted from flash: asked again later",
@@ -464,9 +507,11 @@ int main() {
   sameUntilTaken();
   crash();
   crashWhileSending();
+  noMemoryToSend();
   offline();
   refused();
   forget();
+  forgetInTheHour();
   troubles();
   tooOld();
   notSaved();

@@ -31,10 +31,6 @@ struct FakeServer {
   void sendHeader(const char* name, const char* value) {
     if (std::string(name) == "Cache-Control") noStore = std::string(value) == "no-store";
   }
-  void send_P(int status, const char*, const char* text) {
-    code = status;
-    body = text;
-  }
   void streamFile(File& file, const char*) {
     code = 200;
     for (int c = file.read(); c >= 0; c = file.read()) body += char(c);
@@ -47,6 +43,12 @@ Settings* S = nullptr;
 bool requireAuth() {
   if (!server.loggedIn) server.code = 401;
   return server.loggedIn;
+}
+
+// The form of a refusal has its own test (tests/test_portal_info.py).
+void refuse(int status, const char* why) {
+  server.code = status;
+  server.body = why;
 }
 
 void sendJson(JsonDocument& doc) {

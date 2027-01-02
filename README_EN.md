@@ -27,12 +27,17 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 
 These devices are planned for support. There is no firmware to download for them yet: it will appear after a check on the real device.
 
-| Device | Chip | Screen |
-|---|---|---|
-| GeekMagic Radar 360 | ESP32-S3 | round, 2.1", 360×360 |
-| Waveshare ESP32-S3-Touch-AMOLED-2.16 | ESP32-S3 | AMOLED, 2.16", 480×480, touch |
-| Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49 | ESP32-S3 | long bar, 3.49", 640×172, touch |
-| SpotPear ESP32-S3 1.54" MUMA | ESP32-S3 | 1.54", 240×240 |
+<table>
+<tr><th>Device</th><th>Clock</th><th>Alert</th><th>Power outages</th></tr>
+<tr><td align="center"><img src="https://ae-pic-a1.aliexpress-media.com/kf/S1d05b93b162d4b4eab4056951fb66413o.png" width="170" alt="GeekMagic Radar 360"><br><b>GeekMagic Radar 360</b> (ESP32-S3)<br>round 2.1", 360×360<br>shop: <a href="https://www.aliexpress.com/item/1005013407945060.html">AliExpress</a></td><td align="center"><img src="assets/screens/planned/radar360-clock.png" width="200" alt="GeekMagic Radar 360: Clock"></td><td align="center"><img src="assets/screens/planned/radar360-alert.png" width="200" alt="GeekMagic Radar 360: Alert"></td><td align="center"><img src="assets/screens/planned/radar360-power.png" width="200" alt="GeekMagic Radar 360: Power outages"></td></tr>
+<tr><td align="center"><img src="https://www.waveshare.com/media/catalog/product/cache/1/image/560x560/9df78eab33525d08d6e5fb8d27136e95/e/s/esp32-s3-touch-amoled-2.16-1.jpg" width="170" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16"><br><b>Waveshare ESP32-S3-Touch-AMOLED-2.16</b> (ESP32-S3)<br>AMOLED 2.16", 480×480, touch<br>shop: <a href="https://www.waveshare.com/esp32-s3-touch-amoled-2.16.htm">Waveshare</a> · <a href="https://www.aliexpress.com/item/1005011930415731.html">AliExpress</a></td><td align="center"><img src="assets/screens/planned/amoled216-clock.png" width="200" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16: Clock"></td><td align="center"><img src="assets/screens/planned/amoled216-alert.png" width="200" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16: Alert"></td><td align="center"><img src="assets/screens/planned/amoled216-power.png" width="200" alt="Waveshare ESP32-S3-Touch-AMOLED-2.16: Power outages"></td></tr>
+<tr><td align="center"><img src="https://www.waveshare.com/media/catalog/product/cache/1/image/560x560/9df78eab33525d08d6e5fb8d27136e95/e/s/esp32-s3-touch-lcd-3.49-5.jpg" width="170" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49"><br><b>Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49</b> (ESP32-S3)<br>long bar 3.49", 640×172, touch<br>shop: <a href="https://www.waveshare.com/esp32-s3-touch-lcd-3.49.htm">Waveshare</a> · <a href="https://www.aliexpress.com/item/1005009982360416.html">AliExpress</a> · <a href="https://www.aliexpress.com/item/1005009894437640.html">AliExpress (SpotPear)</a></td><td align="center"><img src="assets/screens/planned/strip349-clock.png" width="200" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49: Clock"></td><td align="center"><img src="assets/screens/planned/strip349-alert.png" width="200" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49: Alert"></td><td align="center"><img src="assets/screens/planned/strip349-power.png" width="200" alt="Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49: Power outages"></td></tr>
+<tr><td align="center"><img src="https://cdn-static.spotpear.com/uploads/picture/product/esp32/ESP32-S3-AI-1.54-MUMA/0%E9%A6%96%E5%9B%BE1-ESP32-S3-AI-1.54-MUMA-04-1.jpg" width="170" alt="SpotPear ESP32-S3 1.54&quot; MUMA"><br><b>SpotPear ESP32-S3 1.54" MUMA</b> (ESP32-S3)<br>1.54", 240×240<br>shop: <a href="https://spotpear.com/shop/ESP32-S3-AI-1.54-inch-LCD-Display-TouchScreen-N16R8-muma-DeepSeek.html">SpotPear</a> · <a href="https://www.aliexpress.com/item/1005008884232596.html">AliExpress</a></td><td align="center"><img src="tests/screens/clock-uk.png" width="200" alt="SpotPear ESP32-S3 1.54&quot; MUMA: Clock"></td><td align="center"><img src="tests/screens/alert-kyiv-ballistic-uk.png" width="200" alt="SpotPear ESP32-S3 1.54&quot; MUMA: Alert"></td><td align="center"><img src="tests/screens/theme-forest-power-uk.png" width="200" alt="SpotPear ESP32-S3 1.54&quot; MUMA: Power outages"></td></tr>
+</table>
+
+The screens show what to expect: they are drawn on a PC from the firmware's own drawing code, with made-up data. They are not photos of a working device, and details may still change.
+
+<sub>Device photos: the shops linked in the table (Waveshare, SpotPear, AliExpress).</sub>
 
 ## 📺 Screens
 
@@ -259,6 +264,24 @@ Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a
 | 🏠 MQTT | optional report of the panel state to an MQTT broker and Home Assistant ([details](docs/MQTT_HOME_ASSISTANT.md)) |
 | 🖥️ AIDA64 | optional reading of PC sensors from AIDA64: address of the PC, ready profile, colour limits, readings now ([details](docs/AIDA64.md), [if the PC does not answer](docs/AIDA64_FIREWALL_EN.md)) |
 | 🛠️ System | language, firmware update, settings backup, page password, screen orientation and colours, reboot |
+
+### 📶 If the panel often loses the connection
+
+The panel works only in a 2.4 GHz Wi-Fi network. Wireless keyboards and mice
+with a USB receiver use the same frequency, and some of them disturb Wi-Fi
+devices nearby. This happened with a keyboard 30 cm away from a panel: a part
+of the data did not arrive, and some alert checks failed.
+
+- **How to check:** switch the wireless keyboard and mouse off for 10 minutes,
+  then on for 10 minutes, and repeat this two or three times. If the failures
+  come with them and go without them each time, they are the likely cause. Once
+  is not enough: failures come unevenly.
+- **What can help:** move the panel away from them, put the USB receiver
+  farther from the panel on an extension cable, or connect the keyboard by
+  cable.
+
+A panel with ESP8266 (the `ultra` build) softens this by itself but cannot
+remove it fully.
 
 ## 🛟 Rescue mode
 

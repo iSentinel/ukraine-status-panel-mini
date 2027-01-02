@@ -263,10 +263,17 @@ bool MiniDiag::forgotten() {
   if (!removeReports()) return false;
   newNumber();
   state_.boot = 1;
+  reports_ = 0;   // the next report is the first one and begins now
+  readCounters(before_);
+  madeSec_ = platformUptimeSec();
   return true;
 }
 
 void MiniDiag::finished(Job job, int status, uint32_t now) {
+  if (!status) {   // nothing else changes: the report is still untried
+    timer_.notSent(now);
+    return;
+  }
   status_ = status;
   DiagAnswer answer = diagAnswer(status);
   // Only 204 ends a deletion. Until then no report is made or sent.
@@ -281,7 +288,10 @@ void MiniDiag::finished(Job job, int status, uint32_t now) {
       timer_.made(now);   // the next report in 15 minutes
     } else if (answer == DiagAnswer::Taken) {
       taken_ = true;
-      takenAt_ = hourAt_ = now;
+      takenAt_ = now;
+    }
+    if (answer == DiagAnswer::Taken) {   // a new hour without the server begins
+      hourAt_ = now;
       hourDrops_ = netWifiLosses().ended;
       laterHour_ = true;
     }

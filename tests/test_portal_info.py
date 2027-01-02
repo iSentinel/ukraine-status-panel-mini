@@ -11,6 +11,8 @@
    status, and a reason that is too long is cut without breaking it.
 5. src/WebPortal.cpp writes no JSON refusal by hand, and the codes are the
    ones of docs/openapi.yaml.
+6. A request that the guard stops gets JSON, a firmware upload the same
+   reason as plain text.
 
 Run: ARDUINOJSON=<folder> python3 tests/test_portal_info.py (needs g++ and
 the packages of tests/requirements.txt; no device, no network).
@@ -57,8 +59,36 @@ int main() {
                                  240, 240, 512, 512, 512});
   out.flush();
   puts(text.body.c_str());
-  for (int status : {400, 408, 409, 413, 415, 431, 500, 501, 503}) refusal(status, "why");
+  for (int status : {400, 403, 404, 408, 409, 413, 415, 431, 500, 501, 503}) refusal(status, "why");
   refusal(400, std::string(500, 'x').c_str());
+}
+"""
+
+# The guard of src/WebPortal.cpp (put in for @@) with a stand-in for the web
+# server: it stops every request.
+GUARD_CODE = r"""
+#include <cstdio>
+#include <string>
+#include "PortalRefusal.h"
+#define F(text) text
+using PGM_P = const char*;
+struct Server {
+  std::string address;
+  const std::string& uri() const { return address; }
+  void send_P(int status, const char* type, const char* text) {
+    send_P(status, type, text, strlen(text));
+  }
+  void send_P(int status, const char* type, const char* text, size_t size) {
+    printf("%d|%s|%.*s\n", status, type, int(size), text);
+  }
+} server;
+static PGM_P guardReject() { return PSTR("Reboot pending"); }
+@@
+int main() {
+  for (const char* address : {"/update", "/api/config"}) {
+    server.address = address;
+    if (guardRequest()) return 1;
+  }
 }
 """
 
@@ -131,15 +161,31 @@ class PortalInfoTests(unittest.TestCase):
             self.assertEqual((answer["ok"], answer["error"]), (False, "why"))
             codes[int(status)] = answer["code"]
         self.assertEqual(codes, {
-            400: "invalid", 408: "time", 409: "off", 413: "large", 415: "invalid",
-            431: "large", 500: "save", 501: "invalid", 503: "memory"})
+            400: "invalid", 403: "invalid", 404: "invalid", 408: "time", 409: "off",
+            413: "large", 415: "invalid", 431: "large", 500: "save", 501: "invalid", 503: "memory"})
         cut = json.loads(self.refusals[-1].split(" ", 1)[1])
         self.assertRegex(cut["error"], "^x{50,}$")
+
+    def test_guard(self):
+        """The same refusal: JSON for the API, plain text for /update."""
+        portal = (SRC / "WebPortal.cpp").read_text(encoding="utf-8")
+        functions = re.search(r"^__attribute__\(\(noinline\)\) static void refuse\(.*?"
+                              r"^static bool guardRequest\(\) \{.*?^\}", portal, re.S | re.M)
+        upload, api = [line.split("|") for line in
+                       run_code(set(), GUARD_CODE.replace("@@", functions.group(0)))]
+        self.assertEqual(upload, ["403", "text/plain", "Reboot pending"])
+        self.assertEqual(api[:2], ["403", "application/json"])
+        self.assertEqual(json.loads(api[2]),
+                         {"ok": False, "code": "invalid", "error": "Reboot pending"})
 
     def test_portal_uses_them(self):
         """Every refusal goes through refuse(), with described codes only."""
         portal = (SRC / "WebPortal.cpp").read_text(encoding="utf-8")
         self.assertNotRegex(portal, r'error\\?":')
+        # Only the firmware upload answers with plain text: stopped by the
+        # guard (403), no file (400), no memory (500), a wrong file (422)
+        plain = re.findall(r'send(?:_P)?\(([45]\d\d), "text/plain"', portal)
+        self.assertEqual(plain, ["403", "400", "500", "422"])
         named = set(re.findall(r'PSTR\("(repeat|full|save|time)"\)', portal))
         usual = set(re.findall(r'return PSTR\("(\w+)"\)',
                                (SRC / "PortalRefusal.h").read_text(encoding="utf-8")))
