@@ -65,6 +65,24 @@ static void scheduleDays() {
   assert(none == "{\"minute\":-1,\"today\":[]}");
 }
 
+// What was measured today: one digit for five minutes, nothing of yesterday.
+static void measuredDay() {
+  const int64_t midnight = 1735682400;   // 1 January 2025, 00:00 in Kyiv
+  const uint32_t date = dateId(kyivDay(midnight));
+  PowerHistory seen;
+  const auto text = [&](uint32_t day, bool byPing) {
+    return reply([&](Out& out) { smalltv::writeViewFact(out, seen, day, byPing); });
+  };
+  assert(text(date, false) == "{\"minute\":-1}");        // nothing measured yet
+  seen.record(midnight, MeterSample::On);
+  seen.record(midnight + 10 * 60, MeterSample::Low);     // 00:05 was missed
+  seen.record(midnight + 15 * 60, MeterSample::NoReply);
+  assert(text(date, false) == "{\"minute\":-1,\"fact\":\"3021\",\"factByPing\":false}");
+  assert(text(date, true).find("\"factByPing\":true") != std::string::npos);
+  assert(text(date + 1, false) == "{\"minute\":-1}");    // yesterday is over
+  assert(text(0, false) == "{\"minute\":-1}");
+}
+
 static Weather winter() {
   Weather w;
   w.temp = -0.4f;             // the screen shows 0, never -0
@@ -110,6 +128,9 @@ template <class O> static void largest(O& out) {
   smalltv::writeViewMap(out, AlertMap{}, false, UINT32_MAX);
   smalltv::writeViewDay(out, PSTR(",\"today\":"), day);
   smalltv::writeViewDay(out, PSTR(",\"tomorrow\":"), day);
+  PowerHistory seen;          // the whole day until its last minute
+  seen.record(1735682400 + 1439 * 60, MeterSample::On);
+  smalltv::writeViewFact(out, seen, seen.date, false);
   smalltv::writeViewWeather(out, w, std::string(63, 'x').c_str(), false);
 }
 
@@ -119,6 +140,7 @@ static void sizeAndLostClient() {
   assert(text.size() < 1024);
   JsonDocument doc;
   assert(!deserializeJson(doc, text));
+  assert(doc["fact"].as<std::string>().size() == 288);
   assert(doc["today"].size() == 8 && doc["weather"]["days"].size() == kForecastDaysMax);
 
   Capture sink;
@@ -133,7 +155,8 @@ static void sizeAndLostClient() {
 int main() {
   mapLevels();
   scheduleDays();
+  measuredDay();
   weather();
   sizeAndLostClient();
-  std::puts("PASS: /api/view: map, schedule, weather, size, lost client");
+  std::puts("PASS: /api/view: map, schedule, measurements, weather, size, lost client");
 }

@@ -352,7 +352,7 @@ paths:
           content:
             application/json:
               schema: {type: object}
-        "404": {description: No report yet}
+        "404": {$ref: "#/components/responses/NotThere"}
         "503": {$ref: "#/components/responses/NoMemory"}
         default: {$ref: "#/components/responses/Refused"}
 
@@ -418,7 +418,8 @@ paths:
         "404":
           description: No settings were saved yet (only with `secrets`)
           content:
-            text/plain: {}
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "503": {$ref: "#/components/responses/NoMemory"}
         default: {$ref: "#/components/responses/Refused"}
 
@@ -550,11 +551,15 @@ components:
     WrongRequest:
       description: >-
         Something in the request is wrong, nothing was changed; the reason is
-        in `error`. Some addresses answer with plain text.
+        in `error`.
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
-        text/plain: {}
+    NotThere:
+      description: There is nothing at this address yet
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
     NotSaved:
       description: The panel could not save or delete the data
       content:
@@ -568,8 +573,8 @@ components:
     Refused:
       description: >-
         Refused before the request was carried out: 401 the web password is
-        needed, 403 a foreign page or a restart that is under way (plain
-        text), 408, 413, 414, 415, 431 and 501 the limits of a request, 503
+        needed (plain text), 403 a foreign page or a restart that is under
+        way, 408, 413, 414, 415, 431 and 501 the limits of a request, 503
         no memory for its body. All of them are explained in
         docs/LOCAL_API.md under "Receive limits".
       content:
@@ -695,6 +700,13 @@ components:
         group: {type: string, description: The outage group}
         today: {$ref: "#/components/schemas/Schedule"}
         tomorrow: {$ref: "#/components/schemas/Schedule"}
+        fact:
+          type: string
+          pattern: "^[0-3]{1,288}$"
+          description: >-
+            The mains measured today, one digit for each five minutes from
+            midnight: 0 not measured, 1 no reply, 2 no power, 3 power
+        factByPing: {type: boolean, description: A device that answers a ping stands for the power}
         weather:
           type: object
           properties:

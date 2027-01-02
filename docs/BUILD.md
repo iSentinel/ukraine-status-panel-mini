@@ -862,7 +862,8 @@ they have no data lines on the USB socket.
 | `tools/check_page.cjs` | Looks through every tab of the settings page, of a made-up or a real panel |
 | `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
 | `factory_test/` | Test on a real Ultra: factory firmware, loader, USP Mini on the same Wi-Fi, and back ([README](../factory_test/README.md)) |
-| `tools/leave_out_unused.py` | Build step that leaves out library functions nothing calls: pictures and video on the screen, certificates as text. It saves 24 KB on the Ultra |
+| `tools/leave_out_unused.py` | Build step that leaves out library functions nothing calls: pictures and video on the screen, old ciphers. It saves 34 KB on the Ultra |
+| `tools/check_server_ciphers.py` | Asks every server of the panel which of the offered ciphers it takes |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_custom.py` | Builds the firmware with the features you choose ([CUSTOM_BUILD.md](CUSTOM_BUILD.md)) |
 | `tools/feature_sizes.py` | Builds the firmware once without each feature and writes what each one costs |

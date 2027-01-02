@@ -76,8 +76,9 @@ main{padding:16px;max-width:760px}
 .tile.on b,.tile.on svg{color:var(--red)}
 .tile.old{border-style:dashed}
 .tile.old b,.tile.old svg{color:var(--mut)}
-/* Pictures of the cards: the map, the schedule, the weather. "dim" is not valid now */
-.pic{width:100%;margin-top:8px}.dim,.old .pic{filter:grayscale(1);opacity:.55}
+/* Pictures of the cards: the map, the schedule, the weather. "dim" is not valid now,
+   "live" stays in colour on an old card: it has measurements of today */
+.pic{width:100%;margin-top:8px}.dim,.old .pic:not(.live){filter:grayscale(1);opacity:.55}
 .cap{display:flex;justify-content:space-between}
 /*@if USP_MINI_ALERT_MAP*/
 .pic canvas{display:block;width:100%;max-width:464px;margin:auto;image-rendering:pixelated}
@@ -87,6 +88,10 @@ main{padding:16px;max-width:760px}
 .plan i{position:absolute;top:0;bottom:0;background:#2a9630}.plan .k2{background:#ff8c00}.plan .k3{background:#858585}
 .plan u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--fg);outline:1px solid var(--card)}
 .plan.thin{height:10px}
+/* with measurements: two rows, "plan" and "actual", with their names on the left */
+.duo>.plan,.duo>.hours{margin-left:46px}.duo>.plan{height:14px}.duo>.thin{height:10px}
+.plan[data-n]::before{content:attr(data-n);position:absolute;left:-46px;line-height:14px}
+.plan .k4{background:#d9a400;top:5px;bottom:5px}
 /*@endif*/
 .wx{display:flex;align-items:center;gap:14px;color:var(--fg)}
 .tile .wx b{font-size:38px;font-weight:600}.tile .wx svg{width:60px;height:60px;stroke-width:1.5}
@@ -283,6 +288,12 @@ THEME_MEDIA.onchange=applyTheme;
   <div class="card"><h2>Device name</h2>
    <label for="hostname">Hostname</label><input id="hostname" type="text" maxlength="31">
    <small class="hint">Reachable as <code>http://&lt;hostname&gt;.local</code> via mDNS. Leave empty for an automatic name: usp-, the model and the last 6 characters of the Wi-Fi MAC. Custom names are kept. Saving a new name reboots the device.</small>
+  </div>
+  <div class="card" id="hubCard" hidden><h2>USP Hub</h2>
+   <label for="hub">Address and port of the Hub / Адреса й порт хаба / Адрес и порт хаба</label>
+   <input id="hub" type="text" maxlength="21" autocomplete="off" placeholder="192.168.1.10:8080">
+   <small class="hint">Optional. The Hub, a program on a computer at home, loads weather, rates and the outage schedule once for all panels. Without it, or when it does not answer, the panel loads them itself. Alerts never come this way. Empty: no Hub. / Не обов'язково. Хаб, програма на домашньому комп'ютері, один раз завантажує погоду, курси й графік світла для всіх панелей. Без нього, або коли він не відповідає, панель завантажує їх сама. Тривоги так не передаються. Порожнє поле: без хаба. / Не обязательно. Хаб, программа на домашнем компьютере, один раз загружает погоду, курсы и график света для всех панелей. Без него, или когда он не отвечает, панель загружает их сама. Тревоги так не передаются. Пустое поле: без хаба.</small>
+   <div class="muted" id="hubError"></div>
   </div>
   <div class="card"><h2>Setup hotspot (AP)</h2>
    <label for="apSsid">AP name</label><input id="apSsid" type="text">
@@ -2521,6 +2532,7 @@ function loadConfig(){
  if(!c.aida64&&$('aidaSettings').classList.contains('active'))openTab('status');
  if(c.aida64){sc('aidaOn',c.aida64.enabled);sc('aidaFirst',c.aida64.priority===true);sc('aidaLargeTemp',c.aida64.largeTemperature===true);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port);aidaLimitsShow(c.aida64.limits||{})}
  //@endif
+ featureShown(['hubCard'],c.hub!==undefined);sv('hub',c.hub||'');
  //@if USP_MINI_ALERT_RELAY
  featureShown(['relayCard'],!!c.alertRelay);relayLoad(c.alertRelay||{});
  //@endif
@@ -2652,6 +2664,7 @@ function collect(){
  //@if USP_MINI_AIDA64
  if(C.aida64)o.aida64=aidaSettings();
  //@endif
+ if(C.hub!==undefined)o.hub=hubAddress();
  //@if USP_MINI_ALERT_RELAY
  if(C.alertRelay)o.alertRelay=relaySettings();
  //@endif
@@ -3130,6 +3143,16 @@ function aidaProfileSave(){
  a.click();
  URL.revokeObjectURL(a.href)}
 //@endif
+// The address of the Hub (docs/HUB.md). Throws for one the panel would refuse.
+function hubAddress(){
+ var text=gv('hub').trim(),part=text.split(':'),port=Number(part[1]);
+ fieldClear('hubError');
+ if(text&&!(part.length===2&&ipv4(part[0])&&/^[0-9]{1,5}$/.test(part[1])&&port>=1&&port<=65535)){
+  var msg='Enter the address and port of the Hub, such as 192.168.1.10:8080 / Введіть адресу й порт хаба, наприклад 192.168.1.10:8080 / Введите адрес и порт хаба, например 192.168.1.10:8080';
+  fieldError('hubError',msg);throw Error(msg)}
+ return text}
+function hubStatus(s){
+ return s.miniHubPaused?'does not answer, the panel loads by itself / не відповідає, панель завантажує сама / не отвечает, панель загружает сама':'answers: / відповідей: / ответов:'}
 //@if USP_MINI_ALERT_RELAY
 // Own alert server (docs/ALERT_RELAY.md), a card of the Alerts tab.
 var relayKeySet=false;
@@ -3254,6 +3277,7 @@ if(hasSvitlobot())svitlobotSettings();
 //@if USP_MINI_MQTT
 if(hasMqtt())mqttSettings();
 //@endif
+if(C.hub!==undefined)hubAddress();
 //@if USP_MINI_ALERT_RELAY
 if(C.alertRelay)relaySettings();
 //@endif
@@ -3566,21 +3590,40 @@ function planText(now){
  if(kind===1&&until>=1440)return T('No more outages today / Сьогодні більше без відключень / Сегодня больше без отключений');
  return kind===1&&next===2?T('Outage in / До відключення / До отключения')+left:''}
 // One bar of the schedule: minutes `from` to `to` of a day, a mark at `now`.
-function planBar(day,from,to,now){
+// `name` stands on its left, `look` is one more class.
+function planBar(day,from,to,now,name,look){
  var part=100/(to-from);
- return '<span class="plan'+(now<0?' thin':'')+'">'+day.map(function(d){
+ return '<span class="plan '+(look||'')+'"'+(name?' data-n="'+esc(name)+'"':'')+'>'+day.map(function(d){
   var a=Math.max(d[0],from),b=Math.min(d[1],to);
   return b>a?'<i class="k'+Number(d[2])+'" style="left:'+(a-from)*part+'%;width:'+(b-a)*part+'%"></i>':''}).join('')+
   (now>=from&&now<to?'<u style="left:'+(now-from)*part+'%"></u>':'')+'</span>'}
-function planHours(list){return '<span class="cap">'+list.map(function(h){return '<span>'+('0'+h).slice(-2)+'</span>'}).join('')+'</span>'}
-// Today in two bars as on the panel's screen, tomorrow in a thin one.
-function planPicture(now,valid){
- var day=view.today;if(!day)return '';
+function planHours(list){return '<span class="cap hours">'+list.map(function(h){return '<span>'+('0'+h).slice(-2)+'</span>'}).join('')+'</span>'}
+// The measured mains as bars: a digit of view.fact is five minutes, 0 not
+// measured, 1 no reply, 2 no power, 3 power (MeterSample of the firmware).
+function factDay(){
+ var bars=[];
+ (view.fact||'').split('').forEach(function(n,i){
+  var kind=[0,4,2,1][n],last=bars[bars.length-1];
+  if(!kind)return;
+  if(last&&last[2]===kind&&last[1]===i*5)last[1]+=5;else bars.push([i*5,i*5+5,kind])});
+ return bars}
+// Today in two bars as on the panel's screen, tomorrow in a thin one. With
+// measurements there is a second bar below each, "plan" and "actual".
+// `valid`: the schedule is in force; `fresh`: the measurements are of today.
+function planPicture(now,valid,fresh){
+ var day=view.today,fact=view.fact&&factDay();if(!day&&!fact)return '';
  function clock(m){return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
- var off=day.filter(function(d){return d[2]===2}).map(function(d){return clock(d[0])+'–'+clock(d[1])}).join(', ');
- return '<span class="pic'+(valid?'':' dim')+'" role="img" aria-label="'+esc(T('Outages today / Відключення сьогодні / Отключения сегодня')+': '+(off||'-'))+'">'+
-  planHours([0,3,6,9,12])+planBar(day,0,720,now)+planHours([12,15,18,21,24])+planBar(day,720,1440,now)+
-  (view.tomorrow?'<span class="cap">'+esc(T('tomorrow / завтра / завтра'))+'</span>'+planBar(view.tomorrow,0,1440,-1):'')+'</span>'}
+ function outages(list){return list.filter(function(d){return d[2]===2}).map(function(d){return clock(d[0])+'–'+clock(d[1])}).join(', ')||'-'}
+ day=day||[];
+ var plan=T('plan / план / план'),seen=view.factByPing?'IP':T('actual / факт / факт'),dim=fact&&!valid?'dim':'';
+ function half(from){
+  return planHours([0,3,6,9,12].map(function(h){return h+from/60}))+planBar(day,from,from+720,now,fact&&plan,dim)+
+   (fact?planBar(fact,from,from+720,now,seen):'')}
+ return '<span class="pic'+(fact?' duo':'')+(fact&&fresh?' live':valid?'':' dim')+'" role="img" aria-label="'+esc(T('Outages today / Відключення сьогодні / Отключения сегодня')+': '+outages(day)+
+  (fact?'; '+seen+': '+outages(fact):''))+'">'+half(0)+half(720)+
+  (/1/.test(view.fact)?'<span>'+esc(T('yellow: no reply / жовтий: немає відповіді / жёлтый: нет ответа'))+'</span>':'')+
+  (view.tomorrow?'<span class="cap hours">'+esc(T('tomorrow / завтра / завтра')+(view.tomorrow[0]?'':': '+T('no schedule yet / графіка ще немає / графика ещё нет')))+'</span>'+
+   (view.tomorrow[0]?planBar(view.tomorrow,0,1440,-1,'','thin '+dim):''):'')+'</span>'}
 // The time to the next change of the schedule, then the mains as SvitloBot sees
 // them. When the schedule tells no time, the mains come first.
 function powerTile(s,lost){
@@ -3591,9 +3634,9 @@ function powerTile(s,lost){
   ['No schedule / Графіка немає / Графика нет','Schedule received / Графік отримано / График получен','The schedule is old / Графік застарів / График устарел'][s.miniPowerState]||NOT_KNOWN;
  var now=view.minute+Math.floor((Date.now()-viewAt)/60000);
  // after midnight the days of the last reply are those of yesterday
- var valid=!lost&&!viewOld()&&s.miniPowerState===1&&!s.miniPowerEmergency&&view.minute>=0&&now<1440;
+ var fresh=!lost&&!viewOld()&&view.minute>=0&&now<1440,valid=fresh&&s.miniPowerState===1&&!s.miniPowerEmergency;
  var soon=valid&&planText(now),lasts=mains&&forText(s.miniMainsMinutes*60,!s.miniMainsExact);
- var name=T('Power')+(view.group?' · '+view.group:''),pic=planPicture(now,valid);
+ var name=T('Power')+(view.group?' · '+view.group:''),pic=planPicture(now,valid,fresh);
  if(lost)return tile('powerSettings','old',name,NOT_KNOWN,lastKnown((mains?T(mains)+' '+lasts+' · ':'')+T(plan)),pic);
  return tile('powerSettings',!mains&&s.miniPowerState!==1?'old':'',name,soon||mains||plan,
   !mains?'':soon?T(mains)+' '+lasts:lasts+' · '+T(plan),pic)}
@@ -3697,6 +3740,7 @@ function showStatus(s){
   //@if USP_MINI_AIDA64
   (aidaStatus(s)?kv('AIDA64',aidaStatus(s)):'')+
   //@endif
+  (s.miniHubAnswers==null?'':kv('USP Hub',T(hubStatus(s))+(s.miniHubPaused?'':' '+s.miniHubAnswers)))+
   //@if USP_MINI_ALERT_RELAY
   (s.miniRelayMessages==null?'':kv('Own alert server / Власний сервер тривог / Свой сервер тревог',relayStatus(s)))+
   //@endif
