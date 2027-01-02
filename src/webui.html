@@ -3577,10 +3577,11 @@ function alertTile(s,lost){
 // The schedule from the minute `now` on, in words, or '' when it says nothing
 // certain. A list of [start, end, kind]: 1 no outage, 2 outage, 3 possible
 // outage. The next change counts only when no unknown time and no possible
-// outage lies before it. After midnight the list of tomorrow goes on.
+// outage lies before it; otherwise knownOutage() tells what is known. After
+// midnight the list of tomorrow goes on.
 function planText(now){
- var kind=0,until=now,next=0;
- (view.today||[]).concat((view.tomorrow||[]).map(function(d){return [d[0]+1440,d[1]+1440,d[2]]})).forEach(function(d){
+ var kind=0,until=now,next=0,days=(view.today||[]).concat((view.tomorrow||[]).map(function(d){return [d[0]+1440,d[1]+1440,d[2]]}));
+ days.forEach(function(d){
   if(next||d[1]<=now)return;
   if(d[0]>until)next=3;   // a gap
   else if(!kind||d[2]===kind){kind=d[2];until=d[1]}
@@ -3588,7 +3589,19 @@ function planText(now){
  var left=' '+hoursText((until-now)*60);
  if(kind===2&&next===1)return T('Outage ends in / До кінця відключення / До конца отключения')+left;
  if(kind===1&&until>=1440)return T('No more outages today / Сьогодні більше без відключень / Сегодня больше без отключений');
- return kind===1&&next===2?T('Outage in / До відключення / До отключения')+left:''}
+ return kind===1&&next===2?T('Outage in / До відключення / До отключения')+left:knownOutage(days,now)}
+// Minutes of the day as "08:30".
+function dayClock(m){return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
+// The schedule does not tell all the time up to an outage or after it: only
+// the outage itself is known, another one may come first or right after it.
+function knownOutage(days,now){
+ var start=-1,end=0;
+ days.forEach(function(d){
+  if(d[2]!==2||d[1]<=now)return;
+  if(start<0||d[0]===end){if(start<0)start=d[0];end=d[1]}});
+ return start<0?'':start>now?T('Known outage in / Відоме відключення через / Известное отключение через')+' '+hoursText((start-now)*60):
+  T('Planned outage until / За планом відключення до / По плану отключение до')+' '+
+   (end>1440?T('tomorrow / завтра / завтра')+' '+dayClock(end-1440):dayClock(end))}
 // One bar of the schedule: minutes `from` to `to` of a day, a mark at `now`.
 // `name` stands on its left, `look` is one more class.
 function planBar(day,from,to,now,name,look){
@@ -3612,16 +3625,15 @@ function factDay(){
 // `valid`: the schedule is in force; `fresh`: the measurements are of today.
 function planPicture(now,valid,fresh){
  var day=view.today,fact=view.fact&&factDay();if(!day&&!fact)return '';
- function clock(m){return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
- function outages(list){return list.filter(function(d){return d[2]===2}).map(function(d){return clock(d[0])+'–'+clock(d[1])}).join(', ')||'-'}
+ function outages(list,kind){return list.filter(function(d){return d[2]===(kind||2)}).map(function(d){return dayClock(d[0])+'–'+dayClock(d[1])}).join(', ')||'-'}
  day=day||[];
  var plan=T('plan / план / план'),seen=view.factByPing?'IP':T('actual / факт / факт'),dim=fact&&!valid?'dim':'';
  function half(from){
   return planHours([0,3,6,9,12].map(function(h){return h+from/60}))+planBar(day,from,from+720,now,fact&&plan,dim)+
    (fact?planBar(fact,from,from+720,now,seen):'')}
  return '<span class="pic'+(fact?' duo':'')+(fact&&fresh?' live':valid?'':' dim')+'" role="img" aria-label="'+esc(T('Outages today / Відключення сьогодні / Отключения сегодня')+': '+outages(day)+
-  (fact?'; '+seen+': '+outages(fact):''))+'">'+half(0)+half(720)+
-  (/1/.test(view.fact)?'<span>'+esc(T('yellow: no reply / жовтий: немає відповіді / жёлтый: нет ответа'))+'</span>':'')+
+  (fact?'; '+seen+': '+outages(fact)+', '+T('no reply / немає відповіді / нет ответа')+': '+outages(fact,4):''))+'">'+half(0)+half(720)+
+  (/1/.test(view.fact)?'<span class="cap hours">'+esc(T('yellow / жовтий / жёлтый')+': '+(view.factByPing?T('no reply / немає відповіді / нет ответа'):T('no reply of the Shelly / Shelly не відповів / Shelly не ответил')))+'</span>':'')+
   (view.tomorrow?'<span class="cap hours">'+esc(T('tomorrow / завтра / завтра')+(view.tomorrow[0]?'':': '+T('no schedule yet / графіка ще немає / графика ещё нет')))+'</span>'+
    (view.tomorrow[0]?planBar(view.tomorrow,0,1440,-1,'','thin '+dim):''):'')+'</span>'}
 // The time to the next change of the schedule, then the mains as SvitloBot sees
