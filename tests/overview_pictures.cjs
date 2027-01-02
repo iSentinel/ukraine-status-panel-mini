@@ -143,14 +143,19 @@ async function checkSchedule(browser) {
   // the next change is certain only when all the time before it is known
   const morning = async (today, tomorrow) => main({minute: 570, today, tomorrow});
   assert.equal(await morning([[0, 600, 1], [600, 660, 1], [660, 720, 2]]), 'Outage in 1:30');
-  assert.equal(await morning([[0, 600, 1], [660, 720, 2]]), 'Schedule received', 'a gap before the outage');
-  assert.equal(await morning([[0, 600, 1], [600, 660, 3], [660, 720, 2]]), 'Schedule received', 'maybe earlier');
+  assert.equal(await morning([[0, 600, 1], [660, 720, 2]]), 'Known outage in 1:30', 'a gap before the outage');
+  assert.equal(await morning([[0, 600, 1], [600, 660, 3], [660, 720, 2]]), 'Known outage in 1:30', 'maybe earlier');
   assert.equal(await morning([[0, 600, 2], [600, 1440, 1]]), 'Outage ends in 0:30');
   for (const today of [[[0, 600, 2]], [[0, 600, 2], [660, 1440, 1]], [[0, 600, 2], [600, 1440, 3]]]) {
-    assert.equal(await morning(today), 'Schedule received', 'the end is not known: ' + JSON.stringify(today));
+    assert.equal(await morning(today), 'Planned outage until 10:00', 'another may follow: ' + JSON.stringify(today));
   }
   for (const tomorrow of [undefined, [], [[60, 1440, 1]], [[0, 60, 3], [60, 1440, 1]], [[0, 120, 2]]]) {
-    assert.equal(await main({...night, tomorrow}), 'Schedule received', 'after midnight: ' + JSON.stringify(tomorrow));
+    assert.equal(await main({...night, tomorrow}), 'Planned outage until ' + (tomorrow?.[0]?.[2] === 2 ? '02:00' : '00:00'), 'after midnight: ' + JSON.stringify(tomorrow));
+  }
+  // a source that names only the outages (the owner's group on 2 January 2027)
+  const only = [[0, 30, 2], [480, 720, 2], [720, 750, 2], [1080, 1380, 2]];
+  for (const [minute, says] of [[420, 'Known outage in 1:00'], [484, 'Planned outage until 12:30'], [750, 'Known outage in 5:30'], [1380, 'Schedule received']]) {
+    assert.equal(await main({minute, today: only, tomorrow: []}), says);
   }
   // midnight comes before the next reply: its "today" is over
   const rollover = {minute: 1439, today: [[0, 1440, 1]], tomorrow: [[0, 60, 1], [60, 120, 2], [120, 1440, 1]]};
@@ -191,8 +196,8 @@ async function checkMeasured(t, main) {
   assert.deepEqual(await names(), ['plan', 'actual', 'plan', 'actual', '']);
   assert.deepEqual(await bars(1), ['k1 0 5', 'k2 10 10', 'k4 20 5']);
   assert.deepEqual(await bars(3), [], 'the evening is still ahead');
-  assert.match(await t.page.getAttribute(card + ' .pic', 'aria-label'), /actual: 00:10–00:20$/);
-  assert.match(await t.page.textContent(card), /yellow: no reply/);
+  assert.match(await t.page.getAttribute(card + ' .pic', 'aria-label'), /actual: 00:10–00:20, no reply: 00:20–00:25$/);
+  assert.match(await t.page.textContent(card), /yellow: no reply of the Shelly/);
   // emergency outages: the schedule is grey, the measurements are not
   await main({minute: 24, fact}, {miniPowerEmergency: true});
   assert.equal(await count(t, card + ' .pic.dim'), 0);
