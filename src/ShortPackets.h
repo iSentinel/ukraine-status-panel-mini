@@ -7,24 +7,24 @@
 // takes about 5 ms on the air: every try meets a pulse. A packet of 400 bytes
 // takes under 4 ms and can pass between two pulses.
 //
-// A server learns the largest packet when the panel connects to it. The
-// network library takes that number from the connection to the router, so it
-// is enough to set it there. The panel then also sends shorter packets itself.
+// A server learns the largest piece of data when the panel connects to it.
+// --wrap in platformio.ini sends the question of the network library about
+// this size to ShortPackets.cpp. The panel then also sends shorter pieces.
+//
+// The packet size of the whole Wi-Fi connection (mtu) must stay as it is: the
+// library does not ask the router for an address if it is under 576 bytes.
 #pragma once
 #include <cstdint>
 
 namespace uspmini {
 
-// Largest packet in bytes: 360 of data and 40 of addresses. Without this the
-// library asks for 536 of data.
-constexpr uint16_t kPacketBytes = 400;
+// Largest piece of data in bytes; 40 bytes of addresses come on top. The
+// library would take 536.
+constexpr uint16_t kPieceBytes = 360;
 
-// Sets the size on the connection to the router only: `station` is its
-// number. The panel's own setup network in the same list stays as it was.
-template <typename Link>
-void askForShortPackets(Link* first, int station) {
-  for (Link* link = first; link; link = link->next)
-    if (link->num == station) link->mtu = kPacketBytes;
+// The size to use where the library would take `usual`; never a larger one.
+constexpr uint16_t shortPiece(uint16_t usual) {
+  return usual < kPieceBytes ? usual : kPieceBytes;
 }
 
 }  // namespace uspmini

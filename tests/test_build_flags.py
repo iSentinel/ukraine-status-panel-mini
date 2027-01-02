@@ -70,6 +70,9 @@ TX_ORDER_WRAPS = tuple(f"-Wl,--wrap=lmacProcess{name}" for name in (
 # Without this one the Wi-Fi library gets no turn while the panel calculates
 # the keys of a secure connection (src/TlsPause.cpp, issue 431).
 TLS_PAUSE_WRAPS = ("-Wl,--wrap=br_ccopy",)
+# Without this one the servers send packets that a wireless keyboard nearby
+# can break at 1 Mbit/s (src/ShortPackets.cpp, issue 431).
+SHORT_PACKET_WRAPS = ("-Wl,--wrap=tcp_eff_send_mss_netif",)
 # Only one connection to the web page waits in memory (issue 307).
 WAITING_LIMIT = "MAX_PENDING_CLIENTS_PER_PORT"
 # The board flag every build of a board must keep.
@@ -129,7 +132,8 @@ class BuildFlagTests(unittest.TestCase):
     def test_wifi_guards_are_linked(self):
         for env in ULTRA_BUILDS:
             flags = build_flags(self.ini, env).split()
-            for wrap in KEEP_ALIVE_WRAPS + TX_ORDER_WRAPS + TLS_PAUSE_WRAPS:
+            for wrap in (KEEP_ALIVE_WRAPS + TX_ORDER_WRAPS + TLS_PAUSE_WRAPS
+                         + SHORT_PACKET_WRAPS):
                 with self.subTest(env=env, wrap=wrap):
                     self.assertEqual(flags.count(wrap), 1)
 
