@@ -17,6 +17,7 @@
 #include "MiniBlockReader.h"
 #include "MiniFailSteps.h"
 #include "MiniHttpBody.h"
+#include "MiniHub.h"
 #include "MiniLinkWatch.h"
 
 #undef PSTR
@@ -85,12 +86,17 @@ struct DeadlineClient {
   }
   size_t at = 0;
 };
+struct BodyLink : DeadlineClient {   // here always the source itself
+  BodyLink(DeadlineClient& client, const DeadlineState&, DeadlineClient*)
+      : DeadlineClient(client) {}
+};
 struct Session { void clear() {} };
 struct FetchRequest {
   const char* url = "alerts";
   bool alertPoll = true;
   uint16_t rx = 1024, handshakeMs = 1, httpMs = 1, maxAgeSec = 60;
   Session* session = nullptr;
+  uint32_t hubAgeSec = 0;
 };
 struct FetchDiag {
   int status = 0, tls = 0, bodyResult = 0;
@@ -116,6 +122,7 @@ bool checkHeaders(FetchHttp&, const FetchRequest&, size_t, int& expected, bool& 
   return true;
 }
 #include "small_reader.inc"
+bool fetchFromHub(const FetchRequest&, BodySink&, const FetchReport&) { return false; }
 
 LinkWatch g_linkWatch;
 FailSteps g_failSteps;

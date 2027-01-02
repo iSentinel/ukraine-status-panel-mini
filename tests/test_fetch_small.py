@@ -30,7 +30,7 @@ FUNCTIONS = ("void noteLink(", "bool readBody(", "bool readAnswer(",
 def write_code(folder):
     """Write the code under test to small_reader.inc and small_fetch.inc."""
     text = SOURCE.read_text(encoding="utf-8")
-    reader = ["using Blocks=BlockReader<DeadlineClient>;",
+    reader = ["using Blocks=BlockReader<BodyLink>;",
               cut_function(text, "std::unique_ptr<Blocks> newBlocks("),
               cut_class(text, "class BodySink {"),
               cut_class(text, "class BufferSink final : public BodySink {")]

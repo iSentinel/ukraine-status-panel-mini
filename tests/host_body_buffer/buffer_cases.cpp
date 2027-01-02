@@ -1,7 +1,7 @@
 // Host test of how a small HTTPS answer (Kyiv alerts, weather, air quality,
 // the firmware list) gets from the connection into its buffer (#482).
 // tests/test_body_buffer.py cuts the code out of src/MiniClient.cpp into
-// buffer_code.inc; DeadlineClient below stands in for the TLS connection.
+// buffer_code.inc; BodyLink below stands in for the connection.
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
@@ -19,7 +19,7 @@ namespace {
 uint32_t clockMs = 0;
 void delay(uint32_t ms) { clockMs += ms; }
 
-struct DeadlineClient {
+struct BodyLink {
   std::string data;            // the answer; the connection ends after it
   size_t portion = 4096;       // most bytes that are ready at once
   bool silent = false;         // stays open after the last byte
@@ -68,7 +68,7 @@ struct Result {
   int bytes;
   std::string text;
 };
-Result receive(DeadlineClient& client, int length) {
+Result receive(BodyLink& client, int length) {
   clockMs = 0;
   std::unique_ptr<char[]> body;
   BufferSink sink(body);
@@ -88,10 +88,10 @@ void testEveryPortion() {
   for (size_t size : {1u, 64u, 127u, 128u, 129u, 512u, 2048u}) {
     const std::string text = sample(size);
     for (size_t portion : {1u, 7u, 128u, 4096u}) {
-      DeadlineClient whole{text, portion};
+      BodyLink whole{text, portion};
       assert(receive(whole, int(size)).text == text);
       for (size_t chunk : {5u, 300u, 4096u}) {
-        DeadlineClient pieces{chunks(text, chunk), portion};
+        BodyLink pieces{chunks(text, chunk), portion};
         assert(receive(pieces, -1).text == text);
       }
     }
@@ -100,10 +100,10 @@ void testEveryPortion() {
 
 // The connection is asked for blocks, not for each of the bytes.
 void testFewReads() {
-  DeadlineClient whole{sample(2048)};
+  BodyLink whole{sample(2048)};
   receive(whole, 2048);
   assert(whole.reads == 16);
-  DeadlineClient pieces{chunks(sample(2048), 2048)};
+  BodyLink pieces{chunks(sample(2048), 2048)};
   receive(pieces, -1);
   assert(pieces.reads <= 17);
 }
@@ -112,7 +112,7 @@ void testFewReads() {
 void testEndWithLastBytes() {
   const std::string text = sample(300);
   for (size_t at = 0; at < text.size(); at += 16) {
-    DeadlineClient client{text, 16};
+    BodyLink client{text, 16};
     client.closeAt = at;
     assert(receive(client, 300).text == text);
   }
@@ -123,17 +123,17 @@ void testFaults() {
   const std::string text = sample(300), wire = chunks(text, 100);
   for (bool silent : {false, true}) {
     for (size_t cut = 0; cut < text.size(); ++cut) {
-      DeadlineClient whole{text.substr(0, cut), 4096, silent};
+      BodyLink whole{text.substr(0, cut), 4096, silent};
       assert(receive(whole, 300).bytes < 0 && clockMs <= 6000);
     }
     for (size_t cut = 0; cut < wire.size(); ++cut) {
-      DeadlineClient pieces{wire.substr(0, cut), 4096, silent};
+      BodyLink pieces{wire.substr(0, cut), 4096, silent};
       assert(receive(pieces, -1).bytes < 0 && clockMs <= 6000);
     }
   }
-  DeadlineClient longer{sample(2049)};
+  BodyLink longer{sample(2049)};
   assert(receive(longer, 2049).bytes < 0 && longer.reads == 0);
-  DeadlineClient chunked{chunks(sample(2049), 100)};
+  BodyLink chunked{chunks(sample(2049), 100)};
   assert(receive(chunked, -1).bytes < 0);
 }
 }  // namespace

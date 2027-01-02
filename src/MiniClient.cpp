@@ -26,6 +26,7 @@
 #include "MiniPowerDayFile.h"
 #include <LittleFS.h>
 #include "MiniFilePart.h"
+#include "MiniHub.h"
 #include "MiniHostPing.h"
 #include "MiniFlashText.h"   // USP_FLASH, textEmpty(): addresses and reasons in flash
 #if USP_MINI_SHELLY
@@ -368,42 +369,6 @@ struct DeadlineState {
     return true;
   }
 };
-#if defined(ARDUINO_ARCH_ESP32)
-// The core's own lookup of a server's address has no time limit to set.
-// This one asks the same network library, but waits only as long as told.
-NameLookup<ip_addr_t> serverLookup;
-
-/** The network library's answer to a question of askAddress(). */
-void onAddress(const char*,const ip_addr_t* found,void* number) {
-  serverLookup.finish(uint32_t(uintptr_t(number)),found);
-}
-
-/** Ask for the address of `host`; runs while the network library is locked. */
-esp_err_t askAddress(void* host) {
-  ip_addr_t known;
-  const uint32_t number=serverLookup.start();
-  const err_t result=dns_gethostbyname(static_cast<const char*>(host),&known,
-      onAddress,reinterpret_cast<void*>(uintptr_t(number)));
-  // Known already, or refused: onAddress() is not called then.
-  if(result!=ERR_INPROGRESS)serverLookup.finish(number,result==ERR_OK?&known:nullptr);
-  return ESP_OK;
-}
-
-/**
- * Look up the address of a server.
- *
- * @param host   name of the server.
- * @param ip     gets the address.
- * @param limit  longest wait in milliseconds.
- * @return true when the address came in time.
- */
-bool findAddress(const char* host,IPAddress& ip,uint32_t limit) {
-  if(esp_netif_tcpip_exec(askAddress,const_cast<char*>(host))!=ESP_OK)return false;
-  if(!serverLookup.wait(limit,millis,[]{delay(2);}))return false;
-  ip=IPAddress(&serverLookup.address());
-  return true;
-}
-
 /**
  * The reading side of a client whose request has a time limit
  * (DeadlineState). When the time is over, the client gives no more data and
@@ -439,6 +404,42 @@ class TimedClient : public Base {
     return true;
   }
 };
+
+#if defined(ARDUINO_ARCH_ESP32)
+// The core's own lookup of a server's address has no time limit to set.
+// This one asks the same network library, but waits only as long as told.
+NameLookup<ip_addr_t> serverLookup;
+
+/** The network library's answer to a question of askAddress(). */
+void onAddress(const char*,const ip_addr_t* found,void* number) {
+  serverLookup.finish(uint32_t(uintptr_t(number)),found);
+}
+
+/** Ask for the address of `host`; runs while the network library is locked. */
+esp_err_t askAddress(void* host) {
+  ip_addr_t known;
+  const uint32_t number=serverLookup.start();
+  const err_t result=dns_gethostbyname(static_cast<const char*>(host),&known,
+      onAddress,reinterpret_cast<void*>(uintptr_t(number)));
+  // Known already, or refused: onAddress() is not called then.
+  if(result!=ERR_INPROGRESS)serverLookup.finish(number,result==ERR_OK?&known:nullptr);
+  return ESP_OK;
+}
+
+/**
+ * Look up the address of a server.
+ *
+ * @param host   name of the server.
+ * @param ip     gets the address.
+ * @param limit  longest wait in milliseconds.
+ * @return true when the address came in time.
+ */
+bool findAddress(const char* host,IPAddress& ip,uint32_t limit) {
+  if(esp_netif_tcpip_exec(askAddress,const_cast<char*>(host))!=ESP_OK)return false;
+  if(!serverLookup.wait(limit,millis,[]{delay(2);}))return false;
+  ip=IPAddress(&serverLookup.address());
+  return true;
+}
 
 /**
  * TLS client of the ESP32 with one time limit for the whole request: first
@@ -500,7 +501,6 @@ class DeadlineClient final : public TimedClient<NetworkClientSecure> {
     return false;
   }
 };
-#if USP_MINI_POWER
 /**
  * Client without TLS and with a time limit for the whole request: first the
  * server's address and the connection together, then the HTTP answer. The
@@ -543,7 +543,6 @@ class PlainDeadlineClient final : public TimedClient<NetworkClient> {
     return ms&&NetworkClient::connect(ip,port,int32_t(ms));
   }
 };
-#endif
 // The ESP32 has no "record too large" error: its buffer takes any record.
 constexpr int kTlsTooLarge=0x7FFFFFFF;
 #else
@@ -636,6 +635,24 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   }
   DeadlineState& state_;
 };
+/** Client without TLS and with a time limit for the whole request. */
+class PlainDeadlineClient final : public TimedClient<WiFiClient> {
+ public:
+  using TimedClient::TimedClient;
+  // HTTPClient connects on a clone.
+  std::unique_ptr<WiFiClient> clone() const override {
+    return std::unique_ptr<WiFiClient>(new PlainDeadlineClient(*this));
+  }
+  using WiFiClient::connect;
+  int connect(const char* host,uint16_t port) override {
+    const uint32_t started=millis();
+    setTimeout(left());
+    const bool ok=WiFiClient::connect(host,port);
+    if(!state_.beginHttp(ok,started,millis()))return 0;
+    setTimeout(state_.httpBudget);
+    return ok;
+  }
+};
 // BearSSL's error for a TLS record larger than the receive buffer.
 constexpr int kTlsTooLarge=BR_ERR_TOO_LARGE;
 static_assert(kWeatherUntrustedChain==BR_ERR_X509_NOT_TRUSTED,"Weather trust error binding");
@@ -643,12 +660,31 @@ static_assert(kPowerUntrustedChain==BR_ERR_X509_NOT_TRUSTED,"BearSSL trust error
 #endif
 
 constexpr size_t kSummaryMax=StreamingSummary::kCap;
+/**
+ * The connection that a body comes from: with TLS from the source itself, or
+ * without it from the Hub at home (fetchFromHub()).
+ */
+class BodyLink {
+ public:
+  BodyLink(WiFiClient& client,const DeadlineState& state,DeadlineClient* secure)
+      : client_(client),state_(state),secure_(secure) {}
+  bool expired() const { return uint32_t(millis()-state_.start)>=state_.budget; }
+  int available() { return expired()?0:client_.available(); }
+  bool connected() { return !expired()&&client_.connected(); }
+  int read(uint8_t* p,size_t n) { return expired()?-1:client_.read(p,n); }
+  /** The last TLS error code (0: none, or no TLS). */
+  int lastTlsError() { return secure_?secure_->lastTlsError():0; }
+ private:
+  WiFiClient& client_;
+  const DeadlineState& state_;
+  DeadlineClient* secure_;
+};
 // The body taken from the connection in blocks: a TLS connection asked for
 // every single byte is slow (MiniBlockReader.h).
-using Blocks=BlockReader<DeadlineClient>;
+using Blocks=BlockReader<BodyLink>;
 using Framed=FramedReader<Blocks>;
 /** A new block reader on the heap (the main stack is small), or nullptr. */
-std::unique_ptr<Blocks> newBlocks(DeadlineClient& client) {
+std::unique_ptr<Blocks> newBlocks(BodyLink& client) {
   return std::unique_ptr<Blocks>(new(std::nothrow) Blocks(client,[]() { delay(1); }));
 }
 
@@ -676,7 +712,7 @@ class BodySink {
    * @param chunked   true for "Transfer-Encoding: chunked"
    * @return the number of body bytes on success, a negative number otherwise
    */
-  virtual int consume(DeadlineClient& client,int expected,bool chunked)=0;
+  virtual int consume(BodyLink& client,int expected,bool chunked)=0;
   /** Body bytes seen, also after a failure (for /api/status). */
   uint32_t seen() const { return seen_; }
   /** Short English reason used when consume() fails. */
@@ -708,7 +744,7 @@ class SummarySink final : public BodySink {
   explicit SummarySink(PowerSummary& out)
       : BodySink(PSTR("summary incomplete or invalid")), out_(out) {}
   size_t limit() const override { return kSummaryMax; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
+  int consume(BodyLink& client,int expected,bool chunked) override {
     const std::unique_ptr<Blocks> blocks=newBlocks(client);
     // The parser lives on the heap: the main stack is small.
     const std::unique_ptr<StreamingSummary> parser(new(std::nothrow) StreamingSummary);
@@ -740,7 +776,7 @@ class ParserSink final : public BodySink {
   ParserSink(RegionalChoice selected,Out& out,size_t limit,const char* failure)
       : BodySink(failure),selected_(selected),out_(out),limit_(limit) {}
   size_t limit() const override { return limit_; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
+  int consume(BodyLink& client,int expected,bool chunked) override {
     // On the heap: the main stack is small.
     std::unique_ptr<Reading> list(new(std::nothrow) Reading(client,expected,chunked,limit_));
     if(!list)return noMemory(failure_);
@@ -753,7 +789,7 @@ class ParserSink final : public BodySink {
   // The body is taken from the connection in blocks. One byte at a time a
   // list of 40 KB (an alert in the whole country) took more than 4 seconds.
   struct Reading {
-    Reading(DeadlineClient& client,int expected,bool chunked,size_t limit)
+    Reading(BodyLink& client,int expected,bool chunked,size_t limit)
         : blocks(client,[]() { delay(1); }),framed(blocks,expected,chunked,limit),
           parser(framed) {}
     Blocks blocks;
@@ -772,8 +808,8 @@ class TickerSink final : public BodySink {
   explicit TickerSink(CryptoRates& out)
       : BodySink(PSTR("ticker incomplete or invalid")),out_(out) {}
   size_t limit() const override { return kBodyMax; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
-    using Stream=TickerStream<DeadlineClient>;
+  int consume(BodyLink& client,int expected,bool chunked) override {
+    using Stream=TickerStream<BodyLink>;
     static_assert(sizeof(Stream)<=384,"ticker memory budget exceeded");
     std::unique_ptr<Stream> data(new(std::nothrow) Stream(
         client,expected,chunked,[]() { delay(1); }));
@@ -795,7 +831,7 @@ class CurrencySink final : public BodySink {
   CurrencySink(CurrencySource source,std::unique_ptr<CurrencyScan>& scan)
       : BodySink(PSTR("rates incomplete or invalid")),source_(source),scan_(scan) {}
   size_t limit() const override { return kCurrencyBodyMax; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
+  int consume(BodyLink& client,int expected,bool chunked) override {
     // Byte by byte the 8.5 KB of monobank took up to the whole time limit.
     const std::unique_ptr<Blocks> blocks=newBlocks(client);
     scan_.reset(new(std::nothrow) CurrencyScan(source_));
@@ -826,7 +862,7 @@ template<class Scan> class ScanSink final : public BodySink {
  public:
   ScanSink(Scan& scan,const char* failure) : BodySink(failure),scan_(scan) {}
   size_t limit() const override { return Scan::kBytes; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
+  int consume(BodyLink& client,int expected,bool chunked) override {
     Blocks blocks(client,[]() { delay(1); });
     FramedReader<Blocks> framed(blocks,expected,chunked,Scan::kBytes);
     bool valid=true;
@@ -852,7 +888,7 @@ class BufferSink final : public BodySink {
   explicit BufferSink(std::unique_ptr<char[]>& body)
       : BodySink(PSTR("body incomplete")),body_(body) {}
   size_t limit() const override { return kBodyMax; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
+  int consume(BodyLink& client,int expected,bool chunked) override {
     const size_t capacity=httpBodyCapacity(expected,chunked,kBodyMax);
     if(!capacity){failure_=PSTR("body framing");return -1;}
     body_.reset(new(std::nothrow) char[capacity+1]);
@@ -892,6 +928,9 @@ struct FetchRequest {
                                 // ("Last-Modified") instead of an "ETag", in
                                 // kDateMarkSize characters
   bool rsaOnly=false;           // ESP8266: ask the server for its RSA certificate
+  uint32_t hubAgeSec=0;         // the Hub at home may give an answer that the
+                                // source gave so long ago (MiniHub.h); 0: never
+  bool ageNeeded=false;         // an answer that does not say its age is refused
 };
 
 // Free memory beyond the need of a download that lets the connection to
@@ -1029,6 +1068,7 @@ class FetchHttp final : public HTTPClient {
     const char* const range=rq.range;
     const char* const tag=rq.tag;
     if(tag&&!rq.dated) { ageKey_="X-Snapshot-Age"; ageFraction_=true; }
+    ageNeeded_=rq.ageNeeded;
     markKey_=rq.dated?"Last-Modified":"ETag";
     // The last two are needed for a part of a file (partError()) and for a
     // list with a mark (FetchRequest::tag).
@@ -1054,7 +1094,7 @@ class FetchHttp final : public HTTPClient {
   bool ageOk(uint32_t limit) const {
     if (!_currentHeaders || _headerKeysCount < 3) return false;
     const String& age=_currentHeaders[0].value;
-    return age.isEmpty() || ageAcceptable(age.c_str(),limit,ageFraction_);
+    return (!ageNeeded_&&age.isEmpty()) || ageAcceptable(age.c_str(),limit,ageFraction_);
   }
   const String& transfer() const { return _currentHeaders[1].value; }
   const String& encoding() const { return _currentHeaders[2].value; }
@@ -1073,7 +1113,7 @@ class FetchHttp final : public HTTPClient {
   }
 #else
   bool ageOk(uint32_t limit) {
-    return !hasHeader(ageKey_) || ageAcceptable(header(ageKey_).c_str(),limit,ageFraction_);
+    return (!ageNeeded_&&!hasHeader(ageKey_)) || ageAcceptable(header(ageKey_).c_str(),limit,ageFraction_);
   }
   String transfer() { return header("Transfer-Encoding"); }
   String encoding() { return header("Content-Encoding"); }
@@ -1084,6 +1124,7 @@ class FetchHttp final : public HTTPClient {
  private:
   const char* ageKey_="Age";   // the header with the age of the answer
   bool ageFraction_=false;     // that age may have a fraction: "12.7"
+  bool ageNeeded_=false;       // an answer without that header is refused
   const char* markKey_="ETag"; // the header with the mark of the list
 };
 
@@ -1144,14 +1185,19 @@ const char* getError(int status,bool expired) {
   return status<0?PSTR("HTTP transport"):PSTR("HTTP status");
 }
 
+/** The settings that all requests share. */
+void setupHttp(FetchHttp& http,uint16_t waitMs) {
+  http.setTimeout(waitMs);
+  http.useHTTP10(false);
+  http.setReuse(false);
+  http.setUserAgent("USP-Mini/" FW_VERSION);
+}
+
 /** Send the GET request; true when the answer is HTTP 200 in time (206 for
  *  a part of a file, also 304 for a list that the panel already has). */
 bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
              const FetchReport& out) {
-  http.setTimeout(rq.httpMs);
-  http.useHTTP10(false);
-  http.setReuse(false);
-  http.setUserAgent("USP-Mini/" FW_VERSION);
+  setupHttp(http,rq.httpMs);
   // The address may be in flash (USP_FLASH) or in RAM: FPSTR() lets the
   // String copy read both.
   const char* address=rq.ownedUrl?rq.ownedUrl->get():rq.url;
@@ -1172,7 +1218,7 @@ bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
 }
 
 /** Read the body with `sink` and note the result in the report. */
-bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
+bool readBody(BodySink& sink,BodyLink& client,int expected,bool chunked,
               const FetchReport& out) {
   const int result=sink.consume(client,expected,chunked);
   const bool ok=result>=0&&!client.expired();
@@ -1203,7 +1249,7 @@ void noteLink(const FetchRequest& rq,const FetchDiag& diag,bool expired) {
 /** What follows a good GET: the body, or for 304 ("not changed") only the
  *  age of the list that the panel already has. */
 bool readAnswer(FetchHttp& http,const FetchRequest& rq,BodySink& sink,
-                DeadlineClient& client,const FetchReport& out) {
+                BodyLink& client,const FetchReport& out) {
   if(out.diag.status==HTTP_CODE_NOT_MODIFIED) {
     const bool recent=http.ageOk(rq.maxAgeSec);
     out.error=recent?"":PSTR("stale or oversized");
@@ -1220,9 +1266,61 @@ bool readAnswer(FetchHttp& http,const FetchRequest& rq,BodySink& sink,
   return ok;
 }
 
+/** The address at the Hub for a public one; empty without memory for it. */
+String hubUrl(const FetchRequest& rq) {
+  const char* const source=rq.ownedUrl?rq.ownedUrl->get():rq.url;
+  String address;
+  if(!source)return address;
+  const String wanted(FPSTR(source));   // in flash or in RAM, as in sendGet()
+  const size_t size=sizeof("http:///load/")+kHubSize+wanted.length();
+  if(wanted.length()<=kHttpsSize||!address.reserve(size))return address;
+  address=F("http://");
+  address+=hubState().address();
+  address+=F("/load/");
+  address+=wanted.c_str()+kHttpsSize;
+  return address;
+}
+
+/**
+ * Ask the Hub at home for an answer that it has loaded for all panels.
+ *
+ * Without TLS and with short time limits. Everything else about the answer is
+ * checked as if it came from the source. A Hub that does not work is left
+ * alone for some minutes; HTTP 503 only says that it has no fresh answer.
+ *
+ * @return true when the whole body came. After false the caller asks the
+ *         source, unless `sink` has already begun to read.
+ */
+bool fetchFromHub(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
+  const String address=hubUrl(rq);
+  if(address.isEmpty())return false;
+  FetchRequest limited=rq;
+  limited.maxAgeSec=rq.hubAgeSec;
+  limited.ageNeeded=true;   // only the Hub knows how old its answer is
+  DeadlineState limits;
+  limits.budget=kHubConnectMs;
+  limits.httpBudget=kHubAnswerMs;
+  PlainDeadlineClient client(limits);
+  FetchHttp http;
+  setupHttp(http,kHubAnswerMs);
+  if(!http.begin(client,address)||!http.prepareHeaders(limited))return false;
+  out.diag.status=http.GET();
+  out.diag.tls=0;
+  bool ok=false;
+  if(out.diag.status==(rq.range?HTTP_CODE_PARTIAL_CONTENT:HTTP_CODE_OK)){
+    // On the ESP8266 the connection belongs to the clone in `http`.
+    WiFiClient* const stream=http.getStreamPtr();
+    BodyLink link(stream?*stream:client,limits,nullptr);
+    ok=stream&&readAnswer(http,limited,sink,link,out);
+  }
+  hubState().note(ok,out.diag.status,millis());
+  return ok;
+}
+
 /**
  * Fetch one HTTPS answer and hand its body to `sink`.
  *
+ * For an answer that the Hub at home may give, the Hub is asked first.
  * The request starts only with a synced clock and enough free memory
  * (admitTls()). Certificate and host name checks always stay on.
  *
@@ -1236,6 +1334,16 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
     g_failSteps.note(netConnected()?FailStep::PutOff:FailStep::Wifi);
     out.error=PSTR("wifi or NTP");return false;
   }
+  uint32_t spentMs=0;
+  if(rq.hubAgeSec&&hubState().ready(millis())){
+    const uint32_t started=millis();
+    if(fetchFromHub(rq,sink,out))return true;
+    if(sink.seen()){   // a reader cannot begin again: the next request can
+      g_failSteps.note(FailStep::Answer);
+      return false;
+    }
+    spentMs=millis()-started;
+  }
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_AIDA64
   // The PC goes on sending while a download runs, and nobody reads it then:
   // up to 2 KB wait in memory. The requests with the short certificate list
@@ -1248,7 +1356,8 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
 #if USP_MINI_MONO_IRAM
   if (rq.url == kMonoUrl) deadline.monoRx=rq.rx;
 #endif
-  deadline.budget=rq.handshakeMs;
+  // Both requests together take no longer than one: the alert check waits.
+  deadline.budget=rq.handshakeMs>spentMs?rq.handshakeMs-spentMs:0;
   deadline.httpBudget=rq.httpMs;
   DeadlineClient client(deadline);
   if(!setupClient(client,rq,roots)){
@@ -1258,7 +1367,8 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   const bool got=sendGet(http,client,rq,out);
   // The time can run out in the middle of any answer.
   const bool good=got||client.expired();
-  const bool ok=got&&readAnswer(http,rq,sink,client,out);
+  BodyLink link(client,deadline,&client);
+  const bool ok=got&&readAnswer(http,rq,sink,link,out);
   noteLink(rq,out.diag,client.expired());
   if(!ok)g_failSteps.note(sink.outOfMemory()?FailStep::PutOff:
       failStep(netConnected(),deadline.step,out.diag.status,good,out.diag.tls));
@@ -1887,6 +1997,7 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,bool& tooLarge
   if(!summary)rq.ownedUrl=&url;
   useShortDeadline(rq);
   rq.admission=&p.admission;
+  rq.hubAgeSec=kHubPowerAgeSec;
   PowerSummary streamed;
   std::unique_ptr<char[]> body;
   SummarySink summarySink(streamed);
@@ -1920,6 +2031,7 @@ USP_STEP static bool fetchBackupPart(PowerBackup& b,BodySink& sink,const char* r
   rq.range=range;
   rq.version=&b.version;
   rq.maxAgeSec=kBackupMaxAgeSec;
+  rq.hubAgeSec=rq.maxAgeSec;
   // Together as long as a request to the main source, but with more time
   // for the larger answer.
   rq.handshakeMs=uint16_t{kBackupHandshakeMs};
@@ -2240,6 +2352,7 @@ USP_STEP void MiniClient::serviceAir() {
   rq.ownedUrl=&url;
   useShortDeadline(rq);
   rq.maxAgeSec=kAirMaxAgeSec;
+  rq.hubAgeSec=rq.maxAgeSec;
   if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize)) {
     airDiag_=FetchDiag{};
     airError_=PSTR("air URL");
@@ -2543,6 +2656,7 @@ void MiniClient::serviceCurrency() {
   FetchRequest rq{fromFile?kMonoFileUrl:kCurrencyUrls[index],trust,currencyRx_,nullptr};
   useShortDeadline(rq);
   rq.maxAgeSec=fromFile?kMonoFileMaxAgeSec:kCurrencyMaxAgeSec;
+  rq.hubAgeSec=rq.maxAgeSec;
   if(CurrencySink sink(currencySource_,scan);
           fetchBody(rq,sink,FetchReport{currencyDiag_,currencyError_,tooLarge}))
     takeRates(*scan,fromFile);
@@ -3196,6 +3310,7 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   FetchRequest rq{nullptr,trust,job.rx,&weatherSession};
   rq.ownedUrl=&url;
   rq.admission=job.receipt;
+  rq.hubAgeSec=kHubWeatherAgeSec;
   useShortDeadline(rq);
   if (!url || !weatherUrl(job.lat,job.lon,url.get(),capacity,forecastDays_)) {
     job.diag=FetchDiag{};
