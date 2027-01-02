@@ -3124,9 +3124,11 @@ USP_STEP void MiniClient::serviceKyivAlert() {
   bool tooLarge=false;
   FetchRequest rq{kAlertUrl,alertRoots(AlertServer::Kyiv),alertRx_,&alertSession};
   rq.alertPoll=true;
+#if defined(ARDUINO_ARCH_ESP8266)
   // The short list is for the RSA certificate. With the full list the server
   // chooses, as it did before.
   rq.rsaOnly=!alertTrust_[uint8_t(AlertServer::Kyiv)].full();
+#endif
   const bool ok=fetch(rq,doc,FetchReport{alertDiag_,alertError_,tooLarge});
   if (ok) {
     bool active=false;
