@@ -86,21 +86,23 @@ struct FetchHttp {
   Header etag() const { return mark; }
 };
 // The TLS client: it only notes which ciphers it was told to offer.
+constexpr uint16_t kCiphers[] = {0xCCA9, 0xCCA8, 0xC02F};
 constexpr uint16_t kRsaCiphers[] = {0xCCA8, 0xC02F};
 struct TlsRoots {
   int list() const { return 0; }
 };
 struct DeadlineClient {
-  int ciphers = 0;   // 0: all that the TLS library has
+  int ciphers = 0;   // how many it offers
   const SessionCache* session = nullptr;   // the saved session it offers
   void setTrustAnchors(int) {}
   void setSession(const SessionCache* saved) { session = saved; }
   void setX509Time(time_t) {}
   void setBufferSizes(int, int) {}
   void setTimeout(uint32_t) {}
-  void setCiphers(const uint16_t* list, int count) {
-    assert(list == kRsaCiphers);
+  bool setCiphers(const uint16_t* list, int count) {
+    assert(list == (count == 2 ? kRsaCiphers : kCiphers));
     ciphers = count;
+    return true;
   }
 };
 const char* partError(FetchHttp&, const FetchRequest&, int) { return ""; }
@@ -124,7 +126,7 @@ template <class Sink> bool fetchBody(const FetchRequest& rq, Sink& sink, const F
   // The P-384 certificate of this server is too slow for the chip (#457).
   DeadlineClient client;
   TlsRoots roots;
-  setupClient(client, rq, roots);
+  assert(setupClient(client, rq, roots));
   assert(rq.trust == kGoogleRsaRoot && client.ciphers == 2 && !client.session);
   sentMark = rq.tag;
   out.diag.status = reportAnswer.status;
@@ -206,8 +208,8 @@ void checkMapRequest() {
   const FetchRequest rq{"map", kAlertRoots, kTargetsRx, &neptunSession};
   DeadlineClient client;
   TlsRoots roots;
-  setupClient(client, rq, roots);
-  assert(client.session == &neptunSession && !client.ciphers);
+  assert(setupClient(client, rq, roots));
+  assert(client.session == &neptunSession && client.ciphers == 3);
 }
 // The saved session of NEPTUN is never offered to alerts.in.ua (see
 // fetchBody() above), and no report, good or failed, changes it.

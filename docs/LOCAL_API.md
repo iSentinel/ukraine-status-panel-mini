@@ -50,7 +50,7 @@ programs:
 
 | `code` | HTTP | Meaning |
 |---|---|---|
-| `invalid` | 400, 404, 409, 415, 501 | something in the request is wrong; the same request will not work. 404 and 409 only from `/api/meds`: there is no such dose, or it is not due and cannot be put off |
+| `invalid` | 400, 403, 404, 409, 415, 501 | something in the request is wrong; the same request will not work. 403: a request from a foreign web page, or a copy with passwords while no web password is set. 404: there is no such address, dose, report or saved file. 409 only from `/api/meds`: the dose is not due and cannot be put off |
 | `off` | 409 | the screen it needs is switched off in the settings |
 | `repeat` | 409 | the same message came less than 5 minutes ago |
 | `full` | 409 | too many messages wait already |
@@ -59,8 +59,9 @@ programs:
 | `memory` | 503 | not enough free memory now; try again a little later |
 | `time` | 408, 503 | it took too long, or the panel does not know the time yet (`/api/meds`); try again |
 
-The missing web password (401), a request from a foreign web page (403) and
-an unknown address (404) are answered with plain text, without `code`.
+Only the missing web password (401) and the firmware upload (`/update`) are
+answered with plain text, without `code`. Firmware up to 0.7.0 also sends
+plain text with 403 and 404, and with 400 when a request has no text.
 
 ## Read the state
 
@@ -205,6 +206,15 @@ switched on in the settings:
 | `miniRelayMessages` | good messages since it was switched on |
 | `miniRelayError` | why the server is not used: `setup`, `connect`, `closed`, `silent`, `key`, `clock`, `no data` or `memory`; empty while all is well |
 
+### USP Hub
+
+Only while the address of a Hub ([HUB.md](HUB.md)) is set:
+
+| Field | Meaning |
+|---|---|
+| `miniHubAnswers` | good answers of the Hub since the start |
+| `miniHubPaused` | the Hub did not work, so the panel asks the sources itself for 5 minutes |
+
 ### Average fuel file
 
 The boolean `miniFuelAverage` advertises support, not a successful
@@ -240,7 +250,7 @@ curl http://PANEL/api/view
 ```
 
 The settings page draws its map, schedule and weather from this short reply
-(about 300 to 550 bytes). It has only what the panel already keeps in memory:
+(about 300 to 900 bytes). It has only what the panel already keeps in memory:
 the request never starts a download. Asking every 30 seconds is enough.
 
 | Field | Meaning |
@@ -248,6 +258,7 @@ the request never starts a download. Asking every 30 seconds is enough.
 | `minute` | the minute of the day in Kyiv, 0 to 1439; `-1` while the panel does not know the time |
 | `map`, `mapFresh`, `mapAgeSec` | alert levels of the 26 areas of the alert map, one digit for each in the order of `src/MiniAlertMap.h` (`mapArea()`). The digit is the level of the whole area (0 none, 1 yellow, 2 red) plus 3 times the higher level of only some of its districts. `mapFresh` is `false` when the levels are older than 3 minutes. Only while the alert map screen is on, and only in the builds that have it. For information only |
 | `group`, `today`, `tomorrow` | the outage group and its schedule: a list of `[start, end, kind]` in minutes of the day; kind 1 no outage planned, 2 outage, 3 possible outage. A gap means that nothing is known about that time. A day is left out while the panel has no schedule made for that date. `miniPowerState` and `miniPowerEmergency` of `/api/status` say whether the schedule is old or not in force |
+| `fact`, `factByPing` | what was measured today, one digit for each five minutes from midnight to the last measurement: 0 not measured, 1 no reply, 2 no power, 3 power. `factByPing` is `true` when a device at home that answers a ping stands for the power, as in the "Plan and IP estimate" layout; otherwise a Shelly measured the voltage. Absent without measurements of today |
 | `weather` | `place`, `fresh`, `temp`, `feels`, `humidity` in percent, `wind` in m/s (absent when the service gave none), `code` (the WMO weather code) and `days`: a list of `[date, highest, lowest]`. Absent until the first forecast |
 
 `GET /api/map` returns the shapes of the areas as bytes, the table `kMapRuns`

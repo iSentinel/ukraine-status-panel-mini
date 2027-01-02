@@ -31,6 +31,12 @@ header check of the web page, the boot screen and the status page. Only
 Latin letters, digits and hyphens are used, at most 16 characters, well under
 the limit of 31.
 
+On the ESP8266 the panel answers questions about its name with its own small
+code (`src/MiniMdns.h`): the address for `<name>.local`, and the web page for
+programs that look for `_http._tcp` in the network. It has no IPv6 address
+and does not look for a second device with the same name (see "The MAC
+part is short" below). The ESP32 boards use the library of their core.
+
 The setup hotspot keeps its name `USP-mini-Setup`: the QR code on the screen
 and the install guides depend on it, and it is shown only while the panel has
 no Wi-Fi.

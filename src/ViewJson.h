@@ -8,6 +8,7 @@
 // server, so tests/test_view_json.cpp tries it on a computer.
 #include "MiniAlertMap.h"
 #include "MiniData.h"
+#include "MiniPowerHistory.h"
 #include "MiniPowerPlan.h"
 #include "MiniRotation.h"   // shownDegrees()
 #include "StatusJson.h"
@@ -50,6 +51,25 @@ void writeViewDay(Out& out, const char* key, const uspmini::PowerDay& day) {
     out.write(']');
   }
   out.write(']');
+}
+
+/**
+ * What was measured on day `date` (YYYYMMDD) up to now, for the "Plan vs
+ * actual" picture: `,"fact":"3321..."`, one digit for each five minutes from
+ * midnight. Digits are the numbers of MeterSample: 0 not measured, 1 no
+ * reply, 2 no power, 3 power. Nothing is written without measurements of
+ * that day.
+ *
+ * @param byPing true when the answers of a home device stand for the power
+ */
+template <class Out>
+void writeViewFact(Out& out, const uspmini::PowerHistory& seen, uint32_t date, bool byPing) {
+  if (!date || seen.date != date) return;
+  jsonout::raw(out, PSTR(",\"fact\":\""));
+  for (int bin = 0; bin <= seen.latest / uspmini::PowerHistory::minutes; ++bin)
+    out.write(char('0' + unsigned(seen.at(date, bin))));
+  out.write('"');
+  statusout::member(out, PSTR(",\"factByPing\":"), byPing);
 }
 
 /** Whole degrees after `key`, rounded as on the panel's screen. */

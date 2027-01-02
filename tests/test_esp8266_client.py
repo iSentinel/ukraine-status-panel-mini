@@ -8,7 +8,8 @@ for the core (tests/host_esp8266_client/). It checks that:
 1. a header line that stops half-way, or comes too slowly, ends with the
    limit for the answer;
 2. a line that is complete in the last moment is still read;
-3. the next request of the same client waits for its answer again.
+3. the next request of the same client waits for its answer again;
+4. the client without TLS, for the Hub at home, ends in time too.
 
 Run: python3 tests/test_esp8266_client.py (no device, no network).
 """
@@ -20,10 +21,11 @@ from pathlib import Path
 from loguru import logger
 
 from test_data_file_requests import ROOT, SOURCE, TESTS
-from test_esp32_client import STATE, cut_class
+from test_esp32_client import READER, STATE, cut_class
 
 FOLDER = TESTS / "host_esp8266_client"
 CLIENT = "class DeadlineClient final : public BearSSL::WiFiClientSecure {"
+PLAIN = "class PlainDeadlineClient final : public TimedClient<WiFiClient> {"
 
 
 def main():
@@ -31,7 +33,8 @@ def main():
     text = SOURCE.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "client_code.inc").write_text(
-            cut_class(text, STATE) + cut_class(text, CLIENT), encoding="utf-8")
+            "".join(cut_class(text, start)
+                    for start in (STATE, READER, CLIENT, PLAIN)), encoding="utf-8")
         binary = Path(folder) / "cases"
         built = subprocess.run(
             ["g++", "-std=c++17", "-Wall", "-Wextra", "-I", folder,

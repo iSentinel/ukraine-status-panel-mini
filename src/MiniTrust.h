@@ -11,6 +11,9 @@
 //
 // Alert servers (kyiv.digital, neptun.in.ua):
 //   GTS WE1 (P-256, until 2029-02-20), then roots GTS Root R4, GlobalSign.
+//   Since 2 January 2027 kyiv.digital has a certificate of GTS WE6 (P-384),
+//   which costs the ESP8266 four seconds. It asks for the RSA one of that
+//   server instead (kGoogleRsaRoot).
 // Schedule and weather servers, siren.pp.ua, and the firmware list on GitHub
 // (raw.githubusercontent.com: YR2 and ISRG Root YR up to ISRG Root X1)
 // (Let's Encrypt):
@@ -152,10 +155,10 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
 )PEM";
 
 #if defined(ARDUINO_ARCH_ESP8266)
-// Alert servers only: WE1 and GTS Root R4 from kAlertRoots, the chain both
-// servers send today. Without GlobalSign an alert check needs about 1.2 KB
-// less memory. The full list is used when a server's chain does not end at
-// one of these two (AlertTrustPolicy, MiniWeatherTrust.h).
+// NEPTUN only: WE1 and GTS Root R4 from kAlertRoots, the chain it sends
+// today. Without GlobalSign an alert check needs about 1.2 KB less memory.
+// The full list is used when its chain does not end at one of these two
+// (AlertTrustPolicy, MiniWeatherTrust.h).
 static const char kAlertGoogleRoots[] PROGMEM = R"PEM(
 -----BEGIN CERTIFICATE-----
 MIICnzCCAiWgAwIBAgIQf/MZd5csIkp2FV0TttaF4zAKBggqhkjOPQQDAzBHMQsw
@@ -225,10 +228,11 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
 -----END CERTIFICATE-----
 )PEM";
 
-// Only for the report of alerts.in.ua (MiniBallisticReport.h): GTS Root R1
-// (RSA 4096, until 2036-06-22). The server has two certificates. With the P-384
-// one the chip needs more than 5.3 s to connect, so the panel asks for the RSA
-// one (FetchRequest::rsaOnly), whose chain ends at this root.
+// For kyiv.digital and the report of alerts.in.ua (MiniBallisticReport.h):
+// GTS Root R1 (RSA 4096, until 2036-06-22). Both servers have two
+// certificates. With the P-384 one the chip needs 4 s and more to connect, so
+// the panel asks for the RSA one (FetchRequest::rsaOnly), whose chain ends at
+// this root.
 static const char kGoogleRsaRoot[] PROGMEM = R"PEM(
 -----BEGIN CERTIFICATE-----
 MIIFVzCCAz+gAwIBAgINAgPlk28xsBNJiGuiFzANBgkqhkiG9w0BAQwFADBHMQsw
