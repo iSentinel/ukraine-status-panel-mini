@@ -20,7 +20,6 @@ HostSerial Serial;
 HostEsp ESP;
 HostWiFi WiFi;
 HostUpdate Update;
-HostMdns MDNS;
 HostFs LittleFS;
 
 // True when a save fails while the old file cannot be read, and leaves it

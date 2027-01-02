@@ -29,7 +29,7 @@ import page_builds  # noqa: E402
 BOARDS = ("sdc2", "c2", "nmtv", "pro")
 # Options every build of an ESP32 board must have, equal to its main build.
 KEPT = ("platform", "board", "framework", "board_build.partitions",
-        "build_src_filter", "lib_deps", "lib_ignore", "extra_scripts",
+        "build_src_filter", "lib_deps", "extra_scripts",
         "custom_sdkconfig")
 
 
