@@ -24,6 +24,7 @@
 //
 // Usage: screen_cases <folder> [case ...]   (all cases when none is named)
 //        screen_cases --live   one running panel (host_screen/live_panel.h)
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>

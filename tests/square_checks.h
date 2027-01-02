@@ -390,9 +390,44 @@ bool checkDosesFromPage() {
 }
 
 /** All the checks of the square glass. */
+/** The picture when the whole plan of today is `kind` from 10:00 of `minutes`. */
+std::vector<uint16_t> shortPlan(uint32_t screen, int minutes, PowerSlot kind) {
+  Touched t("uk");
+  show(t.s, screen);
+  world.power.today.count = 1;
+  world.power.today.slots[0] = {600, uint16_t(600 + minutes), kind};
+  t.m.invalidate(t.s);
+  t.m.service(t.s);
+  return picture();
+}
+
+/** A cut and a possible cut look different in the rows of the band, so the
+ *  band has points of their colours. */
+bool cutIsSeen(uint32_t screen, const Area& band, int minutes) {
+  const auto cut = shortPlan(screen, minutes, PowerSlot::Off);
+  const auto maybe = shortPlan(screen, minutes, PowerSlot::Possible);
+  for (int y = band.y; y < band.y + band.h; ++y) {
+    const auto row = y * Arduino_GFX::kWidth + band.x;
+    if (!std::equal(&cut[row], &cut[row] + band.w, &maybe[row])) return true;
+  }
+  return false;
+}
+
+/** A cut of a few minutes is seen on the band of the day, also between
+ *  hours nobody knows about. */
+bool checkShortCut() {
+  constexpr Area kHome = {262, 360, 184, 30}, kPower = {24, 226, 432, 46};
+  bool good = true;
+  for (const int minutes : {1, 5, 15, 30})
+    good = expectThat(cutIsSeen(kTimePageMask | kPowerPageMask, kHome, minutes), "a short cut on the main screen") &
+           expectThat(cutIsSeen(kPowerPageMask, kPower, minutes), "a short cut on the power screen") && good;
+  return good;
+}
+
 bool checkWindows(const char* folder) {
   const bool good = checkNoMemory() && checkCurtain(folder) & checkTiles(folder) & checkScreenList(folder) &
                     checkBattery(folder) & checkAlertCloses() & checkLongAlert(folder) & checkRest(folder) & checkQuietEnds() &
+                    checkShortCut() &
                     checkFlipFace(folder) &
                     checkDoseTicks(folder) & checkManyDoses(folder) & checkDosesAlert(folder) &
                     checkDosesFromPage();
