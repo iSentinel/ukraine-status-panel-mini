@@ -254,6 +254,28 @@ void forget() {
   expect("a new report not at once", !LittleFS.files.count(kReport));
   run(2 * kMin);
   expect("and under a new number", LittleFS.files.count(kReport) && report()["id"] != old && report()["boot"] == 1);
+  expect("the first one, about the time after the deletion only",
+         report()["n"] == 1 && report()["sec"].as<uint32_t>() <= 16 * 60);
+}
+
+/** The data is deleted a minute before the end of an hour without the server.
+ *  What happened in this hour belongs to the old number. */
+void forgetInTheHour() {
+  answer(204);   // an hour begins
+  run(59 * kMin);
+  losses.ended += 5;
+  miniDiag.askForget();
+  expect("deleted just before the hour ends", answer(204) == MiniDiag::Job::Forget && !miniDiag.forgetting());
+  run(16 * kMin);
+  expect("the new number tells nothing about that hour",
+         miniDiag.state().waiting && report()["n"] == 1 && !report()["offline"].is<JsonArray>());
+  ++losses.ended;
+  run(45 * kMin);
+  answer(204);
+  run(16 * kMin);
+  const JsonDocument doc = report();
+  expect("the next hour has its own loss only, and no start",
+         doc["n"] == 2 && doc["offline"].size() == 1 && doc["offline"][0][2] == 1 && doc["offline"][0][3] == 0);
 }
 
 void troubles() {
@@ -489,6 +511,7 @@ int main() {
   offline();
   refused();
   forget();
+  forgetInTheHour();
   troubles();
   tooOld();
   notSaved();
