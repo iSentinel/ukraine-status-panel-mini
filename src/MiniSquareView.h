@@ -166,6 +166,7 @@ void showSquareAlert(const MiniMode::View& v,uint32_t seconds) {
   SquareAlert page;
   page.alert=roundAlert(v,seconds);
   page.first=v.test||seconds<kSquareFirstSeconds;
+  page.rests=v.alertRests;
 #if USP_MINI_ALERT_MAP
   const SquareMap map=squareMap(v);
   if(miniClient.alertMapFresh())page.map=&map;
@@ -192,25 +193,17 @@ bool showSquareFlip(const MiniMode::View& v,const uspmini::RoundLook& look) {
  *  the bottom, so it brings the main screen. */
 void showSquareClock(const MiniMode::View& v,const uspmini::RoundLook& look) {
   const bool flip=uspmini::ClockFace(v.clock->miniClockFace)==uspmini::ClockFace::Flip;
-  if(!v.alarm&&clockNightActive())return uspmini::drawSquareNight(s_canvas,look,roundClock(v));
+  if(!v.alarm&&clockNightActive())return uspmini::drawSquareNight(s_canvas,look,roundClock(v),uspmini::nightPlace(millis()/60000));
   if(!v.alarm&&flip&&showSquareFlip(v,look))return;
   showSquareHome(v,look);
 }
 
 /** True when the page has a look of its own for the square glass. */
 bool roundPage(const MiniMode::View& v) {
-  using uspmini::PowerLayout;
-  const auto layout=PowerLayout(v.clock->miniPowerLayout);
-  switch(v.page) {
-    case Page::Alert:case Page::Weather2:return true;
-    case Page::Time:return v.newYear==uspmini::NewYear::Off;
-    case Page::Weather:return !v.combined;
-    case Page::Power:return layout==PowerLayout::Bands||layout==PowerLayout::Grid;
 #if USP_MINI_ALERT_MAP
-    case Page::AlertMap:return !v.oblast;
+  if(v.page==Page::AlertMap)return !v.oblast;
 #endif
-    default:return false;
-  }
+  return usualLargePage(v);
 }
 
 /** Draw the page of `v` for the square glass. */

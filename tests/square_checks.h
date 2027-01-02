@@ -15,6 +15,7 @@ struct Touched {
     input = FakeInput();
     hostMillis = kStartMillis;   // the picture stands at the same place each time
     input.battery = {true, false, false, 74, 3920};
+    s.setDefaults();
     powerScreen(s, PowerLayout::Bands, lang);
     show(s, kTimePageMask | kWeatherPageMask | kPowerPageMask | kCurrencyPageMask, lang);
     s.clock.miniAlertsOn = true;
@@ -152,6 +153,88 @@ bool checkAlertCloses() {
   return good;
 }
 
+/** A long alert gets dimmer and has few bright points; a touch and a new
+ *  threat bring the light back. Without a connection a night stays dim. */
+bool checkLongAlert(const char* folder) {
+  constexpr uint8_t kBright = 140, kNight = 30;
+  Touched t("uk");
+  const auto light = [&](int seconds) {
+    wait(seconds);
+    t.m.service(t.s);
+    return t.m.glassSteps(kBright, kNight);
+  };
+  kyivAlert(Missile | Drone);
+  bool good = expectThat(light(1) == kBright && light(290) == kBright, "an alert begins bright");
+  good = expectThat(light(60) == kNight, "a long alert gets dim") && good;
+  light(1);
+  good = save(picture(), folder, "window-alert-long-uk", "") && good;
+  t.finger(Gesture::Tap);
+  good = expectThat(light(1) == kBright && light(360) == kNight, "a touch brings the light for a while") && good;
+  kyivAlert(Missile | Drone | Ballistic);
+  good = expectThat(light(1) == kBright, "a new threat brings the light") && good;
+  light(360);
+  world.alert = Alert::Clear;
+  good = expectThat(light(1) == kNight && t.m.glassSteps(kBright, 0) == 0, "the usual light after the alert") && good;
+  light(3600);
+  world.alert = Alert::Active;   // the same threats as before
+  good = expectThat(light(1) == kBright && light(290) == kBright && light(60) == kNight,
+                    "the next alert has its own five minutes") && good;
+  world.alert = Alert::Unknown;
+  return expectThat(light(1) == kNight, "no connection is no reason for a bright night") && good;
+}
+
+/** The same screen without a touch gets dimmer, and the line "no alert" too.
+ *  A touch or another screen brings the light back. The night clock moves. */
+bool checkRest(const char* folder) {
+  constexpr uint8_t kUsual = 150, kLess = 100;
+  Touched t("uk");
+  show(t.s, kTimePageMask);
+  t.m.invalidate(t.s);
+  const auto light = [&](int seconds) {
+    wait(seconds);
+    t.m.service(t.s);
+    return t.m.glassSteps(255, kUsual);
+  };
+  light(1);
+  bool good = expectThat(light(1700) == kUsual && light(160) == kLess, "a screen nobody touches gets dim");
+  good = save(picture(), folder, "window-quiet-uk", "") && good;
+  t.finger(Gesture::Tap);
+  good = expectThat(t.m.glassSteps(255, kUsual) == kUsual && light(1900) == kLess, "a touch brings the light") && good;
+  show(t.s, kCurrencyPageMask);
+  good = expectThat(light(1) == kUsual, "another screen brings the light") && good;
+  show(t.s, kTimePageMask);
+  world.night = true;
+  light(1);
+  const auto night = picture();
+  light(60);
+  return save(picture(), folder, "window-night-moved-uk", "") &
+         expectThat(picture() != night, "the night clock moves") && good;
+}
+
+/** The dim line "no alert" ends at once with the first news, also when
+ *  nothing else on the screen changes in that minute. */
+bool checkQuietEnds() {
+  const auto weather = [](Alert alert, bool touch) {
+    Touched t("uk");
+    show(t.s, kWeatherPageMask);
+    t.m.invalidate(t.s);
+    for (const int seconds : {1, 400, 20}) {
+      wait(seconds);
+      t.m.service(t.s);
+    }
+    const auto dim = picture();
+    world.alert = alert;
+    t.finger(touch ? Gesture::Up : Gesture::None);
+    const auto first = picture();
+    t.m.invalidate(t.s);
+    t.m.service(t.s);
+    return first != dim && first == picture();
+  };
+  return expectThat(weather(Alert::Unknown, false), "an unknown alert is bright at once") &
+         expectThat(weather(Alert::Clear, true), "a touch lights the line at once") &
+         expectThat(!weather(Alert::Clear, false), "without news it stays dim");
+}
+
 /** The cards of the full-screen flip clock in the middle of their turn. */
 bool checkFlipFace(const char* folder) {
   Touched t;
@@ -173,10 +256,146 @@ bool checkFlipFace(const char* folder) {
   return expectThat(picture() == done, "the cards come to rest") && saved;
 }
 
+/** The reminder of medicines: boxes to tick, buttons, and what is saved. */
+const char* const kDoses =
+    "1111111 2026-12-01 00:00 ---------- 14:20 Вітамін D|1 таблетка після їжі\n"
+    "1111111 2026-12-01 00:00 ---------- 14:20 Магній|1 капсула\n"
+    "1111111 2026-12-01 00:00 ---------- 13:00 Омега-3|2 капсули\n";
+struct Reminded : Touched {
+  explicit Reminded(const char* lang, const char* list = kDoses) : Touched(lang) {
+    m.clearDoses();
+    s.clock.miniMeds = list;
+    later(10);
+  }
+  void later(int seconds) {
+    wait(seconds);
+    m.service(s);
+  }
+  void tick(int i, int count = 3) { tap(doseArea(i, count)); }
+  /** Lines of the file that begin with `letter`. */
+  static int saved(char letter) {
+    const std::string& file = LittleFS.files["/meds.txt"];
+    int lines = 0;
+    for (size_t at = 0; (at = file.find(std::string("\n") + letter + ' ', at)) != std::string::npos; ++at) ++lines;
+    return lines;
+  }
+};
+
+/** What is shown `seconds` after the start when nothing was touched. */
+std::vector<uint16_t> usualAfter(int seconds) {
+  Touched t("uk");
+  wait(seconds);
+  t.m.service(t.s);
+  return picture();
+}
+
+/** Ticks are saved some seconds after the last touch, the buttons are for
+ *  the other doses, and then the usual screen is back. */
+bool checkDoseTicks(const char* folder) {
+  Reminded t("uk");
+  bool good = save(picture(), folder, "window-doses-uk", "");
+  t.tick(0);
+  t.tick(1);
+  t.tick(1);   // a wrong touch is taken back
+  good = expectThat(t.saved('T') == 0, "a tick is not saved at once") && good;
+  good = save(picture(), folder, "window-doses-ticked-uk", "") && good;
+  t.later(4);
+  good = expectThat(t.saved('T') == 0, "a tick waits for five seconds") && good;
+  world.alertCheckSoon = true;
+  t.later(1);
+  good = expectThat(t.saved('T') == 0, "the alert check comes before the file") && good;
+  world.alertCheckSoon = false;
+  t.later(1);
+  good = expectThat(t.saved('T') == 1, "the tick is saved once") && good;
+  t.tick(0);
+  t.finger(Gesture::Left);
+  t.tap(kSkipArea);
+  t.later(5);
+  t.later(1);
+  t.later(1);
+  return expectThat(t.saved('T') == 1 && t.saved('S') == 2, "the button is for the other doses") &
+         expectThat(picture() == usualAfter(23), "the usual screen is back") && good;
+}
+
+/** Five doses: the fifth comes when the four before it are answered. */
+bool checkManyDoses(const char* folder) {
+  Reminded t("ru", "1111111 2026-12-01 00:00 ---------- 14:20 Аспирин|100 мг\n"
+                   "1111111 2026-12-01 00:00 ---------- 14:20 Магний B6|2 таблетки\n"
+                   "1111111 2026-12-01 00:00 ---------- 14:20 Цинк|1 таблетка\n"
+                   "1111111 2026-12-01 00:00 ---------- 14:20 Витамин C|500 мг\n"
+                   "1111111 2026-12-01 00:00 ---------- 14:20 Железо|1 капсула\n");
+  t.tick(2, 4);
+  t.tap(kLaterArea);
+  bool good = save(picture(), folder, "window-doses-later-ru", "");
+  t.later(5);
+  for (int i = 0; i < 4; ++i) t.later(1);
+  good = expectThat(t.saved('T') == 1 && t.saved('S') == 0, "'later' is not in the file") && good;
+  return save(picture(), folder, "window-doses-last-ru", "") && good;
+}
+
+/** Hidden names, a full flash, and an alert above the reminder. */
+bool checkDosesAlert(const char* folder) {
+  Reminded t("en");
+  t.s.clock.miniMedsPrivate = true;
+  LittleFS.writeLimit = 0;
+  t.tick(0);
+  t.later(5);
+  bool good = save(picture(), folder, "window-doses-failed-en", "");
+  LittleFS.writeLimit = SIZE_MAX;
+  t.later(5);
+  good = expectThat(t.saved('T') == 1, "the answer is saved when the flash works again") && good;
+  t.tick(1);
+  const auto reminder = picture();
+  world.alert = Alert::Active;
+  t.later(1);
+  good = expectThat(t.m.page() == Page::Alert && picture() != reminder, "the alert covers the reminder") && good;
+  t.tick(2);
+  t.later(5);
+  good = expectThat(t.saved('T') == 2, "only the tick before the alert is saved") && good;
+  world.alert = Alert::Clear;
+  for (int i = 0; i < 3; ++i) t.later(10);
+  t.tick(0, 1);   // the last dose is alone on the page now
+  t.later(5);
+  return expectThat(t.saved('T') == 3, "the reminder is back after the alert") && t.m.clearDoses() && good;
+}
+
+/** The settings page comes between a touch and its saving: an answer there,
+ *  a cleared history, another list. The older touch must not win. */
+bool checkDosesFromPage() {
+  Reminded t("uk");
+  t.tap(kSkipArea);
+  const uint32_t plan = kMedsDay + 13 * 60;
+  bool good = expectThat(t.m.answerDose(t.s.clock, plan, "Омега-3", DoseState::Taken) == 200, "the page answers");
+  for (int i = 0; i < 8; ++i) t.later(1);
+  good = expectThat(t.saved('T') == 1 && t.saved('S') == 2, "the answer of the page stays") && good;
+  good = expectThat(t.m.answerDose(t.s.clock, plan, "Омега-3", DoseState::Skipped) == 200 && t.saved('S') == 3,
+                    "a saved answer can be changed on the page") && good;
+  for (const bool anotherList : {false, true}) {
+    Reminded u("uk");
+    u.tick(0);
+    world.alert = Alert::Active;   // the reminder is covered
+    u.later(1);
+    if (anotherList) ++u.s.clock.miniMedsList;
+    else u.m.clearDoses();
+    for (int i = 0; i < 8; ++i) u.later(1);
+    good = expectThat(u.saved('T') == 0, "no touch of before is saved") && good;
+    world.alert = Alert::Clear;
+    u.later(1);
+    u.later(10);
+    u.tick(0);
+    for (int i = 0; i < 6; ++i) u.later(1);
+    good = expectThat(u.saved('T') == 1, "the reminder comes again and takes a tick") && good;
+  }
+  return good;
+}
+
 /** All the checks of the square glass. */
 bool checkWindows(const char* folder) {
   const bool good = checkNoMemory() && checkCurtain(folder) & checkTiles(folder) & checkScreenList(folder) &
-                    checkBattery(folder) & checkAlertCloses() & checkFlipFace(folder);
+                    checkBattery(folder) & checkAlertCloses() & checkLongAlert(folder) & checkRest(folder) & checkQuietEnds() &
+                    checkFlipFace(folder) &
+                    checkDoseTicks(folder) & checkManyDoses(folder) & checkDosesAlert(folder) &
+                    checkDosesFromPage();
   input = FakeInput();
   return good;
 }

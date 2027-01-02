@@ -45,6 +45,11 @@ EXPECTED = {
     "usp_mini_radar360": set(),
     # The square AMOLED board: only compiled (docs/AMOLED216.md).
     "usp_mini_amoled216": set(),
+    # MUMA and the two versions of the long 3.49" board: only compiled
+    # (docs/MUMA154.md, docs/STRIP349.md).
+    "usp_mini_muma154": set(),
+    "usp_mini_strip349": set(),
+    "usp_mini_strip349v1": set(),
     # Test runs on the Ultra: the Ultra build with every feature and the
     # memory counters. Not a release.
     "usp_mini_ultra_soak": set(),
@@ -74,11 +79,15 @@ TX_ORDER_WRAPS = tuple(f"-Wl,--wrap=lmacProcess{name}" for name in (
 # Without this one the Wi-Fi library gets no turn while the panel calculates
 # the keys of a secure connection (src/TlsPause.cpp, issue 431).
 TLS_PAUSE_WRAPS = ("-Wl,--wrap=br_ccopy",)
+# Without this one the servers send packets that a wireless keyboard nearby
+# can break at 1 Mbit/s (src/ShortPackets.cpp, issue 431).
+SHORT_PACKET_WRAPS = ("-Wl,--wrap=tcp_eff_send_mss_netif",)
 # Only one connection to the web page waits in memory (issue 307).
 WAITING_LIMIT = "MAX_PENDING_CLIENTS_PER_PORT"
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO",
-          "radar360": "RADAR360", "amoled216": "AMOLED216"}
+          "radar360": "RADAR360", "amoled216": "AMOLED216",
+          "muma154": "MUMA154", "strip349": "STRIP349", "strip349v1": "STRIP349"}
 # The boards with the same features as the Ultra (owner's decision of
 # 24.12.2026, NM-TV-154 of 26.12.2026; NM-TV-154 has no Shelly build).
 EQUAL_BOARDS = ("sdc2", "c2", "nmtv", "pro")
@@ -134,7 +143,8 @@ class BuildFlagTests(unittest.TestCase):
     def test_wifi_guards_are_linked(self):
         for env in ULTRA_BUILDS:
             flags = build_flags(self.ini, env).split()
-            for wrap in KEEP_ALIVE_WRAPS + TX_ORDER_WRAPS + TLS_PAUSE_WRAPS:
+            for wrap in (KEEP_ALIVE_WRAPS + TX_ORDER_WRAPS + TLS_PAUSE_WRAPS
+                         + SHORT_PACKET_WRAPS):
                 with self.subTest(env=env, wrap=wrap):
                     self.assertEqual(flags.count(wrap), 1)
 

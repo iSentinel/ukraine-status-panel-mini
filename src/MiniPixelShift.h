@@ -24,4 +24,12 @@ inline PixelShift pixelShift(uint32_t minute) {
   const uint8_t column = row % 2 ? uint8_t(4 - step) : step;
   return {int8_t(column * 2 - kShiftReach), int8_t(row * 2 - kShiftReach)};
 }
+
+/** Middle of the night clock. It stands at 143 places far from each other,
+ *  and each one comes once before the first one comes again. */
+struct NightPlace { int x, y; };
+constexpr int kNightColumns = 13, kNightRows = 11;
+inline NightPlace nightPlace(uint32_t minute) {
+  return {180 + 10 * int(minute * 5 % kNightColumns), 80 + 24 * int(minute * 3 % kNightRows)};
+}
 }  // namespace uspmini

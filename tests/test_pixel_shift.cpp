@@ -19,5 +19,15 @@ int main() {
     before = s;
   }
   assert(places.size() == kShiftPlaces);
+  // The night clock: each place once, and never near the one before.
+  std::set<int> nights;
+  NightPlace last = nightPlace(0);
+  for (uint32_t minute = 0; minute < kNightColumns * kNightRows; ++minute) {
+    const NightPlace p = nightPlace(minute);
+    nights.insert(p.x * 1000 + p.y);
+    if (minute) assert(std::abs(p.x - last.x) >= 50 && std::abs(p.y - last.y) >= 72);
+    last = p;
+  }
+  assert(nights.size() == size_t(kNightColumns * kNightRows));
   std::puts("PASS: pixel shift uses all places in small even steps");
 }

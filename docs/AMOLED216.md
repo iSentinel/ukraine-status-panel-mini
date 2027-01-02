@@ -42,6 +42,7 @@ enlarged from 240 x 240 to 420 x 420 points.
 | Tap on the weather or the power of the main screen | That screen opens, when it is switched on |
 | Pull down from the upper edge | The curtain |
 | Pull up from the lower edge | All the switched-on screens as tiles; tap one. Swipe for more than nine |
+| Tap on a dose while the reminder of medicines is on the screen | The dose is ticked as taken, see [MEDICINES.md](MEDICINES.md#with-a-finger) |
 
 The curtain has:
 
@@ -75,6 +76,30 @@ hours is kept only in memory: a restart begins it again.
 Points of an AMOLED that shine for long get weaker. So the background is
 black, the whole picture moves by a few points every minute, an alert
 colours the whole screen for one minute only, and the night clock is dim.
+
+An alert is bright for its first five minutes, and again for five minutes
+after a new kind of threat or a touch. Then the light goes down slowly to
+35 % at most, at night to the light of the night mode, but never below 10 %:
+the alert can always be read. Its edge becomes a thin line, and the title has
+no coloured field any more.
+
+While the panel cannot find out if there is an alert (no connection), the
+light is the usual one of this hour, at least 10 %. The other panels are
+brighter then.
+
+Also against wear:
+
+- The flip clock has nearly black cards and soft white numbers.
+- The night clock stands at another place every minute.
+- When nobody touches the glass and the same screen stays for 30 minutes, the
+  light goes down by a third. A touch, another screen or a message brings it
+  back. An alert is not affected.
+- The line "no alert" gets dim after five minutes without news.
+- The sign of the line "no alert" is then only a thin circle. The seconds of the
+  main screen are a small mark on a faint line, and the bands of the power cuts
+  have a dark middle with coloured edges.
+- With the night brightness 0 % the screen is off at night. An alert switches
+  it on.
 
 ## How it works
 

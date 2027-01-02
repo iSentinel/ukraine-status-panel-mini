@@ -12,10 +12,6 @@
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include "WebPortal.h"      // webPortalUsedAt(): when a person last used the page
 #include <DNSServer.h>
-#if defined(ARDUINO_ARCH_ESP8266)
-#include "ShortPackets.h"
-#include <lwip/netif.h>
-#endif
 
 extern RestartWhy appRestartWhy();   // why the panel started (main.cpp)
 
@@ -126,7 +122,6 @@ static void onStaConnected(uint8_t channel) {
 
 static void onStaGotIp() {
 #if defined(ARDUINO_ARCH_ESP8266)
-  uspmini::askForShortPackets(netif_list, STATION_IF);
   g_deadLink.online(millis());
 #if USP_MINI_HISTORY
   g_drops.gotAddress(millis());

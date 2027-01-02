@@ -3,6 +3,9 @@
 // panel, and decides when they are drawn. Included by MiniMode.cpp only: it
 // uses the texts and the colours of the usual screens.
 #include "MiniRound.h"
+#if USP_STRIP_SCREEN
+#include "MiniStrip.h"
+#endif
 #if USP_SQUARE_SCREEN
 #include "AmoledInput.h"
 #include "MiniFlipFace.h"
@@ -13,6 +16,8 @@
 namespace {
 #if USP_SQUARE_SCREEN
 FrameCanvas& s_canvas=uspmini::squareCanvas();   // MiniGlass.h
+#elif USP_STRIP_SCREEN
+FrameCanvas& s_canvas=uspmini::stripCanvas();   // MiniStrip.h
 #else
 FrameCanvas s_canvas;
 #endif
@@ -94,6 +99,9 @@ uspmini::RoundLook roundLook(const MiniMode::View& v,uint32_t alertSeconds) {
   }
   look.ring=look.state=v.alert==Alert::Clear?roundGreen():C_YELLOW;
   roundQuietState(look,v);
+#if USP_SQUARE_SCREEN
+  look.quiet=v.quiet;
+#endif
   return look;
 }
 
@@ -323,11 +331,8 @@ uspmini::RoundPower roundPower(const MiniMode::View& v) {
   return p;
 }
 
-#if USP_SQUARE_SCREEN
-#include "MiniSquareView.h"
-#else
-/** True when the page has a look of its own for the round glass. */
-bool roundPage(const MiniMode::View& v) {
+/** True when the page has a look of its own on every kind of large glass. */
+bool usualLargePage(const MiniMode::View& v) {
   using uspmini::PowerLayout;
   const auto layout=PowerLayout(v.clock->miniPowerLayout);
   switch(v.page) {
@@ -338,6 +343,13 @@ bool roundPage(const MiniMode::View& v) {
     default:return false;
   }
 }
+
+#if USP_SQUARE_SCREEN
+#include "MiniSquareView.h"
+#elif USP_STRIP_SCREEN
+#include "MiniStripView.h"
+#else
+bool roundPage(const MiniMode::View& v) { return usualLargePage(v); }
 /** Draw the page of `v` for the round glass. */
 void drawLargePage(const MiniMode::View& v,uint32_t alertSeconds) {
   if(v.page==Page::Alert)return drawRoundAlert(s_canvas,roundAlert(v,alertSeconds));
@@ -360,7 +372,7 @@ void showCanvas() { s_canvas.show(); }
 bool MiniMode::roundDue(const View& v) const {
   const bool everySecond=v.page==Page::Alert||(v.page==Page::Time&&timeFormat(*v.clock)!=0);
 #if USP_SQUARE_SCREEN
-  if(s_flipFace.turning()||uspmini::squareMoveDue()||(v.page==Page::AlertMap&&v.currencyRevision!=lastCurrencyRevision_))return true;
+  if(v.quiet!=lastQuiet_||s_flipFace.turning()||uspmini::squareMoveDue()||(v.page==Page::AlertMap&&v.currencyRevision!=lastCurrencyRevision_))return true;
 #endif
   return needsRepaint(v)||(everySecond&&v.second!=lastSecond_)||v.second/60!=lastSecond_/60||
       v.dots!=lastDots_||v.nearest!=lastNearest_||netIPv4()!=lastPanelIP_||

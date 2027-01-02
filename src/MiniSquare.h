@@ -15,6 +15,7 @@
 #include "FrameCanvas.h"
 #include "MiniBattery.h"
 #include "MiniRound.h"
+#include "MiniPixelShift.h"
 #include "MiniSquareMap.h"
 #include "MiniSquareParts.h"
 
@@ -54,10 +55,12 @@ struct SquareWeather {
 };
 
 /** The alert. In its first minute the whole glass has its colour; later
- *  only the edge has it, and the map shows where the threats are. */
+ *  only the edge has it, and the map shows where the threats are. After
+ *  some minutes the edge is a thin line, and only the letters are bright. */
 struct SquareAlert {
   RoundAlert alert;
   bool first = true;
+  bool rests = false;   // a long alert: as few bright points as possible
   const SquareMap* map = nullptr;   // nullptr: no map to show
 };
 
@@ -84,8 +87,8 @@ void drawSquareWeather(FrameCanvas& canvas, const RoundLook& look, const SquareW
 void drawSquareAlert(FrameCanvas& canvas, const SquareAlert& page);
 void drawSquareMapPage(FrameCanvas& canvas, const RoundLook& look, const SquareMapPage& page);
 void drawSquareBattery(FrameCanvas& canvas, const RoundLook& look, const SquareBatteryPage& page);
-/** The clock at night: few dim points. */
-void drawSquareNight(FrameCanvas& canvas, const RoundLook& look, const RoundClock& clock);
+/** The clock at night: few dim points, each minute at another place. */
+void drawSquareNight(FrameCanvas& canvas, const RoundLook& look, const RoundClock& clock, NightPlace at);
 
 /** The state of the alert, on the line at the bottom of every screen. */
 void squareState(FrameCanvas& canvas, const RoundLook& look);

@@ -11,7 +11,7 @@ constexpr size_t kHostnameCapacity=32;
 // step with FW_HOST_MODEL in BoardTarget.h: names of the automatic form with
 // any of these words are reserved (see reservedHostname).
 constexpr const char* kHostModels[]={"ultra","sdc2","c2","nmtv","pro","radar360",
-                                      "amoled216"};
+                                      "amoled216","muma154","strip349"};
 constexpr size_t kMacTailDigits=6;  // last three MAC bytes as hex
 inline bool hostAlnum(char c) {
   return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9');

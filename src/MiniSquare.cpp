@@ -45,16 +45,28 @@ void drawTime(FrameCanvas& c, const RoundClock& clock, int middle) {
   }
 }
 
+/** A part of a band: a coloured edge around a dark middle. The band stands at
+ *  one place all day, and the middle of its points would never rest. */
+void bandPart(FrameCanvas& c, int x, int y, int w, int h, uint16_t color) {
+  constexpr int kEdge = 2, kInside = 4;   // the middle has 4 of 15 parts of the colour
+  const int radius = w > 10 ? 5 : 1;
+  c.card(x, y, w, h, radius, color);
+  if (w > 4 * kEdge)
+    c.card(x + kEdge, y + kEdge, w - 2 * kEdge, h - 2 * kEdge, radius > kEdge ? radius - kEdge : 0,
+           squareMix(color, 0, kInside));
+}
+
 /** A plan of 24 hours as a band; `now` is a minute or -1. */
 void drawBand(FrameCanvas& c, const RoundPower& colors, const PowerDay* plan, int x, int y, int w,
               int h, int now, uint16_t mark) {
   constexpr int kGap = 1, kDay = 1440;
-  c.card(x + kGap, y, w - 2 * kGap, h, 5, colors.colors[int(PowerSlot::Unknown)]);
+  const uint16_t unknown = colors.colors[int(PowerSlot::Unknown)];
+  bandPart(c, x + kGap, y, w - 2 * kGap, h, unknown);
   for (int i = 0; plan && i < plan->count; ++i) {
     const PowerInterval& slot = plan->slots[i];
     const int from = x + w * slot.start / kDay, to = x + w * slot.end / kDay;
-    const int width = to - from - 2 * kGap;
-    c.card(from + kGap, y, width, h, width > 12 ? 5 : 1, colors.colors[int(slot.kind)]);
+    c.card(from, y, to - from, h, 0, 0);   // nothing of the line around the unknown day
+    bandPart(c, from + kGap, y, to - from - 2 * kGap, h, colors.colors[int(slot.kind)]);
   }
   if (now >= 0) c.card(x + w * now / kDay - 3, y - 7, 6, h + 14, 3, mark);
 }
@@ -96,12 +108,14 @@ void homeNote(FrameCanvas& c, const RoundLook& look, const RoundClock& clock) {
                                second ? clock.secondInk : look.accent, Side::Middle, 420});
 }
 
-/** The seconds run along a thin line. */
+/** A small mark runs along a faint line: a bar that fills would light its
+ *  first points nearly all the time. */
 void homeSeconds(FrameCanvas& c, const RoundLook& look, const RoundClock& clock) {
-  constexpr int kLeft = 40, kWidth = 400, kY = 186;
+  constexpr int kLeft = 40, kWidth = 400, kY = 186, kMark = 10, kLast = 59;
   if (clock.second < 0) return;
-  c.card(kLeft, kY - 1, kWidth, 3, 1, look.tile);
-  c.card(kLeft, kY - 1, kWidth * (clock.second + 1) / 60, 3, 1, clock.seconds);
+  c.card(kLeft, kY, kWidth, 1, 0, look.tile);
+  const int second = clock.second < kLast ? clock.second : kLast;   // 60: a leap second
+  c.card(kLeft + (kWidth - kMark) * second / kLast, kY - 2, kMark, 5, 2, clock.seconds);
 }
 
 /** Icon, temperature, and what it feels like. */
@@ -189,20 +203,26 @@ void alertFirst(FrameCanvas& c, const RoundAlert& a) {
 /** Later: black with a coloured edge, so the points of the glass rest. */
 void alertLater(FrameCanvas& c, const SquareAlert& page) {
   const RoundAlert& a = page.alert;
-  constexpr int kEdge = 14, kMapWidth = 300;
+  constexpr int kMapWidth = 300;
+  // A thin line stands away from the edge, or the pixel shift would hide it.
+  constexpr int kLine = 8;
+  const int edge = page.rests ? kLine + 3 : 14;
+  const uint16_t ink = page.rests ? a.light : a.ink;
+  const uint16_t pale = squareMix(a.card, 0xFFFF, 8);
   char rows[160];
   joinRows(a, rows);
   if (rows[0]) strlcat(rows, " · ", sizeof(rows));
   strlcat(rows, alertPlace(a), sizeof(rows));
-  c.clear(a.card);
-  c.card(kEdge, kEdge, kSquare - 2 * kEdge, kSquare - 2 * kEdge, kSquareCorner - kEdge, 0);
-  c.card(30, 30, 420, 92, 42, a.card);
-  squareText(c, kMiddle, 60, {a.title, 34, a.ink, Side::Middle, 380});
-  squareText(c, kMiddle, 97, {rows, 22, a.ink, Side::Middle, 384});
+  c.clear(page.rests ? 0 : a.card);
+  if (page.rests) c.card(kLine, kLine, kSquare - 2 * kLine, kSquare - 2 * kLine, kSquareCorner - kLine, a.card);
+  c.card(edge, edge, kSquare - 2 * edge, kSquare - 2 * edge, kSquareCorner - edge, 0);
+  if (!page.rests) c.card(30, 30, 420, 92, 42, a.card);
+  squareText(c, kMiddle, 60, {a.title, 34, page.rests ? pale : ink, Side::Middle, 380});
+  squareText(c, kMiddle, 97, {rows, 22, ink, Side::Middle, 384});
   if (!page.map || !drawSquareMap(c, *page.map, 90, 134, kMapWidth))
     squareSign(c, Sign::Drone, kMiddle, 232, 120, squareMix(a.card, 0, 8));
   squareText(c, 36, 378, {a.time, 50, a.light});
-  squareText(c, 444, a.stale[0] ? 366 : 378, {a.duration, 32, squareMix(a.card, 0xFFFF, 8), Side::Right});
+  squareText(c, 444, a.stale[0] ? 366 : 378, {a.duration, 32, pale, Side::Right});
   squareText(c, 444, 398, {a.stale, 16, a.warning, Side::Right, 220});
   squareText(c, kMiddle, 436, {a.call, 23, a.light, Side::Middle, 390});
 }
@@ -237,17 +257,19 @@ void squareState(FrameCanvas& c, const RoundLook& look) {
   constexpr int kLeft = 22, kWidth = 436, kY = kStateTop + kStateHeight / 2, kGap = 18;
   constexpr float kWord = 21, kMore = 18;
   if (!look.word[0]) return;
-  const uint16_t back = look.wide ? look.ring : squareMix(look.state, look.back, 2);
-  const uint16_t ink = look.wide ? readableOn(back) : look.state;
+  const uint16_t back = look.wide ? look.ring : look.quiet ? look.back : squareMix(look.state, look.back, 2);
+  const uint16_t ink = look.wide ? readableOn(back) : look.quiet ? squareMix(look.state, look.back, 7) : look.state;
+  const uint16_t muted = look.quiet ? squareMix(look.muted, look.back, 7) : look.muted;
   c.card(kLeft, kStateTop, kWidth, kStateHeight, kStateHeight / 2, back);
   c.disc(52, kY, 7, ink);
+  if (look.quiet) c.disc(52, kY, 5.5f, back);   // only a thin circle
   constexpr int kRoom = 432 - 70;
   const float word = outlineWidth(kOutlineText, look.word, kWord);
   const float more = look.more[0] ? kGap + outlineWidth(kOutlineText, look.more, kMore) : 0;
   const float part = fminf(1, fmaxf(.76f, kRoom / (word + more)));   // both get smaller together
   const int used = int(squareText(c, 70, kY, {look.word, kWord * part, ink, Side::Left, kRoom}));
   if (kRoom - used - kGap > 40)
-    squareText(c, 432, kY, {look.more, kMore * part, look.wide ? ink : look.muted, Side::Right,
+    squareText(c, 432, kY, {look.more, kMore * part, look.wide ? ink : muted, Side::Right,
                             kRoom - used - kGap});
 }
 
@@ -350,12 +372,12 @@ void drawSquareBattery(FrameCanvas& c, const RoundLook& look, const SquareBatter
   squareState(c, look);
 }
 
-void drawSquareNight(FrameCanvas& c, const RoundLook& look, const RoundClock& clock) {
+void drawSquareNight(FrameCanvas& c, const RoundLook& look, const RoundClock& clock, NightPlace at) {
   constexpr uint16_t kTime = 0x5B2E, kDegrees = 0x3A09;   // dim greys
   c.clear(0);
-  squareText(c, kMiddle, 214, {clock.time, 120, gfxTint(kTime), Side::Middle});
-  squareText(c, kMiddle, 300, {clock.degrees, 30, gfxTint(kDegrees), Side::Middle});
-  if (look.word[0]) c.disc(kMiddle, 346, 6, squareMix(look.state, 0, 6));
+  squareText(c, at.x, at.y, {clock.time, 96, gfxTint(kTime), Side::Middle});
+  squareText(c, at.x, at.y + 68, {clock.degrees, 28, gfxTint(kDegrees), Side::Middle});
+  if (look.word[0]) c.disc(at.x, at.y + 104, 6, squareMix(look.state, 0, 6));
 }
 }  // namespace uspmini
 #endif  // USP_SQUARE_SCREEN

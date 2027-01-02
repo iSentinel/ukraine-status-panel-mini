@@ -25,6 +25,11 @@
 
 #include "classic_font.h"
 
+// As in src/config.h: these screens are drawn in memory first.
+#ifndef USP_SMALL_PICTURE
+#define USP_SMALL_PICTURE (USP_SQUARE_SCREEN || USP_STRIP_SCREEN)
+#endif
+
 #define GFX_NOT_DEFINED -1
 // Panel commands that src/Gfx.cpp sends for the rotation and colour order.
 #define ST7789_MADCTL 0x36
@@ -56,12 +61,21 @@ class Arduino_GFX {
   static constexpr int kMargin = 0;
 #endif
   static constexpr int kScreen = 240;   // the usual screens, in the middle of the glass
+#ifdef GLASS_WIDTH
+  static constexpr int kWidth = GLASS_WIDTH;
+  static constexpr int kHeight = GLASS_HEIGHT;
+#else
   static constexpr int kWidth = kScreen + 2 * kMargin;
   static constexpr int kHeight = kWidth;
+#endif
   /** The picture: RGB565 colours, row by row from the top left corner. */
   uint16_t pixels[kWidth * kHeight] = {};
-#if USP_SQUARE_SCREEN
-  // The parts of src/PanelCo5300.h that src/Gfx.cpp uses.
+#if USP_STRIP_SCREEN
+  // The part of src/PanelAxs15231b.h that src/Gfx.cpp uses.
+  void showPicture(const uint16_t* picture) { std::copy(picture, picture + kWidth * kHeight, pixels); }
+#endif
+#if USP_SMALL_PICTURE
+  // The parts of src/PanelSmall.h and src/PanelCo5300.h that src/Gfx.cpp uses.
   const uint16_t* small() const { return small_; }
   bool takeChanged() { return std::exchange(changed_, false); }
   void glassBegin(int x, int y, int w, int) { glassX_ = x; glassY_ = y; glassW_ = w; }
@@ -91,7 +105,7 @@ class Arduino_GFX {
   // ---- points, rectangles and lines -------------------------------------
   /** One point; points outside the screen are left out, as on the panel. */
   void writePixel(int x, int y, uint16_t c) {
-#if USP_SQUARE_SCREEN
+#if USP_SMALL_PICTURE
     // The firmware draws these screens in memory and enlarges them.
     if (x >= 0 && y >= 0 && x < kScreen && y < kScreen) small_[y * kScreen + x] = c;
     else ++outside;
@@ -116,7 +130,7 @@ class Arduino_GFX {
     for (int j = 0; j < h; ++j)
       for (int i = 0; i < w; ++i) writePixel(x + i, y + j, c);
   }
-#if USP_SQUARE_SCREEN
+#if USP_SMALL_PICTURE
   void fillScreen(uint16_t c) { fillRect(0, 0, kScreen, kScreen, c); }
 #else
   void fillScreen(uint16_t c) { fillRect(-kMargin, -kMargin, kWidth, kHeight, c); }
@@ -243,7 +257,7 @@ class Arduino_GFX {
   int textSize_ = 1;
   uint16_t textColor_ = 0xFFFF, textBg_ = 0xFFFF;
   int cursorX_ = 0, cursorY_ = 0;
-#if USP_SQUARE_SCREEN
+#if USP_SMALL_PICTURE
   uint16_t small_[kScreen * kScreen] = {};
   bool changed_ = false;
   int glassX_ = 0, glassY_ = 0, glassW_ = 0;

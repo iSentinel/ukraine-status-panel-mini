@@ -4374,6 +4374,17 @@ void pricesAgeLine(Language lang,bool known,const char* when,uspmini::RatesAge a
 
 // True while the backlight should be raised: during an alert and its test.
 bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear||testAlert_; }
+#if USP_SQUARE_SCREEN
+uint8_t MiniMode::glassSteps(uint8_t bright,uint8_t usual) {
+  const bool alert=uspmini::alarmVisible(miniClient.alert())||testAlert_;
+  const uint32_t now=millis();
+  alertLight_.update(now,alert,miniClient.threats());
+  if(alert)return alertLight_.steps(now,bright,usual);
+  // Without a connection nobody knows: that is no reason for a bright night.
+  if(alertAttention())return uspmini::AlertLight::readable(usual);
+  return idle_.steps(now,usual,uspmini::idleLight(usual));
+}
+#endif
 
 static void configureFeeds(const Settings& settings) {
   uspmini::hubState().use(settings.hub);
@@ -4505,6 +4516,10 @@ struct MiniMode::View {
   uspmini::PowerViewState powerState=uspmini::PowerViewState::Unknown;
   uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
   uint8_t threats=0;
+#if USP_SQUARE_SCREEN
+  bool alertRests=false;               // a long alert, see MiniAlertLight.h
+  bool quiet=false;                    // no alert for minutes, and nobody touched the glass
+#endif
   uint8_t alertsToday=0;               // alerts seen today
   bool valid=false;
   bool alarm=false;
@@ -4766,6 +4781,9 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
                               settings.clock.miniCurfewEndMin,v.valid?v.second/60:-1);
   v.alert=miniClient.alert();
   v.threats=miniClient.threats();
+#if USP_SQUARE_SCREEN
+  v.alertRests=alertLight_.rests();
+#endif
 #if USP_MINI_NEAREST
   if(const auto* target=miniClient.nearestTarget())v.nearest=uspmini::nearestKey(*target);
 #endif
@@ -5167,6 +5185,9 @@ void MiniMode::remember(const View& v) {
   lastSecondClock_=c.clock2Posix[0]!=0;
   lastShowDuration_=c.miniAlertDuration;
   lastAlertFrame_=c.miniAlertFrame;
+#if USP_SQUARE_SCREEN
+  lastQuiet_=v.quiet;
+#endif
   drawn_=true; lastPage_=v.page; lastLang_=v.lang; lastCity_=c.weatherCity;
   lastWeatherLines_=c.miniWeatherLines;
   lastSports_=v.sports;
@@ -5225,6 +5246,9 @@ bool MiniMode::drawNotice(const View& v) {
     return false;
   }
 #if USP_MINI_MEDS
+#if USP_SQUARE_SCREEN
+  if(noticeMeds_&&doses_&&drawDoses(v)){noticeDrawn_=true;return true;}
+#endif
   if(!noticeDrawn_&&noticeMeds_&&doses_)medsScreen(v.lang,*v.clock,*doses_);
   else
 #endif
@@ -5402,12 +5426,18 @@ int MiniMode::answerDose(const ClockSettings& clock,uint32_t plan,const String& 
     if(!saveAnswer(LittleFS,state,plan,now,text))return 503;
     doses_->answer(plan,dose.med,state);
   }
+#if USP_SQUARE_SCREEN
+  doseTouch_.answered(plan,dose.med,state);
+#endif
   dosesChanged(clock);
   return 200;
 }
 
 bool MiniMode::clearDoses() {
   doses_.reset();
+#if USP_SQUARE_SCREEN
+  forgetDoses();
+#endif
   return uspmini::deleteMedFiles(LittleFS);
 }
 
@@ -5433,6 +5463,10 @@ __attribute__((noinline)) void MiniMode::remindMeds(const View& v) {
   if(!showNotice("",kMedShownSec))return;
   noticeMeds_=true;
   dosesShownAt_=now;
+#if USP_SQUARE_SCREEN
+  doseTouch_.forgetOpen();
+  dosesDrawn_=false;
+#endif
 }
 #endif
 
@@ -5440,6 +5474,9 @@ __attribute__((noinline)) void MiniMode::remindMeds(const View& v) {
 #include "MiniRoundView.h"
 #if USP_SQUARE_SCREEN
 #include "MiniGlassMenuView.h"
+#if USP_MINI_MEDS
+#include "MiniDoseTouchView.h"
+#endif
 #endif
 #endif
 
@@ -5447,12 +5484,20 @@ void MiniMode::render(const Settings& settings,Language lang) {
   View v=read(settings,lang);
 #if USP_SQUARE_SCREEN
   if(serviceMenu(v))v=read(settings,lang);
+  // Only now: serviceMenu() has told the timer what is new.
+  v.quiet=quietLine_.rests()&&quietAlert(v);
+#endif
+#if USP_STRIP_SCREEN
+  updateBeside(v,duration_.seconds(),needsRepaint(v));
 #endif
 #if USP_MINI_EVENTS
   expireHomeEvents();
   remindEvents(v);
 #endif
 #if USP_MINI_MEDS
+#if USP_SQUARE_SCREEN
+  saveTouchedDose(*v.clock);
+#endif
   remindMeds(v);
 #endif
 #if USP_MINI_MQTT_WIDGETS

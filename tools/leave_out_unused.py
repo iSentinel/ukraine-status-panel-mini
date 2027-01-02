@@ -16,7 +16,9 @@ A function from this list no longer does its work and nothing says so while
 building, so tests/test_leave_out_unused.py checks that src/ calls none.
 
 The names are those of the compiled library (print them with the "nm" of the
-compiler). A name that a newer library no longer has does no harm.
+compiler). A name that a newer library no longer has does no harm. But a
+newer library can begin to call a listed function itself, which the test
+does not see: after every update of a library look through its code again.
 """
 
 # Pictures: the panel draws text, lines and filled shapes only. Without the
