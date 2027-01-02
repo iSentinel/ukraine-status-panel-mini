@@ -390,37 +390,58 @@ bool checkDosesFromPage() {
 }
 
 /** All the checks of the square glass. */
-/** The picture when the whole plan of today is `kind` from 10:00 of `minutes`. */
-std::vector<uint16_t> shortPlan(uint32_t screen, int minutes, PowerSlot kind) {
-  Touched t("uk");
-  show(t.s, screen);
-  world.power.today.count = 1;
-  world.power.today.slots[0] = {600, uint16_t(600 + minutes), kind};
-  t.m.invalidate(t.s);
-  t.m.service(t.s);
-  return picture();
-}
+/** Short parts of the day on a band, drawn on a whole screen. */
+struct ShortParts {
+  uint32_t screens;
+  Area band;   // before the small movement of the picture
 
-/** A cut and a possible cut look different in the rows of the band, so the
- *  band has points of their colours. */
-bool cutIsSeen(uint32_t screen, const Area& band, int minutes) {
-  const auto cut = shortPlan(screen, minutes, PowerSlot::Off);
-  const auto maybe = shortPlan(screen, minutes, PowerSlot::Possible);
-  for (int y = band.y; y < band.y + band.h; ++y) {
-    const auto row = y * Arduino_GFX::kWidth + band.x;
-    if (!std::equal(&cut[row], &cut[row] + band.w, &maybe[row])) return true;
+  std::vector<uint16_t> draw(const std::vector<PowerInterval>& plan) const {
+    Touched t("uk");
+    show(t.s, screens);
+    world.power.today.count = uint8_t(plan.size());
+    std::copy(plan.begin(), plan.end(), world.power.today.slots);
+    t.m.invalidate(t.s);
+    t.m.service(t.s);
+    return picture();
   }
-  return false;
-}
+  /** The same points in the rows of the band, from `left` up to `right`? */
+  bool same(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, int left, int right) const {
+    const auto moved = uspmini::pixelShift(hostMillis / 60000);
+    for (int y = band.y + moved.y; y < band.y + moved.y + band.h; ++y) {
+      const int row = y * Arduino_GFX::kWidth + moved.x;
+      if (!std::equal(&a[row + left], &a[row + right], &b[row + left])) return false;
+    }
+    return true;
+  }
+  /** Part `cut` of the plan has points of its colour, and nothing is drawn
+   *  beside the band. */
+  bool good(std::vector<PowerInterval> plan, size_t cut) const {
+    const int end = band.x + band.w;
+    const auto empty = draw({});
+    plan[cut].kind = PowerSlot::Off;
+    const auto off = draw(plan);
+    plan[cut].kind = PowerSlot::Possible;
+    const auto maybe = draw(plan);
+    return !same(off, maybe, band.x, end) && same(off, empty, end, end + 10) && same(off, empty, band.x - 6, band.x);
+  }
+};
 
-/** A cut of a few minutes is seen on the band of the day, also between
- *  hours nobody knows about. */
+/** A cut of a few minutes is seen on the band of the day: between hours
+ *  nobody knows about, and with other short parts before midnight. */
 bool checkShortCut() {
-  constexpr Area kHome = {262, 360, 184, 30}, kPower = {24, 226, 432, 46};
+  constexpr auto kOn = PowerSlot::NotPlanned;
+  const ShortParts home = {kTimePageMask | kPowerPageMask, {262, 366, 184, 18}};
+  const ShortParts power = {kPowerPageMask, {24, 232, 432, 34}};
   bool good = true;
-  for (const int minutes : {1, 5, 15, 30})
-    good = expectThat(cutIsSeen(kTimePageMask | kPowerPageMask, kHome, minutes), "a short cut on the main screen") &
-           expectThat(cutIsSeen(kPowerPageMask, kPower, minutes), "a short cut on the power screen") && good;
+  for (const ShortParts& parts : {home, power}) {
+    for (const int minutes : {1, 5, 15, 30})
+      good = expectThat(parts.good({{600, uint16_t(600 + minutes), kOn}}, 0), "a short cut is seen") && good;
+    for (size_t cut = 0; cut < 3; ++cut)
+      good = expectThat(parts.good({{1437, 1438, kOn}, {1438, 1439, kOn}, {1439, 1440, kOn}}, cut),
+                        "a cut before midnight is seen inside the band") && good;
+    good = expectThat(parts.good({{540, 600, kOn}, {600, 601, kOn}, {601, 720, kOn}}, 1),
+                      "a cut between long parts is seen") && good;
+  }
   return good;
 }
 

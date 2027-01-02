@@ -37,6 +37,7 @@
 #include "Gfx.h"
 #include "MiniMode.h"
 #include "MiniOblastOutline.h"
+#include "MiniPixelShift.h"
 #include "MiniPowerLayout.h"
 #include "MiniStatusDots.h"
 #include "MiniTheme.h"
