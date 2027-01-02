@@ -39,6 +39,7 @@ netif g_setup{address(192, 168, 4, 1), address(255, 255, 255, 0), true};
 netif* g_from = &g_home;
 netif* g_joined = nullptr;
 int g_joins = 0;
+int g_joinsToFail = 0;    // the library has no memory for the group
 int g_packets = 0;       // taken and not given back
 bool g_noMemory = false;
 udp_pcb g_socket{};
@@ -67,6 +68,10 @@ bool LwipIntf::statusChangeCB(std::function<void(netif*)> call) {
 
 int8_t igmp_joingroup_netif(netif* link, const ip4_addr_t* group) {
   assert(group->addr == kGroup);
+  if (g_joinsToFail) {
+    g_joinsToFail--;
+    return -1;
+  }
   g_joined = link;
   g_joins++;
   return ERR_OK;
@@ -163,6 +168,17 @@ void testNewsAfterConnection(minimdns::Responder& panel) {
   assert(toAll() == 2);
 }
 
+// Joining fails for a while: the panel tries again by itself once a second
+void testJoinAgain(minimdns::Responder& panel) {
+  g_joinsToFail = 3;
+  g_changed(&g_home);
+  runFor(panel, 1500);
+  assert(!g_joined && g_joinsToFail >= 1 && g_sent.empty());
+  runFor(panel, 5000);
+  assert(g_joined == &g_home && !g_joinsToFail);
+  assert(toAll() == 2);
+}
+
 void testAnswers() {
   ask(kPhone, 5353);
   assert(toAll() == 1);
@@ -189,6 +205,7 @@ void testNoMemory() {
 int main() {
   minimdns::Responder panel;
   testNewsAfterConnection(panel);
+  testJoinAgain(panel);
   testAnswers();
   testNoMemory();
   assert(g_packets == 0);   // every packet was given back

@@ -61,6 +61,30 @@ ask your doctor or read the leaflet.
 - A panel that was off at the time of a dose reminds of it after the start,
   within the 4 hours. Doses of more than 24 hours ago are not noted.
 
+### With a finger
+
+The panel with a touch screen (Waveshare ESP32-S3-Touch-AMOLED-2.16, see
+[AMOLED216.md](AMOLED216.md)) can be answered on its glass. Every dose of the
+reminder has a box:
+
+- **Tap a dose**: it is ticked as taken. Tap it again to take the tick back.
+- **In 30 min** and **Skip** are for all the doses on the screen that are not
+  ticked. A tap on such a dose takes this answer back, too.
+- The answers are saved 5 seconds after the last touch, in the same history as
+  those of the settings page. From then on a wrong one is changed there.
+- An answer on the settings page is the newer one: a touch on the same dose
+  that is not saved yet no longer counts. Neither does any touch from before
+  the history was deleted or the list was changed.
+- When the flash does not take an answer, its line says "not saved", and the
+  panel tries again every 5 seconds.
+- More than four doses: "+1" beside the time says how many wait. They come when
+  the doses on the screen are answered.
+- The reminder stays for a minute after the last touch. An alert covers it at
+  once; the ticks made before are saved, and the other doses come again after
+  the alert.
+- With hidden names the doses are called "Medicine 1", "Medicine 2" in the
+  order of their times.
+
 ## On the screen "Sport and events"
 
 Tick "My medicines" in the card "Sport and events" and switch that screen on

@@ -185,6 +185,14 @@ uspmini::MenuAction MiniMode::readMenu(const View& v,uint8_t screens) {
 /** Do what the finger asked for. True when another screen may be due. */
 bool MiniMode::doMenu(const View& v,const uspmini::MenuAction& action,const Page* pages,uint8_t count) {
   using uspmini::MenuAction;
+#if USP_MINI_MEDS
+  // The finger answers the reminder, not the screen hidden by it.
+  const bool onScreen=action.kind==MenuAction::Tap||action.kind==MenuAction::Next||action.kind==MenuAction::Previous;
+  if(onScreen&&dosesOnGlass(v)) {
+    if(action.kind==MenuAction::Tap)tapDoses(action.x,action.y);
+    return false;
+  }
+#endif
   int at=0;
   while(at<count&&pages[at]!=v.page)++at;
   switch(action.kind) {
