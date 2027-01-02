@@ -6,7 +6,8 @@ src/MiniClient.cpp and builds them with a stand-in for the download
 (tests/host_alert_requests/alert_cases.cpp). It checks for the check of
 Kyiv, the check of a region and the target list that:
 
-1. they start with the short list (GTS WE1 and GTS Root R4);
+1. they start with the short list (GTS WE1 and GTS Root R4; for Kyiv
+   Digital GTS Root R1 together with the wish for its RSA certificate);
 2. after a chain that the short list cannot check, the next request to the
    same server loads the full list and keeps it while it works, also when
    memory refuses a request in between;

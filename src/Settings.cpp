@@ -887,6 +887,7 @@ void Settings::setDefaults() {
 #if USP_MINI_AIDA64
   aida64 = {};
 #endif
+  hub[0] = 0;
 #if USP_MINI_ALERT_RELAY
   alertRelay.clear();
 #endif
@@ -1278,6 +1279,7 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
     pair.add(s.aida64.limits.high[kind]);
   }
 #endif
+  root[USP_KEY("hub")] = static_cast<const char*>(s.hub);
 #if USP_MINI_ALERT_RELAY
   s.alertRelay.toJson(root[USP_KEY("alertRelay")].to<JsonObject>(), includeSecrets);
 #endif
@@ -1428,6 +1430,8 @@ void settingsApplyJson(Settings& s, JsonObjectConst root) {
 #if USP_MINI_AIDA64
   s.aida64.apply(root[USP_KEY("aida64")]);
 #endif
+  if (const auto hub = root[USP_KEY("hub")]; uspmini::fitsChecked(s.hub, hub, uspmini::validHub))
+    uspmini::copyText(s.hub, hub);
 #if USP_MINI_ALERT_RELAY
   s.alertRelay.apply(root[USP_KEY("alertRelay")]);
 #endif

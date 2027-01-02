@@ -26,7 +26,7 @@ FOLDER = TESTS / "host_body_buffer"
 def write_code(folder):
     """Write the code under test to buffer_code.inc in `folder`."""
     text = SOURCE.read_text(encoding="utf-8")
-    parts = ["using Blocks=BlockReader<DeadlineClient>;",
+    parts = ["using Blocks=BlockReader<BodyLink>;",
              cut_function(text, "std::unique_ptr<Blocks> newBlocks("),
              cut_class(text, "class BodySink {"),
              cut_class(text, "class BufferSink final : public BodySink {")]

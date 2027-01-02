@@ -3,6 +3,7 @@
 // into client_code.inc; fake_core.h stands in for the core.
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
 
 #include "MiniPowerBudget.h"
 #include "fake_core.h"
@@ -102,7 +103,31 @@ void testStep() {
   assert(Request(2000).step() == FailStep::Answer);
 }
 
+// The client without TLS, for the Hub at home: the same limits.
+void testPlainClient() {
+  for (const Server& next : {Server{"HTTP/1.1 2", 100, 0}, Server{"", 0, 0},
+                             Server{kLine + "\n", 0, 200}}) {
+    server = next;
+    DeadlineState state;
+    state.budget = 500;
+    state.httpBudget = 1500;
+    const PlainDeadlineClient own(state);
+    const std::unique_ptr<WiFiClient> client = own.clone();
+    const uint32_t started = millis();
+    assert(client->connect("192.168.1.10", 8080) && client->getTimeout() == 1500);
+    client->readStringUntil('\n');
+    assert(millis() - started == 1500 && !client->connected() && own.expired());
+  }
+  server = {kLine + "\n", 100, 0};
+  DeadlineState late;
+  late.budget = 500;
+  PlainDeadlineClient client(late);
+  clockMs += 500;   // the time for the connection is over
+  assert(!client.connect("192.168.1.10", 8080));
+}
+
 void runAll() {
+  testPlainClient();
   testStep();
   testLineEndsInTime();
   testLastMoment();

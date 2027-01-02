@@ -22,14 +22,22 @@ class WeatherTrustPolicy {
   WeatherTrustProfile profile_=WeatherTrustProfile::X1;
 };
 
+// The server has nothing for what the panel offers: its message "handshake
+// failure" (number 40; the TLS library adds 256 to what a server sends).
+constexpr int kServerRefusedOffer=256+40;
+
 // Certificates of the alert servers, by the same rule: a short list first
-// (kAlertGoogleRoots), the full one from the next check on after a chain the
-// short list cannot check, and back if the full one cannot check it either.
-// A check refused for lack of memory changes nothing.
+// (MiniClient::alertRoots()), the full one from the next check on after a
+// chain the short list cannot check, and back if the full one cannot check it
+// either. A server that refuses the offer counts as well: Kyiv Digital would
+// do so when it no longer has the RSA certificate that goes with its short
+// list. A check refused for lack of memory changes nothing.
 class AlertTrustPolicy {
  public:
   bool full() const { return rule_.profile()==WeatherTrustProfile::Full; }
-  void finish(int http,int tls) { rule_.finish(http,tls); }
+  void finish(int http,int tls) {
+    rule_.finish(http,tls==kServerRefusedOffer?kWeatherUntrustedChain:tls);
+  }
  private:
   WeatherTrustPolicy rule_;
 };

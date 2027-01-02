@@ -18,7 +18,9 @@
 
 namespace tlspause {
 
-// The Wi-Fi library gets a turn at least about this often, in microseconds.
+// In the loops above, the Wi-Fi library gets a turn if it had none for this
+// long, in microseconds. Other parts of the calculations can take longer: the
+// longest gap measured was 71 ms.
 constexpr uint32_t kEveryUs = 5000;
 
 // Call before the handshake begins: offers only the curves that can pause.
