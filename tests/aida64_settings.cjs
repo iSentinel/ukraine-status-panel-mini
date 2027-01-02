@@ -46,9 +46,53 @@ function settings(page,fields) {
 function statusLine(page,enabled,data) {
  return page.evaluate(([on,s])=>{C.aida64=on?{enabled:true}:undefined;return aidaStatus(s)},[enabled,data]);
 }
+// The table of colour limits: the texts of its rows and columns by language.
+const LIMIT_TEXTS={
+ en:{load:'Load, %',cpu:'CPU temperature, °C',gpu:'GPU temperature, °C',drive:'Drive temperature, °C',
+  Warn:'Yellow from',High:'Red from'},
+ uk:{load:'Навантаження, %',cpu:'Температура CPU, °C',gpu:'Температура GPU, °C',drive:'Температура диска, °C',
+  Warn:'Жовтий від',High:'Червоний від'},
+ ru:{load:'Загрузка, %',cpu:'Температура CPU, °C',gpu:'Температура GPU, °C',drive:'Температура диска, °C',
+  Warn:'Жёлтый с',High:'Красный с'}};
+// What is wrong with the names of the table's fields, as a screen reader
+// gets them from the browser: each has to say its reading and its colour.
+// A click on the text of a row has to lead to the first field of that row.
+async function limitProblems(page) {
+ const found=[];
+ for(const [lang,texts] of Object.entries(LIMIT_TEXTS)){
+  await page.evaluate(l=>{applyLang(l);openTab('aidaSettings')},lang);
+  for(const row of ['load','cpu','gpu','drive']){
+   for(const column of ['Warn','High']){
+    const id=`aida${column}_${row}`,snapshot=await page.locator('#'+id).ariaSnapshot();
+    if(!snapshot.includes(`"${texts[row]} ${texts[column]}"`))found.push(`${lang} ${id}: ${snapshot}`);
+   }
+   await page.locator('#aidaLimits').getByText(texts[row],{exact:true}).click();
+   const focused=await page.evaluate(()=>document.activeElement.id);
+   if(focused!=='aidaWarn_'+row)found.push(`${lang} ${row}: the click leads to "${focused}"`);
+  }
+ }
+ return found;
+}
+// The names are right, and the check sees a wrong one: a label that is not
+// on the page, and a label of the row before.
+async function testLimitNames(browser) {
+ const page=await openPage(browser);
+ assert.deepEqual(await limitProblems(page),[]);
+ for(const [names,label] of [['nowhere','aidaWarn_gpu'],['aidaName_cpu aidaWarn','aidaWarn_cpu']]){
+  const before=await page.evaluate(([n,l])=>{
+   const field=document.getElementById('aidaWarn_gpu'),text=document.getElementById('aidaName_gpu');
+   const old=[field.getAttribute('aria-labelledby'),text.htmlFor];
+   field.setAttribute('aria-labelledby',n);text.htmlFor=l;return old},[names,label]);
+  assert((await limitProblems(page)).some(text=>text.includes('aidaWarn_gpu')),names);
+  await page.evaluate(([n,l])=>{document.getElementById('aidaWarn_gpu').setAttribute('aria-labelledby',n);
+   document.getElementById('aidaName_gpu').htmlFor=l},before);
+ }
+ await page.close();
+}
 
 (async()=>{
  const browser=await chromium.launch();
+ await testLimitNames(browser);
  const page=await openPage(browser);
  // The box of the priority PC screen shows the saved choice.
  assert.equal(await page.evaluate(()=>document.getElementById('aidaFirst').checked),true);

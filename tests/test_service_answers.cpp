@@ -67,7 +67,7 @@ Weather shownBefore() {
   w.wind = 7;
   w.code = 45;
   w.forecastDays = 2;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < kForecastDaysMax; i++) {
     w.days[i].high = float(20 + i);
     w.days[i].low = float(10 + i);
     w.days[i].code = uint8_t(80 + i);
@@ -80,7 +80,7 @@ Weather shownBefore() {
 bool sameWeather(const Weather& a, const Weather& b) {
   bool same = a.temp == b.temp && a.feels == b.feels && a.humidity == b.humidity &&
               a.wind == b.wind && a.code == b.code && a.forecastDays == b.forecastDays;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < kForecastDaysMax; i++) {
     same = same && a.days[i].high == b.days[i].high && a.days[i].low == b.days[i].low &&
            a.days[i].code == b.days[i].code && !strcmp(a.days[i].date, b.days[i].date);
   }
@@ -120,6 +120,32 @@ void forecastAnswer() {
   weatherRefused("three days in the answer, two asked", doc, 2);
   weatherRefused("three days in the answer, one asked", doc, 1);
   weatherRefused("four days asked", doc, 4);
+}
+
+// Five days: the sample answer with two more days.
+void fiveDayAnswer() {
+  JsonDocument doc;
+  load("open_meteo_forecast.json", doc);
+  JsonObject daily = doc["daily"];
+  for (const char* date : {"2026-12-20", "2026-12-21"}) {
+    daily["time"].add(date);
+    daily["weather_code"].add(73);
+    daily["temperature_2m_max"].add(-11.6);
+    daily["temperature_2m_min"].add(-19.7);
+  }
+  Weather w = shownBefore();
+  expect("five days are taken", parseWeather(doc.as<JsonVariantConst>(), w, 5) &&
+                                    w.forecastDays == 5);
+  const Day& last = w.days[4];
+  expect("the fifth day", !strcmp(last.date, "21.12") && near(last.high, -11.6f) &&
+                              near(last.low, -19.7f) && last.code == 73);
+  expect("the third day is still there", !strcmp(w.days[2].date, "19.12"));
+  weatherRefused("five days in the answer, three asked", doc, 3);
+  weatherRefused("six days asked", doc, 6);
+  daily["temperature_2m_min"][4] = nullptr;
+  weatherRefused("the fifth day has no low", doc, 5);
+  daily["temperature_2m_min"].remove(4);
+  weatherRefused("four lows for five days", doc, 5);
 }
 
 // An answer without forecast days, for a place abroad.
@@ -409,6 +435,7 @@ void brokenText() {
 
 int main() {
   forecastAnswer();
+  fiveDayAnswer();
   nowAnswer();
   spoiledWeather();
   weatherEnds();

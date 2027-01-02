@@ -3,8 +3,13 @@
 #include "MiniSmoothReader.h"
 
 namespace uspmini {
-// The generator checks that every character fits this buffer.
+// The generator checks that every character fits this buffer. The larger
+// screens also use the fonts of MiniLargeFont.h.
+#if USP_FRAME_CANVAS
+constexpr int kMaxAdvance = 72;
+#else
 constexpr int kMaxAdvance = 48;
+#endif
 // How many pixels go to the display at once (issue #468). A larger piece holds
 // more whole rows, so there are fewer writes; two bytes of the stack each.
 #if defined(ARDUINO_ARCH_ESP32)

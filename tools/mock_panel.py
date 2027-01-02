@@ -35,6 +35,7 @@ ArduinoJson.h 7.4.3.
 """
 
 import argparse
+import calendar
 import copy
 import json
 import struct
@@ -93,8 +94,11 @@ DEFAULT_CONFIG = {
         "miniForecastDays": 3,
         "miniAirOn": True,
         "miniWeatherLines": 15,
+        "miniWeatherMotion": False,
         "miniBetaUpdates": False,
         "miniHistory": True,
+        "miniMeds": "1111111 2026-01-01 00:00 ---------- 08:00,20:00 Vitamin D|1 tablet",
+        "miniMedsPrivate": False,
         "miniPowerLayout": 0,
         "miniPower": {"operator": "dtek-kem", "group": "1.1"},
         "miniShelly": {"host": "", "type": 0, "phase": 0},
@@ -121,6 +125,7 @@ DEFAULT_CONFIG = {
     "auth": {"passSet": False},
     "mqtt": {"enabled": False, "host": "", "port": 1883, "topic": "", "passSet": False},
     "aida64": {"enabled": False, "host": "", "port": 8080},
+    "hub": "",
     "alertRelay": {"enabled": False, "host": "", "port": 8642, "keySet": False},
 }
 
@@ -135,6 +140,8 @@ def make_view(minute):
         "group": "3.1",
         "today": [[0, 480, 1], [480, 720, 2], [720, 1200, 1], [1200, 1440, 2]],
         "tomorrow": [[0, 120, 3], [120, 1440, 1]],
+        "fact": "3" * 96 + "2" * 42 + "3" * 20 + "1" * 2,
+        "factByPing": False,
         "weather": {
             "place": "Kyiv",
             "fresh": True,
@@ -199,10 +206,10 @@ def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
         "miniAirPm25": 10.9,
         "miniAirAgeSec": 600,
         "miniPowerEnabled": True,
-        "miniPowerStats": True,
         "miniPowerState": 1,
         "miniPowerEmergency": False,
         "miniPowerError": "",
+        "miniPowerWaiting": False,
         "miniPowerBackup": False,
         "miniPowerBackupError": "",
         **svitlobot_status(svitlobot_mode),
@@ -278,6 +285,13 @@ def history_sample(now):
             records.append(history_record(at + 600, wifi_lost, state, 200))
             records.append(history_record(at + 684, wifi_back, state))
     return b"".join(records)
+
+
+def dose_lines(now):
+    """The doses of today as GET /api/meds sends them (docs/MEDICINES.md)."""
+    today = calendar.timegm(time.localtime(now)[:3] + (0, 0, 0)) // 60
+    return [f"{state} {today + hour * 60} Vitamin D|1 tablet\n"
+            for state, hour in (("T", 8), ("D", 20))]
 
 
 def merge(target, update):
@@ -405,6 +419,12 @@ class Panel(BaseHTTPRequestHandler):
             at = int(query["from"][0]) * 8
             data = Panel.history if query["file"] == ["new"] else b""
             self.reply(data[at:at + 2048], "application/octet-stream")
+        elif path == "/api/meds":
+            query = parse_qs(address.query)
+            # No answer is kept: the files of the history are empty.
+            lines = [] if "file" in query else dose_lines(time.time())
+            text = "".join(lines[int(query.get("from", ["0"])[0]):])
+            self.reply(text.encode(), "text/plain; charset=utf-8")
         elif path == "/api/scan":
             # A list, as the panel sends it.
             self.reply([{"ssid": "HomeWiFi", "rssi": -58, "enc": True}])
@@ -457,6 +477,7 @@ class Panel(BaseHTTPRequestHandler):
             "/api/factory",
             "/api/crash/clear",
             "/api/news/seen",
+            "/api/meds",
         ):
             logger.info("{} (nothing happens in the mock)", path)
             self.reply(OK)

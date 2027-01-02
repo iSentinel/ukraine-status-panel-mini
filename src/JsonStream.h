@@ -2,7 +2,7 @@
 // Writing a JSON reply straight to the client in small pieces, never whole in
 // one block of heap. Used by GET /api/status (StatusJson.h). It needs nothing
 // from the rest of the firmware.
-#include <ArduinoJson.h>
+#include "JsonText.h"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +30,7 @@ class Sink {
   // Called once, after write() refused a piece: give the connection up now.
   virtual void abandon() {}
 };
-// Collects what serializeJson() writes in a buffer of `Piece` bytes and
+// Collects what writeJson() writes in a buffer of `Piece` bytes and
 // hands it to a Sink each time the buffer is full, and once more at the end.
 // After the Sink refuses a piece, the rest is dropped: a client that stopped
 // reading then costs one send timeout, not one for every piece left.
@@ -77,7 +77,7 @@ template <size_t Piece> bool endReply(PieceWriter<Piece>& out, Sink& to) {
 // The caller checks overflow before committing the HTTP response headers.
 template <size_t Piece>
 bool sendDocument(const JsonDocument& doc, PieceWriter<Piece>& out, Sink& to) {
-  serializeJson(doc, out);
+  writeJson(doc, out);
   out.flush();
   return endReply(out, to);
 }
@@ -139,7 +139,7 @@ template <class Out> void raw(Out& out, const char* text) { out.writeFlash(text)
 template <class Out> void text(Out& out, const char* value) {
   JsonDocument doc;
   doc.set(JsonString(value, true));
-  serializeJson(doc, out);
+  writeJson(doc, out);
 }
 // An error reason that may be in flash or in RAM (MiniFlashText.h), with
 // escapes. On the ESP8266 ArduinoJson copies it into the document first
@@ -148,7 +148,7 @@ template <class Out> void reason(Out& out, const char* value) {
 #if defined(ARDUINO) && defined(ARDUINO_ARCH_ESP8266)
   JsonDocument doc;
   doc.set(reinterpret_cast<const __FlashStringHelper*>(value));
-  serializeJson(doc, out);
+  writeJson(doc, out);
 #else
   text(out, value);
 #endif
@@ -157,7 +157,7 @@ template <class Out> void reason(Out& out, const char* value) {
 template <class Out, class T> void value(Out& out, T v) {
   JsonDocument doc;
   doc.set(v);
-  serializeJson(doc, out);
+  writeJson(doc, out);
 }
 // Written digit by digit from the end: no format string in RAM.
 template <class Out> void number(Out& out, uint32_t value) {

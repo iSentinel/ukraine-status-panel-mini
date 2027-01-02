@@ -38,7 +38,7 @@
 // Everything here is plain C++ without the chip, so it is tested on a
 // computer (tests/test_widget.cpp).
 #pragma once
-#include <ArduinoJson.h>
+#include "JsonText.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -46,6 +46,7 @@
 #include <string.h>
 #include <memory>
 #include <new>
+#include "MiniDecimal.h"     // formatDecimal()
 #include "MiniFlashText.h"   // USP_SNPRINTF(), USP_TEXT_IS(): texts stay in flash
 #include "MiniJsonText.h"
 
@@ -137,7 +138,7 @@ inline bool hasNonZeroDigit(const char* text) {
  */
 inline bool formatWidgetNumber(double v, char* out, size_t size, int digits = -1) {
   if (!isfinite(v) || fabs(v) >= 1e9) return false;
-  const int n = USP_SNPRINTF(out, size, "%.*f", digits < 0 ? 2 : digits, v);
+  const int n = formatDecimal(out, size, v, digits < 0 ? 2 : digits);
   if (n <= 0 || size_t(n) >= size) return false;
   if (digits < 0) {
     char* end = out + n - 1;              // last digit
@@ -313,7 +314,7 @@ inline WidgetError readWidgetScreen(JsonObjectConst root, WidgetSnapshot& out) {
 inline WidgetError readWidgetJson(JsonDocument& doc, const char* json, size_t len) {
   if (len > kWidgetMaxBytes) return WidgetError::TooLarge;
   const DeserializationError failure =
-      deserializeJson(doc, json, len, DeserializationOption::NestingLimit(3));
+      readJson(doc, json, len, 3);
   if (failure == DeserializationError::NoMemory) return WidgetError::NoMemory;
   if (failure || !doc.is<JsonObjectConst>()) return WidgetError::NotJson;
   return WidgetError::None;

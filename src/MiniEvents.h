@@ -85,29 +85,6 @@ inline int eventNumber(const char* at, int digits) {
   return value;
 }
 
-/** The date and time of `local` counted in seconds, as if it were UTC. */
-inline int64_t localSeconds(const struct tm& local) {
-  return dayIndex({local.tm_year + 1900, local.tm_mon + 1, local.tm_mday}) * 86400 +
-         local.tm_hour * 3600L + local.tm_min * 60 + local.tm_sec;
-}
-
-/**
- * The time of a minute of a day by the panel's clock; `day` may be past the
- * end of the month. In place of mktime(), whose tables take RAM.
- */
-inline time_t eventTime(int year, int month, int day, int minute) {
-  const int64_t wanted = (dayIndex({year, month, 1}) + day - 1) * 86400 + minute * 60L;
-  time_t at = time_t(wanted);
-  // Correct by what the panel's clock shows then. The second round is for
-  // a change to or from summer time between the two moments.
-  for (int round = 0; round < 2; ++round) {
-    struct tm local;
-    localtime_r(&at, &local);
-    at += time_t(wanted - localSeconds(local));
-  }
-  return at;
-}
-
 /** Read the number of minutes, or "-", between `at` and `end`. */
 inline bool readEventBefore(const char* at, const char* end, int& out) {
   const size_t size = size_t(end - at);
@@ -183,8 +160,8 @@ inline time_t eventStart(const PanelEvent& event, time_t after) {
   // A whole day is over at its end.
   const int endMinute = event.minute < 0 ? 1440 : minute;
   int year = event.year, month = event.month, day = event.day;
-  const time_t first = eventTime(year, month, day, minute);
-  if (eventTime(year, month, day, endMinute) > after) return first;
+  const time_t first = localTime(year, month, day, minute);
+  if (localTime(year, month, day, endMinute) > after) return first;
   if (event.repeat == 'n') return 0;
   // Start the search at `after`, not at the first day years ago.
   const int thisYear = today.tm_year + 1900, thisMonth = today.tm_mon + 1;
@@ -203,8 +180,8 @@ inline time_t eventStart(const PanelEvent& event, time_t after) {
   for (int step = 0; step <= 8; ++step) {
     const bool days = event.repeat == 'd' || event.repeat == 'w';
     if ((days || day <= monthDays(year, month)) &&
-        eventTime(year, month, day, endMinute) > after)
-      return eventTime(year, month, day, minute);
+        localTime(year, month, day, endMinute) > after)
+      return localTime(year, month, day, minute);
     if (event.repeat == 'd') ++day;
     else if (event.repeat == 'w') day += 7;
     else if (event.repeat == 'y') ++year;
@@ -222,7 +199,7 @@ inline time_t reminderMoment(const PanelEvent& event, time_t start) {
   if (event.minute >= 0) return start - time_t(event.before) * 60;
   struct tm day;
   localtime_r(&start, &day);
-  return eventTime(day.tm_year + 1900, day.tm_mon + 1, day.tm_mday,
+  return localTime(day.tm_year + 1900, day.tm_mon + 1, day.tm_mday,
                    kWholeDayHour * 60 - event.before);
 }
 

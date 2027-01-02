@@ -7,7 +7,9 @@
 
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,19 @@
 #undef private
 
 #define FPSTR(text) (text)
+
+// The panel asks for the memory of a schedule scan this way. A test can refuse it.
+static bool memoryRefused = false;
+void* operator new(size_t size, const std::nothrow_t&) noexcept {
+  return memoryRefused ? nullptr : std::malloc(size ? size : 1);
+}
+void* operator new(size_t size) {
+  void* const memory = std::malloc(size ? size : 1);
+  if (!memory) std::abort();
+  return memory;
+}
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, size_t) noexcept { std::free(memory); }
 
 namespace uspmini {
 namespace {
@@ -55,6 +70,7 @@ struct FetchRequest {
   FileVersion* version = nullptr;
   char* tag = nullptr;
   bool dated = false;
+  uint32_t hubAgeSec = 0;
 };
 struct FetchReport {
   FetchDiag& diag;
@@ -330,6 +346,20 @@ void testNoPlanToday() {
   assert(!panel.power.poll.backupNext());
 }
 
+// SvitloPulse fails and the operator has not published today's plan (Rivne):
+// one round of two requests, a good answer and no failure.
+void testAwaited() {
+  Version file = kNew;
+  file.text = "{\"fact\":{\"data\":{},\"today\":" + std::to_string(kToday) + "},\"preset\":{}," +
+              std::string(5000, ' ') + "\"attention\":null,\"lastUpdateStatus\":{\"ok\":true}}";
+  hostMillis = 0;
+  Panel panel;
+  panel.run({{&file}, {&file}});
+  assert(panel.power.snapshot.waiting && textEmpty(panel.power.backup.error));
+  assert(panel.client.sourceFails().of(Source::Backup) == 0);
+  assert((asked == std::vector<std::string>{kNote, kPlan}));
+}
+
 void testNoVersionMark() {
   for (const char* etag : {"", "W/\"abc\""}) {
     Version file = kNew;
@@ -340,6 +370,21 @@ void testNoVersionMark() {
     assert(!panel.power.snapshot.backup);
     assert(!strcmp(panel.power.backup.error, "file version unknown"));
   }
+}
+
+// The parts came, then there is no memory to ask for one again. It was not
+// sent, so the answer before it must not make it a failure of the source.
+void testNoMemoryForPlan() {
+  hostMillis = 0;
+  Panel panel;
+  panel.run({{&kNew}, {&kNew}, {&kNew}});
+  asked.clear();
+  memoryRefused = true;
+  panel.client.serviceBackup(panel.power, PowerRequest::BackupPlan);
+  memoryRefused = false;
+  assert(asked.empty() && !strcmp(panel.power.backup.error, "allocation"));
+  assert(!panel.client.sourceFails().of(Source::Backup));
+  assert(panel.client.sourceFails().unsent() == 1);
 }
 
 }  // namespace
@@ -353,5 +398,7 @@ int main() {
   testWrongPart();
   testNoVersionMark();
   testNoPlanToday();
+  testAwaited();
+  testNoMemoryForPlan();
   std::puts("PASS: backup requests: the right part, one version, one more attempt");
 }

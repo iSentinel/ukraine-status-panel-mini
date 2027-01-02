@@ -237,7 +237,7 @@ python3 tools/make_occupied_area.py --map map_ctr_latest.png --date 2026-12-28
 python3 tools/make_occupied_area.py --help
 ```
 
-Then change the day in the hint of the settings page, make `src/webui.h` again
+Then change the day in the hint of the settings page
 and look at the new pictures of the screens (`tests/test_screens.py --update`).
 `tests/alert_map_screen.cjs` fails while the two days differ.
 

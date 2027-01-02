@@ -148,8 +148,18 @@ static int testLayoutValues() {
                                                 uspmini::validPowerLayout(2));
   failed += check("other layouts are refused", !uspmini::validPowerLayout(-1) &&
                                                    uspmini::validPowerLayout(3) && uspmini::validPowerLayout(4) &&
-                                                   uspmini::validPowerLayout(5) == bool(USP_MINI_POWER_STATS) &&
+                                                   !uspmini::validPowerLayout(5) &&
                                                    !uspmini::validPowerLayout(6));
+  // Settings of a version that had the statistics may still name them.
+  failed += check("the retired layout is accepted, others are not",
+                  uspmini::acceptedPowerLayout(5) && uspmini::acceptedPowerLayout(4) &&
+                      !uspmini::acceptedPowerLayout(6) && !uspmini::acceptedPowerLayout(-1));
+  using uspmini::PowerLayout;
+  using uspmini::replacedStatsLayout;
+  failed += check("statistics become today: Shelly, ping, or the usual look",
+                  replacedStatsLayout(true, true) == uint8_t(PowerLayout::Compare) &&
+                      replacedStatsLayout(false, true) == uint8_t(PowerLayout::CompareHost) &&
+                      replacedStatsLayout(false, false) == uint8_t(PowerLayout::Bands));
   return failed;
 }
 

@@ -23,16 +23,20 @@
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
 #include "MiniPowerBackup.h"
+#include "MiniPowerDayFile.h"
+#include <LittleFS.h>
 #include "MiniFilePart.h"
+#include "MiniHub.h"
 #include "MiniHostPing.h"
 #include "MiniFlashText.h"   // USP_FLASH, textEmpty(): addresses and reasons in flash
-#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_SHELLY
+#if USP_MINI_SHELLY
 #include "MiniShellyCompactReader.h"
 #endif
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
 #include <StackThunk.h>   // the second stack of the TLS library
+#include "TlsPause.h"     // the Wi-Fi library works during a handshake
 #if USP_MINI_MONO_IRAM
 #include <umm_malloc/umm_malloc.h>
 #include <umm_malloc/umm_heap_select.h>
@@ -54,6 +58,9 @@
 #include <lwip/dns.h>
 #include <lwip/sockets.h>
 #include "MiniNameLookup.h"
+#endif
+#if USP_MINI_DIAG_REPORTS
+#include <LittleFS.h>
 #endif
 #include <memory>
 #include <utility>
@@ -159,6 +166,7 @@ extern "C" int thunk___real_br_ssl_client_reset(br_ssl_client_context*, const ch
 extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
                                           const char* name, int resume) {
   using namespace uspmini;
+  tlspause::chooseCurves(ctx->eng);
   const int ok = thunk___real_br_ssl_client_reset(ctx, name, resume);
   const HandshakeLimit* limit = handshakeLimit;
   if (!ok || !limit) return ok;
@@ -180,6 +188,11 @@ constexpr uint32_t kHttpMs = 6000;
 constexpr char kAlertUrl[] USP_FLASH = "https://kyiv.digital/open-api/air-alert/state";
 constexpr char kRegionalUrl[] USP_FLASH = "https://neptun.in.ua/api/v1/alerts";
 constexpr char kPowerSummaryUrl[] USP_FLASH = "https://svitlopulse.andrewboyko.name/api/v1/summary";
+#if USP_MINI_DIAG_REPORTS
+// The server of the project's owner that takes the reports (MiniDiag.h).
+constexpr char kDiagReportUrl[] USP_FLASH = "https://usp-collector.usp-reports.workers.dev/v1/report";
+constexpr char kDiagForgetUrl[] USP_FLASH = "https://usp-collector.usp-reports.workers.dev/v1/forget";
+#endif
 constexpr uint32_t kPowerStackGate=1800;
 constexpr uint32_t kPowerHeapGate=24576;
 // After a watchdog or crash restart the first schedule request waits this
@@ -265,6 +278,8 @@ constexpr char kSvitlobotModel[]="SDC2";
 constexpr char kSvitlobotModel[]="SmallTV-C2";
 #elif defined(USP_BOARD_PRO)
 constexpr char kSvitlobotModel[]="SmallTV-Pro";
+#elif defined(USP_BOARD_RADAR360)
+constexpr char kSvitlobotModel[]="Radar-360";
 #else
 constexpr char kSvitlobotModel[]="NM-TV-154";
 #endif
@@ -356,42 +371,6 @@ struct DeadlineState {
     return true;
   }
 };
-#if defined(ARDUINO_ARCH_ESP32)
-// The core's own lookup of a server's address has no time limit to set.
-// This one asks the same network library, but waits only as long as told.
-NameLookup<ip_addr_t> serverLookup;
-
-/** The network library's answer to a question of askAddress(). */
-void onAddress(const char*,const ip_addr_t* found,void* number) {
-  serverLookup.finish(uint32_t(uintptr_t(number)),found);
-}
-
-/** Ask for the address of `host`; runs while the network library is locked. */
-esp_err_t askAddress(void* host) {
-  ip_addr_t known;
-  const uint32_t number=serverLookup.start();
-  const err_t result=dns_gethostbyname(static_cast<const char*>(host),&known,
-      onAddress,reinterpret_cast<void*>(uintptr_t(number)));
-  // Known already, or refused: onAddress() is not called then.
-  if(result!=ERR_INPROGRESS)serverLookup.finish(number,result==ERR_OK?&known:nullptr);
-  return ESP_OK;
-}
-
-/**
- * Look up the address of a server.
- *
- * @param host   name of the server.
- * @param ip     gets the address.
- * @param limit  longest wait in milliseconds.
- * @return true when the address came in time.
- */
-bool findAddress(const char* host,IPAddress& ip,uint32_t limit) {
-  if(esp_netif_tcpip_exec(askAddress,const_cast<char*>(host))!=ESP_OK)return false;
-  if(!serverLookup.wait(limit,millis,[]{delay(2);}))return false;
-  ip=IPAddress(&serverLookup.address());
-  return true;
-}
-
 /**
  * The reading side of a client whose request has a time limit
  * (DeadlineState). When the time is over, the client gives no more data and
@@ -427,6 +406,42 @@ class TimedClient : public Base {
     return true;
   }
 };
+
+#if defined(ARDUINO_ARCH_ESP32)
+// The core's own lookup of a server's address has no time limit to set.
+// This one asks the same network library, but waits only as long as told.
+NameLookup<ip_addr_t> serverLookup;
+
+/** The network library's answer to a question of askAddress(). */
+void onAddress(const char*,const ip_addr_t* found,void* number) {
+  serverLookup.finish(uint32_t(uintptr_t(number)),found);
+}
+
+/** Ask for the address of `host`; runs while the network library is locked. */
+esp_err_t askAddress(void* host) {
+  ip_addr_t known;
+  const uint32_t number=serverLookup.start();
+  const err_t result=dns_gethostbyname(static_cast<const char*>(host),&known,
+      onAddress,reinterpret_cast<void*>(uintptr_t(number)));
+  // Known already, or refused: onAddress() is not called then.
+  if(result!=ERR_INPROGRESS)serverLookup.finish(number,result==ERR_OK?&known:nullptr);
+  return ESP_OK;
+}
+
+/**
+ * Look up the address of a server.
+ *
+ * @param host   name of the server.
+ * @param ip     gets the address.
+ * @param limit  longest wait in milliseconds.
+ * @return true when the address came in time.
+ */
+bool findAddress(const char* host,IPAddress& ip,uint32_t limit) {
+  if(esp_netif_tcpip_exec(askAddress,const_cast<char*>(host))!=ESP_OK)return false;
+  if(!serverLookup.wait(limit,millis,[]{delay(2);}))return false;
+  ip=IPAddress(&serverLookup.address());
+  return true;
+}
 
 /**
  * TLS client of the ESP32 with one time limit for the whole request: first
@@ -488,7 +503,6 @@ class DeadlineClient final : public TimedClient<NetworkClientSecure> {
     return false;
   }
 };
-#if USP_MINI_POWER
 /**
  * Client without TLS and with a time limit for the whole request: first the
  * server's address and the connection together, then the HTTP answer. The
@@ -531,7 +545,6 @@ class PlainDeadlineClient final : public TimedClient<NetworkClient> {
     return ms&&NetworkClient::connect(ip,port,int32_t(ms));
   }
 };
-#endif
 // The ESP32 has no "record too large" error: its buffer takes any record.
 constexpr int kTlsTooLarge=0x7FFFFFFF;
 #else
@@ -624,6 +637,24 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   }
   DeadlineState& state_;
 };
+/** Client without TLS and with a time limit for the whole request. */
+class PlainDeadlineClient final : public TimedClient<WiFiClient> {
+ public:
+  using TimedClient::TimedClient;
+  // HTTPClient connects on a clone.
+  std::unique_ptr<WiFiClient> clone() const override {
+    return std::unique_ptr<WiFiClient>(new PlainDeadlineClient(*this));
+  }
+  using WiFiClient::connect;
+  int connect(const char* host,uint16_t port) override {
+    const uint32_t started=millis();
+    setTimeout(left());
+    const bool ok=WiFiClient::connect(host,port);
+    if(!state_.beginHttp(ok,started,millis()))return 0;
+    setTimeout(state_.httpBudget);
+    return ok;
+  }
+};
 // BearSSL's error for a TLS record larger than the receive buffer.
 constexpr int kTlsTooLarge=BR_ERR_TOO_LARGE;
 static_assert(kWeatherUntrustedChain==BR_ERR_X509_NOT_TRUSTED,"Weather trust error binding");
@@ -631,12 +662,31 @@ static_assert(kPowerUntrustedChain==BR_ERR_X509_NOT_TRUSTED,"BearSSL trust error
 #endif
 
 constexpr size_t kSummaryMax=StreamingSummary::kCap;
+/**
+ * The connection that a body comes from: with TLS from the source itself, or
+ * without it from the Hub at home (fetchFromHub()).
+ */
+class BodyLink {
+ public:
+  BodyLink(WiFiClient& client,const DeadlineState& state,DeadlineClient* secure)
+      : client_(client),state_(state),secure_(secure) {}
+  bool expired() const { return uint32_t(millis()-state_.start)>=state_.budget; }
+  int available() { return expired()?0:client_.available(); }
+  bool connected() { return !expired()&&client_.connected(); }
+  int read(uint8_t* p,size_t n) { return expired()?-1:client_.read(p,n); }
+  /** The last TLS error code (0: none, or no TLS). */
+  int lastTlsError() { return secure_?secure_->lastTlsError():0; }
+ private:
+  WiFiClient& client_;
+  const DeadlineState& state_;
+  DeadlineClient* secure_;
+};
 // The body taken from the connection in blocks: a TLS connection asked for
 // every single byte is slow (MiniBlockReader.h).
-using Blocks=BlockReader<DeadlineClient>;
+using Blocks=BlockReader<BodyLink>;
 using Framed=FramedReader<Blocks>;
 /** A new block reader on the heap (the main stack is small), or nullptr. */
-std::unique_ptr<Blocks> newBlocks(DeadlineClient& client) {
+std::unique_ptr<Blocks> newBlocks(BodyLink& client) {
   return std::unique_ptr<Blocks>(new(std::nothrow) Blocks(client,[]() { delay(1); }));
 }
 
@@ -664,7 +714,7 @@ class BodySink {
    * @param chunked   true for "Transfer-Encoding: chunked"
    * @return the number of body bytes on success, a negative number otherwise
    */
-  virtual int consume(DeadlineClient& client,int expected,bool chunked)=0;
+  virtual int consume(BodyLink& client,int expected,bool chunked)=0;
   /** Body bytes seen, also after a failure (for /api/status). */
   uint32_t seen() const { return seen_; }
   /** Short English reason used when consume() fails. */
@@ -696,7 +746,7 @@ class SummarySink final : public BodySink {
   explicit SummarySink(PowerSummary& out)
       : BodySink(PSTR("summary incomplete or invalid")), out_(out) {}
   size_t limit() const override { return kSummaryMax; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
+  int consume(BodyLink& client,int expected,bool chunked) override {
     const std::unique_ptr<Blocks> blocks=newBlocks(client);
     // The parser lives on the heap: the main stack is small.
     const std::unique_ptr<StreamingSummary> parser(new(std::nothrow) StreamingSummary);
@@ -728,7 +778,7 @@ class ParserSink final : public BodySink {
   ParserSink(RegionalChoice selected,Out& out,size_t limit,const char* failure)
       : BodySink(failure),selected_(selected),out_(out),limit_(limit) {}
   size_t limit() const override { return limit_; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
+  int consume(BodyLink& client,int expected,bool chunked) override {
     // On the heap: the main stack is small.
     std::unique_ptr<Reading> list(new(std::nothrow) Reading(client,expected,chunked,limit_));
     if(!list)return noMemory(failure_);
@@ -741,7 +791,7 @@ class ParserSink final : public BodySink {
   // The body is taken from the connection in blocks. One byte at a time a
   // list of 40 KB (an alert in the whole country) took more than 4 seconds.
   struct Reading {
-    Reading(DeadlineClient& client,int expected,bool chunked,size_t limit)
+    Reading(BodyLink& client,int expected,bool chunked,size_t limit)
         : blocks(client,[]() { delay(1); }),framed(blocks,expected,chunked,limit),
           parser(framed) {}
     Blocks blocks;
@@ -760,8 +810,8 @@ class TickerSink final : public BodySink {
   explicit TickerSink(CryptoRates& out)
       : BodySink(PSTR("ticker incomplete or invalid")),out_(out) {}
   size_t limit() const override { return kBodyMax; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
-    using Stream=TickerStream<DeadlineClient>;
+  int consume(BodyLink& client,int expected,bool chunked) override {
+    using Stream=TickerStream<BodyLink>;
     static_assert(sizeof(Stream)<=384,"ticker memory budget exceeded");
     std::unique_ptr<Stream> data(new(std::nothrow) Stream(
         client,expected,chunked,[]() { delay(1); }));
@@ -783,7 +833,7 @@ class CurrencySink final : public BodySink {
   CurrencySink(CurrencySource source,std::unique_ptr<CurrencyScan>& scan)
       : BodySink(PSTR("rates incomplete or invalid")),source_(source),scan_(scan) {}
   size_t limit() const override { return kCurrencyBodyMax; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
+  int consume(BodyLink& client,int expected,bool chunked) override {
     // Byte by byte the 8.5 KB of monobank took up to the whole time limit.
     const std::unique_ptr<Blocks> blocks=newBlocks(client);
     scan_.reset(new(std::nothrow) CurrencyScan(source_));
@@ -814,7 +864,7 @@ template<class Scan> class ScanSink final : public BodySink {
  public:
   ScanSink(Scan& scan,const char* failure) : BodySink(failure),scan_(scan) {}
   size_t limit() const override { return Scan::kBytes; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
+  int consume(BodyLink& client,int expected,bool chunked) override {
     Blocks blocks(client,[]() { delay(1); });
     FramedReader<Blocks> framed(blocks,expected,chunked,Scan::kBytes);
     bool valid=true;
@@ -840,7 +890,7 @@ class BufferSink final : public BodySink {
   explicit BufferSink(std::unique_ptr<char[]>& body)
       : BodySink(PSTR("body incomplete")),body_(body) {}
   size_t limit() const override { return kBodyMax; }
-  int consume(DeadlineClient& client,int expected,bool chunked) override {
+  int consume(BodyLink& client,int expected,bool chunked) override {
     const size_t capacity=httpBodyCapacity(expected,chunked,kBodyMax);
     if(!capacity){failure_=PSTR("body framing");return -1;}
     body_.reset(new(std::nothrow) char[capacity+1]);
@@ -880,6 +930,9 @@ struct FetchRequest {
                                 // ("Last-Modified") instead of an "ETag", in
                                 // kDateMarkSize characters
   bool rsaOnly=false;           // ESP8266: ask the server for its RSA certificate
+  uint32_t hubAgeSec=0;         // the Hub at home may give an answer that the
+                                // source gave so long ago (MiniHub.h); 0: never
+  bool ageNeeded=false;         // an answer that does not say its age is refused
 };
 
 // Free memory beyond the need of a download that lets the connection to
@@ -915,11 +968,12 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
 #endif
   const uint32_t blockNeed=tlsBlockNeed(rx);
 #if defined(ARDUINO_ARCH_ESP8266)
-  // The short lists of the alert servers (one certificate for siren.pp.ua,
-  // two for the others) need less room before they are loaded. The alert
+  // The short lists of the alert servers (two certificates for NEPTUN, one
+  // for the others) need less room before they are loaded. The alert
   // check itself needs less after that too; the target list and the alert
   // map use the same list and wait for more memory (TlsGate.h).
-  const bool shortList=rq.trust==kAlertGoogleRoots||(rq.alertPoll&&rq.trust==kWeatherX1);
+  const bool shortList=rq.trust==kAlertGoogleRoots||
+      (rq.alertPoll&&(rq.trust==kWeatherX1||rq.trust==kGoogleRsaRoot));
   const uint32_t margin=shortList&&rq.alertPoll?kTlsPollTrustMargin:kTlsTrustMargin;
 #else
   const bool shortList=false;
@@ -959,13 +1013,41 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
 }
 
 #if defined(ARDUINO_ARCH_ESP8266)
+// The ciphers offered to a server, the best first: the order of the library
+// without the ones the firmware leaves out (3DES, CCM) and those for a fixed
+// server key (tools/leave_out_unused.py). A cipher may stand here only while
+// its code is in the firmware: tests/test_leave_out_unused.py checks that.
+constexpr uint16_t kCiphers[] PROGMEM={
+  BR_TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+  BR_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+  BR_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+  BR_TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256,
+  BR_TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384,
+  BR_TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA,
+  BR_TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA,
+  BR_TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA,
+  BR_TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA,
+  BR_TLS_RSA_WITH_AES_128_GCM_SHA256,
+  BR_TLS_RSA_WITH_AES_256_GCM_SHA384,
+  BR_TLS_RSA_WITH_AES_128_CBC_SHA256,
+  BR_TLS_RSA_WITH_AES_256_CBC_SHA256,
+  BR_TLS_RSA_WITH_AES_128_CBC_SHA,
+  BR_TLS_RSA_WITH_AES_256_CBC_SHA};
 // The ciphers of FetchRequest::rsaOnly. A server that also has a P-384
 // certificate then sends the RSA one, which the chip checks much faster.
 constexpr uint16_t kRsaCiphers[] PROGMEM={BR_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
                                           BR_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256};
 #endif
-/** Give the TLS client its certificates, saved session and buffer sizes. */
-void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) {
+/**
+ * Give the TLS client its certificates, ciphers, saved session and buffer
+ * sizes. False: no memory for the ciphers, the request must not start.
+ */
+bool setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) {
 #if defined(ARDUINO_ARCH_ESP32)
   // mbedTLS reads the certificate list itself and checks the dates against
   // the system clock (synced before); the receive buffer size is fixed.
@@ -973,12 +1055,14 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
   (void)roots;
 #else
   client.setTrustAnchors(roots.list());
-  if(rq.rsaOnly)client.setCiphers(kRsaCiphers,sizeof(kRsaCiphers)/sizeof(kRsaCiphers[0]));
+  if(!(rq.rsaOnly?client.setCiphers(kRsaCiphers,sizeof(kRsaCiphers)/sizeof(kRsaCiphers[0]))
+                 :client.setCiphers(kCiphers,sizeof(kCiphers)/sizeof(kCiphers[0]))))return false;
   if(rq.session)client.setSession(rq.session->get());
   client.setX509Time(time(nullptr));
   client.setBufferSizes(rq.rx,512);
 #endif
   client.setTimeout(rq.handshakeMs);
+  return true;
 }
 
 class FetchHttp final : public HTTPClient {
@@ -987,6 +1071,7 @@ class FetchHttp final : public HTTPClient {
     const char* const range=rq.range;
     const char* const tag=rq.tag;
     if(tag&&!rq.dated) { ageKey_="X-Snapshot-Age"; ageFraction_=true; }
+    ageNeeded_=rq.ageNeeded;
     markKey_=rq.dated?"Last-Modified":"ETag";
     // The last two are needed for a part of a file (partError()) and for a
     // list with a mark (FetchRequest::tag).
@@ -1012,7 +1097,7 @@ class FetchHttp final : public HTTPClient {
   bool ageOk(uint32_t limit) const {
     if (!_currentHeaders || _headerKeysCount < 3) return false;
     const String& age=_currentHeaders[0].value;
-    return age.isEmpty() || ageAcceptable(age.c_str(),limit,ageFraction_);
+    return (!ageNeeded_&&age.isEmpty()) || ageAcceptable(age.c_str(),limit,ageFraction_);
   }
   const String& transfer() const { return _currentHeaders[1].value; }
   const String& encoding() const { return _currentHeaders[2].value; }
@@ -1031,7 +1116,7 @@ class FetchHttp final : public HTTPClient {
   }
 #else
   bool ageOk(uint32_t limit) {
-    return !hasHeader(ageKey_) || ageAcceptable(header(ageKey_).c_str(),limit,ageFraction_);
+    return (!ageNeeded_&&!hasHeader(ageKey_)) || ageAcceptable(header(ageKey_).c_str(),limit,ageFraction_);
   }
   String transfer() { return header("Transfer-Encoding"); }
   String encoding() { return header("Content-Encoding"); }
@@ -1042,6 +1127,7 @@ class FetchHttp final : public HTTPClient {
  private:
   const char* ageKey_="Age";   // the header with the age of the answer
   bool ageFraction_=false;     // that age may have a fraction: "12.7"
+  bool ageNeeded_=false;       // an answer without that header is refused
   const char* markKey_="ETag"; // the header with the mark of the list
 };
 
@@ -1102,14 +1188,19 @@ const char* getError(int status,bool expired) {
   return status<0?PSTR("HTTP transport"):PSTR("HTTP status");
 }
 
+/** The settings that all requests share. */
+void setupHttp(FetchHttp& http,uint16_t waitMs) {
+  http.setTimeout(waitMs);
+  http.useHTTP10(false);
+  http.setReuse(false);
+  http.setUserAgent("USP-Mini/" FW_VERSION);
+}
+
 /** Send the GET request; true when the answer is HTTP 200 in time (206 for
  *  a part of a file, also 304 for a list that the panel already has). */
 bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
              const FetchReport& out) {
-  http.setTimeout(rq.httpMs);
-  http.useHTTP10(false);
-  http.setReuse(false);
-  http.setUserAgent("USP-Mini/" FW_VERSION);
+  setupHttp(http,rq.httpMs);
   // The address may be in flash (USP_FLASH) or in RAM: FPSTR() lets the
   // String copy read both.
   const char* address=rq.ownedUrl?rq.ownedUrl->get():rq.url;
@@ -1130,7 +1221,7 @@ bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
 }
 
 /** Read the body with `sink` and note the result in the report. */
-bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
+bool readBody(BodySink& sink,BodyLink& client,int expected,bool chunked,
               const FetchReport& out) {
   const int result=sink.consume(client,expected,chunked);
   const bool ok=result>=0&&!client.expired();
@@ -1148,7 +1239,7 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
 LinkWatch g_linkWatch;
 FailSteps g_failSteps;   // and the failed ones here (MiniFailSteps.h)
 
-/** Note what a request that was sent says about the connection. The other
+/** Note what a request says about the connection. The other
  *  requests to NEPTUN are left out: they are no second way. */
 void noteLink(const FetchRequest& rq,const FetchDiag& diag,bool expired) {
 #if USP_MINI_TARGETS
@@ -1161,7 +1252,7 @@ void noteLink(const FetchRequest& rq,const FetchDiag& diag,bool expired) {
 /** What follows a good GET: the body, or for 304 ("not changed") only the
  *  age of the list that the panel already has. */
 bool readAnswer(FetchHttp& http,const FetchRequest& rq,BodySink& sink,
-                DeadlineClient& client,const FetchReport& out) {
+                BodyLink& client,const FetchReport& out) {
   if(out.diag.status==HTTP_CODE_NOT_MODIFIED) {
     const bool recent=http.ageOk(rq.maxAgeSec);
     out.error=recent?"":PSTR("stale or oversized");
@@ -1178,9 +1269,61 @@ bool readAnswer(FetchHttp& http,const FetchRequest& rq,BodySink& sink,
   return ok;
 }
 
+/** The address at the Hub for a public one; empty without memory for it. */
+String hubUrl(const FetchRequest& rq) {
+  const char* const source=rq.ownedUrl?rq.ownedUrl->get():rq.url;
+  String address;
+  if(!source)return address;
+  const String wanted(FPSTR(source));   // in flash or in RAM, as in sendGet()
+  const size_t size=sizeof("http:///load/")+kHubSize+wanted.length();
+  if(wanted.length()<=kHttpsSize||!address.reserve(size))return address;
+  address=F("http://");
+  address+=hubState().address();
+  address+=F("/load/");
+  address+=wanted.c_str()+kHttpsSize;
+  return address;
+}
+
+/**
+ * Ask the Hub at home for an answer that it has loaded for all panels.
+ *
+ * Without TLS and with short time limits. Everything else about the answer is
+ * checked as if it came from the source. A Hub that does not work is left
+ * alone for some minutes; HTTP 503 only says that it has no fresh answer.
+ *
+ * @return true when the whole body came. After false the caller asks the
+ *         source, unless `sink` has already begun to read.
+ */
+bool fetchFromHub(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
+  const String address=hubUrl(rq);
+  if(address.isEmpty())return false;
+  FetchRequest limited=rq;
+  limited.maxAgeSec=rq.hubAgeSec;
+  limited.ageNeeded=true;   // only the Hub knows how old its answer is
+  DeadlineState limits;
+  limits.budget=kHubConnectMs;
+  limits.httpBudget=kHubAnswerMs;
+  PlainDeadlineClient client(limits);
+  FetchHttp http;
+  setupHttp(http,kHubAnswerMs);
+  if(!http.begin(client,address)||!http.prepareHeaders(limited))return false;
+  out.diag.status=http.GET();
+  out.diag.tls=0;
+  bool ok=false;
+  if(out.diag.status==(rq.range?HTTP_CODE_PARTIAL_CONTENT:HTTP_CODE_OK)){
+    // On the ESP8266 the connection belongs to the clone in `http`.
+    WiFiClient* const stream=http.getStreamPtr();
+    BodyLink link(stream?*stream:client,limits,nullptr);
+    ok=stream&&readAnswer(http,limited,sink,link,out);
+  }
+  hubState().note(ok,out.diag.status,millis());
+  return ok;
+}
+
 /**
  * Fetch one HTTPS answer and hand its body to `sink`.
  *
+ * For an answer that the Hub at home may give, the Hub is asked first.
  * The request starts only with a synced clock and enough free memory
  * (admitTls()). Certificate and host name checks always stay on.
  *
@@ -1194,6 +1337,16 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
     g_failSteps.note(netConnected()?FailStep::PutOff:FailStep::Wifi);
     out.error=PSTR("wifi or NTP");return false;
   }
+  uint32_t spentMs=0;
+  if(rq.hubAgeSec&&hubState().ready(millis())){
+    const uint32_t started=millis();
+    if(fetchFromHub(rq,sink,out))return true;
+    if(sink.seen()){   // a reader cannot begin again: the next request can
+      g_failSteps.note(FailStep::Answer);
+      return false;
+    }
+    spentMs=millis()-started;
+  }
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_AIDA64
   // The PC goes on sending while a download runs, and nobody reads it then:
   // up to 2 KB wait in memory. The requests with the short certificate list
@@ -1206,23 +1359,73 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
 #if USP_MINI_MONO_IRAM
   if (rq.url == kMonoUrl) deadline.monoRx=rq.rx;
 #endif
-  deadline.budget=rq.handshakeMs;
+  // Both requests together take no longer than one: the alert check waits.
+  deadline.budget=rq.handshakeMs>spentMs?rq.handshakeMs-spentMs:0;
   deadline.httpBudget=rq.httpMs;
   DeadlineClient client(deadline);
-  setupClient(client,rq,roots);
+  if(!setupClient(client,rq,roots)){
+    out.error=PSTR("TLS heap for ciphers");g_failSteps.note(FailStep::PutOff);return false;
+  }
   FetchHttp http;
   const bool got=sendGet(http,client,rq,out);
   // The time can run out in the middle of any answer.
   const bool good=got||client.expired();
-  const bool ok=got&&readAnswer(http,rq,sink,client,out);
+  BodyLink link(client,deadline,&client);
+  const bool ok=got&&readAnswer(http,rq,sink,link,out);
   noteLink(rq,out.diag,client.expired());
   if(!ok)g_failSteps.note(sink.outOfMemory()?FailStep::PutOff:
       failStep(netConnected(),deadline.step,out.diag.status,good,out.diag.tls));
   return ok;
 }
 
+#if USP_MINI_DIAG_REPORTS
+/** The body of a request: the report from its file, or the number of the
+ *  panel whose data the server deletes. */
+int postDiag(HTTPClient& http,MiniDiag::Job job) {
+  if(job==MiniDiag::Job::Forget){
+    char id[33];
+    diagHex(miniDiag.state().id,id);
+    return http.sendRequest("POST",reinterpret_cast<const uint8_t*>(id),sizeof(id)-1);
+  }
+  File file=LittleFS.open(USP_DIAG_REPORT_FILE,"r");
+  return file?http.sendRequest("POST",&file,file.size()):0;
+}
+
+/**
+ * Send one request of the diagnostic firmware. It follows the same rules as
+ * a download (fetchBody()): the checks of the clock and of the memory, the
+ * certificate of the server and the time limits. Its result is not counted
+ * among the failed downloads or in the watch of the connection, so the
+ * reports do not change what they measure.
+ */
+__attribute__((noinline)) void sendDiag(const FetchRequest& rq,MiniDiag::Job job,const FetchReport& out) {
+  if(!netConnected()||!clockSynced())return;
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_AIDA64
+  aida64MakeWay(tlsFreeNeed(rq.rx)+kAida64Room);   // as in fetchBody()
+#endif
+  TlsRoots roots;
+  if(!admitTls(rq,roots,out.error))return;
+  DeadlineState deadline;
+  deadline.budget=rq.handshakeMs;
+  deadline.httpBudget=rq.httpMs;
+  DeadlineClient client(deadline);
+  if(!setupClient(client,rq,roots)){out.error=PSTR("TLS heap for ciphers");return;}
+  HTTPClient http;
+  http.setTimeout(rq.httpMs);
+  http.setReuse(false);
+  http.setUserAgent("USP-Mini/" FW_VERSION);
+  if(!http.begin(client,String(FPSTR(rq.url))))return;
+  char key[33];
+  diagHex(miniDiag.state().key,key);
+  http.addHeader(F("Authorization"),String(F("Bearer "))+key);
+  out.diag.status=postDiag(http,job);
+  out.diag.tls=client.lastTlsError();
+  out.tooLarge=out.diag.status<0&&out.diag.tls==kTlsTooLarge;
+  http.end();
+}
+#endif  // USP_MINI_DIAG_REPORTS
+
 #if USP_MINI_SHELLY
-#if defined(ARDUINO_ARCH_ESP8266)
 // HTTP/1.0 requests do not guarantee an identity-encoded response.
 class ShellyHTTPClient : public HTTPClient {
  public:
@@ -1232,44 +1435,34 @@ struct ShellyTiming {
   static uint32_t now(){return millis();}
   static void idle(){delay(1);}
 };
-// Experimental: one compact reader, no separate clock or polling adapter.
+// Reads the answer byte by byte; the voltages go to `out` only when the
+// whole answer came in time.
 static inline __attribute__((always_inline)) bool parseShellyBody(
     WiFiClient& client,int length,ShellyType type,ShellyStatus& out,
     const char*& error) {
   ShellyCompactReader<WiFiClient,ShellyTiming> reader(
       client,length,kShellyTimeoutMs);
   if(!reader.valid()){error=PSTR("body framing");return false;}
-  JsonDocument filter,doc;
-  const uint8_t phases=type==ShellyType::ThreePhase?3:1;
-  for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
-  if(deserializeJson(doc,reader,DeserializationOption::Filter(filter))
-      ||!reader.finish()){error=PSTR("body incomplete");return false;}
-  for(uint8_t i=0;i<phases;++i){
-    const auto v=doc[shellyField(type,i)];
-    if(!v.is<float>()||!plausibleVoltage(v.as<float>())){
-      error=PSTR("no voltage in the answer");return false;
-    }
-    out.volts[i]=v.as<float>();
+  ShellyScan scan(type);
+  while(!scan.closed()){
+    const int c=reader.read();
+    if(c<0||!scan.feed(char(c))){error=PSTR("body incomplete");return false;}
   }
-  out.count=phases;error="";return true;
+  if(!reader.finish()){error=PSTR("body incomplete");return false;}
+  if(!scan.result(out)){error=PSTR("no voltage in the answer");return false;}
+  error="";return true;
 }
-#endif
 /**
  * Ask the Shelly for its status over plain HTTP and read the voltages.
  *
- * Only the voltage fields are kept from the answer (a JSON filter), so the
- * parse needs a few hundred bytes. The short timeout keeps a switched-off
- * Shelly from holding the panel.
+ * Only the voltage fields are kept from the answer (ShellyScan). The short
+ * timeout keeps a switched-off Shelly from holding the panel.
  */
 bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
                  const char*& error) {
   WiFiClient client;
   client.setTimeout(kShellyTimeoutMs);
-#if defined(ARDUINO_ARCH_ESP8266)
   ShellyHTTPClient http;
-#else
-  HTTPClient http;
-#endif
   http.setTimeout(kShellyTimeoutMs);
   http.setReuse(false);
   http.useHTTP10(true);   // a plain body, never chunked
@@ -1280,27 +1473,10 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
     http.end();return false;
   }
   if(http.getSize()>int(kShellyBodyMax)){error=PSTR("answer too large");http.end();return false;}
-#if defined(ARDUINO_ARCH_ESP8266)
   if(!http.identityBody()){error=PSTR("body framing");http.end();return false;}
   const bool ok=parseShellyBody(http.getStream(),http.getSize(),type,out,error);
   http.end();
   return ok;
-#else
-  JsonDocument filter,doc;
-  const uint8_t phases=type==ShellyType::ThreePhase?3:1;
-  for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
-  const auto result=deserializeJson(doc,http.getStream(),DeserializationOption::Filter(filter));
-  http.end();
-  if(result){error=PSTR("invalid JSON");return false;}
-  for(uint8_t i=0;i<phases;++i){
-    const auto v=doc[shellyField(type,i)];
-    if(!v.is<float>()||!plausibleVoltage(v.as<float>())){error=PSTR("no voltage in the answer");return false;}
-    out.volts[i]=v.as<float>();
-  }
-  out.count=phases;
-  error="";
-  return true;
-#endif
 }
 #endif  // USP_MINI_SHELLY
 
@@ -1375,7 +1551,7 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   const bool ok=fetchBody(rq,sink,out);
   out.diag.elapsedMs=millis()-start;
   if(!ok){if(rq.session)rq.session->clear();return false;}
-  const DeserializationError bad=deserializeJson(result,body.get(),sink.seen());
+  const DeserializationError bad=readJson(result,body.get(),sink.seen());
   if(bad){
     // fetchBody() counted no failure: the whole body came.
     const bool noMemory=bad==DeserializationError::NoMemory;
@@ -1667,7 +1843,7 @@ void MiniClient::setShelly(bool enabled,const char* host,uint8_t type,uint8_t ph
   shellyType_=t;shellyPhase_=phase;
   shelly_=ShellyStatus{};
 #if USP_MINI_POWER
-  if(!compareHost_)meterHistory_.clear();
+  if(!compareHost_)forgetPowerDay();
 #endif
 #if USP_MINI_POWER
   if(svitloMode_!=SvitlobotMode::Host)mains_.reset();
@@ -1688,12 +1864,13 @@ ShellyView MiniClient::shellyView() const {
 void MiniClient::serviceShelly() {
   char url[kShellyUrlCapacity];
   ShellyStatus reading;
-  bool ok=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
-  if(!ok)shellyError_=PSTR("Shelly address");
+  const bool asked=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
+  bool ok=asked;
+  if(!asked)shellyError_=PSTR("Shelly address");
   else ok=fetchShelly(url,shellyType_,reading,shellyError_);
   const float volts=ok?reading.volts[shellyType_==ShellyType::ThreePhase?shellyPhase_:0]:0;
 #if USP_MINI_POWER
-  if(!compareHost_&&clockTrusted())meterHistory_.record(time(nullptr),measuredPower(ok,volts));
+  if(!compareHost_)recordPower(measuredPower(ok,volts));
 #endif
   if(ok){
     reading.goodAt=millis();
@@ -1704,7 +1881,7 @@ void MiniClient::serviceShelly() {
     if(shellyFails_<255)++shellyFails_;
     ++shellyRevision_;  // Refresh comparison even when the last good reading is cached.
   }
-  sourceFails_.note(Source::Shelly,ok);
+  sourceFails_.note(Source::Shelly,ok,asked);
   g_linkWatch.note(LinkWay::Home,ok?LinkAnswer::Good:
       textStartsWith(shellyError_,"Shelly not reachable")?LinkAnswer::Failed:LinkAnswer::None,
       millis());
@@ -1823,6 +2000,7 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,bool& tooLarge
   if(!summary)rq.ownedUrl=&url;
   useShortDeadline(rq);
   rq.admission=&p.admission;
+  rq.hubAgeSec=kHubPowerAgeSec;
   PowerSummary streamed;
   std::unique_ptr<char[]> body;
   SummarySink summarySink(streamed);
@@ -1856,6 +2034,7 @@ USP_STEP static bool fetchBackupPart(PowerBackup& b,BodySink& sink,const char* r
   rq.range=range;
   rq.version=&b.version;
   rq.maxAgeSec=kBackupMaxAgeSec;
+  rq.hubAgeSec=rq.maxAgeSec;
   // Together as long as a request to the main source, but with more time
   // for the larger answer.
   rq.handshakeMs=uint16_t{kBackupHandshakeMs};
@@ -1899,6 +2078,10 @@ USP_STEP static bool fetchBackupPlan(PowerRuntime& p,bool tomorrow,bool& more) {
     if(p.snapshot.backup&&scan->tomorrow().count)p.snapshot.tomorrow=scan->tomorrow();
     return true;
   }
+  if(scan->awaited()){   // a good answer: there is nothing to show yet
+    noteBackupAwaited(*scan,now,p.snapshot);
+    return true;
+  }
   if(!scan->today().count){b.error=PSTR("no backup plan for today");return false;}
   useBackupPlan(*scan,b.emergency,now,p.snapshot);
   more=!scan->done();
@@ -1908,10 +2091,11 @@ USP_STEP static bool fetchBackupPlan(PowerRuntime& p,bool tomorrow,bool& more) {
 /** One request to the backup source, a part of the file. */
 void MiniClient::serviceBackup(PowerRuntime& p,PowerRequest part) {
   bool more=false;
+  p.backup.diag.status=0;   // stays 0 when the request is not sent
   const bool good=part==PowerRequest::BackupNote?fetchBackupNote(p.backup):
       fetchBackupPlan(p,part==PowerRequest::BackupTomorrow,more);
   if(good&&part!=PowerRequest::BackupNote)++powerRevision_;
-  sourceFails_.note(Source::Backup,good);
+  sourceFails_.note(Source::Backup,good,p.backup.diag.status!=0);
   networkDone_=millis();
   networkTried_=true;
   p.poll.finishBackup(part,networkDone_,good,more,p.backup.version.changed());
@@ -1972,6 +2156,32 @@ bool MiniClient::servicePower(uint32_t now) {
 bool MiniClient::updateDue(uint32_t now) const {
   return uint32_t(now-updateAt_)>=updateDelay_;
 }
+#if USP_MINI_DIAG_REPORTS
+// Send the report that waits, or ask the server to delete what it has.
+// The last thing in a free window: every other request goes first. Unlike
+// them it does not wait 15 minutes after a crash restart, because such a
+// panel may not run that long and its report matters most. When the panel
+// crashes in here, it waits an hour before the next try (DiagTimer).
+bool MiniClient::serviceDiag(uint32_t now) {
+  const MiniDiag::Job job=miniDiag.job(now);
+  if(job==MiniDiag::Job::None||!spareResources(8192))return false;
+  FetchDiag diag;
+  const char* error="";
+  bool tooLarge=false;
+  // Cloudflare can take the certificate of the server from Let's Encrypt or
+  // from Google: after a chain that one list cannot check, the other is next.
+  FetchRequest rq{job==MiniDiag::Job::Forget?kDiagForgetUrl:kDiagReportUrl,
+                  diagOtherRoots_?kAlertGoogleRoots:kWeatherRoots,diagRx_,nullptr};
+  useShortDeadline(rq);
+  sendDiag(rq,job,FetchReport{diag,error,tooLarge});
+  if(diag.status<0&&diag.tls&&!tooLarge)diagOtherRoots_=!diagOtherRoots_;
+  diagRx_=nextRx(diagRx_,tooLarge);
+  networkDone_=millis();
+  networkTried_=true;
+  miniDiag.finished(job,diag.status,networkDone_);
+  return true;
+}
+#endif
 // The time without a valid alert answer, in milliseconds: since the last
 // one, or since the start of the panel when none came yet.
 uint32_t MiniClient::alertSilentMs() const {
@@ -1983,9 +2193,13 @@ uint32_t MiniClient::alertSilentMs() const {
 // crash restart, and with as much free memory and stack as a power
 // schedule request.
 bool MiniClient::lowPriorityReady(uint32_t minBlock) const {
+  if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
+  return spareResources(minBlock);
+}
+// The same without the wait after a crash restart.
+bool MiniClient::spareResources(uint32_t minBlock) const {
   if(!clockTrusted())return false;
   if(!backgroundAllowed(ownAlert(),alertSilentMs()))return false;
-  if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=minBlock;   // checked last: slow
 }
@@ -2031,7 +2245,7 @@ void MiniClient::serviceUpdate() {
   updateAt_=networkDone_=millis();
   networkTried_=true;
   updateDelay_=textEmpty(updateError_)?kUpdatePollMs:kUpdateRetryMs;
-  sourceFails_.note(Source::Update,textEmpty(updateError_));
+  sourceFails_.note(Source::Update,textEmpty(updateError_),diag.status!=0);
 }
 // Hide the found new version when no update check has worked for 2 days:
 // it may be old by now. Called on every service() pass, so the notice goes
@@ -2141,6 +2355,7 @@ USP_STEP void MiniClient::serviceAir() {
   rq.ownedUrl=&url;
   useShortDeadline(rq);
   rq.maxAgeSec=kAirMaxAgeSec;
+  rq.hubAgeSec=rq.maxAgeSec;
   if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize)) {
     airDiag_=FetchDiag{};
     airError_=PSTR("air URL");
@@ -2444,6 +2659,7 @@ void MiniClient::serviceCurrency() {
   FetchRequest rq{fromFile?kMonoFileUrl:kCurrencyUrls[index],trust,currencyRx_,nullptr};
   useShortDeadline(rq);
   rq.maxAgeSec=fromFile?kMonoFileMaxAgeSec:kCurrencyMaxAgeSec;
+  rq.hubAgeSec=rq.maxAgeSec;
   if(CurrencySink sink(currencySource_,scan);
           fetchBody(rq,sink,FetchReport{currencyDiag_,currencyError_,tooLarge}))
     takeRates(*scan,fromFile);
@@ -2498,6 +2714,35 @@ bool MiniClient::lanStepFits(uint32_t worstMs) const {
 }
 
 #if USP_MINI_POWER
+/** The number of the device whose measurements the Power screen shows. */
+uint32_t MiniClient::dayNumber() const {
+#if USP_MINI_SHELLY
+  if(!compareHost_)return powerDaySource(shellyHost_,shellyPhase_);
+#endif
+  return powerDaySource(svitloHost_,255);
+}
+
+/** Add one measurement; the first one takes up the day where the file ends. */
+void MiniClient::recordPower(MeterSample sample) {
+  if(!clockTrusted())return;
+  if(!dayLoaded_){
+    if(!fileMemoryFits())return;   // the next measurement tries again
+    loadPowerDay(LittleFS,dayNumber(),meterHistory_);
+    dayLoaded_=true;daySavedAt_=millis();
+  }
+  meterHistory_.record(time(nullptr),sample);
+}
+
+void MiniClient::savePowerDayNow() {
+  if(!dayLoaded_||!fileMemoryFits())return;
+  const bool saved=savePowerDay(LittleFS,dayNumber(),meterHistory_);
+  daySavedAt_=millis()-(saved?0:kPowerDaySaveMs-kPowerDayRetryMs);
+}
+
+void MiniClient::servicePowerDay(bool shown) {
+  if(shown&&millis()-daySavedAt_>=kPowerDaySaveMs&&lanStepFits(kPowerDayWorstMs))savePowerDayNow();
+}
+
 void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host) {
   SvitlobotMode m=validSvitlobotMode(mode)?SvitlobotMode(mode):SvitlobotMode::Off;
   if(!USP_MINI_SHELLY&&m==SvitlobotMode::Shelly)m=SvitlobotMode::Off;
@@ -2518,7 +2763,7 @@ void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const
   }
   strlcpy(svitloHost_,host,sizeof(svitloHost_));
 #if USP_MINI_POWER
-  if(compareHost_)meterHistory_.clear();
+  if(compareHost_)forgetPowerDay();
 #endif
   hostChecked_=hostReply_=hostStartError_=false;
   ++statusRevision_;
@@ -2557,10 +2802,8 @@ void MiniClient::serviceHostWatch(uint32_t now) {
     ++statusRevision_;
     mains_.note(hostReply_,now);
 #if USP_MINI_POWER
-    if(compareHost_&&clockTrusted()){
-      const auto state=mains_.state(now,svitloOffMs_);
-      meterHistory_.record(time(nullptr),hostEstimate(hostReply_,state,netConnected()));
-    }
+    if(compareHost_)
+      recordPower(hostEstimate(hostReply_,mains_.state(now,svitloOffMs_),netConnected()));
 #endif
     hostAt_=now;
     hostDelay_=mains_.state(now,svitloOffMs_)==Mains::Off?kHostOffPollMs:kHostPollMs;
@@ -2613,7 +2856,7 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
   const bool off=what==SvitlobotSend::PingOff;
   const bool ok=fetchSvitlobot(svitloKey_,off,svitloStatus_,svitloError_);
   svitlo_.sent(what,ok,millis(),svitloStatus_);
-  sourceFails_.note(Source::SvitloBot,ok);
+  sourceFails_.note(Source::SvitloBot,ok,svitloStatus_!=0);
   ++statusRevision_;
   networkDone_=millis();   // a short pause before the next download
   networkTried_=true;
@@ -2621,11 +2864,16 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
 
 #endif  // USP_MINI_POWER
 /** The certificates for the next request to an alert server. siren.pp.ua has
- *  one from Let's Encrypt, like the weather server; the others from Google. */
+ *  one from Let's Encrypt, like the weather server; the others from Google.
+ *  Kyiv Digital has two, and the ESP8266 asks for the RSA one
+ *  (serviceKyivAlert()). */
 TrustRef MiniClient::alertRoots(AlertServer server) const {
   const bool siren=server==AlertServer::Siren;
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(!alertTrust_[uint8_t(server)].full())return siren?kWeatherX1:kAlertGoogleRoots;
+  if(!alertTrust_[uint8_t(server)].full()) {
+    if(server==AlertServer::Kyiv)return kGoogleRsaRoot;
+    return siren?kWeatherX1:kAlertGoogleRoots;
+  }
 #endif
   return siren?kWeatherRoots:kAlertRoots;
 }
@@ -2697,7 +2945,7 @@ void MiniClient::serviceTargets() {
   targetsAt_=networkDone_=millis();
   networkTried_=true;
   targetsDelay_=!ok?kTargetsRetryMs:unplacedThreats()?kUnplacedWaitMs:kTargetsPollMs;
-  sourceFails_.note(Source::Targets,ok);
+  sourceFails_.note(Source::Targets,ok,diag.status!=0);
 #if USP_MINI_ALERT_MAP
   if(kindsEnabled_) {
     kindsError_=targetsError_;
@@ -2802,7 +3050,7 @@ USP_STEP void MiniClient::serviceAlertMap() {
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
   else neptunSession.clear();
-  sourceFails_.note(Source::Map,textEmpty(mapError_));
+  sourceFails_.note(Source::Map,textEmpty(mapError_),diag.status!=0);
 #if defined(ARDUINO_ARCH_ESP8266)
   alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
 #endif
@@ -2847,7 +3095,7 @@ USP_STEP void MiniClient::serviceMapKinds() {
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,kindsError_,tooLarge}))kindsError_="";
   else neptunSession.clear();
-  sourceFails_.note(Source::Targets,textEmpty(kindsError_));
+  sourceFails_.note(Source::Targets,textEmpty(kindsError_),diag.status!=0);
 #if defined(ARDUINO_ARCH_ESP8266)
   alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
 #endif
@@ -2879,6 +3127,9 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   if(textEmpty(alertError_))sourceFails_.internetWorks();
   const TlsGateStats& seen=tlsGateStats();   // of this check: nothing ran in between
   alertSkip_.finish(alertAt_,alertError_,seen.free,seen.block);
+#if USP_MINI_DIAG_REPORTS
+  if(skippedForMemory(alertError_))++alertMemorySkips_;
+#endif
   networkTried_=true;
   alertDelay_=alertRetryDelay(status,alertError_,alertRetry_);
 #if USP_MINI_SPORTS
@@ -3021,6 +3272,11 @@ USP_STEP void MiniClient::serviceKyivAlert() {
   bool tooLarge=false;
   FetchRequest rq{kAlertUrl,alertRoots(AlertServer::Kyiv),alertRx_,&alertSession};
   rq.alertPoll=true;
+#if defined(ARDUINO_ARCH_ESP8266)
+  // The short list is for the RSA certificate. With the full list the server
+  // chooses, as it did before.
+  rq.rsaOnly=!alertTrust_[uint8_t(AlertServer::Kyiv)].full();
+#endif
   const bool ok=fetch(rq,doc,FetchReport{alertDiag_,alertError_,tooLarge});
   if (ok) {
     bool active=false;
@@ -3067,6 +3323,7 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   FetchRequest rq{nullptr,trust,job.rx,&weatherSession};
   rq.ownedUrl=&url;
   rq.admission=job.receipt;
+  rq.hubAgeSec=kHubWeatherAgeSec;
   useShortDeadline(rq);
   if (!url || !weatherUrl(job.lat,job.lon,url.get(),capacity,forecastDays_)) {
     job.diag=FetchDiag{};
@@ -3177,7 +3434,9 @@ USP_STEP void MiniClient::serviceWeather2() {
 USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
   uint8_t due=0;
   if(weather2Due(now))due|=RunCity2;
+#if !USP_MINI_DIAG_REPORTS   // the diagnostic firmware is updated only by hand
   if(updateDue(now))due|=RunUpdate;
+#endif
 #if USP_MINI_CURRENCY
   if(currencyDue(now))due|=RunCurrency;
 #endif
@@ -3211,9 +3470,14 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
   // expires inside servicePower, even when the other feeds are also due.
   if(servicePower(now))return true;
   const uint8_t turn=backgroundTurn(now);
+#if USP_MINI_DIAG_REPORTS
+  if(!turn)return serviceDiag(now);
+#endif
   switch(turn){
     case RunCity2: serviceWeather2();break;
+#if !USP_MINI_DIAG_REPORTS
     case RunUpdate: serviceUpdate();break;
+#endif
 #if USP_MINI_CURRENCY
     case RunCurrency: serviceCurrency();break;
 #endif

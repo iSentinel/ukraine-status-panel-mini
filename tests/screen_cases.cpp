@@ -39,11 +39,16 @@
 #include "MiniPowerLayout.h"
 #include "MiniStatusDots.h"
 #include "MiniTheme.h"
+#include "MiniWeatherMotion.h"
 #include "Net.h"   // netIPv4()
 #include "fake_world.h"
 #include "live_panel.h"
 #include "picture.h"
 #include "MiniAida64Display.h"
+#if USP_ROUND_SCREEN
+#include <esp_heap_caps.h>
+#include "FrameCanvas.h"
+#endif
 
 namespace uspmini {
 static Aida64Sample pc;
@@ -82,6 +87,13 @@ void show(Settings& s, uint16_t screens, const char* lang = "uk") {
   s.clock.lang = lang;
 }
 
+/** The weather screen with a moving picture for the weather code `code`. */
+void movingWeather(Settings& s, uint8_t code) {
+  show(s, kWeatherPageMask);
+  s.clock.miniWeatherMotion = true;
+  world.weather.code = code;
+}
+
 /** The large clock on flip cards in time format `format` (0..2). */
 void flipClock(Settings& s, uint8_t format) {
   s.clock.miniClockFace = uint8_t(ClockFace::Flip);
@@ -101,6 +113,24 @@ void showEvents(Settings& s, const char* list, const char* lang = "uk") {
   s.clock.miniEvents = list;
   g_miniMode.dropHomeEvents();
 }
+/** The medicines view of the sports screen (src/MiniMeds.h) with no answer
+ *  saved yet. The panel's time is 16.12, a Wednesday, 14:26. */
+void showMeds(Settings& s, const char* list, const char* lang = "uk") {
+  showSports(s, SportsView::Meds, lang);
+  s.clock.miniMeds = list;
+  g_miniMode.clearDoses();
+}
+constexpr uint32_t kMedsDay = 20803u * 1440;   // 16.12.2026 in minutes since 1970
+const char* const kMeds =
+    "1111111 2026-12-01 00:00 ---------- 08:00,14:20,20:00 Вітамін D|1 таблетка\n"
+    "0010000 2026-12-01 00:00 ---------- 21:30 Омега-3 дуже довга назва|10 капсул після їжі\n"
+    "1101111 2026-12-01 00:00 ---------- 15:00 Не сьогодні|1\n";
+// Due with the second drawing of a case, a minute after the first one.
+const char* const kMedsDue =
+    "1111111 2026-12-01 00:00 ---------- 14:26 Вітамін D|1 таблетка\n"
+    "1111111 2026-12-01 00:00 ---------- 14:26 ЛЕВОТИРОКСИН НАТРІЮ ШЩЮ|1,5 таблетки за 30 хв до їжі\n"
+    "1111111 2026-12-01 00:00 ---------- 14:26 Омега-3|ЩОДЕННО ДВІ ШТУКИ ПО 100\n";
+
 const char* const kEvents =
     "2026-12-16 18:30 n 30 Стоматолог, кабінет 12\n"
     "2026-12-17 --:-- w 0 Вивезення сміття\n"
@@ -110,7 +140,7 @@ const char* const kEvents =
 void ownScreen(Settings& s, const char* layout, const char* lang = "uk") {
   show(s, kTimePageMask, lang);
   s.clock.miniOwn[0].layout = layout;
-  s.clock.miniOwn[0].on = true;
+  s.clock.miniScreens |= kOwn1PageMask;
   s.clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
 }
 
@@ -225,23 +255,6 @@ void emergencyOutages() {
   world.power.reportedPlan = false;
   world.power.emergency = true;
 }
-
-#if USP_MINI_POWER_STATS
-/** The statistics of the mains, with a made-up week. */
-void statsScreen(Settings& s, const char* lang) {
-  powerScreen(s, PowerLayout::Stats, lang);
-  s.clock.miniHistory = true;
-  constexpr uint16_t hour = 60;   // the totals are in minutes
-  auto& stats = world.powerStats;
-  stats.days[0] = {4 * hour, 9 * hour + 48};  // the longest text of the first line
-  stats.days[1] = {24 * hour, 0};
-  stats.days[2] = {16 * hour, 8 * hour};
-  stats.days[3] = {23 * hour + 55, 5};         // a short outage
-  stats.days[4] = {6 * hour, 4 * hour};                    // the panel was off for long
-  stats.days[6] = {0, 24 * hour};                          // and the day before that
-  stats.period = {500 * hour, 118 * hour};
-}
-#endif
 
 /** The plan comes from the backup source; its file changed `hours` ago. */
 void backupPlan(int hours) {
@@ -487,6 +500,21 @@ const Case kCases[] = {
        show(s, kWeatherPageMask);
        s.clock.miniForecastDays = 3;
      }},
+    {"weather-uk-five-days", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       s.clock.miniForecastDays = 5;
+     }},
+    // One step of the moving pictures (src/MiniWeatherMotion.h).
+    {"weather-moving-rain-uk", [](Settings& s) { movingWeather(s, 61); }},
+    {"weather-moving-fog-uk", [](Settings& s) { movingWeather(s, 45); }},
+    {"weather-moving-storm-uk", [](Settings& s) { movingWeather(s, 95); }},
+    {"weather-moving-two-places", [](Settings& s) {
+       movingWeather(s, 71);
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 1;
+       secondPlace(s, "Одеса", 46.48f, 30.73f);
+       world.weather2.code = 0;
+     }},
     {"weather-en-now-air", [](Settings& s) {
        show(s, kWeatherPageMask, "en");
        s.clock.miniAirOn = true;
@@ -532,6 +560,17 @@ const Case kCases[] = {
        s.clock.miniAirOn = true;
        world.airKnown = true;
        secondPlace(s, "Warsaw", 52.23f, 21.01f);
+     }},
+    {"weather-place-and-summary-five-days-uk", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 2;
+       s.clock.miniForecastDays = 5;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+     }},
+    {"weather2-ru-five-days", [](Settings& s) {
+       show(s, kWeather2PageMask, "ru");
+       s.clock.miniForecastDays = 5;
+       secondPlace(s, "Одесса", 46.48f, 30.73f);
      }},
     {"weather2-ru", [](Settings& s) {
        show(s, kWeather2PageMask, "ru");
@@ -596,24 +635,6 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::List, "ru");
        planAwaited();
      }},
-#if USP_MINI_POWER_STATS
-    {"power-stats-uk", [](Settings& s) { statsScreen(s, "uk"); }},
-    {"power-stats-alert-ru", [](Settings& s) {
-       statsScreen(s, "ru");
-       world.alert = Alert::Active;
-       s.clock.miniAlertPriority = false;   // the alert only colours the screen
-     }},
-    {"power-stats-long-ru", [](Settings& s) {
-       statsScreen(s, "ru");
-       world.powerStats.days[0] = {0, 11 * 60 + 50};   // shown in whole hours
-     }},
-    {"power-stats-waiting-en", [](Settings& s) {
-       statsScreen(s, "en");
-       planAwaited();
-       world.powerStats = {};
-     }},
-    {"power-stats-history-off-uk", [](Settings& s) { powerScreen(s, PowerLayout::Stats, "uk"); }},
-#endif
     {"power-grid-waiting-en", [](Settings& s) {
        powerScreen(s, PowerLayout::Grid, "en");
        planAwaited();
@@ -830,6 +851,39 @@ const Case kCases[] = {
     {"events-reminder-alert", [](Settings& s) {
        show(s, kTimePageMask);
        s.clock.miniEvents = "2026-12-16 14:56 n 30 Стоматолог";
+       kyivAlert(Ballistic);
+     }},
+    // ---- medicines (src/MiniMeds.h) ----
+    {"meds-uk", [](Settings& s) { showMeds(s, kMeds); }},
+    {"meds-private-en", [](Settings& s) {
+       showMeds(s, kMeds, "en");
+       s.clock.miniMedsPrivate = true;
+       // The reminder would cover the list: this dose is put off.
+       g_miniMode.answerDose(s.clock, kMedsDay + 14 * 60 + 20, "Вітамін D", DoseState::Later);
+     }},
+    {"meds-none-ru", [](Settings& s) { showMeds(s, "", "ru"); }},
+    {"meds-reminder-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniMeds = kMedsDue;
+     }},
+    {"meds-reminder-more-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniMeds =
+           "1111111 2026-12-01 00:00 ---------- 14:26 Аспирин|100 мг\n"
+           "1111111 2026-12-01 00:00 ---------- 14:26 Магний B6|2 таблетки\n"
+           "1111111 2026-12-01 00:00 ---------- 14:26 Цинк|1 таблетка\n"
+           "1111111 2026-12-01 00:00 ---------- 14:26 Витамин C|500 мг\n"
+           "1111111 2026-12-01 00:00 ---------- 14:26 Железо|1 капсула\n";
+     }},
+    {"meds-reminder-private-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.clock.miniMeds = kMedsDue;
+       s.clock.miniMedsPrivate = true;
+     }},
+    // During an alert it waits (SAME_AS in tests/test_screens.py).
+    {"meds-reminder-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniMeds = kMedsDue;
        kyivAlert(Ballistic);
      }},
     // ---- alert map (src/MiniAlertMap.h) ----
@@ -1326,6 +1380,31 @@ const Case kCases[] = {
        world.clockSet = false;
        world.weatherSeen = false;
      }},
+    // The Wi-Fi and the age of the data, with their own names and with a
+    // text of the owner.
+    {"own-panel-uk", [](Settings& s) {
+       ownScreen(s, "Панель|r23|A20|W20|S20|W11Прогноз");
+       s.clock.miniScreens |= kWeatherPageMask | kVoltagePageMask;   // so both are asked
+       strlcpy(s.clock.miniShellyHost, "192.168.1.60", sizeof(s.clock.miniShellyHost));
+     }},
+    // No good answer since the start is not "just now", and a source that is
+    // not in use says so.
+    {"own-panel-never-en", [](Settings& s) {
+       ownScreen(s, "Panel|r23|A20|W20|S20", "en");
+       s.clock.miniScreens |= kWeatherPageMask;
+       world.alertSeen = world.weatherSeen = false;
+     }},
+    // The network went away three hours ago: old data is yellow.
+    {"own-panel-old-ru", [](Settings& s) {
+       ownScreen(s, "Панель|r30|A20|W20", "ru");
+       s.clock.miniScreens |= kWeatherPageMask;
+       world.wifi = false;
+       world.alert = Alert::Unknown;
+       world.alertFailsFrom = kStartMillis - 3 * 3600 * 1000;
+       world.weatherAt = kStartMillis - 190 * 60 * 1000;
+       world.weatherFresh = false;
+       world.weatherFails = true;
+     }},
     {"own-alert", [](Settings& s) {
        ownScreen(s, "Дім|c30|t25Дім");
        kyivAlert(Ballistic);
@@ -1391,6 +1470,31 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+#if USP_ROUND_SCREEN
+    // ---- only on the round glass (src/MiniRound.h) ----
+    {"round-hands-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniClockFace = uint8_t(ClockFace::Hands);
+     }, nullptr, nullptr, 95},   // the three hands apart
+    {"round-hands-curfew-second-city-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniClockFace = uint8_t(ClockFace::Hands);
+       s.clock.miniCurfewOn = true;
+       s.clock.miniCurfewStartMin = 0;
+       s.clock.miniCurfewEndMin = 23 * 60;
+       secondClock(s);
+     }},
+    {"round-hands-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniClockFace = uint8_t(ClockFace::Hands);
+       world.clockSet = false;
+     }},
+    {"round-alert-region-all-causes", [](Settings& s) {
+       show(s, kTimePageMask);
+       kharkivAlert(s, RegionalDisplay::ReportedActive, Ballistic | Missile | Bomb | Mig | Drone);
+       world.nearest = {Ballistic, 123, 3, false};
+     }},
+#endif
     // ---- the timer (src/MiniTimer.h) ----
     {"timer-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
@@ -1866,6 +1970,130 @@ bool checkFlipTurn() {
   return turned && caughtUp && atOnce && gaveWay && whole;
 }
 
+/** Start the weather screen; `change` may set something else first. */
+void startWeather(MiniMode& m, Settings& s, uint8_t code, void (*change)(Settings&) = nullptr) {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;   // the first step of the movement
+  s.setDefaults();
+  movingWeather(s, code);
+  if (change) change(s);
+  m.service(s);
+}
+
+/** Pictures of the screen during one round of the movement, `hostMillis` is
+ *  then at its start again. */
+std::vector<std::vector<uint16_t>> motionPictures(MiniMode& m, const Settings& s) {
+  std::vector<std::vector<uint16_t>> seen;
+  for (int step = 0; step < kWeatherSteps; ++step) {
+    m.service(s);
+    seen.push_back(picture());
+    hostMillis += kWeatherStepMs;
+  }
+  return seen;
+}
+
+/** True when nothing moves on the weather screen after `change`. */
+bool weatherStands(void (*change)(Settings&)) {
+  Settings s;
+  MiniMode m;
+  startWeather(m, s, 61, change);
+  const std::vector<uint16_t> first = picture();
+  for (const auto& p : motionPictures(m, s))
+    if (p != first) return false;
+  return true;
+}
+
+/** True when only the 40 x 40 points of the weather picture move, and the
+ *  whole screen drawn again at the same moment looks the same. */
+bool weatherMovesInPlace(uint8_t code) {
+  Settings s;
+  MiniMode m;
+  startWeather(m, s, code);
+  const std::vector<std::vector<uint16_t>> seen = motionPictures(m, s);
+  bool moved = false;
+  for (const auto& p : seen)
+    for (int i = 0; i < int(p.size()); ++i) {
+      if (p[i] == seen[0][i]) continue;
+      moved = true;
+      const int x = i % Arduino_GFX::kWidth - 20, y = i / Arduino_GFX::kWidth - 61;
+      if (x < 0 || y < 0 || x >= kWeatherPicture || y >= kWeatherPicture) return false;
+    }
+  hostMillis += 5 * kWeatherStepMs;
+  m.service(s);
+  const std::vector<uint16_t> later = picture();
+  m.invalidate(s);
+  m.service(s);
+  return moved && picture() == later;
+}
+
+/** The moving cloud in its usual place looks like the still picture. */
+bool movingCloudLooksStill() {
+  Settings s;
+  MiniMode moving, still;
+  startWeather(moving, s, 3);
+  const std::vector<std::vector<uint16_t>> seen = motionPictures(moving, s);
+  startWeather(still, s, 3, [](Settings& o) { o.clock.miniWeatherMotion = false; });
+  const std::vector<uint16_t> usual = picture();
+  for (const auto& p : seen)
+    if (p == usual) return true;
+  return false;
+}
+
+/** A full repaint just before an alert check draws only the still picture;
+ *  the movement goes on after the check. */
+bool repaintLeavesTimeForAlertCheck() {
+  Settings s;
+  MiniMode still, moving;
+  startWeather(still, s, 71, [](Settings& o) { o.clock.miniWeatherMotion = false; });
+  const std::vector<uint16_t> usual = picture();   // one large snowflake
+  startWeather(moving, s, 71);
+  const bool moved = picture() != usual;
+  hostMillis += 5 * kWeatherStepMs;
+  world.alertCheckSoon = true;
+  moving.invalidate(s);
+  moving.service(s);
+  const bool stood = picture() == usual;
+  world.alertCheckSoon = false;
+  hostMillis += kWeatherStepMs;
+  moving.service(s);
+  return moved && stood && picture() != usual;
+}
+
+/** The moving weather picture: what moves, and when it stands still. */
+bool checkWeatherMotion() {
+  bool passed = movingCloudLooksStill();
+  if (!passed) std::printf("FAIL moving weather: the cloud has another shape\n");
+  if (!repaintLeavesTimeForAlertCheck()) {
+    std::printf("FAIL moving weather: a repaint just before an alert check\n");
+    passed = false;
+  }
+  for (uint8_t code : {0, 1, 3, 45, 51, 61, 71, 95}) {
+    const bool ok = weatherMovesInPlace(code);
+    if (!ok) std::printf("FAIL moving weather: code %d\n", code);
+    passed = passed && ok;
+  }
+  const struct { const char* name; void (*change)(Settings&); } stands[] = {
+      {"switched off", [](Settings& s) { s.clock.miniWeatherMotion = false; }},
+      {"unknown weather", [](Settings&) { world.weather.code = 42; }},
+      {"old weather", [](Settings&) { world.weatherFresh = false; }},
+      {"alert check soon", [](Settings&) { world.alertCheckSoon = true; }},
+      {"energy saving", [](Settings& s) { s.clock.miniSaveNight = world.night = true; }},
+      {"alert in the frame", [](Settings& s) {
+         s.clock.miniAlertFrame = true;
+         s.clock.miniAlertPriority = false;
+         s.clock.miniAlertDuration = false;   // its seconds change
+         kyivAlert(Missile);
+       }},
+  };
+  for (const auto& c : stands) {
+    const bool ok = weatherStands(c.change);
+    if (!ok) std::printf("FAIL moving weather: %s\n", c.name);
+    passed = passed && ok;
+  }
+  return passed;
+}
+
 /** The screen shown after `seconds` more. */
 Page pageAfter(MiniMode& m, const Settings& s, int seconds) {
   wait(seconds);
@@ -2162,11 +2390,10 @@ bool checkEventSwitchedOff() {
 bool checkOwnScreensWithTimer() {
   EventWalk walk;
   ClockSettings& clock = walk.settings().clock;
-  clock.miniScreens = kTimePageMask;
+  clock.miniScreens = kTimePageMask | kOwnPageMask;
   clock.miniRotateSec = 15;
   clock.miniOwn[0].layout = "First|c30";
   clock.miniOwn[1].layout = "Second|d20";
-  clock.miniOwn[0].on = clock.miniOwn[1].on = true;
   clock.miniScreenPlan.events = 0;
   clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
   walk.expect("the pinned own screen", 100, Page::Own1);
@@ -2411,6 +2638,82 @@ bool checkReminderOfNextDay() {
   walk.expect("tomorrow's reminder", 20, reminder);
   walk.expect("the usual screen after it", 40, nullptr);
   return walk.passed();
+}
+
+/** The reminder of a medicine: it comes again after an alert and every ten
+ *  minutes, until the answer. A dose nobody answered is noted once. */
+bool checkMedsReminder() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniAlertsOn = true;
+  s.clock.miniMeds = "1111111 2026-12-16 00:00 ---------- 14:20,20:00 A|1";
+  MiniMode mode;
+  mode.clearDoses();
+  bool good = true;
+  // After `seconds` the reminder must be on the screen, or must not be.
+  const auto expect = [&](const char* what, int seconds, bool shown) {
+    for (int i = 0; i < seconds; ++i) {
+      wait(1);
+      mode.service(s);
+    }
+    mode.service(s);
+    const std::vector<uint16_t> drawn = picture();
+    // The card of the reminder reaches up to y 8, no other screen has it.
+    const bool card = drawn[12 * 240 + 120] == drawn[228 * 240 + 120] &&
+                      drawn[12 * 240 + 120] != drawn[3 * 240 + 120];
+    if (card == shown) return;
+    std::fprintf(stderr, "FAIL medicines, %s\n", what);
+    good = false;
+  };
+  const uint32_t due = kMedsDay + 14 * 60 + 20;
+  expect("the reminder", 0, true);
+  world.alert = Alert::Active;
+  expect("an alert comes first", 2, false);
+  world.alert = Alert::Clear;
+  expect("it is back after the alert", 11, true);
+  expect("its minute is over", 61, false);
+  expect("not before ten minutes", 500, false);
+  expect("again after ten minutes", 60, true);
+  good = good && mode.answerDose(s.clock, due, "A", DoseState::Later) == 200;
+  expect("put off", 2, false);
+  expect("still put off", 1700, false);
+  expect("half an hour later", 110, true);
+  LittleFS.writeLimit = 0;
+  good = good && mode.answerDose(s.clock, due, "A", DoseState::Taken) == 503;
+  expect("an answer that was not saved changes nothing", 1, true);
+  LittleFS.writeLimit = SIZE_MAX;
+  good = good && mode.answerDose(s.clock, due, "A", DoseState::Taken) == 200 &&
+         mode.answerDose(s.clock, due, "A", DoseState::Taken) == 200 &&
+         mode.answerDose(s.clock, due, "A", DoseState::Later) == 409 &&
+         mode.answerDose(s.clock, due + 60, "A", DoseState::Taken) == 404 &&
+         mode.answerDose(s.clock, due, "B", DoseState::Taken) == 404;
+  expect("taken", 700, false);
+  // Another medicine in the same line of the list has no answer yet.
+  const String first = s.clock.miniMeds;
+  s.clock.miniMeds = "1111111 2026-12-16 00:00 ---------- 14:20 B|1";
+  ++s.clock.miniMedsList;
+  expect("another medicine at the same time", 20, true);
+  s.clock.miniMeds = first;
+  ++s.clock.miniMedsList;
+  expect("its minute is over, too", 61, false);
+  expect("the first one is still taken", 700, false);
+  // 20:00 is never answered: one line in the file, written at midnight.
+  for (int i = 0; i < 12 * 60; ++i) {
+    wait(60);
+    mode.service(s);
+  }
+  const std::string file = LittleFS.files["/meds.txt"];
+  const size_t missed = file.find("\nN ");
+  if (missed == std::string::npos || file.find("\nN ", missed + 1) != std::string::npos ||
+      file.find("\nT ") == std::string::npos || file.find("\nT ", file.find("\nT ") + 1) != std::string::npos) {
+    std::fprintf(stderr, "FAIL medicines, the file:%s", file.c_str());
+    good = false;
+  }
+  return mode.clearDoses() && good;
 }
 
 /** A new list of the home server that finds no memory leaves the old one;
@@ -2716,6 +3019,76 @@ bool checkSmoothUpdates() {
   return passed && oddReadingsLeaveNothing("aida64-gpu-fps-uk");
 }
 
+#if USP_ROUND_SCREEN
+/** True when the corners beside the round glass have only the background:
+ *  a text that is too long would stand there, cut by the edge. */
+bool insideCircle(const char* name) {
+  constexpr int kSize = Arduino_GFX::kWidth, kFar = kSize / 2 + 3;
+  const std::vector<uint16_t> all = picture();
+  for (int i = 0; i < int(all.size()); ++i) {
+    const int x = i % kSize - kSize / 2, y = i / kSize - kSize / 2;
+    if (x * x + y * y <= kFar * kFar || all[i] == all[0]) continue;
+    std::printf("FAIL %s: a point outside the circle at x=%d y=%d\n", name, i % kSize, i / kSize);
+    return false;
+  }
+  return true;
+}
+
+/** Too little external memory, at the first or at the second block: the
+ *  usual screen stays and no block is kept. The memory is asked for again
+ *  only after a minute, and then the round screen comes. Runs before any
+ *  other drawing: the panel keeps its picture for good. */
+bool checkRoundMemory() {
+  for (const int failing : {1, 2}) {
+    FrameCanvas canvas;
+    hostHeap = HostHeap();
+    hostHeap.failAt = failing;
+    bool good = !canvas.begin() && !hostHeap.blocks && hostHeap.calls == failing;
+    hostMillis += FrameCanvas::kRetryMs - 1;
+    good = good && !canvas.begin() && hostHeap.calls == failing;
+    hostMillis += 1;
+    good = good && canvas.begin() && canvas.begin() && hostHeap.blocks == 2;
+    if (good && hostHeap.calls == failing + 2) continue;
+    std::printf("FAIL no memory for block %d of the round picture\n", failing);
+    return false;
+  }
+  hostHeap = HostHeap();
+  hostHeap.failAt = 2;
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  kCases[0].setup(s);
+  MiniMode first;
+  first.service(s);
+  const std::vector<uint16_t> usual = picture();   // without memory
+  MiniMode m;
+  startCase(kCases[0], s, m);   // drawn twice, 61 seconds apart
+  const bool back = hostHeap.calls == 4 && hostHeap.blocks == 2;
+  const std::vector<uint16_t> round = picture();
+  // The ring at the very top is only on the round screen.
+  const int top = 3 * Arduino_GFX::kWidth + Arduino_GFX::kWidth / 2;
+  const bool fellBack = usual[top] == usual[0] && round[top] != round[0];
+  hostHeap = HostHeap();
+  hostHeap.failAt = 2;
+  if (back && fellBack && repaintsTheSame(m, s) && picture() == round && !hostHeap.calls) return true;
+  std::printf("FAIL the round screen does not come when there is memory again\n");
+  return false;
+}
+
+/** Every case on the round glass, also the screens that stay 240 x 240, and
+ *  an alert that begins and ends over each of them. */
+int checkRoundScreens(const char* folder) {
+  if (!checkRoundMemory()) return 1;   // it has named what is wrong
+  int drawn = 0, failed = 0;
+  for (const Case& c : kCases) {
+    ++drawn;
+    failed += !(drawCase(c, folder) && stayedInside(c.name) && insideCircle(c.name));
+  }
+  if (!checkAlertOverCases()) ++failed;   // it has named the case
+  std::printf("%d cases drawn, %d failed\n", drawn, failed);
+  return failed ? 1 : 0;
+}
+#endif
 
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
@@ -2758,11 +3131,14 @@ int main(int argc, char** argv) {
   Settings start;
   start.setDefaults();
   gfxBegin(start);   // the panel starts as in the firmware
+#if USP_ROUND_SCREEN
+  return checkRoundScreens(folder);
+#endif
   if (!checkFeedSettings()) {
     std::fprintf(stderr, "FAIL feed configuration or polling after settings change\n");
     return 1;
   }
-  if (!checkFlipTurn()) return 1;   // it has named what is wrong
+  if (!checkFlipTurn() || !checkWeatherMotion()) return 1;   // they have named what is wrong
   int drawn = 0, failed = 0;
   for (const Case& c : kCases) {
     if (!wanted(c.name, count, names)) continue;
@@ -2813,6 +3189,7 @@ int main(int argc, char** argv) {
   if (!checkNotices()) return 1;   // it has named the message
   if (!checkReminderAmongNotices() || !checkReminderOfNextDay()) return 1;
   if (!checkNews()) return 1;
+  if (!checkMedsReminder()) return 1;   // it has named the step
   if (!checkHomeEventsGiveWayToAlerts()) {
     std::fprintf(stderr, "FAIL the events of a home server and the memory of alert checks\n");
     return 1;

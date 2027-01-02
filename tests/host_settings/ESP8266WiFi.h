@@ -11,6 +11,7 @@ struct HostWiFi {
   void setSleepMode(int) {}
   void persistent(bool) {}
   bool mode(int) { return true; }
+  int channel() { return 6; }
 };
 extern HostWiFi WiFi;
 struct WiFiClient {};

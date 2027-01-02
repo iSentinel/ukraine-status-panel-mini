@@ -12,7 +12,8 @@
 //   - how long the page takes until its settings can be changed.
 //
 // Nothing is changed on a panel: only the page, its settings, status,
-// pictures and event history are read, and every other request is stopped. No button
+// pictures, event history and doses of medicines are read, and every other
+// request is stopped. No button
 // except the tabs is pressed.
 //
 // The help text below has the options and examples.
@@ -27,7 +28,8 @@ const HELP = `Check the whole settings page in a browser.
 
   --url URL      page of a real panel; without it a made-up panel is started
   --shots DIR    save a picture of every tab here. Pictures of a real panel
-                 show its network name, address and place: do not publish them
+                 show its network name, address, place and medicines: do not
+                 publish them
   --opens N      open the page N times first and show how long it took (1)
   --help         this text
 
@@ -49,7 +51,7 @@ const THEMES = ['dark', 'light'];
 // All that may be asked of a panel. The panel's other addresses change
 // something, or take the radio away for a while (the search for networks).
 const READ_ONLY = ['/', '/api/config', '/api/status', '/api/view', '/api/map',
-  '/api/history'];
+  '/api/history', '/api/meds'];
 const OPEN_MS = 60000;      // a busy panel may need this long for its page
 const MOCK_START_MS = 15000;
 
@@ -78,7 +80,7 @@ function tabProblems() {
   for (const e of document.querySelectorAll('button,input,select,textarea,a[href]')) {
     if (!shown(e)) continue;
     const name = [e.textContent, e.title, e.placeholder, e.getAttribute('aria-label'),
-      e.getAttribute('aria-labelledby'), ...[...e.labels || []].map(l => l.textContent)]
+      namedBy(e), ...[...e.labels || []].map(l => l.textContent)]
       .find(text => text && text.trim());
     const where = `<${e.tagName.toLowerCase()} id="${e.id}" class="${e.className}">`;
     if (!name || (e.tagName === 'SELECT' && !hasOwnName(e))) found.push(`no name: ${where}`);
@@ -86,10 +88,17 @@ function tabProblems() {
   }
   return found;
 
+  // The text of the elements that aria-labelledby points at; an id that is
+  // not on the page gives no name.
+  function namedBy(e) {
+    return (e.getAttribute('aria-labelledby') || '').split(/\s+/)
+      .map(id => id && document.getElementById(id)?.textContent.trim()).filter(Boolean).join(' ');
+  }
+
   // The text of a list is its choices, which do not say what it is for.
   function hasOwnName(list) {
     return list.labels.length || list.title || list.hasAttribute('aria-label') ||
-      list.hasAttribute('aria-labelledby');
+      namedBy(list);
   }
 }
 

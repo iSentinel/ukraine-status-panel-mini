@@ -31,7 +31,11 @@
 // check looks for exactly this name in latest.json, so a panel is never
 // offered a file built for the other board.
 #include "BoardTarget.h"
-#if defined(USP_ENABLE_EXPERIMENTAL_TOUCH)
+#if defined(USP_CUSTOM_BUILD)
+// A set of features somebody chose (tools/build_custom.py). No update list
+// has this name, so such a panel is never offered a usual file by itself.
+#define FW_VARIANT FW_BOARD "-custom"
+#elif defined(USP_ENABLE_EXPERIMENTAL_TOUCH)
 #if USP_ENABLE_EXPERIMENTAL_TOUCH != 1 || !defined(USP_TOUCH_PIN)
 #error "Experimental touch requires a supported board and explicit value 1"
 #endif
@@ -65,16 +69,23 @@
 
 #define TFT_WIDTH  240
 #define TFT_HEIGHT 240
+// Points of a larger glass on each side of the 240 x 240 screens.
+#ifndef TFT_MARGIN
+#define TFT_MARGIN 0
+#endif
 
 // Panel RAM offsets per rotation pair (Arduino_GFX: offset1 -> rotation 0/1,
 // offset2 -> rotation 2/3). The ST7789 is a 240x320 controller but the 1.54"
 // glass only uses RAM rows 0-239. When the picture is turned by 180 degrees
 // the controller scans from the other end, so the row offset must be 80 or
 // the image slides 80 px off the glass.
+// A board with another glass sets its own offsets in its header.
+#ifndef TFT_COL_OFFSET1
 #define TFT_COL_OFFSET1 0
 #define TFT_ROW_OFFSET1 0
 #define TFT_COL_OFFSET2 0
 #define TFT_ROW_OFFSET2 80
+#endif
 
 // ---------------------------------------------------------------------------
 // Limits

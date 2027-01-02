@@ -6,6 +6,8 @@
 // Keep a single copy of this string in the executable, also exposed by status.
 #if defined(USP_BOARD_PRO)
 #define USP_LAYOUT_ID "dual220"
+#elif defined(USP_BOARD_RADAR360)
+#define USP_LAYOUT_ID "dual500"
 #elif defined(ARDUINO_ARCH_ESP8266)
 #define USP_LAYOUT_ID "4m1m"
 #else

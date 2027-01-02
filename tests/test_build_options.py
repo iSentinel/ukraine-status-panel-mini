@@ -37,7 +37,9 @@ KEPT = ("platform", "board", "framework", "board_build.partitions",
 SUPPORTED = (
     {"usp_mini_release", "usp_mini_release_noshelly", "usp_mini_release_nopower",
      "usp_mini_loader", "usp_mini_pro_noshelly_touch", "usp_mini_nmtv_nopower_touch",
-     "usp_mini_ultra_soak"}             # test runs on the Ultra, not a release
+     "usp_mini_ultra_soak",             # test runs on the Ultra, not a release
+     "usp_mini_radar360",               # only compiled, not a release
+     "usp_mini_ultra_diag"}             # the diagnostic firmware, installed only by hand
     | {f"usp_mini_{board}{kind}" for board in BOARDS for kind in ("", "_noshelly", "_nopower")}
 ) - {"usp_mini_nmtv"}    # no Shelly build for NM-TV-154 (PR 109)
 

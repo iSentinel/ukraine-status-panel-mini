@@ -4,7 +4,6 @@
 // (tests/test_power_layout.cpp).
 #include <stdint.h>
 #include "MiniPowerPlan.h"
-#include "MiniPowerStats.h"   // USP_MINI_POWER_STATS
 
 namespace uspmini {
 
@@ -15,14 +14,10 @@ enum class PowerLayout : uint8_t {
   Grid = 2,   // 24 hour cells in 3 rows of 8, and tomorrow's band
   Compare = 3,  // today's schedule and selected Shelly phase
   CompareHost = 4,  // today's schedule and estimated mains via SvitloBot IP
-  Stats = 5,  // hours without power on the last days (MiniPowerStats.h)
 };
 
 inline bool validPowerLayout(int value) {
   if(value>=0&&value<=2)return true;
-#if USP_MINI_POWER_STATS
-  if(value==int(PowerLayout::Stats))return true;
-#endif
 #if defined(USP_MINI_POWER) && !USP_MINI_POWER
   return false;
 #else
@@ -31,6 +26,28 @@ inline bool validPowerLayout(int value) {
 #endif
   return value==int(PowerLayout::CompareHost);
 #endif
+}
+
+// Versions 0.6.2 to 0.7 also had the layout 5, statistics of the last days.
+// It may still stand in saved settings and in copies of them.
+constexpr int kRetiredStatsLayout = 5;
+/** True for a layout that settings may name: a valid one or the retired. */
+inline bool acceptedPowerLayout(int value) {
+  return value==kRetiredStatsLayout||validPowerLayout(value);
+}
+/**
+ * What the retired layout becomes: today's plan with today's totals, by the
+ * Shelly or by the device that answers a ping, or the usual look without them.
+ */
+inline uint8_t replacedStatsLayout(bool shelly, bool host) {
+  if(shelly&&validPowerLayout(int(PowerLayout::Compare)))return uint8_t(PowerLayout::Compare);
+  if(host&&validPowerLayout(int(PowerLayout::CompareHost)))return uint8_t(PowerLayout::CompareHost);
+  return uint8_t(PowerLayout::Bands);
+}
+
+/** True for a look that shows the measured mains next to the plan. */
+inline bool comparesPower(int value) {
+  return value==int(PowerLayout::Compare)||value==int(PowerLayout::CompareHost);
 }
 
 // ---------------------------------------------------------------------------

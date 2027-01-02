@@ -30,6 +30,9 @@ LAYOUTS = {
 }
 WEB_BOARDS = ("esp8266", "sdc2")
 VARIANTS = {b + s: b for b in LAYOUTS for s in ("", "-noshelly", "-nopower")}
+# A set of features somebody chose (build_custom.py). Such a build is never
+# published: a file is accepted by its SHA-256 only.
+OWN_BUILDS = {b + "-custom": b for b in LAYOUTS}
 
 
 class App(NamedTuple):
@@ -40,6 +43,7 @@ class App(NamedTuple):
     board: str
     layout: str
     sha256: str
+    target: str = ""  # what the panel reports as imageTarget with this file
 
 
 def requires_descriptor(version):
@@ -83,6 +87,22 @@ def tagged_variant(data):
     raise ValueError("this file does not say for which panel it is")
 
 
+def own_name(data, variant):
+    """Return the name a test build gives itself on the panel: the one of
+    its usual `variant`, or "<board>-custom"."""
+    name = VARIANTS[variant] + "-custom"
+    return name if name.encode("ascii") + b"\0" in data else variant
+
+
+def targets(variant):
+    """The targets a panel with this build may report. An own build has the
+    one of the usual build with the same outage schedule and Shelly."""
+    if variant in VARIANTS:
+        return {expected(variant)}
+    board = OWN_BUILDS[variant]
+    return {expected(name) for name in VARIANTS if VARIANTS[name] == board}
+
+
 def identify(data, allowed=None):
     """Find out what a file is by its content. Its name does not matter.
 
@@ -98,8 +118,9 @@ def identify(data, allowed=None):
         raise ValueError(
             "unknown app SHA-256 (modified, unlisted, factory or loader)"
         )
-    version, variant = row
-    board = VARIANTS[variant]
+    version, target = row
+    board = VARIANTS[target]
+    variant = own_name(data, target) if version == TEST_BUILD else target
     if board == "esp8266":
         esp8266(data, digest)
     else:
@@ -112,8 +133,8 @@ def identify(data, allowed=None):
             variant=variant if requires_descriptor(version) else None,
         )
     if version not in {"0.5.4", "0.6.0-rc1"}:
-        check_target(data, variant)
-    return App(version, variant, board, LAYOUTS[board], digest)
+        check_target(data, target)
+    return App(version, variant, board, LAYOUTS[board], digest, expected(target))
 
 
 def match(app, board, variant=None):
@@ -134,9 +155,10 @@ def panel_check(app, status, after=False):
     variant = status.get("variant")
     if variant == "esp8266-full":
         variant = "esp8266"
-    if not isinstance(variant, str) or variant not in VARIANTS:
+    boards = {**VARIANTS, **OWN_BUILDS}
+    if not isinstance(variant, str) or variant not in boards:
         raise ValueError("unknown panel variant")
-    match(app, VARIANTS[variant], variant if after else None)
+    match(app, boards[variant], variant if after else None)
     if app.board not in WEB_BOARDS:
         raise ValueError("Web OTA disabled for this board")
     if (
@@ -158,8 +180,13 @@ def panel_check(app, status, after=False):
             "0.6.0-rc10",
         )
         or "imageTarget" in status
+        or variant in OWN_BUILDS
     ):
-        if status.get("imageTarget") != expected(variant):
+        # All own builds of a board have one name: only the target shows that
+        # another one started
+        new_own = after and variant in OWN_BUILDS
+        allowed = {app.target} if new_own else targets(variant)
+        if status.get("imageTarget") not in allowed:
             raise ValueError("panel target and variant disagree")
         if app.version == "0.6.0-rc1":
             raise ValueError("unmarked RC1 is not a supported rollback")

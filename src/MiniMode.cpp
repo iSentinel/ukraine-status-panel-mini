@@ -12,6 +12,7 @@
 #include "Clock.h"
 #include "Gfx.h"
 #include "MiniWeatherCodes.h"
+#include "MiniWeatherMotion.h"
 #include "MiniFont.h"
 #include "MiniSetup.h"
 #include "MiniTheme.h"
@@ -34,8 +35,9 @@
 #include "LoopDiag.h"
 #include "BuildInfo.h"
 #include "MiniDiagScreen.h"
-#include "MiniHistory.h"         // USP_MINI_HISTORY, totals of the mains
+#include "MiniHistory.h"         // USP_MINI_HISTORY
 #include "Platform.h"
+#include "MiniDecimal.h"     // formatDecimal(), wholeNumber()
 #include "MiniFlashText.h"   // USP_SNPRINTF(), textEmpty(): texts in flash
 #include <Arduino_GFX_Library.h>
 #include <LittleFS.h>
@@ -219,17 +221,23 @@ void drawStatusDots(uint16_t dots) {
     x-=kStatusDotStep;
   }
 }
-void conditionLine(Language lang,uint8_t code,int y) {
+// The weather in one word, as a flash string.
+const char* conditionWord(Language lang,uint8_t code) {
   switch(uspmini::condition(code)) {
-    case Condition::Clear: labelFlash(lang,MINI_LABEL_LITERAL("ЯСНО"),MINI_LABEL_LITERAL("ЯСНО"),MINI_LABEL_LITERAL("CLEAR"),y,2,ink());break;
-    case Condition::Cloud: labelFlash(lang,MINI_LABEL_LITERAL("ХМАРНО"),MINI_LABEL_LITERAL("ОБЛАЧНО"),MINI_LABEL_LITERAL("CLOUDY"),y,2,ink());break;
-    case Condition::Fog: labelFlash(lang,MINI_LABEL_LITERAL("ТУМАН"),MINI_LABEL_LITERAL("ТУМАН"),MINI_LABEL_LITERAL("FOG"),y,2,ink());break;
-    case Condition::Drizzle: labelFlash(lang,MINI_LABEL_LITERAL("МРЯКА"),MINI_LABEL_LITERAL("МОРОСЬ"),MINI_LABEL_LITERAL("DRIZZLE"),y,2,ink());break;
-    case Condition::Rain: labelFlash(lang,MINI_LABEL_LITERAL("ДОЩ"),MINI_LABEL_LITERAL("ДОЖДЬ"),MINI_LABEL_LITERAL("RAIN"),y,2,ink());break;
-    case Condition::Snow: labelFlash(lang,MINI_LABEL_LITERAL("СНІГ"),MINI_LABEL_LITERAL("СНЕГ"),MINI_LABEL_LITERAL("SNOW"),y,2,ink());break;
-    case Condition::Storm: labelFlash(lang,MINI_LABEL_LITERAL("ГРОЗА"),MINI_LABEL_LITERAL("ГРОЗА"),MINI_LABEL_LITERAL("STORM"),y,2,ink());break;
-    default: labelFlash(lang,MINI_LABEL_LITERAL("НЕВІДОМО"),MINI_LABEL_LITERAL("НЕИЗВЕСТНО"),MINI_LABEL_LITERAL("UNKNOWN"),y,2,muted());break;
+    case Condition::Clear: return pick(lang,MINI_LABEL_LITERAL("ЯСНО"),MINI_LABEL_LITERAL("ЯСНО"),MINI_LABEL_LITERAL("CLEAR"));
+    case Condition::Cloud: return pick(lang,MINI_LABEL_LITERAL("ХМАРНО"),MINI_LABEL_LITERAL("ОБЛАЧНО"),MINI_LABEL_LITERAL("CLOUDY"));
+    case Condition::Fog: return pick(lang,MINI_LABEL_LITERAL("ТУМАН"),MINI_LABEL_LITERAL("ТУМАН"),MINI_LABEL_LITERAL("FOG"));
+    case Condition::Drizzle: return pick(lang,MINI_LABEL_LITERAL("МРЯКА"),MINI_LABEL_LITERAL("МОРОСЬ"),MINI_LABEL_LITERAL("DRIZZLE"));
+    case Condition::Rain: return pick(lang,MINI_LABEL_LITERAL("ДОЩ"),MINI_LABEL_LITERAL("ДОЖДЬ"),MINI_LABEL_LITERAL("RAIN"));
+    case Condition::Snow: return pick(lang,MINI_LABEL_LITERAL("СНІГ"),MINI_LABEL_LITERAL("СНЕГ"),MINI_LABEL_LITERAL("SNOW"));
+    case Condition::Storm: return pick(lang,MINI_LABEL_LITERAL("ГРОЗА"),MINI_LABEL_LITERAL("ГРОЗА"),MINI_LABEL_LITERAL("STORM"));
+    default: return pick(lang,MINI_LABEL_LITERAL("НЕВІДОМО"),MINI_LABEL_LITERAL("НЕИЗВЕСТНО"),MINI_LABEL_LITERAL("UNKNOWN"));
   }
+}
+void conditionLine(Language lang,uint8_t code,int y) {
+  const char* word=conditionWord(lang,code);
+  labelFlash(lang,word,word,word,y,2,
+             uspmini::condition(code)==Condition::Unknown?muted():ink());
 }
 // Snowflake for snow weather, drawn with lines only (no picture in memory).
 // Six arms around the centre, each arm with a small "V" near its tip.
@@ -251,9 +259,29 @@ void snowflakeIcon(int x,int y,uint16_t col) {
   }
   d->fillCircle(cx,cy,3,col);
 }
+// Pictures on the screen now that may move (MiniWeatherMotion.h): at most
+// two, one of each place. Only fresh weather moves.
+struct MovingPicture { uint8_t x,y,code; };
+MovingPicture s_moving[2];
+uint8_t s_movingCount=0;   // drawFull() starts again from 0
+// One step of the moving weather picture, over the still or the last one.
+void weatherMotion(const MovingPicture& at,uint8_t step,uint16_t bg) {
+  using namespace uspmini;
+  const WeatherInks inks={bg,gfxTint(0xBDDF),gfxTint(0xFE25),accent(),muted()};
+  uint16_t points[kWeatherPicture];
+  gfxWindowBegin(at.x,at.y,kWeatherPicture,kWeatherPicture);
+  for(int row=0;row<kWeatherPicture;++row) {
+    weatherMotionRow(points,row,at.code,step,inks);
+    gfxWindowRow(points,kWeatherPicture);
+  }
+  gfxWindowEnd();
+}
 // Original procedural RGB565 icons, 40x40 logical pixels, no image buffer.
-void weatherIcon(int x,int y,uint8_t code,uint16_t bg) {
+// A `fresh` one is noted in s_moving.
+void weatherIcon(int x,int y,uint8_t code,bool fresh,uint16_t bg) {
   auto* d=gfxDev();
+  if(fresh&&uspmini::weatherMoves(uspmini::condition(code))&&s_movingCount<2)
+    s_moving[s_movingCount++]={uint8_t(x),uint8_t(y),code};
   const auto c=uspmini::condition(code);
   const uint16_t sun=gfxTint(0xFE25), cloud=gfxTint(0xBDDF);
   if(c==Condition::Unknown){textAt("?",x+14,y+9,3,muted(),bg);return;}
@@ -311,26 +339,36 @@ void threatIcon(int x,int y,uint8_t bits,uint16_t fg,uint16_t bg) {
   }
 }
 // "NEPTUN" and the place watched: the district when one is chosen
-// (its name and "р-н"), otherwise the region. Centred, but a long name does
-// not start before `left`: the quiet footer has its dot there.
-void regionalRegionLine(int y,uint16_t color,int left=0) {
-  char region[72]="NEPTUN ";
+// (its name and "р-н"), otherwise the region.
+void regionText(char (&region)[72]) {
+  strcpy(region,"NEPTUN ");
   if(miniClient.alertDistrict()[0])
     USP_SNPRINTF(region,sizeof(region),"NEPTUN %s р-н",miniClient.alertDistrictName());
   else if(!uspmini::regionName(miniClient.alertRegion(),region+7,sizeof(region)-7))
     USP_SNPRINTF(region,sizeof(region),"NEPTUN / %u",unsigned(miniClient.alertRegion()));
+}
+// The same, centred on the screen, but a long name does not start before
+// `left`: the quiet footer has its dot there.
+void regionalRegionLine(int y,uint16_t color,int left=0) {
+  char region[72];
+  regionText(region);
   const int x=(240-uspmini::centeredWidth(region,1))/2;
   miniUaText(region,x<left?left:x,y,1,color);
 }
-void regionalWarningLine(Language lang,int y,uint16_t color,int scale=2) {
+// What NEPTUN says about the region, as a flash string.
+const char* regionalWarning(Language lang) {
   using uspmini::RegionalDisplay;
   const auto state=miniClient.regionalDisplay();
   if(state==RegionalDisplay::StaleWarning || state==RegionalDisplay::StaleActive)
-    labelFlash(lang,MINI_LABEL_LITERAL("ДАНІ ЗАСТАРІЛІ"),MINI_LABEL_LITERAL("ДАННЫЕ УСТАРЕЛИ"),MINI_LABEL_LITERAL("STALE REPORT"),y,scale,color);
-  else if(state==RegionalDisplay::ReportedWarning)   // "yellow": the NEPTUN map says "Тривога: жовтий рівень"
-    labelFlash(lang,MINI_LABEL_LITERAL("ЖОВТА ТРИВОГА"),MINI_LABEL_LITERAL("ЖЁЛТАЯ ТРЕВОГА"),MINI_LABEL_LITERAL("YELLOW ALERT"),y,scale,color);
-  else   // "red" in the NEPTUN feed: an air alert; the feed gives no cause
-    labelFlash(lang,MINI_LABEL_LITERAL("ТРИВОГА"),MINI_LABEL_LITERAL("ТРЕВОГА"),MINI_LABEL_LITERAL("AIR ALERT"),y,scale,color);
+    return pick(lang,MINI_LABEL_LITERAL("ДАНІ ЗАСТАРІЛІ"),MINI_LABEL_LITERAL("ДАННЫЕ УСТАРЕЛИ"),MINI_LABEL_LITERAL("STALE REPORT"));
+  if(state==RegionalDisplay::ReportedWarning)   // "yellow": the NEPTUN map says "Тривога: жовтий рівень"
+    return pick(lang,MINI_LABEL_LITERAL("ЖОВТА ТРИВОГА"),MINI_LABEL_LITERAL("ЖЁЛТАЯ ТРЕВОГА"),MINI_LABEL_LITERAL("YELLOW ALERT"));
+  // "red" in the NEPTUN feed: an air alert; the feed gives no cause
+  return pick(lang,MINI_LABEL_LITERAL("ТРИВОГА"),MINI_LABEL_LITERAL("ТРЕВОГА"),MINI_LABEL_LITERAL("AIR ALERT"));
+}
+void regionalWarningLine(Language lang,int y,uint16_t color,int scale=2) {
+  const char* text=regionalWarning(lang);
+  labelFlash(lang,text,text,text,y,scale,color);
 }
 // Name of one alert cause (one ThreatBits bit), as a flash string.
 const char* causeName(Language lang,uint8_t bit) {
@@ -402,14 +440,13 @@ uint8_t nearestKind() {
   const uspmini::NearestTarget* t=miniClient.nearestTarget();
   return t?t->kind:0;
 }
-// Two lines about the nearest target on the alert screen, at `y` and
-// `step` points below: "БПЛА ~23 КМ" and "НА ПН-СХ ВІД ВАС", or "ПН-СХ
-// НАБЛИЖАЄТЬСЯ" when it flies towards the place. Nothing is drawn when no
-// target is known.
-void nearestLines(Language lang,int y,int step,uint16_t color) {
+// Two lines about the nearest target: "БПЛА ~23 КМ" and "НА ПН-СХ ВІД
+// ВАС", or "ПН-СХ НАБЛИЖАЄТЬСЯ" when it flies towards the place. False
+// when no target is known.
+bool nearestTexts(Language lang,char (&distance)[40],char (&where)[48]) {
   const uspmini::NearestTarget* t=miniClient.nearestTarget();
-  if(!t)return;
-  char distance[40],side[10],word[28],where[48];
+  if(!t)return false;
+  char side[10],word[28];
   nearestDistance(lang,*t,distance);
   nearestSide(lang,*t,side,sizeof(side));
   if(t->approaching) {
@@ -419,6 +456,12 @@ void nearestLines(Language lang,int y,int step,uint16_t color) {
     snprintf_P(where,sizeof(where),pick(lang,PSTR("НА %s ВІД ВАС"),PSTR("НА %s ОТ ВАС"),
                                        PSTR("%s OF YOU")),side);
   }
+  return true;
+}
+// The same on the alert screen, at `y` and `step` points below.
+void nearestLines(Language lang,int y,int step,uint16_t color) {
+  char distance[40],where[48];
+  if(!nearestTexts(lang,distance,where))return;
   label(lang,distance,distance,distance,y,2,color);
   label(lang,where,where,where,y+step,2,color);
 }
@@ -443,6 +486,7 @@ bool footerNearest(Language lang,int y,uint16_t color) {
 #else
 // Built without the nearest target: none is ever known, nothing is drawn.
 uint8_t nearestKind() { return 0; }
+bool nearestTexts(Language,char (&)[40],char (&)[48]) { return false; }
 void nearestLines(Language,int,int,uint16_t) {}
 bool footerNearest(Language,int,uint16_t) { return false; }
 #endif
@@ -499,17 +543,16 @@ void alertFooter(Language lang,Alert state,uint8_t bits,bool duration) {
     labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ - ДАНІ ЗАСТАРІЛІ"),MINI_LABEL_LITERAL("КИЕВ - ДАННЫЕ УСТАРЕЛИ"),MINI_LABEL_LITERAL("KYIV - STALE ALERT"),footerPlaceY(duration),1,p.fg);
   else labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ - В УКРИТТЯ"),MINI_LABEL_LITERAL("КИЕВ - В УКРЫТИЕ"),MINI_LABEL_LITERAL("KYIV - GO TO SHELTER"),footerPlaceY(duration),1,p.fg);
 }
-// Bottom line of the quiet footer: "КИЇВ", or "КИЇВ - ОСТАННЯ 2 ГОД ТОМУ"
-// when an alert ended `agoMinutes` minutes ago (-1: none since start-up).
-void footerPlace(Language lang,int agoMinutes) {
-  gfxDev()->fillRect(28,kFooterLastY-1,184,9,tile());
-  if(agoMinutes<0) {
-    labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ"),MINI_LABEL_LITERAL("КИЕВ"),MINI_LABEL_LITERAL("KYIV CITY"),kFooterLastY,1,muted());
-    return;
-  }
+const char* kyivCity(Language lang) {
+  return pick(lang,MINI_LABEL_LITERAL("КИЇВ"),MINI_LABEL_LITERAL("КИЕВ"),MINI_LABEL_LITERAL("KYIV CITY"));
+}
+// "КИЇВ", or "КИЇВ - ОСТАННЯ 2 ГОД ТОМУ" when an alert ended `agoMinutes`
+// minutes ago (-1: none since start-up).
+void lastAlertText(Language lang,int agoMinutes,char (&line)[72]) {
+  if(agoMinutes<0) {uspmini::copyFlashLabel(line,kyivCity(lang));return;}
   const bool days=agoMinutes>=48*60,hours=agoMinutes>=60;
   const int value=days?agoMinutes/1440:hours?agoMinutes/60:agoMinutes;
-  char head[40],unit[24],line[72];
+  char head[40],unit[24];
   uspmini::copyFlashLabel(head,pick(lang,MINI_LABEL_LITERAL("КИЇВ - ОСТАННЯ"),
       MINI_LABEL_LITERAL("КИЕВ - ПОСЛЕДНЯЯ"),MINI_LABEL_LITERAL("KYIV - LAST")));
   if(days)uspmini::copyFlashLabel(unit,pick(lang,MINI_LABEL_LITERAL("ДН ТОМУ"),
@@ -519,6 +562,12 @@ void footerPlace(Language lang,int agoMinutes) {
   else uspmini::copyFlashLabel(unit,pick(lang,MINI_LABEL_LITERAL("ХВ ТОМУ"),
       MINI_LABEL_LITERAL("МИН НАЗАД"),MINI_LABEL_LITERAL("MIN AGO")));
   USP_SNPRINTF(line,sizeof(line),"%s %d %s",head,value,unit);
+}
+// Bottom line of the quiet footer: lastAlertText().
+void footerPlace(Language lang,int agoMinutes) {
+  char line[72];
+  lastAlertText(lang,agoMinutes,line);
+  gfxDev()->fillRect(28,kFooterLastY-1,184,9,tile());
   label(lang,line,line,line,kFooterLastY,1,muted());
 }
 // Changes only when the text of footerPlace() changes.
@@ -526,35 +575,53 @@ int footerPlaceKey(int agoMinutes) {
   if(agoMinutes<0)return -1;
   return agoMinutes>=48*60?200000+agoMinutes/1440:agoMinutes>=60?100000+agoMinutes/60:agoMinutes;
 }
-/**
- * Footer for ten minutes after an alert ended: "ВІДБІЙ ТРИВОГИ" in green
- * and below it how long the alert was and how many there were today,
- * for example "ТРИВАЛА 1:24 - СЬОГОДНІ 3" (hours:minutes).
- */
-void footerAllClear(Language lang,uint32_t lasted,uint8_t today) {
-  auto* d=gfxDev();
-  d->fillRoundRect(8,200,224,34,8,tile());
-  d->fillCircle(20,kFooterLastY+3,3,C_GREEN);
-  labelFlash(lang,MINI_LABEL_LITERAL("ВІДБІЙ ТРИВОГИ"),MINI_LABEL_LITERAL("ОТБОЙ ТРЕВОГИ"),
-             MINI_LABEL_LITERAL("ALL CLEAR"),kFooterFirstY,2,C_GREEN);
-  char length[8],was[24],day[24],line[72];
+const char* allClearWord(Language lang) {
+  return pick(lang,MINI_LABEL_LITERAL("ВІДБІЙ ТРИВОГИ"),MINI_LABEL_LITERAL("ОТБОЙ ТРЕВОГИ"),
+              MINI_LABEL_LITERAL("ALL CLEAR"));
+}
+// How long the last alert was and how many there were today, for example
+// "ТРИВАЛА 1:24 - СЬОГОДНІ 3" (hours:minutes).
+void allClearText(Language lang,uint32_t lasted,uint8_t today,char (&line)[72]) {
+  char length[8],was[24],day[24];
   uspmini::formatLasted(length,lasted);
   uspmini::copyFlashLabel(was,pick(lang,MINI_LABEL_LITERAL("ТРИВАЛА"),
       MINI_LABEL_LITERAL("ДЛИЛАСЬ"),MINI_LABEL_LITERAL("LASTED")));
   uspmini::copyFlashLabel(day,pick(lang,MINI_LABEL_LITERAL("СЬОГОДНІ"),
       MINI_LABEL_LITERAL("СЕГОДНЯ"),MINI_LABEL_LITERAL("TODAY")));
   snprintf_P(line,sizeof(line),PSTR("%s %s - %s %u"),was,length,day,unsigned(today));
+}
+// Footer for ten minutes after an alert ended: "ВІДБІЙ ТРИВОГИ" in green
+// and below it allClearText().
+void footerAllClear(Language lang,uint32_t lasted,uint8_t today) {
+  auto* d=gfxDev();
+  d->fillRoundRect(8,200,224,34,8,tile());
+  d->fillCircle(20,kFooterLastY+3,3,C_GREEN);
+  const char* title=allClearWord(lang);
+  labelFlash(lang,title,title,title,kFooterFirstY,2,C_GREEN);
+  char line[72];
+  allClearText(lang,lasted,today,line);
   label(lang,line,line,line,kFooterLastY,1,muted());
 }
-// Bottom line of the quiet footer during the curfew: "КОМЕНДАНТСЬКА ДО
-// 05:00". `until` is the minute of the day when the curfew ends.
-void footerCurfew(Language lang,int until) {
-  gfxDev()->fillRect(28,kFooterLastY-1,184,9,tile());
-  char head[40],line[56];
+// "КОМЕНДАНТСЬКА ДО 05:00". `until` is the minute of the day when the
+// curfew ends.
+void curfewText(Language lang,int until,char (&line)[72]) {
+  char head[40];
   uspmini::copyFlashLabel(head,pick(lang,MINI_LABEL_LITERAL("КОМЕНДАНТСЬКА ДО"),
       MINI_LABEL_LITERAL("КОМЕНДАНТСКИЙ ДО"),MINI_LABEL_LITERAL("CURFEW UNTIL")));
   snprintf_P(line,sizeof(line),PSTR("%s %02d:%02d"),head,until/60,until%60);
+}
+// Bottom line of the quiet footer during the curfew: curfewText().
+void footerCurfew(Language lang,int until) {
+  char line[72];
+  curfewText(lang,until,line);
+  gfxDev()->fillRect(28,kFooterLastY-1,184,9,tile());
   label(lang,line,line,line,kFooterLastY,1,C_YELLOW);
+}
+// The words of the quiet footer: no alert is reported, or nothing is known.
+const char* quietWord(Language lang,Alert state) {
+  return state==Alert::Clear?
+      pick(lang,MINI_LABEL_LITERAL("ТРИВОГИ НЕМАЄ"),MINI_LABEL_LITERAL("ТРЕВОГИ НЕТ"),MINI_LABEL_LITERAL("NO ALERT REPORTED")):
+      pick(lang,MINI_LABEL_LITERAL("СТАН НЕВІДОМИЙ"),MINI_LABEL_LITERAL("СТАТУС НЕИЗВЕСТЕН"),MINI_LABEL_LITERAL("ALERT UNKNOWN"));
 }
 // `curfew`: the minute when the curfew ends, -1 when there is none now.
 void footer(Language lang,Alert state,uint8_t threats,bool duration,int agoMinutes,int curfew) {
@@ -562,10 +629,8 @@ void footer(Language lang,Alert state,uint8_t threats,bool duration,int agoMinut
   auto* d=gfxDev();
   d->fillRoundRect(8,200,224,34,8,tile());
   d->fillCircle(20,kFooterLastY+3,3,state==Alert::Clear?C_GREEN:C_YELLOW);
-  labelFlash(lang,state==Alert::Clear?MINI_LABEL_LITERAL("ТРИВОГИ НЕМАЄ"):MINI_LABEL_LITERAL("СТАН НЕВІДОМИЙ"),
-        state==Alert::Clear?MINI_LABEL_LITERAL("ТРЕВОГИ НЕТ"):MINI_LABEL_LITERAL("СТАТУС НЕИЗВЕСТЕН"),
-        state==Alert::Clear?MINI_LABEL_LITERAL("NO ALERT REPORTED"):MINI_LABEL_LITERAL("ALERT UNKNOWN"),
-        kFooterFirstY,2,state==Alert::Clear?C_GREEN:C_YELLOW);
+  const char* word=quietWord(lang,state);
+  labelFlash(lang,word,word,word,kFooterFirstY,2,state==Alert::Clear?C_GREEN:C_YELLOW);
   if(curfew>=0)footerCurfew(lang,curfew);
   else if(miniClient.regionalMode())regionalRegionLine(kFooterLastY,muted(),28);
   else footerPlace(lang,agoMinutes);
@@ -617,6 +682,10 @@ void dateWeatherLine(Language lang,const tm& now,int y,uint8_t format,
   clockWeatherIcon(x+kClockIconBefore,y+(kSmoothText.lineHeight-kClockIconSize)/2,weather.icon);
   smoothText(kSmoothText,degrees,x+room,y,color,bg);
 }
+// Shown in place of the date while the time is not known yet.
+const char* noTimeWord(Language lang) {
+  return pick(lang,MINI_LABEL_LITERAL("ЧАС НЕВІДОМИЙ"),MINI_LABEL_LITERAL("ВРЕМЯ НЕИЗВЕСТНО"),MINI_LABEL_LITERAL("TIME NOT SYNCED"));
+}
 // "Четвер, 10.12.2026", or a warning while the time is not known yet.
 // With the weather of the main place the line is shorter and shows it
 // (dateWeatherLine()).
@@ -624,8 +693,7 @@ void dateLine(Language lang,const tm& now,bool valid,int y,uint8_t format,
               const uspmini::ClockWeather& weather,uint16_t color,uint16_t bg) {
   char line[48];
   if(!valid) {
-    uspmini::copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("ЧАС НЕВІДОМИЙ"),
-        MINI_LABEL_LITERAL("ВРЕМЯ НЕИЗВЕСТНО"),MINI_LABEL_LITERAL("TIME NOT SYNCED")));
+    uspmini::copyFlashLabel(line,noTimeWord(lang));
     fitCentered(line,y,C_YELLOW,bg);
     return;
   }
@@ -649,10 +717,14 @@ void clockFace(Page page,const tm& now,bool valid,uint16_t bg,bool repaint,int p
 }
 // Shown instead of the weather: "stale" when the place had a forecast
 // before (`seen`), "no data" when it never had one.
+const char* unavailableWord(Language lang,bool seen) {
+  return seen?
+      pick(lang,MINI_LABEL_LITERAL("ПОГОДА ЗАСТАРІЛА"),MINI_LABEL_LITERAL("ПОГОДА УСТАРЕЛА"),MINI_LABEL_LITERAL("WEATHER STALE")):
+      pick(lang,MINI_LABEL_LITERAL("ПОГОДА НЕДОСТУПНА"),MINI_LABEL_LITERAL("ПОГОДА НЕДОСТУПНА"),MINI_LABEL_LITERAL("WEATHER: NO DATA"));
+}
 void unavailable(Language lang,int y,bool seen) {
-  if(seen)
-    labelFlash(lang,MINI_LABEL_LITERAL("ПОГОДА ЗАСТАРІЛА"),MINI_LABEL_LITERAL("ПОГОДА УСТАРЕЛА"),MINI_LABEL_LITERAL("WEATHER STALE"),y,2,C_YELLOW);
-  else labelFlash(lang,MINI_LABEL_LITERAL("ПОГОДА НЕДОСТУПНА"),MINI_LABEL_LITERAL("ПОГОДА НЕДОСТУПНА"),MINI_LABEL_LITERAL("WEATHER: NO DATA"),y,2,muted());
+  const char* word=unavailableWord(lang,seen);
+  labelFlash(lang,word,word,word,y,2,seen?C_YELLOW:muted());
 }
 // Layout of the clock screen: roomier when no second clock is set. On 1
 // January the greeting takes the place of the second clock.
@@ -851,22 +923,26 @@ void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,
   }
   drawClockDate(lang,clock,now,valid,clockWeatherNow(),bg,newYear);
 }
+// Time of the second clock, such as "21:47 +1" (see drawSecondClock()).
+void secondClockTime(const ClockSettings& clock,const tm& home,bool valid,char (&time)[12]) {
+  strlcpy(time,"--:--",sizeof(time));
+  tm there{};
+  if(!valid||!clockNowIn(clock.clock2Posix,there))return;
+  const int day=uspmini::dayShift(home,there);   // -2..+2, see MiniWorldClock.h
+  char mark[8]="";
+  if(day)USP_SNPRINTF(mark,sizeof(mark)," %+d",day);
+  USP_SNPRINTF(time,sizeof(time),"%02u:%02u%s",unsigned(there.tm_hour)%24,
+           unsigned(there.tm_min)%60,mark);
+}
 // Second clock under the date: a small city name and its time, such as
 // "ПЕКІН 21:47 +1". "+1" or "-1" means that city already has the next (or
 // still has the previous) day; "+2" or "-2" two days. Drawn on a full repaint and then once a minute.
 void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16_t bg) {
   using namespace uspmini;
   gfxDev()->fillRect(kScreenEdge,kTimeSecondClearY,240-2*kScreenEdge,kTimeSecondClearHeight,bg);
-  char name[sizeof(clock.clock2Label)],time[12]="--:--";
+  char name[sizeof(clock.clock2Label)],time[12];
   const int nameWidth=fitText(kSmoothSmall,clock.clock2Label,name,100);
-  tm there{};
-  if(valid&&clockNowIn(clock.clock2Posix,there)) {
-    const int day=dayShift(home,there);   // -2..+2, see MiniWorldClock.h
-    char mark[8]="";
-    if(day)USP_SNPRINTF(mark,sizeof(mark)," %+d",day);
-    USP_SNPRINTF(time,sizeof(time),"%02u:%02u%s",unsigned(there.tm_hour)%24,
-             unsigned(there.tm_min)%60,mark);
-  }
+  secondClockTime(clock,home,valid,time);
   const int gap=name[0]?8:0;
   int x=(240-nameWidth-gap-smoothWidth(kSmoothMid,time))/2;
   x=smoothText(kSmoothSmall,name,x,kTimeSecondLabelTop,clockInk(clock,ClockRole::City,bg),bg)+gap;
@@ -894,25 +970,30 @@ void drawPanelIP(uint32_t ip,const char* update,uint16_t bg) {
 // points wide. A text too wide for `size` gets a smaller size (each letter
 // of the built-in font is 6 points wide at size 1).
 void cardText(const char* text,int x,int width,int y,int size,uint16_t color) {
-  const int room=width-8;   // 4 points free on each side
+  const int room=width-4;   // at least 2 points free on each side
   const int letters=int(strlen(text));
   while(size>1&&letters*6*size>room)--size;
   textAt(text,x+(width-letters*6*size)/2,y,size,color,tile());
 }
-// Forecast for 2 or 3 days in cards at y 140..196, each one with the date,
-// the day temperature (large) and the night temperature (smaller).
+// Forecast in cards at y 140..196 that share the width of the screen, each
+// one with the date, the day temperature (large) and the night temperature
+// (smaller). In the narrow cards of 5 days both temperatures have the
+// smaller size, and their colours tell them apart.
 void drawForecast(const uspmini::Weather& w) {
   const int count=w.forecastDays;
-  if(count!=2 && count!=3)return;
-  const int width=count==2?110:72;
+  if(count==0)return;
+  constexpr int kGap=4;                          // between two cards
+  const int width=(224+kGap)/count-kGap;         // 110, 72 or 41 points
+  const int left=(240+kGap-(width+kGap)*count)/2;
+  const int highSize=count==uspmini::kForecastDaysMax?2:3;
   for(int i=0;i<count;++i) {
-    const int x=8+(width+4)*i;
+    const int x=left+(width+kGap)*i;
     gfxDev()->fillRoundRect(x,140,width,57,6,tile());
     cardText(w.days[i].date,x,width,144,1,muted());
     char v[16];
-    USP_SNPRINTF(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].high));
-    cardText(v,x,width,155,3,ink());
-    USP_SNPRINTF(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].low));
+    USP_SNPRINTF(v,sizeof(v),"%+d",uspmini::shownDegrees(w.days[i].high));
+    cardText(v,x,width,155,highSize,ink());
+    USP_SNPRINTF(v,sizeof(v),"%+d",uspmini::shownDegrees(w.days[i].low));
     cardText(v,x,width,179,2,accent());
   }
 }
@@ -992,18 +1073,18 @@ void weatherTexts(Language lang,const uspmini::Weather& w,uint8_t lines,WeatherT
   char value[16],unit[8];
   out.feels[0]=out.humidity[0]=out.wind[0]=0;
   if(lines&uspmini::kWeatherFeels) {
-    snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),uspmini::shownDegrees(w.feels));
+    snprintf_P(value,sizeof(value),PSTR("%+d°C"),uspmini::shownDegrees(w.feels));
     detailText(out.feels,lang,MINI_LABEL_LITERAL("ВІДЧУВАЄТЬСЯ"),MINI_LABEL_LITERAL("ОЩУЩАЕТСЯ"),
         MINI_LABEL_LITERAL("FEELS LIKE"),value);
   }
   if(lines&uspmini::kWeatherHumidity) {
-    snprintf_P(value,sizeof(value),PSTR("%.0f%%"),w.humidity);
+    snprintf_P(value,sizeof(value),PSTR("%d%%"),uspmini::wholeNumber(w.humidity));
     detailText(out.humidity,lang,MINI_LABEL_LITERAL("ВОЛОГІСТЬ:"),MINI_LABEL_LITERAL("ВЛАЖНОСТЬ:"),
         MINI_LABEL_LITERAL("HUMIDITY:"),value);
   }
   if((lines&uspmini::kWeatherWind)&&w.wind>=0) {
     uspmini::copyFlashLabel(unit,lang==Language::En?MINI_LABEL_LITERAL("M/S"):MINI_LABEL_LITERAL("М/С"));
-    snprintf_P(value,sizeof(value),PSTR("%.0f %s"),w.wind,unit);
+    snprintf_P(value,sizeof(value),PSTR("%d %s"),uspmini::wholeNumber(w.wind),unit);
     detailText(out.wind,lang,MINI_LABEL_LITERAL("ВІТЕР:"),MINI_LABEL_LITERAL("ВЕТЕР:"),
         MINI_LABEL_LITERAL("WIND:"),value);
   }
@@ -1042,6 +1123,10 @@ void weatherDetailsLarge(Language lang,const WeatherTexts& t,const uspmini::Air*
   }
   if(air)airDetail(lang,*air,"",y,rows.scale,color);
 }
+// Roads and pavements can be icy.
+const char* icyWord(Language lang) {
+  return pick(lang,MINI_LABEL_LITERAL("ОЖЕЛЕДИЦЯ"),MINI_LABEL_LITERAL("ГОЛОЛЕДИЦА"),MINI_LABEL_LITERAL("ICY ROADS"));
+}
 // The weather in one word ("ДОЩ"), or a warning in yellow when roads and
 // pavements can be icy and the owner left the warning on (`warnIce`).
 // Weather that is old (`stale`) keeps its numbers on the screen; this line
@@ -1050,15 +1135,22 @@ void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y,
                      bool stale) {
   if(stale){unavailable(lang,y,true);return;}
   if(!warnIce||!uspmini::iceRisk(w)){conditionLine(lang,w.code,y);return;}
-  labelFlash(lang,MINI_LABEL_LITERAL("ОЖЕЛЕДИЦЯ"),MINI_LABEL_LITERAL("ГОЛОЛЕДИЦА"),
-      MINI_LABEL_LITERAL("ICY ROADS"),y,2,gfxTint(0xFE40));
+  const char* word=icyWord(lang);
+  labelFlash(lang,word,word,word,y,2,gfxTint(0xFE40));
+}
+// A place without a name is shown by its coordinates, such as "50.450, 30.523".
+void coordinatesText(char* out,size_t size,float lat,float lon) {
+  char north[uspmini::kCoordinateSize],east[uspmini::kCoordinateSize];
+  uspmini::formatDecimal(north,sizeof(north),lat,3);
+  uspmini::formatDecimal(east,sizeof(east),lon,3);
+  USP_SNPRINTF(out,size,"%s, %s",north,east);
 }
 // Place name at the top left of a weather screen (the coordinates `lat`,
 // `lon` when the place has no name), leaving room for the status dots on
 // the right. `name` may be changed.
 void weatherTitle(char (&name)[sizeof(ClockSettings::weatherName)],float lat,float lon,uint16_t bg) {
   using namespace uspmini;
-  if(!name[0])USP_SNPRINTF(name,sizeof(name),"%.3f, %.3f",lat,lon);
+  if(!name[0])coordinatesText(name,sizeof(name),lat,lon);
   fitText(kSmoothText,name,name,kStatusDotX-kStatusDotR-16);
   smoothText(kSmoothText,name,kPanelIPX,2,ink(),bg);
 }
@@ -1109,10 +1201,10 @@ void drawWeatherBody(Language lang,const uspmini::Weather& w,const uspmini::Air*
   weatherTexts(lang,w,lines,texts);
   const int count=weatherLineCount(texts,air!=nullptr);
   const WeatherRows rows=weatherRows(forecast,count);
-  weatherIcon(20,rows.top,w.code,bg);
+  weatherIcon(20,rows.top,w.code,!stale,bg);
   // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
-  snprintf_P(line,sizeof(line),PSTR("%+.0f°C"),uspmini::shownDegrees(w.temp));
+  snprintf_P(line,sizeof(line),PSTR("%+d°C"),uspmini::shownDegrees(w.temp));
   miniUaText(line,76,rows.top,forecast?4:5,stale?muted():ink());
   weatherHeadline(lang,w,lines&uspmini::kWeatherIce,rows.headline,stale);
   const uint16_t color=s_alarmScreen?ink():muted();
@@ -1148,9 +1240,9 @@ void drawWeather2(Language lang,const ClockSettings& place,bool fresh,uint16_t b
 void compactWeather(Language lang,const uspmini::Weather* w,bool fresh,bool seen,
                     int x,int y,int scale,uint16_t bg) {
   if(!seen||!w){unavailable(lang,y+12,false);return;}
-  weatherIcon(x,y,w->code,bg);
+  weatherIcon(x,y,w->code,fresh,bg);
   char value[24];
-  snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),uspmini::shownDegrees(w->temp));
+  snprintf_P(value,sizeof(value),PSTR("%+d°C"),uspmini::shownDegrees(w->temp));
   miniUaText(value,x+(scale==3?56:46),y+(scale==3?4:12),scale,fresh?ink():muted());
 }
 // Place name of the second city, cut to `room` pixels, 21 rows high.
@@ -1166,27 +1258,30 @@ void compactWeatherDetails(Language lang,const uspmini::Weather& w,uint8_t lines
                            int y,int scale) {
   char value[36];
   if(lines&uspmini::kWeatherFeels) {
-    snprintf_P(value,sizeof(value),PSTR("~%+.0f°C"),uspmini::shownDegrees(w.feels));
+    snprintf_P(value,sizeof(value),PSTR("~%+d°C"),uspmini::shownDegrees(w.feels));
     miniUaText(value,8,y,scale,ink());
   }
   if(lines&uspmini::kWeatherHumidity) {
-    snprintf_P(value,sizeof(value),PSTR("%.0f%%"),w.humidity);
+    snprintf_P(value,sizeof(value),PSTR("%d%%"),uspmini::wholeNumber(w.humidity));
     miniUaText(value,88,y,scale,ink());
   }
   if((lines&uspmini::kWeatherWind)&&w.wind>=0) {
     // The same unit as on the separate weather screen.
-    snprintf_P(value,sizeof(value),lang==Language::En?PSTR("%.0f M/S"):PSTR("%.0f М/С"),w.wind);
+    snprintf_P(value,sizeof(value),lang==Language::En?PSTR("%d M/S"):PSTR("%d М/С"),uspmini::wholeNumber(w.wind));
     miniUaText(value,156,y,scale,ink());
   }
 }
-// One-line high/low forecast (up to three days) for the primary summary.
+// One-line high/low forecast for the primary summary. Five days need more
+// width: "-12/-20" takes 42 points, so they start nearer to the edge.
 void compactForecast(const uspmini::Weather& w,int y,uint16_t bg) {
   const int n=w.forecastDays;
-  if(n!=2&&n!=3)return;
+  if(n==0)return;
+  const int left=n==uspmini::kForecastDaysMax?6:8;
+  const int step=n==uspmini::kForecastDaysMax?46:224/n;
   for(int i=0;i<n;++i) {
     char value[24];
-    snprintf_P(value,sizeof(value),PSTR("%+.0f/%+.0f"),uspmini::shownDegrees(w.days[i].high),uspmini::shownDegrees(w.days[i].low));
-    const int x=8+i*(224/n);
+    snprintf_P(value,sizeof(value),PSTR("%+d/%+d"),uspmini::shownDegrees(w.days[i].high),uspmini::shownDegrees(w.days[i].low));
+    const int x=left+i*step;
     textAt(value,x,y,1,ink(),bg);
   }
 }
@@ -1652,7 +1747,7 @@ void compareNow(Language lang,const uspmini::PowerDay* plan,int minute,
 }
 #endif
 
-#if USP_MINI_POWER||USP_MINI_DIAG_SCREEN||(USP_MINI_HOME_DIAG&&USP_MINI_SHELLY)||USP_MINI_SPORTS
+#if USP_MINI_POWER||USP_MINI_DIAG_SCREEN||USP_MINI_OWN_SCREENS||(USP_MINI_HOME_DIAG&&USP_MINI_SHELLY)||USP_MINI_SPORTS
 // Short words for seconds, minutes, hours and days in the screen language,
 // in the order uspmini::formatShortAge() takes them: "с", "хв", "год", "дн".
 void ageWords(Language lang,char (&words)[4][8]) {
@@ -2007,81 +2102,6 @@ void powerList(Language lang,const uspmini::PowerSnapshot* s,
   powerListRows(lang,list,bg==tile()?base():tile());
   powerDayStrip(s->today,minute);
 }
-
-#if USP_MINI_POWER_STATS
-// "Statistics" layout (MiniPowerStats.h), in the same area as the list:
-//       y 102..118  "Сьогодні не було" (power) and the length
-//       y 124..163  a bar for each of the last 7 days, today on the right:
-//                   green with power, orange without, gray not known
-//       y 166..181  the day of the month under each bar
-//       y 183..199  the totals of 7 and of 30 days
-constexpr int kStatsBarY=124,kStatsBarH=40,kStatsBarW=26,kStatsBarStep=33;
-constexpr int kStatsNumberY=165,kStatsTotalY=183;
-
-/** Points of a bar of kStatsBarH for `part` minutes of a day. */
-int statsPoints(uint32_t part){
-  const int points=int((part*kStatsBarH+720)/1440);
-  if(points>kStatsBarH)return kStatsBarH;   // a day of 25 hours
-  return part&&!points?1:points;            // a short outage is still seen
-}
-
-/** The bar of one day and its number; `ago` days before today. */
-void powerStatsBar(const uspmini::MainsTime& day,int ago,int number,uint16_t bg){
-  using namespace uspmini;
-  const int x=8+(kStatsDays-1-ago)*kStatsBarStep;
-  const int off=statsPoints(day.off);
-  int on=statsPoints(day.on);
-  if(on>kStatsBarH-off)on=kStatsBarH-off;
-  auto* d=gfxDev();
-  d->fillRect(x,kStatsBarY,kStatsBarW,kStatsBarH,powerColor(PowerSlot::Unknown));
-  d->fillRect(x,kStatsBarY,kStatsBarW,off,powerColor(PowerSlot::Off));
-  d->fillRect(x,kStatsBarY+kStatsBarH-on,kStatsBarW,on,powerColor(PowerSlot::NotPlanned));
-  char text[4];
-  USP_SNPRINTF(text,sizeof(text),"%d",number);
-  smoothText(kSmoothSmall,text,x+(kStatsBarW-smoothWidth(kSmoothSmall,text))/2,
-             kStatsNumberY,ago?muted():ink(),bg);
-}
-
-/** Statistics of the observed mains, or why there is none yet. */
-void powerStats(Language lang,bool historyOn,int64_t epoch,uint16_t bg){
-  using namespace uspmini;
-  gfxDev()->fillRect(kPowerClearX,kPowerAreaY,kPowerClearW,kPowerAreaH,bg);
-  const PowerStats& stats=miniHistory.stats();
-  char words[56],length[32],line[96];
-  if(!historyOn||!epoch||!stats.period.known()){
-    copyFlashLabel(words,historyOn?
-        pick(lang,MINI_LABEL_LITERAL("Даних про світло ще немає"),
-            MINI_LABEL_LITERAL("Данных о свете ещё нет"),MINI_LABEL_LITERAL("No data on the mains yet")):
-        pick(lang,MINI_LABEL_LITERAL("Увімкніть історію подій"),
-            MINI_LABEL_LITERAL("Включите историю событий"),MINI_LABEL_LITERAL("Switch on the event history")));
-    powerNoteRow(words,kPowerRowY,bg==tile()?base():tile());
-    return;
-  }
-  copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("Сьогодні не було"),
-      MINI_LABEL_LITERAL("Сегодня не было"),MINI_LABEL_LITERAL("No power today")));
-  const int x=smoothText(kSmoothSmall,words,8,kPowerRowY,muted(),bg)+8;
-  // From 10 hours on in whole hours: the line has no room for minutes then.
-  unsigned minutes=stats.days[0].off;
-  if(minutes>=600)minutes=(minutes+30)/60*60;
-  powerDuration(lang,minutes,length);
-  smoothText(kSmoothSmall,length,x,kPowerRowY,ink(),bg);
-  for(int ago=0;ago<kStatsDays;++ago){
-    const time_t start=time_t(dayStart(time_t(epoch),ago));
-    struct tm day;
-    localtime_r(&start,&day);
-    powerStatsBar(stats.days[ago],ago,day.tm_mday,bg);
-  }
-  uint32_t week=0;
-  for(const auto& day:stats.days)week+=day.off;
-  copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
-  char days[8];
-  copyFlashLabel(days,pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
-  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsDays,days,unsigned((week+30)/60),words);
-  smoothText(kSmoothSmall,line,8,kStatsTotalY,ink(),bg);
-  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsPeriod,days,unsigned((stats.period.off+30)/60),words);
-  smoothText(kSmoothSmall,line,232-smoothWidth(kSmoothSmall,line),kStatsTotalY,ink(),bg);
-}
-#endif  // USP_MINI_POWER_STATS
 
 /** Left (x) and top (y) of the cell of `hour` in the grid. */
 struct PowerCellAt { int x,y; };
@@ -2674,7 +2694,9 @@ void sportsTitle(Language lang,uspmini::SportsView view,uint8_t football,uint16_
   const bool ball=uspmini::sportsViewBit(view)&uspmini::kSportsFootballViews;
   uspmini::copyFlashLabel(title,view==uspmini::SportsView::Events?
       pick(lang,MINI_LABEL_LITERAL("Події"),MINI_LABEL_LITERAL("События"),
-           MINI_LABEL_LITERAL("Events")):ball?footballName(lang,football):
+           MINI_LABEL_LITERAL("Events")):view==uspmini::SportsView::Meds?
+      pick(lang,MINI_LABEL_LITERAL("Ліки"),MINI_LABEL_LITERAL("Лекарства"),
+           MINI_LABEL_LITERAL("Medicines")):ball?footballName(lang,football):
       pick(lang,MINI_LABEL_LITERAL("Формула 1"),MINI_LABEL_LITERAL("Формула 1"),
            MINI_LABEL_LITERAL("Formula 1")));
   screenTitle(title,ink(),bg);
@@ -2930,12 +2952,93 @@ void drawEvents(Language lang,const ClockSettings& clock,bool valid,uint16_t bg)
 #else
 void drawEvents(Language,const ClockSettings&,bool,uint16_t) {}
 #endif
+#if USP_MINI_MEDS
+// `text` in the 13 px font up to `right`. One that is too long ends with
+// "...": a dose that is only partly on the screen must not look whole.
+template <size_t N>
+void wholeOrDots(const char* text,int x,int top,int right,uint16_t color,uint16_t bg,char (&room)[N]) {
+  using namespace uspmini;
+  char dots[4];
+  copyFlashLabel(dots,MINI_LABEL_LITERAL("..."));
+  if(x+smoothWidth(kSmoothSmall,text)<=right)strlcpy(room,text,N);
+  else {
+    fitText(kSmoothSmall,text,room,right-x-smoothWidth(kSmoothSmall,dots));
+    strlcat(room,dots,N);
+  }
+  smoothText(kSmoothSmall,room,x,top,color,bg);
+}
+// What stands beside the time of a dose in the list; nullptr: nothing.
+const char* doseStateLabel(Language lang,uspmini::DoseState state) {
+  using uspmini::DoseState;
+  if(state==DoseState::Due)return pick(lang,MINI_LABEL_LITERAL(" · час прийняти"),
+      MINI_LABEL_LITERAL(" · пора принять"),MINI_LABEL_LITERAL(" · take it now"));
+  if(state==DoseState::Later)return pick(lang,MINI_LABEL_LITERAL(" · відкладено"),
+      MINI_LABEL_LITERAL(" · отложено"),MINI_LABEL_LITERAL(" · put off"));
+  if(state==DoseState::Missed)return pick(lang,MINI_LABEL_LITERAL(" · не підтверджено"),
+      MINI_LABEL_LITERAL(" · не подтверждено"),MINI_LABEL_LITERAL(" · not confirmed"));
+  return nullptr;
+}
+// The name of a medicine; with "hide the names" only that it is one.
+void doseName(Language lang,const uspmini::DoseRow& row,bool hidden,char (&out)[100]) {
+  using namespace uspmini;
+  if(hidden)copyFlashLabel(out,pick(lang,MINI_LABEL_LITERAL("Ліки"),
+      MINI_LABEL_LITERAL("Лекарство"),MINI_LABEL_LITERAL("Medicine")));
+  else USP_SNPRINTF(out,sizeof(out),"%.*s",int(row.nameBytes),row.line);
+}
+// "08:00" at `x`; returns where the next text begins.
+int doseTime(const uspmini::DoseRow& row,int x,int top,uint16_t bg) {
+  const unsigned minute=unsigned(row.dose.plan%1440);
+  char line[8];
+  USP_SNPRINTF(line,sizeof(line),"%02u:%02u",minute/60,minute%60);
+  return uspmini::smoothText(kSmoothSmall,line,x,top,muted(),bg);
+}
+// One dose of the list in two lines, `top` is the upper one:
+//   "08:00 · відкладено"
+//   "Вітамін D, 1 таблетка"   without the dose when both do not fit
+void drawDose(Language lang,const uspmini::DoseRow& row,bool hidden,int top,uint16_t bg) {
+  using namespace uspmini;
+  const int x=doseTime(row,kSportsDayX,top,bg),right=240-kScreenEdge;
+  char line[100],room[100];
+  if(const char* state=doseStateLabel(lang,row.dose.state)) {
+    copyFlashLabel(line,state);
+    smoothText(kSmoothSmall,line,x,top,C_YELLOW,bg);
+  }
+  doseName(lang,row,hidden,line);
+  const int dose=row.textBytes-row.nameBytes-1;
+  if(dose&&!hidden) {
+    const size_t name=strlen(line);
+    USP_SNPRINTF(line+name,sizeof(line)-name,", %.*s",dose,row.line+row.nameBytes+1);
+    if(kSportsDayX+smoothWidth(kSmoothSmall,line)>right)line[name]=0;
+  }
+  wholeOrDots(line,kSportsDayX,top+kMatchLine,right,ink(),bg,room);
+}
+// The medicines of today on the sports screen, in the places of the events.
+// An answered dose leaves the list.
+void drawMeds(Language lang,const ClockSettings& clock,bool valid,uint16_t bg) {
+  using namespace uspmini;
+  DoseRow rows[kDoseRows];
+  const DoseNotes* notes=valid?g_miniMode.doseNotes(clock):nullptr;
+  const int count=notes?doseRows(clock.miniMeds.c_str(),*notes,time(nullptr),false,rows):0;
+  for(int i=0;i<count&&i<kDoseRows;i++)
+    drawDose(lang,rows[i],clock.miniMedsPrivate,kMatchTop+i*kMatchStep,bg);
+  if(count)return;
+  char line[48];
+  copyFlashLabel(line,valid?pick(lang,MINI_LABEL_LITERAL("на сьогодні все"),
+      MINI_LABEL_LITERAL("на сегодня всё"),MINI_LABEL_LITERAL("nothing left today")):
+      pick(lang,MINI_LABEL_LITERAL("час невідомий"),
+      MINI_LABEL_LITERAL("время неизвестно"),MINI_LABEL_LITERAL("time not synced")));
+  smoothCentered(kSmoothText,line,kSportsCountTop,muted(),bg);
+}
+#else
+void drawMeds(Language,const ClockSettings&,bool,uint16_t) {}
+#endif
 // Everything under the clock; redrawn once a minute and when
 // sportsDrawKey() changes.
 void drawSports(Language lang,const ClockSettings& clock,uspmini::SportsView view,bool valid,uint16_t bg) {
   using namespace uspmini;
   gfxDev()->fillRect(kScreenEdge,kSportsNameTop,240-2*kScreenEdge,kRateAgeTop-kSportsNameTop,bg);
   if(view==SportsView::Events){drawEvents(lang,clock,valid,bg);return;}
+  if(view==SportsView::Meds){drawMeds(lang,clock,valid,bg);return;}
   if(view==SportsView::Calendar)drawSportsCalendar(lang,valid,bg);
   else if(view==SportsView::Matches)drawFootballMatches(lang,valid,bg);
   else drawSportsStandings(lang,view,bg);
@@ -3867,11 +3970,65 @@ void drawWidgets(Language lang,uint16_t bg) {
   for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,old,bg);
 }
 #endif  // USP_MINI_WIDGETS
+#if USP_MINI_DIAG_SCREEN || USP_MINI_OWN_SCREENS
+// ---- How the panel itself is doing: for the diagnostics and own screens ----
+// The name of one row in the screen language (a flash string).
+const char* diagLabel(Language lang,uspmini::DiagRow row) {
+  using uspmini::DiagRow;
+  switch(row) {
+    case DiagRow::Version:return pick(lang,MINI_LABEL_LITERAL("Версія"),MINI_LABEL_LITERAL("Версия"),MINI_LABEL_LITERAL("Version"));
+    case DiagRow::Uptime:return pick(lang,MINI_LABEL_LITERAL("Працює"),MINI_LABEL_LITERAL("Работает"),MINI_LABEL_LITERAL("Uptime"));
+    case DiagRow::Wifi:return MINI_LABEL_LITERAL("Wi-Fi");
+    case DiagRow::Memory:return pick(lang,MINI_LABEL_LITERAL("Пам'ять"),MINI_LABEL_LITERAL("Память"),MINI_LABEL_LITERAL("Memory"));
+    case DiagRow::Alerts:return pick(lang,MINI_LABEL_LITERAL("Тривоги"),MINI_LABEL_LITERAL("Тревоги"),MINI_LABEL_LITERAL("Alerts"));
+    case DiagRow::Weather:return pick(lang,MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Weather"));
+    default:return MINI_LABEL_LITERAL("Shelly");
+  }
+}
+
+// What the panel knows about the alerts, the weather and the Shelly meter
+// (MiniDiagScreen.h). Only values the panel already keeps: no requests.
+uspmini::DiagSource diagSource(uspmini::DiagRow row,const ClockSettings& c) {
+  using namespace uspmini;
+  DiagSource s;
+  const uint32_t now=millis();
+  if(row==DiagRow::Alerts) {
+    const AlertSuccess& good=miniClient.alertSuccess();
+    s.on=miniClient.alertsEnabled();
+    s.known=good.known;
+    s.ageSec=good.ageSec(now);
+    // The same limits as the alert screen: an old answer is "unknown" or
+    // "stale" there too.
+    const Alert state=miniClient.alert();
+    s.fresh=state!=Alert::Unknown&&state!=Alert::StaleActive;
+    s.failing=!uspmini::textEmpty(miniClient.alertError());
+  } else if(row==DiagRow::Weather) {
+    s.on=validCity(c.weatherCity)||c.weatherName[0];
+    s.known=miniClient.weatherSeen();
+    s.ageSec=miniClient.weatherAgeSec();
+    s.fresh=miniClient.weatherFresh();
+    s.failing=!uspmini::textEmpty(miniClient.weatherError());
+  }
+#if USP_MINI_SHELLY
+  else if(row==DiagRow::Shelly) {
+    const auto& meter=miniClient.shelly();
+    s.on=c.miniShellyHost[0]!=0;
+    s.known=meter.count>0;
+    s.ageSec=(now-meter.goodAt)/1000;
+    s.fresh=miniClient.shellyView()==ShellyView::Reported;
+    s.failing=miniClient.shellyFails()>0;
+  }
+#endif
+  return s;
+}
+#endif  // USP_MINI_DIAG_SCREEN || USP_MINI_OWN_SCREENS
+
 #if USP_MINI_OWN_SCREENS
 // ---- Screens the owner builds (MiniOwnScreen.h) ---------------------------
 // What a row shows: the text before the value, the value and its unit.
 struct OwnTexts {
   const char* label;
+  char name[24];    // what the row calls itself without a text of the owner
   char value[48];
   char unit[24];
   uint16_t color;
@@ -3887,14 +4044,41 @@ uint16_t ownInk(uint8_t color) {
     default:return ink();
   }
 }
+// Data younger than this came "just now": the rows are drawn once a minute.
+constexpr uint32_t kOwnJustNowSec=60;
+// The source whose age a row of a kind ownAgeKind() shows.
+uspmini::DiagRow ownSource(char kind) {
+  using uspmini::DiagRow;
+  return kind=='A'?DiagRow::Alerts:kind=='W'?DiagRow::Weather:DiagRow::Shelly;
+}
+// What is known about it. A source that no screen uses is not asked, and the
+// row does not change that: it counts as switched off.
+uspmini::DiagSource ownAge(char kind,const ClockSettings& c) {
+  uspmini::DiagSource s=diagSource(ownSource(kind),c);
+  if(kind=='W')s.on=s.on&&miniClient.weatherEnabled();
+#if USP_MINI_SHELLY
+  if(kind=='S')s.on=s.on&&miniClient.shellyView()!=uspmini::ShellyView::Off;
+#endif
+  return s;
+}
 // Changes when the rows have to be drawn again: every minute, with new or
-// old values of the home server and with another weather.
-uint32_t ownDrawKey(int second) {
+// old values of the home server, with another weather, and when the Wi-Fi
+// or a source whose age is shown begins or stops to work. The key also tells
+// whether that age is "just now", so a new answer after a silence is seen at once.
+uint32_t ownDrawKey(const ClockSettings& c,Page page,int second) {
   uint32_t key=uint32_t(second/60+1)*2u+miniClient.weatherFresh();
   key=key*31u+miniClient.weatherViewRevision(false,false);
 #if USP_MINI_WIDGETS
   key=key*8191u+widgetsKey();
 #endif
+  const char* at=c.miniOwn[page==Page::Own2].layout.c_str();
+  uspmini::OwnRow row;
+  while(uspmini::nextOwnRow(at,row)) {
+    if(row.kind=='r')key=key*31u+netConnected();
+    if(!uspmini::ownAgeKind(row.kind))continue;
+    const uspmini::DiagSource s=ownAge(row.kind,c);
+    key=key*32u+(s.ageSec<kOwnJustNowSec)*16u+s.on*8u+s.known*4u+s.fresh*2u+s.failing;
+  }
   return key;
 }
 // A value from the home server. Without one, or while it is not known, a
@@ -3935,6 +4119,33 @@ void ownCountdown(Language lang,const uspmini::OwnRow& row,const tm& now,OwnText
       pick(lang,MINI_LABEL_LITERAL("дн. тому"),MINI_LABEL_LITERAL("дн. назад"),
       MINI_LABEL_LITERAL("days ago")));
 }
+// The Wi-Fi signal, or how long ago a source last answered well: "щойно"
+// below a minute (the rows are drawn once a minute), "5 хв", "ще немає"
+// before its first good answer. Yellow and grey as on the diagnostics screen.
+void ownPanelState(Language lang,const ClockSettings& c,char kind,OwnTexts& out) {
+  using namespace uspmini;
+  const DiagRow source=kind=='r'?DiagRow::Wifi:ownSource(kind);
+  if(!out.label[0]) {
+    copyFlashLabel(out.name,diagLabel(lang,source));
+    out.label=out.name;
+  }
+  DiagTone tone;
+  if(kind=='r') {
+    tone=formatWifi(out.value,sizeof(out.value),netConnected(),netRSSI());
+    if(!netConnected())copyFlashLabel(out.value,pick(lang,MINI_LABEL_LITERAL("немає"),
+        MINI_LABEL_LITERAL("нет"),MINI_LABEL_LITERAL("none")));
+  } else {
+    char words[4][8],off[12],none[20];
+    ageWords(lang,words);
+    copyFlashLabel(off,pick(lang,MINI_LABEL_LITERAL("вимк."),MINI_LABEL_LITERAL("выкл."),MINI_LABEL_LITERAL("off")));
+    copyFlashLabel(none,pick(lang,MINI_LABEL_LITERAL("ще немає"),MINI_LABEL_LITERAL("ещё нет"),MINI_LABEL_LITERAL("not yet")));
+    const DiagSource s=ownAge(kind,c);
+    tone=formatSource(out.value,sizeof(out.value),s,{{words[0],words[1],words[2],words[3]},off,none});
+    if(s.on&&s.known&&s.ageSec<kOwnJustNowSec)copyFlashLabel(out.value,pick(lang,MINI_LABEL_LITERAL("щойно"),
+        MINI_LABEL_LITERAL("только что"),MINI_LABEL_LITERAL("just now")));
+  }
+  if(tone!=DiagTone::Good)out.color=tone==DiagTone::Off?muted():ownInk(4);
+}
 void ownTexts(Language lang,const ClockSettings& c,const uspmini::OwnRow& row,const tm& now,
               bool valid,OwnTexts& out) {
   using namespace uspmini;
@@ -3943,6 +4154,7 @@ void ownTexts(Language lang,const ClockSettings& c,const uspmini::OwnRow& row,co
   out.color=ownInk(row.color);
   if(row.kind=='t')return;
   if(row.kind>='1'&&row.kind<='4'){ownHomeValue(unsigned(row.kind-'1'),out);return;}
+  if(row.kind=='r'||ownAgeKind(row.kind)){ownPanelState(lang,c,row.kind,out);return;}
   const bool known=row.kind=='w'?miniClient.weatherFresh():valid;
   if(!known) {
     strlcpy(out.value,row.kind=='c'?"--:--":"-",sizeof(out.value));
@@ -3954,7 +4166,7 @@ void ownTexts(Language lang,const ClockSettings& c,const uspmini::OwnRow& row,co
   }else if(row.kind=='d')dayAndDate(lang,now,c.miniDateFormat,true,out.value);
   else if(row.kind=='n')ownCountdown(lang,row,now,out);
   else {
-    USP_SNPRINTF(out.value,sizeof(out.value),"%+.0f",shownDegrees(miniClient.weather().temp));
+    USP_SNPRINTF(out.value,sizeof(out.value),"%+d",shownDegrees(miniClient.weather().temp));
     strlcpy(out.unit,"\xC2\xB0" "C",sizeof(out.unit));
   }
 }
@@ -4072,20 +4284,6 @@ constexpr int kDiagValueLeft=100,kDiagRight=232;   // the value column
 // Top of one row.
 int diagRowTop(uspmini::DiagRow row) { return kDiagTop+int(row)*kDiagStep; }
 
-// The name of one row in the screen language (a flash string).
-const char* diagLabel(Language lang,uspmini::DiagRow row) {
-  using uspmini::DiagRow;
-  switch(row) {
-    case DiagRow::Version:return pick(lang,MINI_LABEL_LITERAL("Версія"),MINI_LABEL_LITERAL("Версия"),MINI_LABEL_LITERAL("Version"));
-    case DiagRow::Uptime:return pick(lang,MINI_LABEL_LITERAL("Працює"),MINI_LABEL_LITERAL("Работает"),MINI_LABEL_LITERAL("Uptime"));
-    case DiagRow::Wifi:return MINI_LABEL_LITERAL("Wi-Fi");
-    case DiagRow::Memory:return pick(lang,MINI_LABEL_LITERAL("Пам'ять"),MINI_LABEL_LITERAL("Память"),MINI_LABEL_LITERAL("Memory"));
-    case DiagRow::Alerts:return pick(lang,MINI_LABEL_LITERAL("Тривоги"),MINI_LABEL_LITERAL("Тревоги"),MINI_LABEL_LITERAL("Alerts"));
-    case DiagRow::Weather:return pick(lang,MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Weather"));
-    default:return MINI_LABEL_LITERAL("Shelly");
-  }
-}
-
 // Fixed parts, drawn once per full repaint: the title and the row names.
 void drawDiagFrame(Language lang,uint16_t bg) {
   using namespace uspmini;
@@ -4097,42 +4295,6 @@ void drawDiagFrame(Language lang,uint16_t bg) {
     copyFlashLabel(line,diagLabel(lang,DiagRow(i)));
     smoothText(kSmoothText,line,8,diagRowTop(DiagRow(i)),muted(),bg);
   }
-}
-
-// What the panel knows about the alerts, the weather and the Shelly meter
-// (MiniDiagScreen.h). Only values the panel already keeps: no requests.
-uspmini::DiagSource diagSource(uspmini::DiagRow row,const ClockSettings& c) {
-  using namespace uspmini;
-  DiagSource s;
-  const uint32_t now=millis();
-  if(row==DiagRow::Alerts) {
-    const AlertSuccess& good=miniClient.alertSuccess();
-    s.on=miniClient.alertsEnabled();
-    s.known=good.known;
-    s.ageSec=good.ageSec(now);
-    // The same limits as the alert screen: an old answer is "unknown" or
-    // "stale" there too.
-    const Alert state=miniClient.alert();
-    s.fresh=state!=Alert::Unknown&&state!=Alert::StaleActive;
-    s.failing=!uspmini::textEmpty(miniClient.alertError());
-  } else if(row==DiagRow::Weather) {
-    s.on=validCity(c.weatherCity)||c.weatherName[0];
-    s.known=miniClient.weatherSeen();
-    s.ageSec=miniClient.weatherAgeSec();
-    s.fresh=miniClient.weatherFresh();
-    s.failing=!uspmini::textEmpty(miniClient.weatherError());
-  }
-#if USP_MINI_SHELLY
-  else if(row==DiagRow::Shelly) {
-    const auto& meter=miniClient.shelly();
-    s.on=c.miniShellyHost[0]!=0;
-    s.known=meter.count>0;
-    s.ageSec=(now-meter.goodAt)/1000;
-    s.fresh=miniClient.shellyView()==ShellyView::Reported;
-    s.failing=miniClient.shellyFails()>0;
-  }
-#endif
-  return s;
 }
 
 // The value of one row as text in `out`, and the colour it gets.
@@ -4192,6 +4354,18 @@ void regionalCaution(Language lang,uint16_t color) {
   regionalRegionLine(139,color);
   nearestLines(lang,152,18,color);
 }
+// The source names no cause of the alert.
+const char* noTypeWord(Language lang) {
+  return pick(lang,MINI_LABEL_LITERAL("ТИП НЕВІДОМИЙ"),MINI_LABEL_LITERAL("ТИП НЕИЗВЕСТЕН"),MINI_LABEL_LITERAL("TYPE UNKNOWN"));
+}
+// What to do now.
+const char* shelterCall(Language lang) {
+  return pick(lang,MINI_LABEL_LITERAL("ПРЯМУЙТЕ В УКРИТТЯ"),MINI_LABEL_LITERAL("ПРОЙДИТЕ В УКРЫТИЕ"),MINI_LABEL_LITERAL("GO TO SHELTER"));
+}
+// The source stopped answering.
+const char* staleWord(Language lang) {
+  return pick(lang,MINI_LABEL_LITERAL("ДАНІ ЗАСТАРІЛІ"),MINI_LABEL_LITERAL("ДАННЫЕ УСТАРЕЛИ"),MINI_LABEL_LITERAL("STALE DATA"));
+}
 // The texts of a full alert in the card: "ТРИВОГА", the causes, and the
 // place. A region with a known nearest target shows its two lines and has
 // the region name below the call to the shelter. The causes then get a line
@@ -4209,13 +4383,18 @@ void alarmLines(Language lang,uint8_t threats,uint16_t color) {
   const bool four=nearKind&&causesLine;
   labelFlash(lang,MINI_LABEL_LITERAL("ТРИВОГА"),MINI_LABEL_LITERAL("ТРЕВОГА"),MINI_LABEL_LITERAL("AIR ALERT"),four?107:111,3,color);
   if(causesLine)label(lang,causes,causes,causes,four?133:139,count==1&&!nearKind?3:2,color);
-  else if(!regional)labelFlash(lang,MINI_LABEL_LITERAL("ТИП НЕВІДОМИЙ"),
-      MINI_LABEL_LITERAL("ТИП НЕИЗВЕСТЕН"),MINI_LABEL_LITERAL("TYPE UNKNOWN"),139,2,color);
+  else if(!regional) {
+    const char* word=noTypeWord(lang);
+    labelFlash(lang,word,word,word,139,2,color);
+  }
   if(nearKind) {
     nearestLines(lang,four?152:141,four?18:22,color);
     regionalRegionLine(224,C_WHITE);
   } else if(regional)regionalRegionLine(169,color);
-  else labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ"),MINI_LABEL_LITERAL("КИЕВ"),MINI_LABEL_LITERAL("KYIV CITY"),169,2,color);
+  else {
+    const char* word=kyivCity(lang);
+    labelFlash(lang,word,word,word,169,2,color);
+  }
 }
 void drawAlarm(Language lang,Alert alert,uint8_t threats,bool timer) {
   auto* d=gfxDev();
@@ -4236,9 +4415,9 @@ void drawAlarm(Language lang,Alert alert,uint8_t threats,bool timer) {
     return;
   }
   alarmLines(lang,threats,p.fg);
-  labelFlash(lang,MINI_LABEL_LITERAL("ПРЯМУЙТЕ В УКРИТТЯ"),MINI_LABEL_LITERAL("ПРОЙДИТЕ В УКРЫТИЕ"),MINI_LABEL_LITERAL("GO TO SHELTER"),199,2,C_WHITE);
-  if(alert==Alert::StaleActive)   // the source stopped answering
-    labelFlash(lang,MINI_LABEL_LITERAL("ДАНІ ЗАСТАРІЛІ"),MINI_LABEL_LITERAL("ДАННЫЕ УСТАРЕЛИ"),MINI_LABEL_LITERAL("STALE DATA"),224,1,C_YELLOW);
+  const char *call=shelterCall(lang),*stale=staleWord(lang);
+  labelFlash(lang,call,call,call,199,2,C_WHITE);
+  if(alert==Alert::StaleActive)labelFlash(lang,stale,stale,stale,224,1,C_YELLOW);
 }
 void drawDuration(uint32_t seconds,uint8_t threats) {
   char value[16];
@@ -4258,8 +4437,8 @@ bool weatherPlaceSet(const ClockSettings& clock) {
  * screen needs the second place, the power page needs
  * an operator and a group; a screen without them would only say "no data".
  */
-uint16_t activeScreens(const ClockSettings& clock) {
-  uint16_t mask=clock.miniScreens;
+uspmini::ScreenMask activeScreens(const ClockSettings& clock) {
+  uspmini::ScreenMask mask=clock.builtScreens();
   const bool weatherSet=weatherPlaceSet(clock);
   const bool powerSet=clock.miniPowerOperator[0]&&clock.miniPowerGroup[0];
   if(!weatherSet)mask&=~uspmini::kWeatherPageMask;
@@ -4291,12 +4470,13 @@ uint16_t activeScreens(const ClockSettings& clock) {
 bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear||testAlert_; }
 
 static void configureFeeds(const Settings& settings) {
+  uspmini::hubState().use(settings.hub);
   miniClient.setAlertRegion(settings.clock.miniAlertRegion);
   miniClient.setAlertDistrict(settings.clock.miniDistrictKey,
                               settings.clock.miniDistrictName);
   miniClient.setWeatherLocation(settings.clock.lat,settings.clock.lon,settings.clock.weatherId,settings.clock.miniForecastDays);
   // Data is downloaded only for screens that are shown.
-  const uint16_t screens=activeScreens(settings.clock);
+  const uspmini::ScreenMask screens=activeScreens(settings.clock);
   miniClient.setWeatherEnabled((screens&uspmini::kWeatherPageMask)||
       (weatherPlaceSet(settings.clock)&&settings.clock.ownNeeds('w','w')));
   miniClient.setWeather2(screens&uspmini::kWeather2PageMask,settings.clock.weather2Lat,
@@ -4528,12 +4708,15 @@ bool MiniMode::startNotice(const char* text,uint8_t seconds) {
   strlcpy(notice_.get(),text?text:"",kNoticeSize);
   noticeAt_=millis();noticeMs_=uint32_t(seconds)*1000u;noticeDrawn_=false;
   noticeNews_=false;   // tellNews() sets it for its own message
+#if USP_MINI_MEDS
+  noticeMeds_=false;   // and remindMeds() for its own
+#endif
   return true;
 }
 
 // Requests from the web page: a screen to show now, or the test alert.
 // A real alert comes first: the test is dropped while one is on.
-void MiniMode::applyWebRequests(View& v,uint16_t screens) {
+void MiniMode::applyWebRequests(View& v,uspmini::ScreenMask screens) {
   if(pageWanted_&&rotation_.show(millis(),screens,wantedPage_)){v.page=wantedPage_;v.asked=true;}
   pageWanted_=false;
   if(testAlert_&&(v.alarm||uint32_t(millis()-testAlertAt_)>=testAlertMs_))testAlert_=false;
@@ -4569,7 +4752,7 @@ int outageLeft(uint32_t& start) {
 // Look for the events the owner chose (ScreenPlan::events) and remember
 // the screen each one asks for. The sources are read in every mode, so a
 // change from before an event was switched on does not count later.
-void MiniMode::noteEvents(const ClockSettings& c,uint16_t screens) {
+void MiniMode::noteEvents(const ClockSettings& c,uspmini::ScreenMask screens) {
   const uint32_t now=millis();
   const uint8_t wanted=c.miniScreenPlan.events;
   Page page=Page::Power;
@@ -4583,7 +4766,7 @@ void MiniMode::noteEvents(const ClockSettings& c,uint16_t screens) {
 
 // Show the screen an event asks for, for one turn. A screen the owner has
 // just chosen stays for a while first.
-void MiniMode::applyEvents(View& v,uint16_t screens,bool busy) {
+void MiniMode::applyEvents(View& v,uspmini::ScreenMask screens,bool busy) {
   const uint32_t now=millis();
   if(v.asked)events_.rest(now);
   Page page;
@@ -4599,7 +4782,7 @@ void MiniMode::applyEvents(View& v,uint16_t screens,bool busy) {
 // rotationScreens()).
 void MiniMode::readPage(View& v, const Settings& settings) {
   const ClockSettings& c=*v.clock;
-  uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
+  uspmini::ScreenMask screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
       c.miniAlertPriority,c.miniAlertInRotation);
 #if USP_MINI_WIDGETS
   const uint16_t widgetsSec=widgetsTurnSec();
@@ -4613,7 +4796,7 @@ void MiniMode::readPage(View& v, const Settings& settings) {
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
-      widgetsSec,USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr,c.ownSlots());
+      widgetsSec,USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr);
   v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
   screenAction_=uspmini::ScreenAction::None;
 #if USP_MINI_AIDA64
@@ -4700,7 +4883,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
       v.page==Page::AlertMap?mapDrawKey():
 #endif
 #if USP_MINI_OWN_SCREENS
-      uspmini::ownPage(v.page)?ownDrawKey(v.second):
+      uspmini::ownPage(v.page)?ownDrawKey(settings.clock,v.page,v.second):
 #endif
       v.page==Page::Sports?sportsDrawKey(v.sports):
 #if USP_MINI_CURRENCY
@@ -4730,10 +4913,14 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
 namespace {
 // The test alert says "ТЕСТ, НЕ ТРИВОГА" in the place of "go to shelter",
 // so nobody takes it for a real alert.
+const char* testWord(Language lang) {
+  return pick(lang,MINI_LABEL_LITERAL("ТЕСТ, НЕ ТРИВОГА"),MINI_LABEL_LITERAL("ТЕСТ, НЕ ТРЕВОГА"),
+              MINI_LABEL_LITERAL("TEST, NOT AN ALERT"));
+}
 void testMark(Language lang,uint16_t bg) {
   gfxDev()->fillRect(0,197,240,20,bg);
-  labelFlash(lang,MINI_LABEL_LITERAL("ТЕСТ, НЕ ТРИВОГА"),MINI_LABEL_LITERAL("ТЕСТ, НЕ ТРЕВОГА"),
-             MINI_LABEL_LITERAL("TEST, NOT AN ALERT"),199,2,C_WHITE);
+  const char* word=testWord(lang);
+  labelFlash(lang,word,word,word,199,2,C_WHITE);
 }
 // Width in points of `text` in the 17 px font of the screen messages.
 int noticeWidth(const char* text) { return uspmini::smoothWidth(kSmoothText,text); }
@@ -4749,6 +4936,44 @@ void noticeScreen(const char* text) {
     uspmini::smoothCentered(kSmoothText,line,y,ink(),tile());
   }
 }
+#if USP_MINI_MEDS
+// One dose of the reminder: "08:00 · Вітамін D" and below "1 таблетка". The
+// dose has a line of its own, so that a long name never cuts it.
+constexpr int kMedCardX=16,kMedCardRight=226;
+void remindDose(Language lang,const uspmini::DoseRow& row,bool hidden,int top) {
+  using namespace uspmini;
+  int x=doseTime(row,kMedCardX,top,tile());
+  char line[100],room[100];
+  copyFlashLabel(line,MINI_LABEL_LITERAL(" · "));
+  x=smoothText(kSmoothSmall,line,x,top,muted(),tile());
+  doseName(lang,row,hidden,line);
+  wholeOrDots(line,x,top,kMedCardRight,ink(),tile(),room);
+  if(hidden)return;
+  USP_SNPRINTF(line,sizeof(line),"%.*s",row.textBytes-row.nameBytes-1,row.line+row.nameBytes+1);
+  wholeOrDots(line,kMedCardX,top+kMatchLine,kMedCardRight,C_YELLOW,tile(),room);
+}
+// The reminder of the medicines, on the same dark card as a message: what is
+// to be taken now, up to four doses, and where to answer.
+void medsScreen(Language lang,const ClockSettings& clock,const uspmini::DoseNotes& notes) {
+  using namespace uspmini;
+  DoseRow rows[kDoseRows];
+  const int count=doseRows(clock.miniMeds.c_str(),notes,time(nullptr),true,rows);
+  gfxDev()->fillScreen(base());
+  gfxDev()->fillRoundRect(8,8,224,224,10,tile());
+  char line[48];
+  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Час прийняти ліки"),
+      MINI_LABEL_LITERAL("Приём лекарств"),MINI_LABEL_LITERAL("Time for medicine")));
+  smoothCentered(kSmoothText,line,20,C_YELLOW,tile());
+  for(int i=0;i<count&&i<kDoseRows;i++)
+    remindDose(lang,rows[i],clock.miniMedsPrivate,54+i*36);
+  char more[8]="";
+  if(count>kDoseRows)USP_SNPRINTF(more,sizeof(more),"+%d · ",count-kDoseRows);
+  const uint32_t ip=netIPv4();
+  USP_SNPRINTF(line,sizeof(line),"%s%u.%u.%u.%u",more,unsigned(ip>>24),unsigned(ip>>16&255),
+               unsigned(ip>>8&255),unsigned(ip&255));
+  smoothCentered(kSmoothSmall,line,206,muted(),tile());
+}
+#endif
 // Alert frame: a band of the alert colour in the outer screen edge.
 void drawAlertFrame(uint16_t color) {
   auto* g=gfxDev();
@@ -4820,6 +5045,7 @@ bool MiniMode::needsRepaint(const View& v) const {
 void MiniMode::drawFull(const View& v) {
   const auto& c=*v.clock;
   gfxDev()->fillScreen(v.bg);
+  s_movingCount=0;
   if(v.page==Page::Alert){drawAlertParts(v);return;}
   if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg,v.newYear);
   else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg,v.power&&v.power->backup);
@@ -4913,6 +5139,21 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
 #endif
 }
 
+// The next step of the moving weather pictures, when the owner wants them.
+// Nothing waits for a step: a busy panel leaves some out. The pictures stand
+// still during an alert, while the panel saves energy and just before an
+// alert check.
+void MiniMode::drawWeatherMotion(const View& v,bool repaint) {
+  if(!v.clock->miniWeatherMotion||v.alarm||v.test)return;
+#if USP_MINI_SAVING
+  if(saving_.on())return;
+#endif
+  const uint8_t step=uspmini::weatherStep(millis());
+  if((!repaint&&step==lastWeatherStep_)||!miniClient.lanStepFits(uspmini::kWeatherStepMs))return;
+  lastWeatherStep_=step;
+  for(int i=0;i<s_movingCount;++i)weatherMotion(s_moving[i],step,v.bg);
+}
+
 // Parts of the power page that change: card, Kyiv clock, bands, tomorrow.
 void MiniMode::drawPowerParts(const View& v,bool repaint) {
   const auto update=uspmini::powerUiUpdate(repaint,v.second,lastSecond_,v.powerMinute,lastPowerMinute_);
@@ -4949,16 +5190,6 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
     else
 #endif
     compareNow(v.lang,plan,now,*v.clock,chart);
-    return;
-  }
-#endif
-#if USP_MINI_POWER_STATS
-  if(layout==uspmini::PowerLayout::Stats){
-    // Also without a plan for today, so not only when its marker moves.
-    const uint8_t revision=uspmini::miniHistory.statsRevision();
-    if(update.minute||update.timeline||revision!=lastStatsRevision_)
-      powerStats(v.lang,v.clock->miniHistory,v.powerEpoch,powerChartBg(v.bg));
-    lastStatsRevision_=revision;
     return;
   }
 #endif
@@ -5061,10 +5292,17 @@ bool MiniMode::drawNotice(const View& v) {
       news_=uspmini::News::Card;   // the message is not shown again
       uspmini::saveNews(LittleFS,FW_VERSION,news_);
     }
+#if USP_MINI_MEDS
+    if(noticeMeds_&&(v.alarm||v.test))dosesShownAt_=0;   // it comes again after the alert
+#endif
     notice_.reset();
     drawn_=false;   // draw the usual screen again
     return false;
   }
+#if USP_MINI_MEDS
+  if(!noticeDrawn_&&noticeMeds_&&doses_)medsScreen(v.lang,*v.clock,*doses_);
+  else
+#endif
   if(!noticeDrawn_)noticeScreen(notice_.get());
   noticeDrawn_=true;
   return true;
@@ -5197,11 +5435,94 @@ __attribute__((noinline)) void MiniMode::remindEvents(const View& v) {
 }
 #endif
 
+#if USP_MINI_MEDS
+const uspmini::DoseNotes* MiniMode::doseNotes(const ClockSettings& clock) {
+  if(!clock.miniMeds.length()){doses_.reset();return nullptr;}
+  if(dosesList_!=clock.miniMedsList)doses_.reset();   // another list
+  if(doses_||!clockSynced())return doses_.get();
+  dosesList_=clock.miniMedsList;
+  doses_.reset(new(std::nothrow) uspmini::DoseNotes);
+  if(doses_)uspmini::loadAnswers(LittleFS,clock.miniMeds.c_str(),time(nullptr),*doses_);
+  return doses_.get();
+}
+
+// An answer came: the reminder on the screen and the list lose that dose.
+void MiniMode::dosesChanged(const ClockSettings& clock) {
+  if(lastPage_==Page::Sports)drawn_=false;
+  if(!notice_||!noticeMeds_)return;
+  uspmini::DoseCheck check;
+  if(doses_)uspmini::checkDoses(clock.miniMeds.c_str(),*doses_,time(nullptr),dosesShownAt_,check);
+  if(check.due)noticeDrawn_=false;
+  else noticeMs_=0;   // nothing is left to remind of: the message ends
+}
+
+int MiniMode::answerDose(const ClockSettings& clock,uint32_t plan,const String& name,
+                         uspmini::DoseState state) {
+  using namespace uspmini;
+  if(!doseNotes(clock))return clock.miniMeds.length()?503:404;
+  const uint32_t now=uint32_t(time(nullptr));
+  DoseWalk walk(clock.miniMeds.c_str(),*doses_,now);
+  Dose dose;
+  do {
+    if(!walk.next(dose))return 404;
+  } while(dose.plan!=plan||!walk.medicine().named(name.c_str(),name.length()));
+  if(state==DoseState::Later) {
+    if(dose.state!=DoseState::Due&&dose.state!=DoseState::Later)return 409;
+    doses_->later(dose,now);
+  } else if(dose.state!=state) {   // the same answer again changes nothing
+    char text[2*kMedTextBytes+2];
+    const Medicine& medicine=walk.medicine();
+    memcpy(text,medicine.text,medicine.textBytes);
+    text[medicine.textBytes]=0;
+    if(!saveAnswer(LittleFS,state,plan,now,text))return 503;
+    doses_->answer(plan,dose.med,state);
+  }
+  dosesChanged(clock);
+  return 200;
+}
+
+bool MiniMode::clearDoses() {
+  doses_.reset();
+  return uspmini::deleteMedFiles(LittleFS);
+}
+
+// Every ten seconds: remind of the medicines that are due, and again every
+// ten minutes until the owner answers. A dose nobody answered for hours is
+// noted in the file as such. Like the events it waits for the end of an
+// alert and of another message. Kept out of render(): see remindEvents().
+__attribute__((noinline)) void MiniMode::remindMeds(const View& v) {
+  using namespace uspmini;
+  if(!v.valid||v.alarm||v.test||notice_)return;
+  if(uint32_t(millis()-dosesAt_)<10000)return;
+  dosesAt_=millis();
+  if(!doseNotes(*v.clock))return;
+  const uint32_t now=uint32_t(time(nullptr));
+  DoseCheck check;
+  checkDoses(v.clock->miniMeds.c_str(),*doses_,now,dosesShownAt_,check);
+  // The file is written only when that surely ends before the next alert
+  // check. After a failed write the same dose is found again.
+  if(check.missed.at&&miniClient.lanStepFits(kMedWriteMs)&&
+     saveAnswer(LittleFS,DoseState::Missed,check.missed.plan,now,check.text))
+    doses_->answer(check.missed.plan,check.missed.med,DoseState::Missed);
+  if(!check.due||(!check.fresh&&now-dosesShownAt_<uint32_t(kMedRepeatSec)))return;
+  if(!showNotice("",kMedShownSec))return;
+  noticeMeds_=true;
+  dosesShownAt_=now;
+}
+#endif
+
+#if USP_ROUND_SCREEN
+#include "MiniRoundView.h"
+#endif
+
 void MiniMode::render(const Settings& settings,Language lang) {
   const View v=read(settings,lang);
 #if USP_MINI_EVENTS
   expireHomeEvents();
   remindEvents(v);
+#endif
+#if USP_MINI_MEDS
+  remindMeds(v);
 #endif
 #if USP_MINI_MQTT_WIDGETS
   nextNotice(v);
@@ -5209,10 +5530,14 @@ void MiniMode::render(const Settings& settings,Language lang) {
   tellNews(v);
   remindUpdate(v);
   if(drawNotice(v)){remember(v);drawn_=false;return;}
+#if USP_ROUND_SCREEN
+  if(drawRound(v)){remember(v);return;}
+#endif
   const bool repaint=needsRepaint(v);
   if(repaint)drawFull(v);
   if(v.page==Page::Time)drawTimeParts(v,repaint);
   else if(v.page==Page::Power)drawPowerParts(v,repaint);
+  else if(uspmini::weatherPage(v.page))drawWeatherMotion(v,repaint);
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot){
     // Also when the mains state or its length in minutes changed.

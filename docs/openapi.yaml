@@ -64,6 +64,22 @@ paths:
               schema: {$ref: "#/components/schemas/Status"}
         default: {$ref: "#/components/responses/Refused"}
 
+  /api/info:
+    get:
+      tags: [state]
+      summary: What the panel is and what its firmware can do
+      description: >-
+        Stays the same until the next restart, so one request after
+        connecting is enough. The answer is sent in pieces, without a
+        Content-Length.
+      responses:
+        "200":
+          description: The panel and its firmware
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Info"}
+        default: {$ref: "#/components/responses/Refused"}
+
   /api/view:
     get:
       tags: [state]
@@ -190,6 +206,71 @@ paths:
         "503": {$ref: "#/components/responses/NoMemory"}
         default: {$ref: "#/components/responses/Refused"}
 
+  /api/meds:
+    get:
+      tags: [state]
+      summary: The doses of the medicines, or a part of the history of answers
+      description: >-
+        Without `file`: the doses of today and of the last 24 hours, one in a
+        line, such as `D 29985600 Vitamin D|1 tablet`: state, planned time,
+        name and dose. States: `A` to come, `D` due, `L` put off, `N` not
+        confirmed, `T` taken, `S` skipped. With `file`: a part of the file of
+        answers, with lines such as
+        `T 29985600 1799129520 Vitamin D|1 tablet|`, where the second number
+        is the time of the answer in Unix seconds; leave out lines of another
+        form. The planned time is in minutes since 1970 by the panel's own
+        calendar and is no Unix time. Ask again with a larger `from` until the
+        answer is empty. Explained in docs/MEDICINES.md.
+      x-feature: USP_MINI_MEDS
+      parameters:
+        - name: file
+          in: query
+          description: >-
+            The older or the newer file of answers; when left out, the doses
+          schema: {type: string, enum: [old, new]}
+        - name: from
+          in: query
+          description: >-
+            Where to begin, from 0: the number of a dose, or with `file` the
+            number of a byte. A part of a file may end inside a letter.
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        "200":
+          description: Up to 1024 bytes of text; empty when there is no more
+          content:
+            text/plain:
+              schema: {type: string}
+        "503":
+          description: Not enough free memory, or the time is not known yet
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        default: {$ref: "#/components/responses/Refused"}
+    post:
+      tags: [state]
+      summary: Answer about one dose, or delete all answers
+      x-feature: USP_MINI_MEDS
+      x-max-body: 256
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema: {$ref: "#/components/schemas/DoseAnswer"}
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "400": {$ref: "#/components/responses/WrongRequest"}
+        "404":
+          description: There is no such dose
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: This dose cannot be put off, it is not due
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503": {$ref: "#/components/responses/NotSaved"}
+        default: {$ref: "#/components/responses/Refused"}
+
   /api/history:
     get:
       tags: [state]
@@ -225,6 +306,65 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/Done"}
         "500": {$ref: "#/components/responses/NotSaved"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /diag:
+    get:
+      tags: [service]
+      summary: Page of the diagnostic firmware (docs/DIAG_FIRMWARE.md)
+      x-feature: USP_MINI_DIAG_REPORTS
+      responses:
+        "200":
+          description: The page, compressed with gzip
+          content:
+            text/html:
+              schema: {type: string}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/diag:
+    get:
+      tags: [state]
+      summary: State of the reports of the diagnostic firmware
+      x-feature: USP_MINI_DIAG_REPORTS
+      responses:
+        "200":
+          description: Number of the panel and what happened to its reports
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string, description: Random number of the panel}
+                  waiting: {type: boolean, description: A report waits to be sent}
+                  forget: {type: boolean, description: The data on the server is to be deleted}
+                  status: {type: integer, description: "HTTP code of the last request, 0: none yet"}
+                  takenAgo: {type: integer, description: "Seconds since the server took a report, -1: none since the start"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/diag/report:
+    get:
+      tags: [state]
+      summary: The last report in full, as it was or will be sent
+      x-feature: USP_MINI_DIAG_REPORTS
+      responses:
+        "200":
+          description: The report
+          content:
+            application/json:
+              schema: {type: object}
+        "404": {$ref: "#/components/responses/NotThere"}
+        "503": {$ref: "#/components/responses/NoMemory"}
+        default: {$ref: "#/components/responses/Refused"}
+
+  /api/diag/forget:
+    post:
+      tags: [service]
+      summary: Ask the server to delete the reports of this panel
+      x-feature: USP_MINI_DIAG_REPORTS
+      x-max-body: 64
+      responses:
+        "200": {$ref: "#/components/responses/Done"}
+        "503": {$ref: "#/components/responses/NotSaved"}
         default: {$ref: "#/components/responses/Refused"}
 
   /api/config:
@@ -278,7 +418,8 @@ paths:
         "404":
           description: No settings were saved yet (only with `secrets`)
           content:
-            text/plain: {}
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "503": {$ref: "#/components/responses/NoMemory"}
         default: {$ref: "#/components/responses/Refused"}
 
@@ -410,11 +551,15 @@ components:
     WrongRequest:
       description: >-
         Something in the request is wrong, nothing was changed; the reason is
-        in `error`. Some addresses answer with plain text.
+        in `error`.
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
-        text/plain: {}
+    NotThere:
+      description: There is nothing at this address yet
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
     NotSaved:
       description: The panel could not save or delete the data
       content:
@@ -428,8 +573,8 @@ components:
     Refused:
       description: >-
         Refused before the request was carried out: 401 the web password is
-        needed, 403 a foreign page or a restart that is under way (plain
-        text), 408, 413, 414, 415, 431 and 501 the limits of a request, 503
+        needed (plain text), 403 a foreign page or a restart that is under
+        way, 408, 413, 414, 415, 431 and 501 the limits of a request, 503
         no memory for its body. All of them are explained in
         docs/LOCAL_API.md under "Receive limits".
       content:
@@ -451,7 +596,56 @@ components:
           type: boolean
           enum: [false]
           description: Some addresses leave it out
+        code:
+          type: string
+          enum: [invalid, "off", repeat, full, large, save, memory, time]
+          description: >-
+            The kind of the refusal, for programs. invalid: something in the
+            request is wrong; off: the screen it needs is switched off;
+            repeat: the same message came a moment ago; full: too many
+            messages wait; large: the request is too long; save: the panel
+            could not save or delete; memory: not enough free memory now;
+            time: it took too long, or the clock is not set yet. Firmware up to 0.7.0 leaves it out
         error: {type: string, description: The reason in English}
+    Info:
+      type: object
+      required: [api, id, board, variant, version, build, display, features, screens, limits]
+      properties:
+        api:
+          type: integer
+          description: >-
+            Grows only when a program written for the number before would no
+            longer work. New fields and names do not change it
+        id: {type: string, description: "Name of this very panel, for example usp-ultra-4d5e6f. Renaming the panel does not change it"}
+        board: {type: string, description: "esp8266 (SmallTV Ultra), sdc2, c2, nmtv or pro"}
+        variant: {type: string, description: "The build, as in /api/status"}
+        version: {type: string}
+        build: {type: string, description: The source commit}
+        display:
+          type: object
+          required: [w, h, shape]
+          properties:
+            w: {type: integer, description: Width in dots}
+            h: {type: integer, description: Height in dots}
+            shape: {type: string, enum: [square, round]}
+        features:
+          type: array
+          description: >-
+            Short names of what this build can do (docs/LOCAL_API.md). A
+            program must pass over names it does not know
+          items: {type: string}
+        screens:
+          type: array
+          description: The screens of this build, for /api/screen
+          items: {$ref: "#/components/schemas/ScreenName"}
+        limits:
+          type: object
+          description: Largest request bodies in bytes; 0 when the build cannot do it
+          required: [message, values, events]
+          properties:
+            message: {type: integer, description: /api/notify}
+            values: {type: integer, description: /api/widgets}
+            events: {type: integer, description: /api/events}
     SaveResult:
       type: object
       required: [ok, reboot]
@@ -506,6 +700,13 @@ components:
         group: {type: string, description: The outage group}
         today: {$ref: "#/components/schemas/Schedule"}
         tomorrow: {$ref: "#/components/schemas/Schedule"}
+        fact:
+          type: string
+          pattern: "^[0-3]{1,288}$"
+          description: >-
+            The mains measured today, one digit for each five minutes from
+            midnight: 0 not measured, 1 no reply, 2 no power, 3 power
+        factByPing: {type: boolean, description: A device that answers a ping stands for the power}
         weather:
           type: object
           properties:
@@ -518,8 +719,8 @@ components:
             code: {type: integer, description: The WMO weather code}
             days:
               type: array
-              description: "Up to 3 days: `[date, highest, lowest]`"
-              maxItems: 3
+              description: "Up to 5 days: `[date, highest, lowest]`"
+              maxItems: 5
               items:
                 type: array
                 items: {}
@@ -552,6 +753,26 @@ components:
           maximum: 60
           default: 5
           description: Minutes of a break between two rounds
+    DoseAnswer:
+      type: object
+      required: [do]
+      description: "`at` and `name` are needed for every answer except `clear`."
+      properties:
+        do:
+          type: string
+          enum: [T, S, L, clear]
+          description: >-
+            `T` taken, `S` skipped, `L` remind again in 30 minutes, `clear`
+            delete all answers
+        at:
+          type: integer
+          minimum: 0
+          description: >-
+            The planned time of the dose as GET gives it, minutes since 1970
+            by the panel's own calendar
+        name:
+          type: string
+          description: The whole name of the medicine, 1 to 48 bytes
     Message:
       type: object
       required: [text]
