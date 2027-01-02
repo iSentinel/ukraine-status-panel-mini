@@ -102,7 +102,7 @@ def main():
     """Run the checks; print each problem; exit 1 on any."""
     envs = read_envs()
     errors = check_boards(envs) + check_average(envs) + check_average_rule()
-    for name in ("WebPortal.cpp", "MiniClient.cpp"):
+    for name in ("WebPortal.cpp", "MiniClient.cpp", "MiniFuelFeed.cpp", "MiniFuelFunction.cpp"):
         errors += unguarded_lines(ROOT / "src" / name)
     for error in errors:
         print("FAILED:", error)

@@ -820,6 +820,27 @@ The object in the status:
   `Sec`, `Ms`, `Km`. Times are Unix time in seconds.
 - A build without the function sends no object.
 
+In the code a function is one row of a table. Fuel prices are the example:
+`src/MiniFuelFunction.cpp` (the parts of the row) and
+`src/MiniFuelFeed.cpp` (the prices and the requests).
+
+- `kPanelFunctions` in `src/MiniFunctions.cpp`: what to do with new
+  settings, when its source is due, how to ask it, how to draw its screen,
+  what to write into the status. `src/MiniFunctions.h` tells what each part
+  has to do.
+- A saved choice that is one whole number (up to 255) of an older form is a
+  row of `kFunctionNumbers` in `src/Settings.cpp`: name, first value, check
+  and the words of a refusal. `/api/config` and saved copies follow it.
+- A file of a function does not change `MiniClient.cpp`, `MiniMode.cpp` or
+  `WebPortal.cpp`. It uses `askDataFile()` for a download, the texts and
+  colours of `src/MiniScreenKit.h` for its screen and `member()` for the
+  status.
+- The alert check is not in the table. A function gets a turn only in the
+  free time between two checks, one request at a time.
+- Still to be written in their own lists: the page number, its bit and name
+  (`src/MiniRotation.h`), the build flag (`tools/feature_list.py`), the card
+  on the settings page (`src/webui.html`).
+
 For every address:
 
 - it is a row of `kRoutes` in `src/WebPortal.cpp` with its method and the

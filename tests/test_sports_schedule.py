@@ -32,7 +32,6 @@ from test_data_file_requests import SOURCE, TESTS, cut_function, run_cases
 
 HELPERS = (
     "TrustRef dataFileRoots(",
-    "__attribute__((noinline)) bool fetchDataFile(",
 )
 MEMBERS = (
     "Alert MiniClient::alert(",
@@ -49,11 +48,8 @@ MEMBERS = (
     "waitingclients::Room MiniClient::alertRoom(",
     "USP_STEP void MiniClient::serviceKyivAlert(",
     "void MiniClient::serviceAlertCheck(",
-    "void MiniClient::fuelNewest(",
-    "int MiniClient::fuelShownFile(",
-    "void MiniClient::setFuel(",
-    "int MiniClient::fuelDue(",
-    "USP_STEP void MiniClient::serviceFuel(",
+    "USP_STEP bool MiniClient::askDataFile(",
+    "void MiniClient::finishDataFile(",
     "void MiniClient::dropSports(",
     "void MiniClient::yieldSports(",
     "void MiniClient::forgetSports(",

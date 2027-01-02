@@ -66,6 +66,21 @@ struct SecondWeather {
 // Room for the "ETag" of a list: siren.pp.ua sends 66 characters.
 constexpr size_t kListTagSize=72;
 
+/** The requests of one of the project's own data files (fuel, sports). */
+struct DataFile {
+  uint32_t at = 0, delay = 0;           // last request and the wait after it
+  uint16_t rx = 4096;                   // grows when a TLS record does not fit
+  int16_t status = 0;                   // HTTP code of the last request
+  bool tried = false;
+  DataFileTrustPolicy trust;            // certificates to load (ESP8266)
+  const char* error = "disabled";       // "" after a good answer
+  // Without a constructor of its own the compiler keeps a ready copy of
+  // the values above in RAM, one for each place that sets them.
+  DataFile() {}
+  /** True when nothing was asked yet or the wait is over. */
+  bool due(uint32_t now) const { return !tried||uint32_t(now-at)>=delay; }
+};
+
 class MiniClient {
  public:
   void setWeatherLocation(float lat, float lon, uint32_t id,uint8_t days);
@@ -224,32 +239,19 @@ class MiniClient {
   const char* airTime() const { return airTime_; }
   /** Seconds since the last good air quality answer (0 when there is none). */
   uint32_t airAgeSec() const { return airKnown_?(millis()-airGood_)/1000:0; }
-#if USP_MINI_FUEL
-  /** Download the fuel price files (MiniFuel.h) for the chosen rows
-   *  `list` (bits of the "miniFuel" setting); 0 switches them off. */
-  void setFuel(uint8_t list);
-  /** The last prices read, or nullptr when there are none. How old they
-   *  are is told by their own time: see uspmini::fuelAge(). `at` is the
-   *  time of the newest file read. */
-  const FuelPrices* fuel() const { return fuel_.at?&fuel_:nullptr; }
-  /** Grows each time new prices come or go, so the screen redraws. */
-  uint32_t fuelRevision() const { return fuelRevision_; }
-  /** Why the last request failed ("" after a good one): of the first
-   *  chosen file that failed, else of the first chosen file. */
-  const char* fuelError() const { return fuelFeeds_[fuelShown()].error; }
-  /** HTTP code of the last request of that same file (0: none yet). */
-  int fuelStatus() const { return fuelFeeds_[fuelShown()].status; }
-#if USP_MINI_FUEL_AVERAGE
-  /** Independent evidence of the average row, including cached data age. */
-  FuelAverageReceipt fuelAverageReceipt() const {
-    static_assert(kFuelFiles[1].mask == kFuelAverageMask, "average file index");
-    const auto& feed = fuelFeeds_[1];
-    return {bool(fuelList_ & kFuelAverageMask), feed.tried,
-            feed.tried && textEmpty(feed.error), feed.status,
-            feed.made, fuel_.chainAt[kFuelAverage]};
-  }
-#endif
-#endif
+  /** Ask for one of the project's own data files (fuel prices, sports).
+   *  A copy kept by GitHub's cache up to `maxAgeSec` is good.
+   *  @return true when it came and is valid JSON; `file.error` and
+   *          `file.status` tell about the request.
+   *  Only from a turn of the free time between two alert checks
+   *  (PanelFunction::fetch, MiniFunctions.h). */
+  bool askDataFile(const char* url,uint32_t maxAgeSec,DataFile& file,JsonDocument& doc);
+  /** The request is over and `file.error` is final: set the wait before the
+   *  next one. Files that fail share the growing pause of `source`; it ends
+   *  when `allGood`, no file of the source is left without a good answer. */
+  void finishDataFile(Source source,DataFile& file,uint32_t pollMs,bool allGood);
+  /** Forget the growing pause of a source whose choice has changed. */
+  void forgetPause(Source source) { sourceFails_.forgetPause(source); }
 #if USP_MINI_SPORTS
   /**
    * Download the files of the sports screen that its `views` need
@@ -419,7 +421,8 @@ class MiniClient {
 #endif
   uint32_t alertSilentMs() const;
   enum : uint8_t { RunCity2=1,RunUpdate=2,RunCurrency=4,RunCrypto=8,
-                   RunAir=16,RunFuel=32,RunSports=64 };
+                   RunAir=16,RunSports=32,
+                   RunFunction=64 };   // and up: the rows of kPanelFunctions
   uint8_t backgroundTurn(uint32_t now);
 #if USP_MINI_CURRENCY
   inline bool currencyDue(uint32_t now) const;
@@ -437,14 +440,6 @@ class MiniClient {
   void serviceAir();
   void expireAir(uint32_t now);
   void forgetAir(const char* reason);
-#if USP_MINI_FUEL
-  int fuelDue(uint32_t now) const;
-  void serviceFuel(int file);
-  void fuelNewest();
-  int fuelShownFile() const;
-  // The same; a build with one file needs no search.
-  int fuelShown() const { return kFuelFileCount>1?fuelShownFile():0; }
-#endif
 #if USP_MINI_SPORTS
   int sportsDue(uint32_t now) const;
   bool sportsAllGood() const;
@@ -616,41 +611,14 @@ class MiniClient {
   uint16_t airRx_ = 4096;                 // grows when a TLS record does not fit
   uint32_t airAt_ = 0, airGood_ = 0, airDelay_ = 0;
   const char* airError_ = "disabled";
-#if USP_MINI_FUEL
-  // Fuel prices (MiniFuel.h): one set of rows, filled from two files.
-  struct FuelFeed {                       // the requests of one file
-    uint32_t at = 0, delay = 0;           // last request and the wait after it
-    uint32_t made = 0;                    // time of its last good file; 0: none
-    uint16_t rx = 4096;                   // grows when a TLS record does not fit
-    int16_t status = 0;                   // HTTP code of the last request
-    bool tried = false;
-    DataFileTrustPolicy trust;            // certificates to load (ESP8266)
-    const char* error = "disabled";
-  };
-  FuelPrices fuel_;
-  FuelFeed fuelFeeds_[kFuelFileCount];    // in the order of uspmini::kFuelFiles
-  uint8_t fuelList_ = 0;                  // the chosen rows; 0: switched off
-  uint32_t fuelRevision_ = 0;
-#endif
 #if USP_MINI_SPORTS
   // Sports screen: the race calendar (MiniSports.h), the tables and the
   // matches (MiniSportsTables.h). Each takes memory only while a view that
   // shows it is chosen.
-  struct SportsFeed {                     // the requests of one file
-    uint32_t at = 0, delay = 0;           // last request and the wait after it
-    uint16_t rx = 4096;                   // grows when a TLS record does not fit
-    int16_t status = 0;                   // HTTP code of the last request
-    bool tried = false;
-    DataFileTrustPolicy trust;            // certificates to load (ESP8266)
-    const char* error = "disabled";
-    // Without a constructor of its own the compiler keeps a ready copy of
-    // the values above in RAM, one for each place that sets them.
-    SportsFeed() {}
-  };
   std::unique_ptr<SportsSchedule> sports_;
   std::unique_ptr<F1Tables> f1Tables_;
   std::unique_ptr<FootballBoard> football_;
-  SportsFeed sportsFeeds_[kSportsFileCount];   // in the order of SportsFile
+  DataFile sportsFeeds_[kSportsFileCount];   // in the order of SportsFile
   uint8_t sportsFiles_ = 0;               // files in use, one bit each
   uint8_t footballChoice_ = 0;            // uspmini::Football
   uint32_t sportsRevision_ = 0;

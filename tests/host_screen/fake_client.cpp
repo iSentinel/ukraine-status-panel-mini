@@ -9,8 +9,14 @@
 #include <cstring>
 
 #include "Clock.h"
+#include "MiniFuelFeed.h"
+#include "MiniFunctions.h"
 #include "Net.h"
 #include "fake_world.h"
+
+// Of src/WebPortal.cpp: the texts of the status, which no screen writes.
+template void smalltv::jsonout::text(StatusOut&, const char*);
+template void smalltv::jsonout::reason(StatusOut&, const char*);
 
 namespace uspmini {
 
@@ -114,13 +120,18 @@ void MiniClient::setCrypto(bool enabled, uint32_t mask) {
   cryptoRevision_ = world.revision;
 }
 
-// The chosen rows `list` (0: the screen is off). Without prices the time
-// stays 0, so fuel() gives nothing, as in src/MiniClient.cpp.
-void MiniClient::setFuel(uint8_t list) {
-  fuelList_ = list;
-  fuel_ = list && world.fuelKnown ? world.fuel : FuelPrices{};
-  fuelRevision_ = world.revision;
+// In place of src/MiniFuelFeed.cpp: the prices of `world` for the chosen
+// rows `list` (0: the screen is off). Without prices the time stays 0, so
+// prices() gives nothing, as in the real one. Nothing is ever asked.
+FuelFeed fuelFeed;
+void FuelFeed::choose(MiniClient&, uint8_t list) {
+  list_ = list;
+  prices_ = list && world.fuelKnown ? world.fuel : FuelPrices{};
+  revision_ = world.revision;
 }
+int FuelFeed::shownFile() const { return 0; }
+int FuelFeed::due(uint32_t) const { return -1; }
+void FuelFeed::ask(MiniClient&, int) {}
 
 // The sports files of `world` that the chosen `views` need.
 void MiniClient::setSports(uint8_t views, uint8_t) {

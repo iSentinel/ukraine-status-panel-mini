@@ -85,6 +85,30 @@ static char* colorText(uint32_t color,char (&out)[12]) {
 static const char* const kClockRoleKeys[uspmini::kClockRoleCount]={
     "digits","colon","seconds","date","city","second"};
 
+using uspmini::flashPart;
+/** A saved choice of a function (MiniFunctions.h) that is one whole number:
+ *  everything the settings need to know about it. */
+struct FunctionNumber {
+  char jsonKey[10];                  // its name in the JSON of the settings
+  char refusalText[22];              // the answer to a save with a wrong number
+  uint8_t ClockSettings::*value;
+  bool (*valid)(int);
+  uint8_t initial;                   // on a new panel
+};
+// In flash: the two texts are used there, the rest is read with flashPart().
+static const FunctionNumber kFunctionNumbers[] PROGMEM={
+    {"miniFuel","Invalid fuel chains",&ClockSettings::miniFuelList,uspmini::validFuelList,
+     uspmini::kFuelDefault},
+};
+const char* ClockSettings::refusedFunctionNumber(JsonObjectConst o) {
+  for(const FunctionNumber& row:kFunctionNumbers) {
+    const JsonVariantConst given=o[USP_KEY_IN_FLASH(row.jsonKey)];
+    if(given.isUnbound())continue;
+    if(!given.is<int>()||!flashPart(&row.valid)(given.as<int>()))return row.refusalText;
+  }
+  return nullptr;
+}
+
 bool ClockSettings::validPowerLocation(JsonObjectConst loc) {
   if(loc.isNull()||!loc[USP_KEY("operator")].is<const char*>()||!loc[USP_KEY("group")].is<const char*>())return false;
   auto op=loc[USP_KEY("operator")].as<JsonString>(), group=loc[USP_KEY("group")].as<JsonString>();
@@ -148,7 +172,8 @@ static void defaultLooks(ClockSettings& c) {
   c.miniCurrencySource = uint8_t(uspmini::CurrencySource::Privat);
   c.miniCurrencyList = uspmini::kCurrencyDefault;
   c.miniCoinList = uspmini::kAllCoins;
-  c.miniFuelList = uspmini::kFuelDefault;
+  for(const FunctionNumber& row:kFunctionNumbers)
+    c.*flashPart(&row.value)=flashPart(&row.initial);
   c.miniSportsViews = uspmini::kSportsViewsDefault;
   c.miniFootball = uint8_t(uspmini::Football::ChampionsLeague);
   c.miniSportsRemind = 0;
@@ -271,7 +296,8 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
   currency[USP_KEY("source")] = c.miniCurrencySource;
   currency[USP_KEY("list")] = c.miniCurrencyList;
   currency[USP_KEY("crypto")] = c.miniCoinList;
-  o[USP_KEY("miniFuel")] = c.miniFuelList;
+  for(const FunctionNumber& row:kFunctionNumbers)
+    o[USP_KEY_IN_FLASH(row.jsonKey)]=c.*flashPart(&row.value);
   auto sports = o[USP_KEY("miniSports")].to<JsonObject>();
   sports[USP_KEY("views")] = c.miniSportsViews;
   sports[USP_KEY("football")] = c.miniFootball;
@@ -587,7 +613,8 @@ bool ClockSettings::screensFromJson(JsonObjectConst o) {
   for(int i=0;i<uspmini::kClockRoleCount;i++)
     colorFromJson(colors[kClockRoleKeys[i]],miniClockColors[i]);
   currencyFromJson(o[USP_KEY("miniCurrency")]);
-  readValid(o[USP_KEY("miniFuel")], miniFuelList, uspmini::validFuelList);
+  for(const FunctionNumber& row:kFunctionNumbers)
+    readValid(o[USP_KEY_IN_FLASH(row.jsonKey)],this->*flashPart(&row.value),flashPart(&row.valid));
   const JsonObjectConst sports=o[USP_KEY("miniSports")];
   readValid(sports[USP_KEY("views")], miniSportsViews, uspmini::validSportsViews);
   readValid(sports[USP_KEY("football")], miniFootball, uspmini::validFootball);

@@ -20,6 +20,7 @@
 #include "MiniWeatherTrust.h"
 #define private public   // the test looks at the state of each source
 #include "MiniClient.h"
+#include "MiniFuelFeed.h"
 #undef private
 
 namespace uspmini {
@@ -66,6 +67,12 @@ bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
 
 #include "data_file_code.inc"
 
+}  // namespace
+}  // namespace uspmini
+#include "MiniFuelFeed.cpp"   // the real requests for the fuel prices
+namespace uspmini {
+namespace {
+
 constexpr TrustRef kX1 = kWeatherX1;
 constexpr TrustRef kFull = kWeatherRoots;
 
@@ -77,7 +84,7 @@ TrustRef ask(MiniClient& client, int source, const Answer& next) {
   answer = next;
   usedTrust = TrustRef{};
   if (source >= kSports) client.serviceSports(source - kSports);
-  else client.serviceFuel(source);
+  else fuelFeed.ask(client, source);
   return usedTrust;
 }
 
@@ -85,6 +92,7 @@ TrustRef ask(MiniClient& client, int source, const Answer& next) {
 // whatever that request gives; then X1 again. The others keep X1.
 void testOneFullListRequest(int source, const Answer& second) {
   MiniClient client;
+  fuelFeed = FuelFeed{};
   assert(ask(client, source, kNoFile) == kX1);
   assert(ask(client, source, kNoMemory) == kX1);
   assert(ask(client, source, kUntrusted) == kX1);
@@ -98,6 +106,7 @@ void testOneFullListRequest(int source, const Answer& second) {
 // request with the full list.
 void testSourcesAreIndependent() {
   MiniClient client;
+  fuelFeed = FuelFeed{};
   for (int source = 0; source < kSources; ++source)
     assert(ask(client, source, kUntrusted) == kX1);
   for (int source = 0; source < kSources; ++source)
@@ -116,14 +125,15 @@ void testMixedFuelFiles() {
       R"({"v":1,"t":1797262400,"n":{"ua":{"a95":8000,"t":1797262400}}})"};
   constexpr uint32_t kMinute = 60000;
   MiniClient client;
-  client.fuelList_ = kFuelAll;
+  fuelFeed = FuelFeed{};
+  fuelFeed.list_ = kFuelAll;
   const auto pause = [&client] { return client.sourceFails_.pauseMinutes(uspmini::Source::Fuel); };
-  const auto& average = client.fuelFeeds_[kAverage];
+  const auto& average = fuelFeed.files_[kAverage];
   for (uint32_t minutes : {10, 20, 40, 60, 60}) {
     ask(client, kAverage, kNoFile);
     assert(average.delay == minutes * kMinute && pause() == minutes);
     ask(client, kChains, kGoodChains);
-    assert(!*client.fuelFeeds_[kChains].error && client.fuelFeeds_[kChains].delay == kFuelPollMs);
+    assert(!*fuelFeed.files_[kChains].error && fuelFeed.files_[kChains].delay == kFuelPollMs);
     assert(average.delay == minutes * kMinute && pause() == minutes);
   }
   // A request refused for lack of memory keeps the pause.

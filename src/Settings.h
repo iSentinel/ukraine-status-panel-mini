@@ -142,6 +142,9 @@ struct ClockSettings {
   uint32_t miniCoinList;  // miniCurrency.crypto: persistent catalog bits, up to three
   static bool validCurrency(JsonVariantConst v);
   bool currencyFromJson(JsonVariantConst v);
+  /** The refusal (a text in flash) for a save with a wrong number of one of
+   *  the functions in kFunctionNumbers (Settings.cpp), nullptr: all is well. */
+  static const char* refusedFunctionNumber(JsonObjectConst o);
   // Fuel screen (shown when bit 512 of miniScreens is on). JSON: "miniFuel",
   // the chosen chains as bits in the order of uspmini::kFuelChainList
   // (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal, 32 Autotrans, 64 the average

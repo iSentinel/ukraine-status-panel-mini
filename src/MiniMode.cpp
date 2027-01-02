@@ -31,6 +31,8 @@
 #include "MiniCryptoLayout.h"
 #include "MiniStatusDots.h"
 #include "MiniNoticeText.h"
+#include "MiniFunctions.h"   // the functions that have a file of their own
+#include "MiniScreenKit.h"
 #include "Net.h"
 #include "LoopDiag.h"
 #include "BuildInfo.h"
@@ -48,6 +50,7 @@ using uspmini::Alert;
 using uspmini::Language;
 using uspmini::Page;
 using uspmini::miniClient;
+using uspmini::flashPart;
 using uspmini::Condition;
 extern void miniUaCentered(const char*,int,int,uint16_t);
 extern void miniUaText(const char*,int,int,int,uint16_t);
@@ -56,7 +59,7 @@ namespace {
 // Outer band of the screen, 4 points wide. Page parts that are redrawn
 // never clear it (only a full repaint does), so the optional alert frame
 // drawn there stays whole and does not flicker.
-constexpr int kScreenEdge=4;
+using screenkit::kScreenEdge;
 // The colour theme of the screen drawn now (MiniTheme.h), set in read().
 uint8_t s_theme=0;
 uint16_t themed(uspmini::ThemeColor color) { return gfxTint(uspmini::themeColor(s_theme,color)); }
@@ -2301,7 +2304,7 @@ void voltageAge(Language,uint16_t) {}
 //   y 184..199  when the rates came: "оновлено 16:15", or that they are old
 // ---------------------------------------------------------------------------
 constexpr int kRateSourceTop=54,kRateHeadTop=72,kRateRowTop=92,kRateRowStep=30;
-constexpr int kRateAgeTop=183;
+using screenkit::kRateAgeTop;
 constexpr int kRateBuyRight=128,kRateSellRight=228;   // right edges of the columns
 constexpr int kRateCodeX=12,kRateValueLeft=64;        // currency letters; values start
 
@@ -2512,130 +2515,6 @@ void drawCrypto(Language lang,uint32_t mask,int secondOfDay,uint16_t bg) {
   rateAgeLine(lang,rates,nullptr,age,miniClient.cryptoAgeSec(),secondOfDay,bg);
 }
 #endif  // USP_MINI_CRYPTO
-#if USP_MINI_FUEL
-// ---------------------------------------------------------------------------
-// Fuel page, 240 x 240 (prices of filling station chains, MiniFuel.h):
-//   y   2..22   title "Пальне" (left) and status dots (right)
-//   y  32..48   small clock, as on the voltage page
-//   y  56..71   column names: "А-95", "ДП", "Газ"
-//   y  76..176  one row per chosen chain (up to four): "WOG 81.90 94.90 59.90",
-//               the kopecks in small digits
-//   y 184..199  the day of the prices: "ціни на 14.12", or that they are old
-// ---------------------------------------------------------------------------
-constexpr int kFuelHeadTop=56,kFuelRowTop=76,kFuelRowStep=27;
-constexpr int kFuelNameX=6;
-// Right edges of the columns, 57 points apart: room for "100.90" too.
-constexpr int kFuelRight[uspmini::kFuelKinds]={120,177,234};
-
-// How old the prices on the screen are; Expired also when there are none.
-uspmini::RatesAge fuelShownAge() {
-  const uspmini::FuelPrices* fuel=miniClient.fuel();
-  return fuel?uspmini::fuelAge(int64_t(time(nullptr)),fuel->at):uspmini::RatesAge::Expired;
-}
-// How old the prices of one chain on the screen are; Expired when none.
-uspmini::RatesAge fuelRowAge(int chain) {
-  const uspmini::FuelPrices* fuel=miniClient.fuel();
-  return fuel?uspmini::fuelChainAge(*fuel,chain,int64_t(time(nullptr))):
-      uspmini::RatesAge::Expired;
-}
-// Changes whenever the fuel rows have to be drawn again: new prices,
-// another age class of the file or of one chosen chain, or another choice
-// of rows. Bits: 0-6 the choice, 7-20 two bits of age per row, 21-22 the
-// age of the newest file, from 23 up the number of the download.
-uint32_t fuelDrawKey(const ClockSettings& clock) {
-  const uint8_t list=uspmini::shownFuelList(clock.miniFuelList);
-  uint32_t rows=0;
-  for(int chain=0;chain<uspmini::kFuelChains;chain++)
-    if(list&(1u<<chain))rows|=uint32_t(fuelRowAge(chain))<<(2*chain);
-  return (miniClient.fuelRevision()<<23)|(uint32_t(fuelShownAge())<<21)|(rows<<7)|list;
-}
-void fuelTitle(Language lang,uint16_t bg) {
-  char title[24];
-  uspmini::copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Пальне"),
-      MINI_LABEL_LITERAL("Топливо"),MINI_LABEL_LITERAL("Fuel")));
-  screenTitle(title,ink(),bg);
-}
-// Column names above the prices.
-void fuelHeads(Language lang,uint16_t bg) {
-  using namespace uspmini;
-  char text[16];
-  copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("А-95"),MINI_LABEL_LITERAL("А-95"),
-      MINI_LABEL_LITERAL("A-95")));
-  textRightAt(kSmoothSmall,text,kFuelRight[0],kFuelHeadTop,muted(),bg);
-  copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("ДП"),MINI_LABEL_LITERAL("ДТ"),
-      MINI_LABEL_LITERAL("diesel")));
-  textRightAt(kSmoothSmall,text,kFuelRight[1],kFuelHeadTop,muted(),bg);
-  copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("Газ"),MINI_LABEL_LITERAL("Газ"),
-      MINI_LABEL_LITERAL("LPG")));
-  textRightAt(kSmoothSmall,text,kFuelRight[2],kFuelHeadTop,muted(),bg);
-}
-// A price written as on the board of a filling station: large hryvnias and
-// small kopecks ("81" and ".90"), or "-" when there is none. Its right
-// edge is at `right`; returns its left edge.
-int fuelPrice(uint16_t kopecks,int right,int top,uint16_t color,uint16_t bg) {
-  using namespace uspmini;
-  char whole[8]="-",part[8]="";
-  if(kopecks) {
-    USP_SNPRINTF(whole,sizeof(whole),"%u",unsigned(kopecks/100));
-    USP_SNPRINTF(part,sizeof(part),".%02u",unsigned(kopecks%100));
-  }
-  const int partX=right-smoothWidth(kSmoothSmall,part);
-  const int x=partX-smoothWidth(kSmoothText,whole);
-  smoothText(kSmoothText,whole,x,top,kopecks?color:muted(),bg);
-  smoothText(kSmoothSmall,part,partX,top+4,color,bg);
-  return x;
-}
-// One row: the chain, then its three prices. A long chain name is cut
-// where the first price begins. The row of the average of Ukraine has a
-// translated name, in grey: it is not a chain. The name is short so that it
-// fits before the prices whole (the full word would be cut).
-void fuelRow(Language lang,int chain,const uint16_t* prices,int top,uint16_t color,
-             uint16_t bg) {
-  using namespace uspmini;
-  int left=240;
-  for(int kind=kFuelKinds-1;kind>=0;kind--)
-    left=fuelPrice(prices?prices[kind]:0,kFuelRight[kind],top,color,bg);
-  // Always false in a build without the average: the compiler drops it.
-  const bool average=USP_MINI_FUEL_AVERAGE&&chain==kFuelAverage;
-  char title[24]="";
-#if USP_MINI_FUEL_AVERAGE
-  if(average)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Серед."),
-      MINI_LABEL_LITERAL("Средн."),MINI_LABEL_LITERAL("Average")));
-#endif
-  char name[24];
-  fitText(kSmoothSmall,average?title:kFuelChainList[chain].title,name,left-kFuelNameX-4);
-  smoothText(kSmoothSmall,name,kFuelNameX,top+3,average?muted():accent(),bg);
-}
-// Column names, rows and the bottom line; redrawn when fuelDrawKey() changes.
-// Each row has the colour of its own age: a chain the collector could not
-// read lately is grey beside fresh ones, and a chain older than a week
-// shows dashes. The bottom line tells when the file was made.
-void drawFuel(Language lang,const ClockSettings& clock,uint16_t bg) {
-  using namespace uspmini;
-  const RatesAge age=fuelShownAge();
-  const FuelPrices* fuel=age==RatesAge::Expired?nullptr:miniClient.fuel();
-  gfxDev()->fillRect(kScreenEdge,kFuelHeadTop,240-2*kScreenEdge,kRateAgeTop-kFuelHeadTop,bg);
-  fuelHeads(lang,bg);
-  int top=kFuelRowTop;
-  const uint8_t list=shownFuelList(clock.miniFuelList);
-  for(int chain=0;chain<kFuelChains;chain++) {
-    if(!(list&(1u<<chain)))continue;
-    const RatesAge rowAge=fuel?fuelRowAge(chain):RatesAge::Expired;
-    fuelRow(lang,chain,rowAge==RatesAge::Expired?nullptr:fuel->price[chain],top,
-            rowAge==RatesAge::Fresh?ink():muted(),bg);
-    top+=kFuelRowStep;
-  }
-  // The day and time the prices were collected, by the panel's clock.
-  char when[16]="";
-  if(fuel)dayAndTime(fuel->at,when);
-  rateAgeLine(lang,fuel,when,age,0,-1,bg,AgeWord::Prices);
-}
-#else
-// Built without the fuel screen: it is never in the rotation.
-uint32_t fuelDrawKey(const ClockSettings&) { return 0; }
-void fuelTitle(Language,uint16_t) {}
-void drawFuel(Language,const ClockSettings&,uint16_t) {}
-#endif  // USP_MINI_FUEL
 #if USP_MINI_SPORTS
 // ---------------------------------------------------------------------------
 // Sports page, 240 x 240. It has several views (MiniSportsTables.h), one
@@ -4471,6 +4350,28 @@ uspmini::ScreenMask activeScreens(const ClockSettings& clock) {
 }
 } // namespace
 
+// What a screen in a file of its own uses from here (MiniScreenKit.h).
+namespace screenkit {
+uint16_t ink() { return ::ink(); }
+uint16_t muted() { return ::muted(); }
+uint16_t accent() { return ::accent(); }
+const SmoothFont& usualFont() { return kSmoothText; }
+const SmoothFont& smallFont() { return kSmoothSmall; }
+void screenTitle(const char* title,uint16_t color,uint16_t bg) { ::screenTitle(title,color,bg); }
+void textRightAt(const SmoothFont& font,const char* text,int right,int top,uint16_t color,uint16_t bg) {
+  ::textRightAt(font,text,right,top,color,bg);
+}
+void label(Language lang,const char* uk,const char* ru,const char* en,char (&out)[24]) {
+  uspmini::copyFlashLabel(out,pick(lang,uk,ru,en));
+}
+#if USP_MINI_FUEL
+void dayAndTime(uint32_t at,char (&out)[16]) { ::dayAndTime(at,out); }
+void pricesAgeLine(Language lang,bool known,const char* when,uspmini::RatesAge age,uint16_t bg) {
+  rateAgeLine(lang,known,when,age,0,-1,bg,AgeWord::Prices);
+}
+#endif
+}  // namespace screenkit
+
 // True while the backlight should be raised: during an alert and its test.
 bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear||testAlert_; }
 #if USP_SQUARE_SCREEN
@@ -4506,10 +4407,11 @@ static void configureFeeds(const Settings& settings) {
 #if USP_MINI_CRYPTO
   miniClient.setCrypto(screens&uspmini::kCryptoPageMask,settings.clock.miniCoinList);
 #endif
-#if USP_MINI_FUEL
-  miniClient.setFuel((screens&uspmini::kFuelPageMask)?
-                     uspmini::shownFuelList(settings.clock.miniFuelList):0);
-#endif
+  for(int i=0;i<uspmini::kPanelFunctionCount;i++) {
+    const uspmini::PanelFunction* row=&uspmini::kPanelFunctions[i];
+    flashPart(&row->configure)(miniClient,settings.clock,
+        screens&uspmini::pageBit(flashPart(&row->page)));
+  }
 #if USP_MINI_SPORTS
   miniClient.setSports((screens&uspmini::kSportsPageMask)?chosenSportsViews(settings.clock):0,
                        settings.clock.miniFootball);
@@ -4587,6 +4489,7 @@ struct MiniMode::View {
   int64_t powerEpoch=0;
   const ClockSettings* clock=nullptr;
   const uspmini::PowerSnapshot* power=nullptr;
+  const uspmini::PanelFunction* function=nullptr;   // draws the page; nullptr: this file does
 #if USP_MINI_AIDA64
   const Aida64Settings* pc=nullptr;   // colour limits and look of the PC screen
 #endif
@@ -4907,11 +4810,12 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   if(v.page==Page::Power)readPower(v);
   v.shelly=miniClient.shellyView();
   v.shellyRevision=miniClient.shellyRevision();
+  v.function=uspmini::functionOf(v.page);
   v.currencyRevision=
 #if USP_MINI_CRYPTO
       v.page==Page::Crypto?miniClient.cryptoRevision():
 #endif
-      v.page==Page::Fuel?fuelDrawKey(settings.clock):
+      v.function?flashPart(&v.function->drawKey)(settings.clock):
 #if USP_MINI_WIDGETS
       v.page==Page::Widgets?widgetsKey():
 #endif
@@ -5095,7 +4999,7 @@ void MiniMode::drawFull(const View& v) {
 #if USP_MINI_CRYPTO
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
 #endif
-  else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
+  else if(v.function)flashPart(&v.function->drawTitle)(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
   else if(v.page==Page::Sports)sportsTitle(v.lang,v.sports,c.miniFootball,v.bg);
 #if USP_MINI_ALERT_MAP
@@ -5649,8 +5553,8 @@ void MiniMode::render(const Settings& settings,Language lang) {
   if(v.page==Page::Crypto&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
     drawCrypto(v.lang,v.clock->miniCoinList,v.second,v.bg);
 #endif
-  if(v.page==Page::Fuel&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
-    drawFuel(v.lang,*v.clock,v.bg);
+  if(v.function&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
+    flashPart(&v.function->drawValues)(v.lang,*v.clock,v.bg);
   if(v.page==Page::World&&(repaint||v.second/60!=lastSecond_/60))
     drawWorldTimes(*v.clock,v.now,v.valid);
   // The countdown changes once a minute; a new calendar redraws at once.

@@ -20,6 +20,8 @@
 #include "MiniSourceFails.h"
 
 namespace smalltv {
+/** What the whole reply is written through. */
+using StatusOut = PieceWriter<128>;
 // The values behind the first part of the reply. Strings are borrowed: they
 // must live until writeStatusHead() returns.
 struct StatusData {
