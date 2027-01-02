@@ -32,7 +32,11 @@ static inline bool platformReadStationMac(uint8_t* mac) { return esp_read_mac(ma
 // Sets the time zone and starts time sync; the sync interval is set in
 // Platform_esp32.cpp (the ESP8266 asks MiniNtpCadence.cpp for it).
 void platformTimeBegin(const char* tz, const char* s1, const char* s2);
-// mDNS answers from its own task on the ESP32: nothing to do in the loop.
+// The name of the panel in the home network (mDNS). The ESP32 answers from a
+// task of its own: nothing to do in the loop.
+static inline void platformMdnsBegin(const char* name) {
+  if (MDNS.begin(name)) MDNS.addService("http", "tcp", 80);
+}
 static inline void platformMdnsUpdate() {}
 // Free the connections that the panel has closed and whose other side no
 // longer answers (ClosedConnections.h). Call in every pass of the main loop.
@@ -79,7 +83,6 @@ bool platformConfirmFirmware();
 #include <WiFiClientSecure.h>
 #include <ESP8266HTTPClient.h>
 #include <ESP8266WebServer.h>
-#include <ESP8266mDNS.h>
 #include <WiFiUdp.h>
 extern "C" {
 #include <user_interface.h>   // struct rst_info + REASON_* (reset cause / crash PC)
@@ -95,7 +98,10 @@ static inline bool platformReadStationMac(uint8_t* mac) { return wifi_get_macadd
 static inline void platformTimeBegin(const char* tz, const char* s1, const char* s2) {
   configTime(tz, s1, s2);     // ESP8266 core: TZ-string overload, sets TZ + starts SNTP
 }
-static inline void platformMdnsUpdate() { MDNS.update(); }
+// The name of the panel in the home network (MiniMdns.h). `name` must stay in
+// memory. Call the second one in every pass of the main loop.
+void platformMdnsBegin(const char* name);
+void platformMdnsUpdate();
 // Free the connections that the panel has closed and whose other side no
 // longer answers (ClosedConnections.h). Call in every pass of the main loop.
 void platformDropClosedConnections();
