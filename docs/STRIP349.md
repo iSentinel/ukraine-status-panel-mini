@@ -20,10 +20,16 @@ the open firmware [xiaozhi-esp32](https://github.com/78/xiaozhi-esp32).
 
 ### Two versions of the board
 
-| On the board | Build |
+| What is known | Build |
 | --- | --- |
-| `Rev1.1` or a `V2` label (sold since June 2026) | `usp_mini_strip349` |
-| neither | `usp_mini_strip349v1` |
+| `Rev1.1` on the board or `V2` on the case (sold since June 2026) | `usp_mini_strip349` |
+| surely the first version | `usp_mini_strip349v1` |
+| no mark, or it cannot be read | none yet: find out the version first |
+
+A missing mark does not prove the first version, above all on a board from a
+reseller. Compare the board with the drawings of both versions on the
+[maker's page](https://docs.waveshare.com/ESP32-S3-Touch-LCD-3.49/Resources-And-Documents)
+or ask the seller before writing anything to it.
 
 The reset and the backlight of the screen are on other pins. With the wrong
 build the screen stays dark.
@@ -74,8 +80,10 @@ pictures with `tests/strip_screens/`.
 
 ## Open until a board is here
 
+- A photo of the board and its marks, to know the version.
 - A copy of the factory memory, taken over USB before the first Wi-Fi
-  connection, and the way back to it.
+  connection and before the first installation, and the way back to it. The
+  copy stays private.
 - The first start, the partition table, the colours, and which way up the
   picture stands.
 - How long it takes to send a picture, and whether a change is seen as a
