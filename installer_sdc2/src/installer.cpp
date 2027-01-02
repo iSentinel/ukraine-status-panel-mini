@@ -223,6 +223,17 @@ esp_err_t getPage(httpd_req_t *r) {
   return httpd_resp_send(r, kSetupPage, HTTPD_RESP_USE_STRLEN);
 }
 
+// USP Mini must look for the network again, even if it ran here before
+// (src/ChipWifi.h of the panel firmware). False when the mark was not removed.
+bool askForNetworkAgain() {
+  nvs_handle_t store;
+  if (nvs_open("usp", NVS_READWRITE, &store) != ESP_OK) return false;
+  const esp_err_t erased = nvs_erase_key(store, "wifiGone");
+  const bool ok = (erased == ESP_OK || erased == ESP_ERR_NVS_NOT_FOUND) && nvs_commit(store) == ESP_OK;
+  nvs_close(store);
+  return ok;
+}
+
 esp_err_t postWifi(httpd_req_t *r) {
   char body[kFormBytes] = {0};
   if (r->content_len >= sizeof(body)) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Too long");
@@ -239,7 +250,8 @@ esp_err_t postWifi(httpd_req_t *r) {
   memcpy(config.sta.password, form.password, strlen(form.password));
   // Kept in the flash for the next start of this installer. When that fails,
   // the page stays open.
-  if (esp_wifi_set_storage(WIFI_STORAGE_FLASH) != ESP_OK || esp_wifi_set_config(WIFI_IF_STA, &config) != ESP_OK)
+  if (!askForNetworkAgain() || esp_wifi_set_storage(WIFI_STORAGE_FLASH) != ESP_OK ||
+      esp_wifi_set_config(WIFI_IF_STA, &config) != ESP_OK)
     return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "The clock could not save it. Go back and try again.");
   httpd_resp_set_type(r, "text/html");
   httpd_resp_send(r,

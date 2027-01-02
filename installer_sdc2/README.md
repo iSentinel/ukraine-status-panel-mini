@@ -59,8 +59,9 @@ What to know:
   and the installer keeps trying: without a layout the clock cannot start.
 * After step 4 there is **no way back** to the factory firmware without
   your own copy of the flash: the factory firmware is not published.
-* USP Mini asks for the Wi-Fi again: it does not read the one saved by the
-  factory firmware.
+* USP Mini takes the Wi-Fi that the installer used from the chip at its
+  first start and then removes it there (`src/ChipWifi.h`). Not checked on a
+  board yet.
 * The installer always installs the build without Shelly. The other two
   builds (with the Shelly screen, or without the power schedule) can be
   installed afterwards from the panel's page, "Firmware update".
@@ -112,7 +113,7 @@ that every try starts from the factory firmware.
 
 | # | Try | Passed when |
 |---|---|---|
-| 1 | The normal way: the clock is on the home Wi-Fi | USP Mini starts and opens **USP-mini-Setup**; after the setup, alerts and weather arrive |
+| 1 | The normal way: the clock is on the home Wi-Fi | USP Mini starts and joins the same Wi-Fi by itself, also after a restart; alerts and weather arrive |
 | 2 | An update of USP Mini from its own page after try 1 | the new version starts, the settings are kept |
 | 3 | The home Wi-Fi is switched off right after the upload | **USP-Install-XXXXXX** opens, the phone stays connected to it, and after the Wi-Fi is back and entered the installation finishes |
 | 4 | Try 3 with a Wi-Fi name in Ukrainian and a long password | the same |
