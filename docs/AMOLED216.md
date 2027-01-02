@@ -95,6 +95,9 @@ Also against wear:
   light goes down by a third. A touch, another screen or a message brings it
   back. An alert is not affected.
 - The line "no alert" gets dim after five minutes without news.
+- The sign of the line "no alert" is then only a thin circle. The seconds of the
+  main screen are a small mark on a faint line, and the bands of the power cuts
+  have a dark middle with coloured edges.
 - With the night brightness 0 % the screen is off at night. An alert switches
   it on.
 

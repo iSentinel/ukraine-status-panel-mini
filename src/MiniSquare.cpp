@@ -45,16 +45,28 @@ void drawTime(FrameCanvas& c, const RoundClock& clock, int middle) {
   }
 }
 
+/** A part of a band: a coloured edge around a dark middle. The band stands at
+ *  one place all day, and the middle of its points would never rest. */
+void bandPart(FrameCanvas& c, int x, int y, int w, int h, uint16_t color) {
+  constexpr int kEdge = 2, kInside = 4;   // the middle has 4 of 15 parts of the colour
+  const int radius = w > 10 ? 5 : 1;
+  c.card(x, y, w, h, radius, color);
+  if (w > 4 * kEdge)
+    c.card(x + kEdge, y + kEdge, w - 2 * kEdge, h - 2 * kEdge, radius > kEdge ? radius - kEdge : 0,
+           squareMix(color, 0, kInside));
+}
+
 /** A plan of 24 hours as a band; `now` is a minute or -1. */
 void drawBand(FrameCanvas& c, const RoundPower& colors, const PowerDay* plan, int x, int y, int w,
               int h, int now, uint16_t mark) {
   constexpr int kGap = 1, kDay = 1440;
-  c.card(x + kGap, y, w - 2 * kGap, h, 5, colors.colors[int(PowerSlot::Unknown)]);
+  const uint16_t unknown = colors.colors[int(PowerSlot::Unknown)];
+  bandPart(c, x + kGap, y, w - 2 * kGap, h, unknown);
   for (int i = 0; plan && i < plan->count; ++i) {
     const PowerInterval& slot = plan->slots[i];
     const int from = x + w * slot.start / kDay, to = x + w * slot.end / kDay;
-    const int width = to - from - 2 * kGap;
-    c.card(from + kGap, y, width, h, width > 12 ? 5 : 1, colors.colors[int(slot.kind)]);
+    c.card(from, y, to - from, h, 0, 0);   // nothing of the line around the unknown day
+    bandPart(c, from + kGap, y, to - from - 2 * kGap, h, colors.colors[int(slot.kind)]);
   }
   if (now >= 0) c.card(x + w * now / kDay - 3, y - 7, 6, h + 14, 3, mark);
 }
@@ -96,12 +108,14 @@ void homeNote(FrameCanvas& c, const RoundLook& look, const RoundClock& clock) {
                                second ? clock.secondInk : look.accent, Side::Middle, 420});
 }
 
-/** The seconds run along a thin line. */
+/** A small mark runs along a faint line: a bar that fills would light its
+ *  first points nearly all the time. */
 void homeSeconds(FrameCanvas& c, const RoundLook& look, const RoundClock& clock) {
-  constexpr int kLeft = 40, kWidth = 400, kY = 186;
+  constexpr int kLeft = 40, kWidth = 400, kY = 186, kMark = 10, kLast = 59;
   if (clock.second < 0) return;
-  c.card(kLeft, kY - 1, kWidth, 3, 1, look.tile);
-  c.card(kLeft, kY - 1, kWidth * (clock.second + 1) / 60, 3, 1, clock.seconds);
+  c.card(kLeft, kY, kWidth, 1, 0, look.tile);
+  const int second = clock.second < kLast ? clock.second : kLast;   // 60: a leap second
+  c.card(kLeft + (kWidth - kMark) * second / kLast, kY - 2, kMark, 5, 2, clock.seconds);
 }
 
 /** Icon, temperature, and what it feels like. */
@@ -248,6 +262,7 @@ void squareState(FrameCanvas& c, const RoundLook& look) {
   const uint16_t muted = look.quiet ? squareMix(look.muted, look.back, 7) : look.muted;
   c.card(kLeft, kStateTop, kWidth, kStateHeight, kStateHeight / 2, back);
   c.disc(52, kY, 7, ink);
+  if (look.quiet) c.disc(52, kY, 5.5f, back);   // only a thin circle
   constexpr int kRoom = 432 - 70;
   const float word = outlineWidth(kOutlineText, look.word, kWord);
   const float more = look.more[0] ? kGap + outlineWidth(kOutlineText, look.more, kMore) : 0;
