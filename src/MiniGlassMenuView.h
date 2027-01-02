@@ -175,6 +175,7 @@ uspmini::MenuAction MiniMode::readMenu(const View& v,uint8_t screens) {
   in.gesture=uspmini::amoledGesture();
   in.screens=screens;
   in.calm=!v.alarm&&!v.test;
+  if(in.finger.down||in.gesture.kind!=uspmini::Gesture::None)alertLight_.brighten(in.now);
   const uspmini::BatteryState battery=uspmini::amoledBattery();
   in.battery=battery.present;
   batteryDay_.note(in.now,battery);

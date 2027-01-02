@@ -82,11 +82,15 @@ static uint8_t appEffectiveBrightness() {
   in.saving = g_miniMode.saving().state() == uspmini::Saving::Battery;
   in.savingPct = g_settings.clock.miniSaveLevel;
 #endif
-  if (!g_safeMode && g_miniMode.alertAttention()) {
-    in.wake = true;
-    in.sliderPct = max<uint8_t>(in.sliderPct, 35);
-  }
-  return resolveBrightness(in);
+  const uint8_t usual = resolveBrightness(in);
+  if (g_safeMode) return usual;
+  in.wake = true;
+  in.sliderPct = max<uint8_t>(in.sliderPct, 35);
+#if USP_SQUARE_SCREEN
+  return g_miniMode.glassSteps(resolveBrightness(in), usual);
+#else
+  return g_miniMode.alertAttention() ? resolveBrightness(in) : usual;
+#endif
 }
 
 int appBacklightSteps() { return g_lastBr; }   // last level written, 0..255 (-1: none yet)

@@ -166,6 +166,7 @@ void showSquareAlert(const MiniMode::View& v,uint32_t seconds) {
   SquareAlert page;
   page.alert=roundAlert(v,seconds);
   page.first=v.test||seconds<kSquareFirstSeconds;
+  page.rests=v.alertRests;
 #if USP_MINI_ALERT_MAP
   const SquareMap map=squareMap(v);
   if(miniClient.alertMapFresh())page.map=&map;

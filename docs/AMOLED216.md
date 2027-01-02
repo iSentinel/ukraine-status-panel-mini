@@ -77,6 +77,16 @@ Points of an AMOLED that shine for long get weaker. So the background is
 black, the whole picture moves by a few points every minute, an alert
 colours the whole screen for one minute only, and the night clock is dim.
 
+An alert is bright for its first five minutes, and again for five minutes
+after a new kind of threat or a touch. Then the light goes down slowly to
+35 % at most, at night to the light of the night mode, but never below 10 %:
+the alert can always be read. Its edge becomes a thin line, and the title has
+no coloured field any more.
+
+While the panel cannot find out if there is an alert (no connection), the
+light is the usual one of this hour, at least 10 %. The other panels are
+brighter then.
+
 ## How it works
 
 - `src/FrameCanvas.cpp` keeps a picture of the whole glass in the external
