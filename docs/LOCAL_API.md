@@ -250,7 +250,7 @@ curl http://PANEL/api/view
 ```
 
 The settings page draws its map, schedule and weather from this short reply
-(about 300 to 550 bytes). It has only what the panel already keeps in memory:
+(about 300 to 900 bytes). It has only what the panel already keeps in memory:
 the request never starts a download. Asking every 30 seconds is enough.
 
 | Field | Meaning |
@@ -258,6 +258,7 @@ the request never starts a download. Asking every 30 seconds is enough.
 | `minute` | the minute of the day in Kyiv, 0 to 1439; `-1` while the panel does not know the time |
 | `map`, `mapFresh`, `mapAgeSec` | alert levels of the 26 areas of the alert map, one digit for each in the order of `src/MiniAlertMap.h` (`mapArea()`). The digit is the level of the whole area (0 none, 1 yellow, 2 red) plus 3 times the higher level of only some of its districts. `mapFresh` is `false` when the levels are older than 3 minutes. Only while the alert map screen is on, and only in the builds that have it. For information only |
 | `group`, `today`, `tomorrow` | the outage group and its schedule: a list of `[start, end, kind]` in minutes of the day; kind 1 no outage planned, 2 outage, 3 possible outage. A gap means that nothing is known about that time. A day is left out while the panel has no schedule made for that date. `miniPowerState` and `miniPowerEmergency` of `/api/status` say whether the schedule is old or not in force |
+| `fact`, `factByPing` | what was measured today, one digit for each five minutes from midnight to the last measurement: 0 not measured, 1 no reply, 2 no power, 3 power. `factByPing` is `true` when a device at home that answers a ping stands for the power, as in the "Plan and IP estimate" layout; otherwise a Shelly measured the voltage. Absent without measurements of today |
 | `weather` | `place`, `fresh`, `temp`, `feels`, `humidity` in percent, `wind` in m/s (absent when the service gave none), `code` (the WMO weather code) and `days`: a list of `[date, highest, lowest]`. Absent until the first forecast |
 
 `GET /api/map` returns the shapes of the areas as bytes, the table `kMapRuns`

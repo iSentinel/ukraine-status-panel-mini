@@ -1466,6 +1466,9 @@ __attribute__((noinline)) static bool streamView() {
     if (uspmini::powerDayKept(*plan, true, now))
       smalltv::writeViewDay(out, PSTR(",\"tomorrow\":"), plan->tomorrow);
   }
+  const bool byPing = S->clock.miniPowerLayout == uint8_t(uspmini::PowerLayout::CompareHost);
+  if (uspmini::powerEpochValid(now))
+    smalltv::writeViewFact(out, c.meterHistory(), uspmini::dateId(uspmini::kyivDay(now)), byPing);
 #endif
   if (c.weatherSeen()) {
     char label[uspmini::kCityLabelSize];
