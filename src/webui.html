@@ -3595,7 +3595,8 @@ function knownOutage(days,now){
   if(d[2]!==2||d[1]<=now)return;
   if(start<0||d[0]===end){if(start<0)start=d[0];end=d[1]}});
  return start<0?'':start>now?T('Known outage in / Відоме відключення через / Известное отключение через')+' '+hoursText((start-now)*60):
-  T('Planned outage until / За планом відключення до / По плану отключение до')+' '+dayClock(end%1440)}
+  T('Planned outage until / За планом відключення до / По плану отключение до')+' '+
+   (end>1440?T('tomorrow / завтра / завтра')+' '+dayClock(end-1440):dayClock(end))}
 // One bar of the schedule: minutes `from` to `to` of a day, a mark at `now`.
 // `name` stands on its left, `look` is one more class.
 function planBar(day,from,to,now,name,look){

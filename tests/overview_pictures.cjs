@@ -150,12 +150,20 @@ async function checkSchedule(browser) {
     assert.equal(await morning(today), 'Planned outage until 10:00', 'another may follow: ' + JSON.stringify(today));
   }
   for (const tomorrow of [undefined, [], [[60, 1440, 1]], [[0, 60, 3], [60, 1440, 1]], [[0, 120, 2]]]) {
-    assert.equal(await main({...night, tomorrow}), 'Planned outage until ' + (tomorrow?.[0]?.[2] === 2 ? '02:00' : '00:00'), 'after midnight: ' + JSON.stringify(tomorrow));
+    assert.equal(await main({...night, tomorrow}), 'Planned outage until ' + (tomorrow?.[0]?.[2] === 2 ? 'tomorrow 02:00' : '24:00'), 'after midnight: ' + JSON.stringify(tomorrow));
   }
   // a source that names only the outages (the owner's group on 2 January 2027)
   const only = [[0, 30, 2], [480, 720, 2], [720, 750, 2], [1080, 1380, 2]];
   for (const [minute, says] of [[420, 'Known outage in 1:00'], [484, 'Planned outage until 12:30'], [750, 'Known outage in 5:30'], [1380, 'Schedule received']]) {
     assert.equal(await main({minute, today: only, tomorrow: []}), says);
+  }
+  // the end may be today, or at the same time tomorrow
+  for (const [today, tomorrow, end] of [
+    [[[540, 720, 2]], [], '12:00'],
+    [[[540, 1440, 2]], [[0, 720, 2]], 'tomorrow 12:00'],
+    [[[540, 1440, 2]], [[0, 1440, 2]], 'tomorrow 24:00'],
+  ]) {
+    assert.equal(await main({minute: 600, today, tomorrow}), 'Planned outage until ' + end);
   }
   // midnight comes before the next reply: its "today" is over
   const rollover = {minute: 1439, today: [[0, 1440, 1]], tomorrow: [[0, 60, 1], [60, 120, 2], [120, 1440, 1]]};
