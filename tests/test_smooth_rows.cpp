@@ -3,7 +3,7 @@
 #include "MiniSmoothColor.h"
 
 // Compare every output pixel with a one-row reference, including bearings.
-static void check(const SmoothFont& font) {
+template <int Piece> static void checkPieces(const SmoothFont& font) {
   uint16_t palette[16];
   for (int i = 0; i < 16; ++i) palette[i] = 0x1234 + i;
   for (unsigned i = 0; i < font.count; ++i) {
@@ -11,8 +11,8 @@ static void check(const SmoothFont& font) {
     uspmini::SmoothReader source(font.bits + g.offset);
     int r = font.inkTop;
     int calls = 0;
-    uspmini::smoothRows(font, g, palette, [&](uint16_t* data, int n) {
-      assert(n > 0 && n <= 48 && n % g.advance == 0);
+    uspmini::smoothRows<Piece>(font, g, palette, [&](uint16_t* data, int n) {
+      assert(n > 0 && n <= Piece && n % g.advance == 0);
       ++calls;
       for (int p = 0; p < n; p += g.advance, ++r) {
         assert(r < font.inkBottom);
@@ -31,9 +31,17 @@ static void check(const SmoothFont& font) {
       }
     });
     assert(r == font.inkBottom);
-    const int rows = 48 / g.advance;
+    const int rows = Piece / g.advance;
     assert(calls == (r - font.inkTop + rows - 1) / rows);
   }
+}
+
+// The ESP8266 sends 48 pixels at once, the ESP32 boards 96. 144 is the next
+// size to try on a board (issue #468).
+static void check(const SmoothFont& font) {
+  checkPieces<48>(font);
+  checkPieces<96>(font);
+  checkPieces<144>(font);
 }
 
 // Exercise cells narrower than the bearing and fully clipped rows.
