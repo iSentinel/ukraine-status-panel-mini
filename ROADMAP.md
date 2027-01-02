@@ -428,12 +428,12 @@ is published, and there is no update list for them. They do not hold up 0.7.0.
 | Board | Display | Issue | State |
 |---|---|---|---|
 | GeekMagic Radar 360 | 2.1", round, 360x360 | #506 | own screens, PR #567 approved; merged after a check on an Ultra |
-| [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://www.waveshare.com/esp32-s3-touch-amoled-2.16.htm) ("Ultra 2") | 2.16", 480x480 AMOLED | #566 | own screens, touch, battery: PR #572; medicines ticked with a finger: PR #634; care for the display: PR #635 and #637. All approved |
+| [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://www.waveshare.com/esp32-s3-touch-amoled-2.16.htm) ("Ultra 2") | 2.16", 480x480 AMOLED | #566 | own screens, touch, battery: PR #572; medicines ticked with a finger: PR #634; care for the display: PR #635 and #637. All approved; more care: PR #643, in review |
 | SpotPear ESP32-S3 1.54" MUMA | 1.54", 240x240 | | the screens of the Ultra, PR #623 approved |
 | Waveshare / SpotPear ESP32-S3-Touch-LCD-3.49 | 3.49", 640x172 | | own screens for the long display, two versions of the board, PR #623 approved; touch and battery level are not used yet |
 
-Order of merging: #567, #572, then #623 and, one after the other, #634, #635
-and #637.
+Order of merging: #567, #572, then #623 and, one after the other, #634, #635,
+#637 and #643.
 
 Before anybody gets a build, on each real board: a copy of the factory
 firmware and a tried way back, the first installation, display, touch,
