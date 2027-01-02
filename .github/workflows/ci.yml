@@ -283,7 +283,9 @@ jobs:
       # more than 15 KB of flash (issue 481). The loader is not checked: it
       # does use the text.
       - name: Check that no certificate is in the program as text
-        if: startsWith(matrix.variant, 'usp_mini_release')
+        if: >-
+          startsWith(matrix.variant, 'usp_mini_release') ||
+          startsWith(matrix.variant, 'usp_mini_ultra')
         run: |
           if grep -aF -m1 -e '-----BEGIN CERTIFICATE-----' \
               ".pio/build/${{ matrix.variant }}/firmware.elf"; then
