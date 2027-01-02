@@ -42,6 +42,7 @@ enlarged from 240 x 240 to 420 x 420 points.
 | Tap on the weather or the power of the main screen | That screen opens, when it is switched on |
 | Pull down from the upper edge | The curtain |
 | Pull up from the lower edge | All the switched-on screens as tiles; tap one. Swipe for more than nine |
+| Tap on a dose while the reminder of medicines is on the screen | The dose is ticked as taken, see [MEDICINES.md](MEDICINES.md#with-a-finger) |
 
 The curtain has:
 

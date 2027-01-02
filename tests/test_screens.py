@@ -106,6 +106,7 @@ SOURCES = [
     ROOT / "src" / "MiniGlass.cpp",
     ROOT / "src" / "MiniOutline.cpp",
     ROOT / "src" / "MiniCurtain.cpp", ROOT / "src" / "MiniSquare.cpp",
+    ROOT / "src" / "MiniSquareDoses.cpp",
     ROOT / "src" / "MiniSquareParts.cpp",
     ROOT / "src" / "MiniSquareMap.cpp",
     ROOT / "src" / "MiniFlipFace.cpp",

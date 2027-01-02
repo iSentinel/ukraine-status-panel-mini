@@ -5321,6 +5321,9 @@ bool MiniMode::drawNotice(const View& v) {
     return false;
   }
 #if USP_MINI_MEDS
+#if USP_SQUARE_SCREEN
+  if(noticeMeds_&&doses_&&drawDoses(v)){noticeDrawn_=true;return true;}
+#endif
   if(!noticeDrawn_&&noticeMeds_&&doses_)medsScreen(v.lang,*v.clock,*doses_);
   else
 #endif
@@ -5498,12 +5501,18 @@ int MiniMode::answerDose(const ClockSettings& clock,uint32_t plan,const String& 
     if(!saveAnswer(LittleFS,state,plan,now,text))return 503;
     doses_->answer(plan,dose.med,state);
   }
+#if USP_SQUARE_SCREEN
+  doseTouch_.answered(plan,dose.med,state);
+#endif
   dosesChanged(clock);
   return 200;
 }
 
 bool MiniMode::clearDoses() {
   doses_.reset();
+#if USP_SQUARE_SCREEN
+  forgetDoses();
+#endif
   return uspmini::deleteMedFiles(LittleFS);
 }
 
@@ -5529,6 +5538,10 @@ __attribute__((noinline)) void MiniMode::remindMeds(const View& v) {
   if(!showNotice("",kMedShownSec))return;
   noticeMeds_=true;
   dosesShownAt_=now;
+#if USP_SQUARE_SCREEN
+  doseTouch_.forgetOpen();
+  dosesDrawn_=false;
+#endif
 }
 #endif
 
@@ -5536,6 +5549,9 @@ __attribute__((noinline)) void MiniMode::remindMeds(const View& v) {
 #include "MiniRoundView.h"
 #if USP_SQUARE_SCREEN
 #include "MiniGlassMenuView.h"
+#if USP_MINI_MEDS
+#include "MiniDoseTouchView.h"
+#endif
 #endif
 #endif
 
@@ -5549,6 +5565,9 @@ void MiniMode::render(const Settings& settings,Language lang) {
   remindEvents(v);
 #endif
 #if USP_MINI_MEDS
+#if USP_SQUARE_SCREEN
+  saveTouchedDose(*v.clock);
+#endif
   remindMeds(v);
 #endif
 #if USP_MINI_MQTT_WIDGETS
