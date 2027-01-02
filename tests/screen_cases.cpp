@@ -24,6 +24,7 @@
 //
 // Usage: screen_cases <folder> [case ...]   (all cases when none is named)
 //        screen_cases --live   one running panel (host_screen/live_panel.h)
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
@@ -36,6 +37,7 @@
 #include "Gfx.h"
 #include "MiniMode.h"
 #include "MiniOblastOutline.h"
+#include "MiniPixelShift.h"
 #include "MiniPowerLayout.h"
 #include "MiniStatusDots.h"
 #include "MiniTheme.h"

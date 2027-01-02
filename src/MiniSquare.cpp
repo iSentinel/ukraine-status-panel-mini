@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
 #include "Gfx.h"
 #include "MiniClockDigits.h"
 #include "MiniGlassMenu.h"
@@ -62,11 +63,18 @@ void drawBand(FrameCanvas& c, const RoundPower& colors, const PowerDay* plan, in
   constexpr int kGap = 1, kDay = 1440;
   const uint16_t unknown = colors.colors[int(PowerSlot::Unknown)];
   bandPart(c, x + kGap, y, w - 2 * kGap, h, unknown);
-  for (int i = 0; plan && i < plan->count; ++i) {
-    const PowerInterval& slot = plan->slots[i];
-    const int from = x + w * slot.start / kDay, to = x + w * slot.end / kDay;
-    c.card(from, y, to - from, h, 0, 0);   // nothing of the line around the unknown day
-    bandPart(c, from + kGap, y, to - from - 2 * kGap, h, colors.colors[int(slot.kind)]);
+  // The worst comes last: a cut stays seen where short parts share one point.
+  for (const PowerSlot kind : {PowerSlot::NotPlanned, PowerSlot::Possible, PowerSlot::Off}) {
+    for (int i = 0; plan && i < plan->count; ++i) {
+      const PowerInterval& slot = plan->slots[i];
+      if (slot.kind != kind) continue;
+      // At least one point of the band, and no gaps beside a narrow part.
+      const int from = x + std::min(w * slot.start / kDay, w - 1);
+      const int width = std::max(x + w * slot.end / kDay - from, 1);
+      const int gap = width > 2 * kGap ? kGap : 0;
+      c.card(from, y, width, h, 0, 0);   // nothing of the line around the unknown day
+      bandPart(c, from + gap, y, width - 2 * gap, h, colors.colors[int(kind)]);
+    }
   }
   if (now >= 0) c.card(x + w * now / kDay - 3, y - 7, 6, h + 14, 3, mark);
 }
